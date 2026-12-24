@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package bridge
+
+// White-box tests for the reclamation of [exchangeRouting.timedDeadlines].
+// A TimedRequest whose follow-up Write / Invoke never arrives — the
+// datagram is lost on Wi-Fi, the controller app is backgrounded, the
+// controller reboots — leaves the deadline behind. Consumption alone
+// therefore cannot bound the table: without the expiry sweep and the
+// session-teardown drop the map grows for the daemon's whole uptime,
+// and a peer that opens exchanges and stops after the TimedRequest can
+// drive it there deliberately.
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/mdns"
+	"thingfabric.dev/go-fabric/transport/message"
+	"thingfabric.dev/go-fabric/transport/mrp"
+)
+
+// timedDeadlineCount reports how many entries the table currently holds.
+func timedDeadlineCount(r *exchangeRouting) int {
+	n := 0
+	r.timedDeadlines.Range(func(_, _ any) bool {
+		n++
+		return true
+	})
+	return n
+}
+
+// hasTimedDeadline reports whether the table holds an entry for key.
+func hasTimedDeadline(r *exchangeRouting, key timedKey) bool {
+	_, ok := r.timedDeadlines.Load(key)
+	return ok
+}
+
+// TestDispatchTimedRequest_ReclaimsExpiredDeadlines drives a real
+// TimedRequest datagram through [Bridge.dispatch] and asserts the
+// registration path reclaims deadlines that can no longer be consumed.
+// The abandoned entries of aborted interactions are the ordinary case;
+// only an expiry pass ever removes them.
+func TestDispatchTimedRequest_ReclaimsExpiredDeadlines(t *testing.T) {
+	t.Parallel()
+	inBubble(t, func(t *testing.T) {
+		b, nw := newStartedBridgeNet(t)
+		b.AttachAckTracker(mrp.NewAckTracker(50 * time.Millisecond))
+
+		abandoned := timedKey{sessionID: 11, exchangeID: 1}
+		inFlight := timedKey{sessionID: 12, exchangeID: 2}
+		b.routing.timedDeadlines.Store(abandoned, time.Now().Add(-time.Minute))
+		b.routing.timedDeadlines.Store(inFlight, time.Now().Add(30*time.Second))
+
+		peerConn := memPeer(t, nw)
+		peerAddr := peerConn.UDPAddr()
+
+		buf := secureTestDatagram(t, b, buildProtocolHeader(im.InteractionModelProtocolID, im.OpcodeTimedRequest),
+			encodeReliabilityTestTimedRequest(t, 5000),
+		)
+		if err := b.dispatch(context.Background(), buf, peerAddr); err != nil {
+			t.Fatalf("dispatch(TimedRequest): %v", err)
+		}
+
+		if hasTimedDeadline(&b.routing, abandoned) {
+			t.Error("expired deadline of an aborted interaction survived the sweep")
+		}
+		if !hasTimedDeadline(&b.routing, inFlight) {
+			t.Error("live deadline was swept — a legitimate timed Write/Invoke would be rejected with TIMEOUT")
+		}
+		// The dispatched request must still have registered its own
+		// deadline: the sweep may never eat the entry it was called for.
+		if got := timedDeadlineCount(&b.routing); got != 2 {
+			t.Errorf("timedDeadlines holds %d entries, want 2 (the live one + the freshly dispatched one)", got)
+		}
+	})
+}
+
+// TestBridgeStart_AckPumpReclaimsExpiredTimedDeadlines pins the idle
+// path: a peer that stops sending altogether never triggers the
+// registration-site sweep, so the periodic pump the bridge spawns in
+// [Bridge.Start] has to do it.
+func TestBridgeStart_AckPumpReclaimsExpiredTimedDeadlines(t *testing.T) {
+	t.Parallel()
+	inBubble(t, func(t *testing.T) {
+		abandoned := timedKey{sessionID: 21, exchangeID: 3}
+		b := startOn(t, newTestNet(), wbEmptySnapshotter, mdns.NewNoop(), Config{Listen: "127.0.0.1:0"}, func(b *Bridge) {
+			// The pump goroutine only runs when a tracker is wired before
+			// Start, exactly as the daemon wires it.
+			b.AttachAckTracker(mrp.NewAckTracker(50 * time.Millisecond))
+			b.routing.timedDeadlines.Store(abandoned, time.Now().Add(-time.Minute))
+		})
+
+		settle(t, "the idle sweep of the expired deadline", func() bool { return !hasTimedDeadline(&b.routing, abandoned) })
+	})
+}
+
+// TestInboundCloseSessionStatusReport_DropsTimedDeadlines pins the
+// teardown half: every exchange dies with its session, so the deadlines
+// it registered can never be consumed. Without the drop a peer that
+// rotates sessions accumulates entries far faster than the expiry sweep
+// reclaims them.
+func TestInboundCloseSessionStatusReport_DropsTimedDeadlines(t *testing.T) {
+	t.Parallel()
+	inBubble(t, func(t *testing.T) {
+		b := newStartedBridge(t)
+		b.AttachSessionRegistry(&fakeSessionRegistry{})
+
+		closing := timedKey{sessionID: 9, exchangeID: 4}
+		surviving := timedKey{sessionID: 10, exchangeID: 4}
+		b.routing.timedDeadlines.Store(closing, time.Now().Add(30*time.Second))
+		b.routing.timedDeadlines.Store(surviving, time.Now().Add(30*time.Second))
+
+		hdr := &message.Header{SessionID: 9, MessageCounter: 1}
+		proto := scProto(mrp.SCOpcodeStatusReport, 5, false, 0)
+		if err := b.dispatchSecureChannel(loopbackSrc(), hdr, proto, closeSessionStatusReportBody()); err != nil {
+			t.Fatalf("dispatchSecureChannel(CloseSession): %v", err)
+		}
+
+		if hasTimedDeadline(&b.routing, closing) {
+			t.Error("closed session's timed deadline survived the teardown")
+		}
+		if !hasTimedDeadline(&b.routing, surviving) {
+			t.Error("another session's timed deadline was dropped — the drop must be session-scoped")
+		}
+	})
+}

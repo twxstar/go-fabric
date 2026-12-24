@@ -1,0 +1,439 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package mattercert
+
+// A port of matter.js packages/protocol/test/certificate/CertificatesTest.ts at
+// db91886c: TLV → TBS DER encoding, chain verification, CAT limits, ICAC
+// decoding and the operational TLV size limit, on the CERTIFICATE_SETS of
+// TestCertificates.ts.
+
+import (
+	"bytes"
+	"encoding/hex"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"thingfabric.dev/go-fabric/datatype"
+)
+
+// certificatesSet is one entry of TestCertificates.ts CERTIFICATE_SETS; an
+// empty field is a certificate (or its ASN1) the set does not carry.
+type certificatesSet struct {
+	name     string
+	rootTLV  string
+	rootASN1 string
+	icacTLV  string
+	icacASN1 string
+	nocTLV   string
+	nocASN1  string
+}
+
+func certificatesHex(t *testing.T, s string) []byte {
+	t.Helper()
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		t.Fatalf("hex: %v", err)
+	}
+	return b
+}
+
+func certificatesDecode(t *testing.T, s string) *Certificate {
+	t.Helper()
+	c, err := Decode(certificatesHex(t, s))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	return c
+}
+
+func certificatesSetByName(t *testing.T, name string) certificatesSet {
+	t.Helper()
+	for _, s := range certificatesSets {
+		if s.name == name {
+			return s
+		}
+	}
+	t.Fatalf("no certificate set %q", name)
+	return certificatesSet{}
+}
+
+// TestCertificatesGeneratesTheCorrectASN1Bytes is the describe "generates
+// the correct ASN1 bytes" (CertificatesTest.ts:81): Rcac/Icac/Noc.fromTlv
+// then asUnsignedDer is TBSToDER over the decoded TLV.
+func TestCertificatesGeneratesTheCorrectASN1Bytes(t *testing.T) {
+	for _, set := range certificatesSets {
+		t.Run("generates the correct ASN1 bytes for "+set.name, func(t *testing.T) {
+			for _, c := range []struct{ it, tlv, asn1 string }{
+				{"encode root certificate", set.rootTLV, set.rootASN1},
+				{"encode intermediate certificate", set.icacTLV, set.icacASN1},
+				{"encode operational certificate", set.nocTLV, set.nocASN1},
+			} {
+				if c.tlv == "" || c.asn1 == "" {
+					continue
+				}
+				t.Run(c.it, func(t *testing.T) {
+					got, err := TBSToDER(certificatesDecode(t, c.tlv))
+					if err != nil {
+						t.Fatalf("TBSToDER: %v", err)
+					}
+					if hex.EncodeToString(got) != c.asn1 {
+						t.Fatalf("TBS DER\n got %x\nwant %s", got, c.asn1)
+					}
+				})
+			}
+		})
+	}
+}
+
+// TestCertificatesVerifiesCertificates is the describe "verifies
+// certificates" (CertificatesTest.ts:341). Rcac.verify is ValidateRCAC; a
+// NOC chain is Verifier.Verify. Go verifies an ICAC only as
+// a NOC's issuer, so "verify intermediate certificate via ROOT" checks the
+// ICAC's signature against the root key, the step Icac.verify ends with.
+// The fabricId cases mutate the decoded ICAC in memory as matter.js mutates
+// icac.cert and run the ICAC predicate (checkICACShape) plus the NOC's
+// signature check against its issuer, the two steps Noc.verify takes with
+// the ICAC's fabric id.
+func TestCertificatesVerifiesCertificates(t *testing.T) {
+	for _, set := range certificatesSets {
+		t.Run("verify certificates for "+set.name, func(t *testing.T) {
+			t.Run("verify root certificate", func(t *testing.T) {
+				if err := ValidateRCAC(certificatesDecode(t, set.rootTLV)); err != nil {
+					t.Fatalf("ValidateRCAC: %v", err)
+				}
+			})
+			root := certificatesDecode(t, set.rootTLV)
+			rootKey, err := root.PublicKeyECDSA()
+			if err != nil {
+				t.Fatalf("root key: %v", err)
+			}
+			v, err := NewVerifier(root.PublicKey)
+			if err != nil {
+				t.Fatalf("NewVerifier: %v", err)
+			}
+			if set.icacTLV == "" {
+				t.Run("verify operational certificate via ROOT only", func(t *testing.T) {
+					if _, err := v.Verify(certificatesHex(t, set.nocTLV), nil); err != nil {
+						t.Fatalf("Verify: %v", err)
+					}
+				})
+				return
+			}
+			t.Run("verify intermediate certificate via ROOT", func(t *testing.T) {
+				icac := certificatesDecode(t, set.icacTLV)
+				if !icac.IsICA() {
+					t.Fatal("ICAC does not decode as an ICAC")
+				}
+				if err := VerifySignature(icac, rootKey); err != nil {
+					t.Fatalf("ICAC signature against the root: %v", err)
+				}
+			})
+			t.Run("verify operational certificate via ICAC and ROOT", func(t *testing.T) {
+				if _, err := v.Verify(certificatesHex(t, set.nocTLV), certificatesHex(t, set.icacTLV)); err != nil {
+					t.Fatalf("Verify: %v", err)
+				}
+			})
+			// nocIssuerKey is Noc.verify's issuer choice (Noc.ts:170-186):
+			// the certificate whose subjectKeyIdentifier the NOC's
+			// authorityKeyIdentifier names.
+			nocIssuerKey := func(t *testing.T, icac, noc *Certificate) {
+				t.Helper()
+				issuer := rootKey
+				if bytes.Equal(noc.Extensions.AuthorityKeyID, icac.Extensions.SubjectKeyID) {
+					if issuer, err = icac.PublicKeyECDSA(); err != nil {
+						t.Fatalf("ICAC key: %v", err)
+					}
+				}
+				if err := VerifySignature(noc, issuer); err != nil {
+					t.Fatalf("NOC signature: %v", err)
+				}
+			}
+			t.Run("verify operational certificate via ICAC and ROOT with fabricId in ica matching", func(t *testing.T) {
+				icac, noc := certificatesDecode(t, set.icacTLV), certificatesDecode(t, set.nocTLV)
+				icac.Subject.HasFabricID, icac.Subject.MatterFabricID = true, noc.Subject.MatterFabricID
+				if err := checkICACShape(icac, noc); err != nil {
+					t.Fatalf("checkICACShape: %v", err)
+				}
+				nocIssuerKey(t, icac, noc)
+			})
+			t.Run("verify operational certificate via ICAC and ROOT with fabricId in ica not matching", func(t *testing.T) {
+				icac, noc := certificatesDecode(t, set.icacTLV), certificatesDecode(t, set.nocTLV)
+				icac.Subject.HasFabricID, icac.Subject.MatterFabricID = true, noc.Subject.MatterFabricID+1
+				err := checkICACShape(icac, noc)
+				if !errors.Is(err, ErrChainBroken) || !strings.Contains(err.Error(), "does not match") {
+					t.Fatalf("checkICACShape = %v, want the fabric id mismatch", err)
+				}
+			})
+		})
+	}
+}
+
+// TestCertificatesSpecialNocEncodingCases is the describe "special Noc
+// encoding cases" (CertificatesTest.ts:442). matter.js refuses more than
+// three or duplicate CATs when encoding (CaseAuthenticatedTag
+// validateNocTagList); Go never encodes a NOC it receives and refuses the
+// same lists in Certificate.CheckCASEAuthTags, which AddNOC and UpdateNOC
+// run after the decode and the NOC predicate (checkNOCShape) runs in the
+// chain verification.
+func TestCertificatesSpecialNocEncodingCases(t *testing.T) {
+	general := certificatesSetByName(t, "General Test Certificates")
+	withCATs := func(t *testing.T, cats ...uint32) *Certificate {
+		t.Helper()
+		noc := certificatesDecode(t, general.nocTLV)
+		// The spread {...subject, caseAuthenticatedTags} keeps the
+		// subject's key order and appends the tags (CertificatesTest.ts:494).
+		noc.Subject.Order = slices.DeleteFunc(noc.Subject.Order, func(tag uint8) bool { return tag == dnTagMatterCASEAuth })
+		for range cats {
+			noc.Subject.Order = append(noc.Subject.Order, dnTagMatterCASEAuth)
+		}
+		noc.Subject.CASEAuthTags = cats
+		return noc
+	}
+	t.Run("generates the correct ASN1 bytes with three different CASE Authenticated Tags", func(t *testing.T) {
+		got, err := TBSToDER(withCATs(t, 0x12345678, 0x56789012, 0x90123456))
+		if err != nil {
+			t.Fatalf("TBSToDER: %v", err)
+		}
+		if hex.EncodeToString(got) != certificatesNOCCATASN1 {
+			t.Fatalf("TBS DER\n got %x\nwant %s", got, certificatesNOCCATASN1)
+		}
+	})
+	t.Run("throws error if more then 3 tags are provided", func(t *testing.T) {
+		c := withCATs(t, 0x12345678, 0x56789012, 0x90123456, 0x12345678)
+		for name, err := range map[string]error{"CheckCASEAuthTags": c.CheckCASEAuthTags(), "checkNOCShape": checkNOCShape(c)} {
+			if !errors.Is(err, ErrMalformed) || !strings.Contains(err.Error(), "4 CATs") {
+				t.Errorf("%s = %v, want too many CATs (4)", name, err)
+			}
+		}
+	})
+	t.Run("throws error if tags contain duplicate identifier values", func(t *testing.T) {
+		c := withCATs(t, 0x12345678, 0x56789012, 0x12341234)
+		for name, err := range map[string]error{"CheckCASEAuthTags": c.CheckCASEAuthTags(), "checkNOCShape": checkNOCShape(c)} {
+			if !errors.Is(err, ErrMalformed) || !strings.Contains(err.Error(), "appears twice") {
+				t.Errorf("%s = %v, want a duplicate CAT identifier", name, err)
+			}
+		}
+	})
+}
+
+// TestCertificatesDecodeicacificate is the describe "decodeicacificate"
+// (CertificatesTest.ts:543): every field of the specification ICAC.
+func TestCertificatesDecodeicacificate(t *testing.T) {
+	t.Run("decodes a correct ICAC cert", func(t *testing.T) {
+		c := certificatesDecode(t, certificatesSetByName(t, "Matter 1.2 Specification Certificates").icacTLV)
+		want := struct {
+			serial, pub, ski, aki, sig []byte
+		}{
+			serial: []byte{45, 180, 68, 133, 86, 65, 174, 223},
+			pub: []byte{
+				4, 197, 208, 134, 27, 184, 249, 12, 64, 92, 18, 49, 78, 76, 94, 190, 234, 147, 159, 114, 119, 75,
+				204, 51, 35, 158, 47, 89, 246, 244, 106, 248, 220, 125, 70, 130, 160, 227, 204, 198, 70, 230, 223,
+				41, 234, 134, 191, 86, 42, 231, 32, 168, 152, 51, 125, 56, 63, 50, 192, 160, 158, 65, 96, 25, 234,
+			},
+			ski: []byte{83, 82, 215, 5, 158, 156, 21, 165, 8, 144, 104, 98, 134, 72, 1, 162, 159, 31, 65, 211},
+			aki: []byte{19, 175, 129, 171, 55, 55, 75, 46, 210, 169, 100, 155, 18, 183, 163, 164, 40, 126, 21, 29},
+			sig: []byte{
+				132, 26, 6, 212, 59, 94, 159, 236, 210, 78, 135, 177, 36, 78, 181, 28, 106, 44, 242, 13, 155, 94,
+				107, 160, 127, 17, 230, 0, 47, 126, 12, 163, 78, 50, 166, 2, 195, 96, 157, 0, 146, 211, 72, 189,
+				189, 25, 138, 17, 70, 70, 189, 65, 207, 16, 55, 131, 100, 26, 226, 94, 63, 35, 253, 38,
+			},
+		}
+		switch {
+		case !bytes.Equal(c.SerialNumber, want.serial):
+			t.Errorf("serialNumber = %x", c.SerialNumber)
+		case c.SignatureAlgorithm != 1 || c.PublicKeyAlgorithm != 1 || c.EllipticCurveID != 1:
+			t.Errorf("algorithms = %d/%d/%d, want 1/1/1", c.SignatureAlgorithm, c.PublicKeyAlgorithm, c.EllipticCurveID)
+		case c.NotBefore != 656087023 || c.NotAfter != 1287239022:
+			t.Errorf("validity = %d..%d", c.NotBefore, c.NotAfter)
+		case !bytes.Equal(c.PublicKey, want.pub):
+			t.Errorf("ellipticCurvePublicKey = %x", c.PublicKey)
+		case !bytes.Equal(c.Signature, want.sig):
+			t.Errorf("signature = %x", c.Signature)
+		}
+		// issuer: { rcacId: 14612714909889200129 } and nothing else.
+		if is := c.Issuer; !is.HasRCACID || is.MatterRCACID != 14612714909889200129 ||
+			is.HasICACID || is.HasNodeID || is.HasFabricID || len(is.CASEAuthTags) != 0 {
+			t.Errorf("issuer = %+v", is)
+		}
+		// subject: { icacId: 14612714909889200131 } and nothing else.
+		if s := c.Subject; !s.HasICACID || s.MatterICACID != 14612714909889200131 ||
+			s.HasRCACID || s.HasNodeID || s.HasFabricID || len(s.CASEAuthTags) != 0 {
+			t.Errorf("subject = %+v", s)
+		}
+		ext := c.Extensions
+		switch {
+		case !ext.HasBasicConstraints || !ext.BasicConstraintsIsCA || ext.BasicConstraintsHasPathLen:
+			t.Errorf("basicConstraints = %+v, want { isCa: true }", ext)
+		case !ext.HasKeyUsage || ext.KeyUsage != KeyUsageKeyCertSign|keyUsageCRLSign:
+			t.Errorf("keyUsage = %#04x, want keyCertSign|cRLSign", ext.KeyUsage)
+		case ext.HasExtendedKeyUsage || len(ext.FutureExtensions) != 0:
+			t.Errorf("unexpected extensions: %+v", ext)
+		case !bytes.Equal(ext.SubjectKeyID, want.ski):
+			t.Errorf("subjectKeyIdentifier = %x", ext.SubjectKeyID)
+		case !bytes.Equal(ext.AuthorityKeyID, want.aki):
+			t.Errorf("authorityKeyIdentifier = %x", ext.AuthorityKeyID)
+		}
+	})
+}
+
+// TestCertificatesOperationalCertDecodeSizeLimits is the describe
+// "operational cert decode size limits (§6.1.3)" (CertificatesTest.ts:679).
+// Noc/Rcac/Icac/Vvsc.fromTlv are the one Decode in Go.
+func TestCertificatesOperationalCertDecodeSizeLimits(t *testing.T) {
+	t.Run("rejects a Matter-TLV operational cert larger than 400 bytes", func(t *testing.T) {
+		_, err := Decode(make([]byte, 401))
+		if err == nil || !strings.Contains(err.Error(), "400") {
+			t.Fatalf("Decode(401 bytes) = %v, want the 400-byte limit", err)
+		}
+	})
+}
+
+// The fixtures below are TestCertificates.ts at db91886c, verbatim:
+// CERTIFICATE_SETS (:9-197) and TEST_NOC_CERT_CAT_ASN1 (:199).
+
+var certificatesSets = []certificatesSet{
+	{
+		name:     "General Test Certificates",
+		rootTLV:  "153001010024020137032414001826048012542826058015203b37062414001824070124080130094104d89eb7e3f3226d0918f4b85832457bb9981bca7aaef58c18fb5ec07525e472b2bd1617fb75ee41bd388f94ae6a6070efc896777516a5c54aff74ec0804cdde9d370a3501290118240260300414e766069362d7e35b79687161644d222bdde93a68300514e766069362d7e35b79687161644d222bdde93a6818300b404e8fb06526f0332b3e928166864a6d29cade53fb5b8918a6d134d0994bf1ae6dce6762dcba99e80e96249d2f1ccedb336b26990f935dba5a0b9e5b4c9e5d1d8f18",
+		rootASN1: "3082013ca003020102020100300a06082a8648ce3d04030230223120301e060a2b0601040182a27c01040c1030303030303030303030303030303030301e170d3231303631303030303030305a170d3331303630383030303030305a30223120301e060a2b0601040182a27c01040c10303030303030303030303030303030303059301306072a8648ce3d020106082a8648ce3d03010703420004d89eb7e3f3226d0918f4b85832457bb9981bca7aaef58c18fb5ec07525e472b2bd1617fb75ee41bd388f94ae6a6070efc896777516a5c54aff74ec0804cdde9da3633061300f0603551d130101ff040530030101ff300e0603551d0f0101ff040403020106301d0603551d0e04160414e766069362d7e35b79687161644d222bdde93a68301f0603551d23041830168014e766069362d7e35b79687161644d222bdde93a68",
+		nocTLV:   "153001010124020137032414001826048012542826058015203b37062415012411da1824070124080130094104e0bf14a052dd7ab08d485e20570c6e6ac6fbb99513d3aacd66808c722941ae0538e9323ec89f39228bd228270f1716539cecc64e62b26c58c3355d68935d87b2370a350128011824020136030402040118300414c524e05cad04a826ecda84501766732b5f181354300514e766069362d7e35b79687161644d222bdde93a6818300b40aca27ff4b68e81168295b85753e128226ec3d7b35916be9b32f4311bb4eb39a3b9e5583c8d762be1e9332647d61088bb057b6844892654c97624797d0390c9c318",
+		nocASN1:  "3082017fa003020102020101300a06082a8648ce3d04030230223120301e060a2b0601040182a27c01040c1030303030303030303030303030303030301e170d3231303631303030303030305a170d3331303630383030303030305a30443120301e060a2b0601040182a27c01050c10303030303030303030303030303030313120301e060a2b0601040182a27c01010c10303030303030303030303030303044413059301306072a8648ce3d020106082a8648ce3d03010703420004e0bf14a052dd7ab08d485e20570c6e6ac6fbb99513d3aacd66808c722941ae0538e9323ec89f39228bd228270f1716539cecc64e62b26c58c3355d68935d87b2a38183308180300c0603551d130101ff04023000300e0603551d0f0101ff04040302078030200603551d250101ff0416301406082b0601050507030206082b06010505070301301d0603551d0e04160414c524e05cad04a826ecda84501766732b5f181354301f0603551d23041830168014e766069362d7e35b79687161644d222bdde93a68",
+	},
+	{
+		name:     "Matter 1.2 Specification Certificates",
+		rootTLV:  "1530010859eaa632947f541c2402013703271401000000cacacaca182604ef171b2726056eb5b94c3706271401000000cacacaca18240701240801300941041353a3b3ef1da708c4908048014e407d5990ce22bc4eb33e9a5acb25a85603eba6dcd8213666a4e44f5aca13eb767fafa7dcdddc33411f82a30b543dd1d24ba8370a350129011824026030041413af81ab37374b2ed2a9649b12b7a3a4287e151d30051413af81ab37374b2ed2a9649b12b7a3a4287e151d18300b40458164466c8f195abc0abb7c6cb5a27a83f41d37f8d53beec520abd2a0da0509b8a7c25c042e30cf64dc30fe334e120019664e515049134f5781238444fc753118",
+		rootASN1: "30820143a003020102020859eaa632947f541c300a06082a8648ce3d04030230223120301e060a2b0601040182a27c01040c1043414341434143413030303030303031301e170d3230313031353134323334335a170d3430313031353134323334325a30223120301e060a2b0601040182a27c01040c10434143414341434130303030303030313059301306072a8648ce3d020106082a8648ce3d030107034200041353a3b3ef1da708c4908048014e407d5990ce22bc4eb33e9a5acb25a85603eba6dcd8213666a4e44f5aca13eb767fafa7dcdddc33411f82a30b543dd1d24ba8a3633061300f0603551d130101ff040530030101ff300e0603551d0f0101ff040403020106301d0603551d0e0416041413af81ab37374b2ed2a9649b12b7a3a4287e151d301f0603551d2304183016801413af81ab37374b2ed2a9649b12b7a3a4287e151d",
+		icacTLV:  "153001082db444855641aedf2402013703271401000000cacacaca182604ef171b2726056eb5b94c3706271303000000cacacaca1824070124080130094104c5d0861bb8f90c405c12314e4c5ebeea939f72774bcc33239e2f59f6f46af8dc7d4682a0e3ccc646e6df29ea86bf562ae720a898337d383f32c0a09e416019ea370a35012901182402603004145352d7059e9c15a508906862864801a29f1f41d330051413af81ab37374b2ed2a9649b12b7a3a4287e151d18300b40841a06d43b5e9fecd24e87b1244eb51c6a2cf20d9b5e6ba07f11e6002f7e0ca34e32a602c3609d0092d348bdbd198a114646bd41cf103783641ae25e3f23fd2618",
+		nocTLV:   "153001083efcff1702b9a17a2402013703271303000000cacacaca182604ef171b2726056eb5b94c3706271101000100dededede27151d0000000000b0fa18240701240801300941049a2a216fb39dd6b6fa211b835c89e3e6afb66c14f75831954f9ff4f7a3f0112c8a0d8eaf29c653294d48eee0708a032cca39393c3a7b46f181aea078fead8383370a3501280118240201360304020401183004149f55a26b7e4303e60883e913bf94f4fb5e2a61613005145352d7059e9c15a508906862864801a29f1f41d318300b407955c202630b4ba4d5912526322fdf28f89edfe5af9c0e572bd8a14aaabb4d12b83ca17c7b05fb164b77d79c529613316bcfd17895e4b2a4f2404b981732715918",
+	},
+	{
+		name:     "Apple Certificates",
+		rootTLV:  "15300101002402013703271447345acbc31be2c2241502182604a24f012b2405003706271447345acbc31be2c224150218240701240801300941047f7bd2a28eaa181abd4118140037c6354c834cf74909dc138f9db212e609d0eeec47af344f0701c395e3ef4b5a5454c7664ddb3d3c0f8b08920f9580b31c7e7a370a35012901182402603004144b1c9982934b8bd2e6b3c407d3611db976e50e733005144b1c9982934b8bd2e6b3c407d3611db976e50e7318300b40695aabe01d624cc0a156f7d9fefea67a28257c789f16d232564c4d6d5614f89d1403249522b317c244ddfa6b7eb335496d1e0aa3f8614e1307cb855c0d1036f518",
+		rootASN1: "30820182a003020102020100300a06082a8648ce3d04030230443120301e060a2b0601040182a27c01040c10433245323142433343423541333434373120301e060a2b0601040182a27c01050c10303030303030303030303030303030323020170d3232313131313138323333305a180f39393939313233313233353935395a30443120301e060a2b0601040182a27c01040c10433245323142433343423541333434373120301e060a2b0601040182a27c01050c10303030303030303030303030303030323059301306072a8648ce3d020106082a8648ce3d030107034200047f7bd2a28eaa181abd4118140037c6354c834cf74909dc138f9db212e609d0eeec47af344f0701c395e3ef4b5a5454c7664ddb3d3c0f8b08920f9580b31c7e7aa3633061300f0603551d130101ff040530030101ff300e0603551d0f0101ff040403020106301d0603551d0e041604144b1c9982934b8bd2e6b3c407d3611db976e50e73301f0603551d230418301680144b1c9982934b8bd2e6b3c407d3611db976e50e73",
+		nocTLV:   "15300101012402013703271447345acbc31be2c224150218260467a8aa2d24050037062415022611fb9e0963182407012408013009410418c41fcfc6ea1144975f5ae9677252f7b9ef82e6ef185be07095c699dd0f4487668efc61a9ccc09e1d5f7465f2d547e0b8edaf550d40b86f40fde25231e06b19370a350128011824020136030402040118300414f367d7c6dde5a2c92bed2a2493a858946ce1af773005144b1c9982934b8bd2e6b3c407d3611db976e50e7318300b400525a0ad8e4ee840108c4250d5a7c4bf8ac442ffe4b3199e2ce84ececf14efb65c1fe14b5606a3be85a93f76133e96f4905a143e7c4c0f07ec7c94ead32d832918",
+		nocASN1:  "308201a3a003020102020101300a06082a8648ce3d04030230443120301e060a2b0601040182a27c01040c10433245323142433343423541333434373120301e060a2b0601040182a27c01050c10303030303030303030303030303030323020170d3234303431313133353535315a180f39393939313233313233353935395a30443120301e060a2b0601040182a27c01050c10303030303030303030303030303030323120301e060a2b0601040182a27c01010c10303030303030303036333039394546423059301306072a8648ce3d020106082a8648ce3d0301070342000418c41fcfc6ea1144975f5ae9677252f7b9ef82e6ef185be07095c699dd0f4487668efc61a9ccc09e1d5f7465f2d547e0b8edaf550d40b86f40fde25231e06b19a38183308180300c0603551d130101ff04023000300e0603551d0f0101ff04040302078030200603551d250101ff0416301406082b0601050507030206082b06010505070301301d0603551d0e04160414f367d7c6dde5a2c92bed2a2493a858946ce1af77301f0603551d230418301680144b1c9982934b8bd2e6b3c407d3611db976e50e73",
+	},
+	{
+		name:     "Google Certificates",
+		rootTLV:  "153001010124020137032c840255532c0706476f6f676c652c010b4d617474657220526f6f74271401000000feffffff1826047fd2432926057f945be537062c840255532c0706476f6f676c652c010b4d617474657220526f6f74271401000000feffffff18240701240801300941045b37df6549c20dc8d722a6b8acb660a8a764ce7baf6c6c224f7ee84349684ad7d809ff650033d1527dcf1fbaac6a9c3ad8b41edac909f7b5c760fd542c892375370a350129012402011824026030041472c201f7571913b348ca00ca7b45f4774668c97e30051472c201f7571913b348ca00ca7b45f4774668c97e18300b4065164b166adff18c15610a8ce91bd703e9c1f677b711ce133505152df0da15111675ac5591cee786851cdd9efdad296674bebcb2a3a3209bcde7b309db552c6f18",
+		rootASN1: "308201a9a003020102020101300a06082a8648ce3d0403023056310b3009060355040613025553310f300d060355040a0c06476f6f676c653114301206035504030c0b4d617474657220526f6f743120301e060a2b0601040182a27c01040c10464646464646464530303030303030313020170d3231313230383230333035355a180f32313231313230383230333035355a3056310b3009060355040613025553310f300d060355040a0c06476f6f676c653114301206035504030c0b4d617474657220526f6f743120301e060a2b0601040182a27c01040c10464646464646464530303030303030313059301306072a8648ce3d020106082a8648ce3d030107034200045b37df6549c20dc8d722a6b8acb660a8a764ce7baf6c6c224f7ee84349684ad7d809ff650033d1527dcf1fbaac6a9c3ad8b41edac909f7b5c760fd542c892375a366306430120603551d130101ff040830060101ff020101300e0603551d0f0101ff040403020106301d0603551d0e0416041472c201f7571913b348ca00ca7b45f4774668c97e301f0603551d2304183016801472c201f7571913b348ca00ca7b45f4774668c97e",
+		icacTLV:  "153001010224020137032c840255532c0706476f6f676c652c010b4d617474657220526f6f74271401000000feffffff18260440d34329260540955be537062c840255532c0706476f6f676c652c010f4d61747465722075732d6561737431271302000000feffffff1824070124080130094104edb9dce05aaa200d89535964b9ee05e874a3f9cd4665dd7905879864efb091b8b485ab54cfc31de20b1c2d91f78786468ac00c24a13423e5a31b1eae6b0a93c6370a350129012402001824026030041481420662831a8a83e7247bff47de6cdb19883a2930051472c201f7571913b348ca00ca7b45f4774668c97e18300b4008767394a59c29729a7464f3bf42e2e4d343ff13f90d7aa94eb5aa9cfb67c202356fb5aa0af4fc478117893421f0c5779ea882abd650fa18c168246bfc0e13a218",
+		nocTLV:   "15300110654729dfcf6ab005b8901c7593f93f8a24020137032c840255532c0706476f6f676c652c010f4d61747465722075732d6561737431271302000000feffffff18260482f8ae2d260587fe465337062715b9e72b6ced77cd162611f17e706d1824070124080130094104767d4bdbf3dce10d6312ce84b47f952cf6c7cb8bb86a38c734106e03b2ea266a3ac79dae78d77e43629b8b436104098323cceb75dd852ef1cdbc10ed6d952f45370a350128011824020136030402040118300414880f043201b38f86b50122b895b51e8fdee1993b30051481420662831a8a83e7247bff47de6cdb19883a2918300b40ec916ed127f2f11edc95f90e2793ae30e130dac46c5bfa84ce44771e5c16801d6d94b78dfdf0c87d532cc3f15d6872bb294c78403058952908be376303249b7f18",
+	},
+	{
+		name:     "Amazon Certificates",
+		rootTLV:  "15300111008f7e89d8d67b0aecdeae6d212deaa3b724020137032714d894477fd1553601182604537ac72a2605e378cd5937062714d894477fd15536011824070124080130094104047302d8c1c429049055346a31cf2c7e62d7266a3ddeb60a854810d9a8d3ed50a2e90bb5f1fad51b29b727c153946b64718ae2422ea10dfc9b7db0cbc48164d4370a3501290118300414c6e675219d6a1ebb8e664f86d80fe11c3758b859240261300514c6e675219d6a1ebb8e664f86d80fe11c3758b85918300b40092a586ace30018a5fa614cca2c2b23c58ab6c75dc8e759f95a7ba13db97d84043b532505e0cf61c187d29c00f56f90a4952dfb195163d49bbb1f5402e52ad9818",
+		rootASN1: "3082014ca0030201020211008f7e89d8d67b0aecdeae6d212deaa3b7300a06082a8648ce3d04030230223120301e060a2b0601040182a27c01040c1030313336353544313746343739344438301e170d3232303932383231333431315a170d3437303932383232333431315a30223120301e060a2b0601040182a27c01040c10303133363535443137463437393444383059301306072a8648ce3d020106082a8648ce3d03010703420004047302d8c1c429049055346a31cf2c7e62d7266a3ddeb60a854810d9a8d3ed50a2e90bb5f1fad51b29b727c153946b64718ae2422ea10dfc9b7db0cbc48164d4a3633061300f0603551d130101ff040530030101ff301d0603551d0e04160414c6e675219d6a1ebb8e664f86d80fe11c3758b859300e0603551d0f0101ff040403020186301f0603551d23041830168014c6e675219d6a1ebb8e664f86d80fe11c3758b859",
+		icacTLV:  "1530011100a95aa1823a32582162f4b4116ea2561e24020137032714d894477fd1553601182604bd1e622d26054d7799493706271359cb602434233d1118240701240801300941044c47c47148c7c049120c92db2edefd7dd86db7ac6425ecaa8aecebf1143c384dcaa83a542e1d0d54487fb6cc7a0ae8c94442fe02d30acc8968808303d1a7092a370a3501290124020018300514c6e675219d6a1ebb8e664f86d80fe11c3758b859300414b1b4a84c6e069ff49099126e2074a554fe55d31e24026118300b4073d3fb9c4cf4ba22fffb4d9d4248be968646374cdfd8a79bf108379b74f7d1cf2569473ffc606e86ad301148ec964453e97c9a8b41f33588e97f5864162b7ad518",
+		nocTLV:   "1530011100e2c7907d7c0ee8ca124370ceffb76fab2402013703271359cb602434233d1118260484e0ae2d260594f17a403706271522c119b02919a7002711f0155fc7aaf2f90218240701240801300941042f38b38e61fdd92077517638cfb7419448d418945ea0acc5fe5b09deae368cc1d840b2f383b6383f79c1f5c61d96929325e26c9d7e186267606398c8b2bba243370a3501280118300514b1b4a84c6e069ff49099126e2074a554fe55d31e300414aedfdbe5ae9ea1c1283977a8f11303abafbe67162402013603040204011818300b40c4ef43d01ed60d8a859ca73632aee482a3941a0f321e62590efbc8c7576af3d2e9ae1414de910f5983613cad8eff1a259f01f87af1d339f8962aa40e7f3672fc18",
+		nocASN1:  "3082018fa003020102021100e2c7907d7c0ee8ca124370ceffb76fab300a06082a8648ce3d04030230223120301e060a2b0601040182a27c01030c1031313344323333343234363043423539301e170d3234303431343138343432305a170d3334303431323139343432305a30443120301e060a2b0601040182a27c01050c10303041373139323942303139433132323120301e060a2b0601040182a27c01010c10303246394632414143373546313546303059301306072a8648ce3d020106082a8648ce3d030107034200042f38b38e61fdd92077517638cfb7419448d418945ea0acc5fe5b09deae368cc1d840b2f383b6383f79c1f5c61d96929325e26c9d7e186267606398c8b2bba243a38183308180300c0603551d130101ff04023000301f0603551d23041830168014b1b4a84c6e069ff49099126e2074a554fe55d31e301d0603551d0e04160414aedfdbe5ae9ea1c1283977a8f11303abafbe6716300e0603551d0f0101ff04040302078030200603551d250101ff0416301406082b0601050507030206082b06010505070301",
+	},
+	{
+		name:     "SmartThings Certificates",
+		rootTLV:  "1530011100e2e22382cf8b0a5d6154721aad16888124020137032714ff5ac811916947d718260414aab32a2605240b1b3437062714ff5ac811916947d7182407012408013009410410d18ee66a35bb151ca6981395bb2b12d0b00705436f565de05636c8aae4a510cc36325f7c5b04286bc914808314f191d19813da78a884a9cca0bf9e4ec040db370a3501290118300414f3776b9803d4cd4c55269ef01bd50beb21152605240261300514f3776b9803d4cd4c55269ef01bd50beb2115260518300b40cf7be64b09641ec320dc30df26a5d873a306f8f75a7ecffe8be5bd55639e0a0f6e8126dc969268d1279ccd71cf112ccc178288c7d81367d0aa28b492a5ca049018",
+		rootASN1: "3082014ca003020102021100e2e22382cf8b0a5d6154721aad168881300a06082a8648ce3d04030230223120301e060a2b0601040182a27c01040c1044373437363939313131433835414646301e170d3232303931333230353233365a170d3237303931333231353233365a30223120301e060a2b0601040182a27c01040c10443734373639393131314338354146463059301306072a8648ce3d020106082a8648ce3d0301070342000410d18ee66a35bb151ca6981395bb2b12d0b00705436f565de05636c8aae4a510cc36325f7c5b04286bc914808314f191d19813da78a884a9cca0bf9e4ec040dba3633061300f0603551d130101ff040530030101ff301d0603551d0e04160414f3776b9803d4cd4c55269ef01bd50beb21152605300e0603551d0f0101ff040403020186301f0603551d23041830168014f3776b9803d4cd4c55269ef01bd50beb21152605",
+		icacTLV:  "153001110090c76c01f23e1a7cc5cbb128f48b886224020137032714ff5ac811916947d7182604c280812d2605230b1b3437062713022dccf7da9b7da11824070124080130094104fbd2352ba2afe25d154609778b87c4c8fcc6c6cb4a672ba65113596df71d0bac22620e8aa27a40630484f0c62749560dad6d6ba800f6246bdfb1d23e3a391a51370a3501290124020018300514f3776b9803d4cd4c55269ef01bd50beb21152605300414c4744f525b764ea5c696073f21fd9deaae67e4ca24026018300b4065ba9477e323bf7496080ba77fc850855bc4082ea600a9fe30608b44caed98eff335a5ebc010f3311edecc8c63b98d9c704216ad6aa5c73f8ff5e1ee456437ef18",
+		nocTLV:   "1530011100f4ba17882d33b60e2451346f61d7760024020137032713022dccf7da9b7da1182604250aaf2d2605b4a4192f3706271179370682516a35082715589b23d28795b7541824070124080130094104256f8cd94f656cc94baca821eaa185b019d7749111927c0ce8711602a782f13e396bc72f7284395b8643d36f7f66b0feeec8f16ca8e89a070cb6495d2d466278370a3501280118300514c4744f525b764ea5c696073f21fd9deaae67e4ca300414b2d4e028daa6113b41ab29b74a1fe27b4c3933612402053603040204011818300b404fc617c32047971feb679b473529110f55cf9f3227da2f9fcc71c29aeded037eabf6800e9a512651b3bb5be3635886dc498ecaa0f955348a85f033b6f52239ac18",
+	},
+	{
+		name:    "Aqara Certificates",
+		rootTLV: "1530011100ecf36825359698ffcbd1b2eed625a8e5240201370326140cd8defe1826046a6be42d26056a2dfce9370626140cd8defe182407012408013009410452b9772c52b9830231bcd2bb35fc2017c5d3b4a67f26b472e39ff75864359e338eb9b7538c997fddfcb904dce7f6fadf2304e419da73aaa128dbc68cd3027651370a3501290118240260300414da13c3f56ad743bcfb48bc36bf4e4f1a94c0fc66300514da13c3f56ad743bcfb48bc36bf4e4f1a94c0fc6618300b4012ca37204112e59579c93e5200c501bc393720d1f4287d4f9f8af9a81ce07fd73cdd2720a13743dbf628826732ac2e5ae4ce70c9f75345add91f60a37433a3eb18",
+		icacTLV: "1530011100875dc4b63a85697edb04f6cb5d2f836e240201370326140cd8defe1826046a6be42d26056a4cf08b3706261348b645a32715006006fa0180431118240701240801300941046d24695121590334a443b00be577fc913b585d1e69c561423a223a77275f0bd65773ac984d43b53b3716c274a36664521f5db461bc97c1fe27f6600911cf023f370a3501290118240260300414b84f9a86ea3d5e06f2fbe33cabbf183cdd088200300514da13c3f56ad743bcfb48bc36bf4e4f1a94c0fc6618300b403f4768c1cb4cc2bfa4bd7e8c67860af9872108e484a424bb3cbd0f2c1c34f9a299b8f88178d1dea8313d38e67fbfa598bdfa2a7fd2a66afa395a9e28c833f79718",
+		nocTLV:  "15300101012402013703261348b645a32715006006fa01804311182604d936362f260559d4d45437062715006006fa01804311271100e00d93984a8c0126160100010018240701240801300941040cd37d98e6d46389b3b9ab21247104c9c3440f6d293de2e637a06a9eb7d2f253b0317772e1a94f6d8a32ed908403f785a51691305519247cca336287e20abdaa370a350128011824020136030402040118300414b0ed22d460d61cce102a439550a423e52c05b6ae300514b84f9a86ea3d5e06f2fbe33cabbf183cdd08820018300b40039ab41e1efae58476cd8e2fa89c5bfbd9086c7a9b8af3c2608f5971d3f1c792dafdde6ae4027555bd1c2f3715726ad65d9a3f23fec8186c6a17522c4c6c26e218",
+	},
+	{
+		name:    "Ikea Certificates",
+		rootTLV: "153001147643143123dd2b2bc0b4d5a1432d7c072867237e2402013703271405dea6ee49fa19ff271518b7ad39c7662a8c182604fcb4d5302605fcc3d18e3706271405dea6ee49fa19ff271518b7ad39c7662a8c18240701240801300941043cf353241b942ed92b5ebe18a0d7cbb2ae62899f61430598bffc3bfa2325643d473f72110003c08ad6f3942505ee98ada91d52c3b016cbfb6ef8d2cc1dba942c370a3501290118240260300414069d5539ebebd19b98c62a74ef3ed696ece6d75e300514069d5539ebebd19b98c62a74ef3ed696ece6d75e18300b400759d085c5110e1c3a94642567f59182d0709a09be3c213d71d54aa5bb7df13083db241529fe297837d2465f5d699351cbd19c2cf195091c4069a527fca7020c18",
+		nocTLV:  "1530011051a14e57526cbde5f5af41c8af30141f2402013703271405dea6ee49fa19ff271518b7ad39c7662a8c1826043c10d83026053c1fd48e3706271104d69faeb8a84bde271518b7ad39c7662a8c26160100ad5018240701240801300941043617c059c00e678efdbd13d935a3de450856b780d2f2cd6446860a8228c8575205550b8427ef3794a2198cdca6e96dbd2a0dd4d2a75b15d4dc7066b300cf8c1c370a3501280118240201360304010402183004141a7049500d846fe7810224cd285ac28ceb396b80300514069d5539ebebd19b98c62a74ef3ed696ece6d75e18300b40a965c535179731a02789e2d2fd7b5708b852b1e8cfc52854a8d8fa6de0a6eb826f0724063ae5945857fe9d45e959b636f10f2177697c58f6ee87db321efe1db518",
+	},
+	{
+		name:    "LG TV Certificates (21-octet NOC serial)",
+		rootTLV: "153001140aec4c5a5908f3389f06ab8e17cf982824c387392402013703271401000000cacacaca182604fa415b2b26057adc2d3e3706271401000000cacacaca1824070124080130094104d292b337fc72b8f46567c003c04ed8dd63e833b02d1c9a99d6f82359faa7cda262cb430aac92ed6989a9576ba410e753b7bdc8c81bdbc91475e56ff4ff7f36d4370a35012901182402603004147f271b6ffd6d4b3b17d25b8b58683d5cc0c17c6b3005147f271b6ffd6d4b3b17d25b8b58683d5cc0c17c6b18300b40569641f7532edffeca658e53903387d7b5b09fc46cf2b8cf9c3daf9543bc2f8095a5876332f8b0d354b3c7debc61614caa4f20d109d65b92c335e765f78eaf8b18",
+		icacTLV: "153001146f929033dcaca5990c77afed837ba8e3cfed2b272402013703271401000000cacacaca18260447425b2b26054745273e3706271302000000cacacaca1824070124080130094104cb291683ba338dcb9eb1b2313bbe119d161e303c3799427b6bf6061650733661d60dad0246d1f917c2c497ba66f0af03b41ea5989df90c7e0e5e08eed9174c14370a3501290118240260300414d2efd81f491c8b494f927756609a57396faf88d33005147f271b6ffd6d4b3b17d25b8b58683d5cc0c17c6b18300b408ecbcf5de19fd959c86e6010710349cce4001a4bdf173cf2952581bbfdea60982be0fe19495a87790bd9952b55705c2421f017b4507c3f22589efb7b0e9af1f718",
+		nocTLV:  "1530011500b45bef6401de0ad8b822346b797d74ed69199e042402013703271302000000cacacaca182604289b77312605289e434437062711f111f73b8d5fa9542715855cb1a617ad67022416011824070124080130094104cf416b0819e3a742908ebe7cde1e65ac0d21ba88fbc6774898d5ec79c0a751005861c715e417e28d72c9a1c8871c25d65dcb43b8d5fb4ebd6d8e0d88ef760ee0370a3501280118300514d2efd81f491c8b494f927756609a57396faf88d3300414b36495691673712bc83ea7f29d977ed47c1bfbbc2402013603040104021818300b405af11ea8bc4be688e13c8df7ead2054482ded4f40ec89905ca51e20884c4bca4356a939f86470c1156a28edab25e740df04315892ded5120c3bfc39274b8d51918",
+	},
+	{
+		name:    "ROOT, ICAC, NOC signed with ROOT certificates",
+		rootTLV: "153001010124020137032414011826041981e82e260599b79543370624140118240701240801300941047cd3a4075e0205b26ec4c8fb9bbbcf9140b9b63c5762e188becce461b04d3372ecf464930fb12cc72be4da09d6211a41e9add53e4c056a1b85167d3638ad4443370a3501290118240260300414b4af02c777e866cffa07dc0b932212d2226367c7300514b4af02c777e866cffa07dc0b932212d2226367c718300b4071d2378223ca28744df2a0a3c8fa3ca445460f649ad7ea43d1ee2369dc382c40d5d07f68311a1b79cfa3591209280d5ee18cb689f0c7ee999cd8137a9a7c91e418",
+		icacTLV: "153001010224020137032414011826041981e82e260599b795433706241302182407012408013009410457848a526561a6339635d544bf9d4f10ae9d9e95709c39b87cc04d37560aba7a7152537f57e56e095c8a6c129338aa865acee7228cd3e4fddce7f9cfd3db3867370a35012901182402603004148dd1035bb9c9119a5b45a61dea18a5380f7f69dc300514b4af02c777e866cffa07dc0b932212d2226367c718300b4062e2f0fa675b3827be58bf199a1b65a11753206c9ab528e9261c22dee2a983c90b6fb5f45a09a87fa41cbc75a236bd64ebb2458ab8055bfeb11d994c9372eb1218",
+		nocTLV:  "153001010324020137032414011826041981e82e260599b7954337062415012711efcdab90785634121824070124080130094104b29d8911a411cf658ce542f5ac0643d2dfd646c96c708ebf249b45cdb4ea2249fe0732aac667ac534fde0945efa6e05df8633a1b4d9fd2a1a1c77b7b5acc98e1370a350128011824020136030402040118300414efca1b30fbadd70f03a797fc845f721100a8c6ec300514b4af02c777e866cffa07dc0b932212d2226367c718300b406e57f7516c5ded86657d63b2c371fb15a8bb162c49cdb6312b5a066c37ec198ebe544f088313a8b95c8c5328e30f5b75a83229248edc826f89a1ae89da419ee318",
+	},
+}
+
+const certificatesNOCCATASN1 = "308201cea003020102020101300a06082a8648ce3d04030230223120301e060a2b0601040182a27c01040c1030303030303030303030303030303030301e170d3231303631303030303030305a170d3331303630383030303030305a3081923120301e060a2b0601040182a27c01050c10303030303030303030303030303030313120301e060a2b0601040182a27c01010c103030303030303030303030303030444131183016060a2b0601040182a27c01060c08313233343536373831183016060a2b0601040182a27c01060c08353637383930313231183016060a2b0601040182a27c01060c0839303132333435363059301306072a8648ce3d020106082a8648ce3d03010703420004e0bf14a052dd7ab08d485e20570c6e6ac6fbb99513d3aacd66808c722941ae0538e9323ec89f39228bd228270f1716539cecc64e62b26c58c3355d68935d87b2a38183308180300c0603551d130101ff04023000300e0603551d0f0101ff04040302078030200603551d250101ff0416301406082b0601050507030206082b06010505070301301d0603551d0e04160414c524e05cad04a826ecda84501766732b5f181354301f0603551d23041830168014e766069362d7e35b79687161644d222bdde93a68"
+
+// TestCertificatesRecodeParityMatterJS ports "recode root certificate",
+// "recode intermediate certificate" and "recode operational certificate"
+// (CertificatesTest.ts:58-73 at db91886c): Rcac/Icac/Noc.fromTlv(…).asSignedTlv()
+// reproduces the fixture TLV of every certificate set — here Decode then
+// [Encode], the DN attributes and the extensions in their arrival order.
+func TestCertificatesRecodeParityMatterJS(t *testing.T) {
+	t.Parallel()
+	for _, set := range certificatesSets {
+		t.Run(set.name, func(t *testing.T) {
+			t.Parallel()
+			for name, tlvHex := range map[string]string{"root": set.rootTLV, "intermediate": set.icacTLV, "operational": set.nocTLV} {
+				if tlvHex == "" {
+					continue
+				}
+				raw := certificatesHex(t, tlvHex)
+				got, err := Encode(certificatesDecode(t, tlvHex))
+				if err != nil {
+					t.Fatalf("recode %s certificate: %v", name, err)
+				}
+				if !bytes.Equal(got, raw) {
+					t.Errorf("recode %s certificate: got %x\nwant %x", name, got, raw)
+				}
+			}
+		})
+	}
+}
+
+// TestCertificatesRootFabricIDParityMatterJS ports the three "verify
+// operational certificate via ICAC and ROOT with fabricId in root
+// matching / in all matching / in root not matching" cases
+// (CertificatesTest.ts:438-448, :462-488 at db91886c; matter.js
+// Noc.ts:119-128): a root that carries a matter-fabric-id binds the NOC to
+// it, and a root whose fabric id differs refuses the chain with "FabricId
+// in NoC certificate does not match the fabricId in the parent
+// certificate". matter.js builds new Rcac and Icac objects with the
+// subject changed (CertificatesTest.ts:442-446); the Go
+// verifier takes the root as a decoded certificate
+// ([NewVerifierFromCertificate]) and still verifies the ICAC's signature,
+// so only the root's subject is edited here — the ICAC's own fabric id,
+// where a set's ICAC carries one, already equals the NOC's ("in all
+// matching") and the "in ica matching" case is checkICACShape's
+// (TestVerifier_MatterJSCommissionerChains).
+func TestCertificatesRootFabricIDParityMatterJS(t *testing.T) {
+	t.Parallel()
+	for _, set := range certificatesSets {
+		if set.icacTLV == "" {
+			continue
+		}
+		t.Run(set.name, func(t *testing.T) {
+			t.Parallel()
+			noc := certificatesDecode(t, set.nocTLV)
+			icac, nocRaw := certificatesHex(t, set.icacTLV), certificatesHex(t, set.nocTLV)
+			verifyWithRoot := func(fabricID datatype.FabricID) error {
+				root := certificatesDecode(t, set.rootTLV)
+				root.Subject.MatterFabricID, root.Subject.HasFabricID = fabricID, true
+				v, err := NewVerifierFromCertificate(root)
+				if err != nil {
+					t.Fatalf("NewVerifierFromCertificate: %v", err)
+				}
+				_, err = v.Verify(nocRaw, icac)
+				return err
+			}
+			if err := verifyWithRoot(noc.Subject.MatterFabricID); err != nil {
+				t.Errorf("fabricId in root matching: %v", err)
+			}
+			err := verifyWithRoot(noc.Subject.MatterFabricID + 1)
+			if !errors.Is(err, ErrChainBroken) || !strings.Contains(err.Error(), "FabricId in NoC certificate does not match the fabricId in the parent certificate") {
+				t.Errorf("fabricId in root not matching: err = %v, want the parent fabric id refusal", err)
+			}
+		})
+	}
+}

@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package bridge
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"testing"
+
+	"thingfabric.dev/go-fabric/contract"
+
+	mattercore "thingfabric.dev/go-fabric/cluster/core"
+	bidef "thingfabric.dev/go-fabric/cluster/spec/basicinformation"
+	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/tlv"
+)
+
+// A NodeLabel write is bounded by the length it arrived with before the
+// decoder cut it at its IS1: matter.js decodes the write with the
+// attribute's TlvString ("max 32"), which checks the byte length
+// (`byteLengthOf(value) > this.maxLength`, :72-73) before it slices
+// (TlvString.ts:66-81 at db91886c), so a
+// 40-byte label whose sixth byte is 0x1F is CONSTRAINT_ERROR, not the
+// accepted "ABCDE". A label that fits is written truncated.
+func TestNodeLabelWriteBoundsTheLengthBeforeIS1(t *testing.T) {
+	t.Parallel()
+	path := im.ConcreteAttributePath{Cluster: bidef.ClusterID, Attribute: bidef.AttrNodeLabel}
+	write := func(wire []byte) error {
+		t.Helper()
+		dec := tlv.NewDecoder(wire)
+		el, err := dec.Next()
+		if err != nil {
+			t.Fatalf("Next: %v", err)
+		}
+		v, err := attributeValueReader(path, el, dec)
+		if err != nil {
+			t.Fatalf("attributeValueReader: %v", err)
+		}
+		bi, err := mattercore.NewBasicInformation(mattercore.BasicInformationConfig{VendorID: 0xFFF1, ProductID: 0x8001, NodeLabel: "n", VendorName: "v", ProductName: "p", SerialNumber: "s"})
+		if err != nil {
+			t.Fatalf("NewBasicInformation: %v", err)
+		}
+		_, err = bi.MatterWrite(contract.WithSubject(context.Background(), contract.InternalSubject()), bidef.AttrNodeLabel, v.Value)
+		return err
+	}
+
+	err := write(append([]byte{0x0C, 0x28, 'A', 'B', 'C', 'D', 'E', 0x1F}, bytes.Repeat([]byte{'x'}, 34)...))
+	var se im.StatusCodeError
+	if !errors.As(err, &se) || se.MatterStatusCode() != contract.StatusConstraintError {
+		t.Fatalf("40-byte NodeLabel with an IS1 at byte 6: %v, want CONSTRAINT_ERROR", err)
+	}
+	if err := write(append([]byte{0x0C, 0x20, 'A', 'B', 'C', 'D', 'E', 0x1F}, bytes.Repeat([]byte{'x'}, 26)...)); err != nil {
+		t.Fatalf("32-byte NodeLabel with an IS1: %v, want accepted", err)
+	}
+}

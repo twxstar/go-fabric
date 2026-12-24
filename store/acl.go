@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+
+	"thingfabric.dev/go-fabric/datatype"
+)
+
+// ACLTarget is one entry in the Targets list of an ACE. Each field
+// is optional (nullable) per Matter §11.2.12.4: a missing field
+// matches anything in that dimension.
+type ACLTarget struct {
+	Cluster    *datatype.ClusterID      `json:"cluster,omitempty"`
+	Endpoint   *datatype.EndpointNumber `json:"endpoint,omitempty"`
+	DeviceType *datatype.DeviceTypeID   `json:"deviceType,omitempty"`
+}
+
+// ACLEntry is one access-control entry. The list of entries per
+// fabric is ordered (position field) — Matter evaluates ACEs in
+// list order.
+//
+// It is the stored row: its ID and Position are the store's, and AuthMode
+// is the wire value of AccessControlEntryAuthModeEnum. The ports that
+// carry an entry as a role-neutral value name contract.ACLEntry, whose
+// auth mode is the same datatype.AuthMode; cluster/core carries one into the
+// other and filters the auth mode on the way: PASE, CASE and Group pass
+// unchanged, every other value becomes datatype.AuthModeNone.
+type ACLEntry struct {
+	ID          int64
+	FabricIndex datatype.FabricIndex
+	Privilege   datatype.Privilege
+	AuthMode    datatype.AuthMode
+	Subjects    []uint64
+	Targets     []ACLTarget
+	Position    uint16
+}
+
+// ListACL returns every ACE for fabricIndex ordered by position
+// ascending.
+func (s *Store) ListACL(ctx context.Context, fabricIndex datatype.FabricIndex) ([]ACLEntry, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT id, fabric_index, privilege, auth_mode, subjects_json, targets_json, position
+FROM matter_acl_entries WHERE fabric_index = ?
+ORDER BY position ASC`, fabricIndex)
+	if err != nil {
+		return nil, fmt.Errorf("store: list acl: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []ACLEntry
+	for rows.Next() {
+		entry, err := scanACLEntry(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: list acl: scan: %w", err)
+		}
+		out = append(out, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list acl: rows: %w", err)
+	}
+	return out, nil
+}
+
+// ReplaceACL atomically swaps the ACL of fabricIndex with entries.
+// Position values are rewritten to be 0..len(entries)-1 in input
+// order; callers do not need to set Position themselves.
+func (s *Store) ReplaceACL(ctx context.Context, fabricIndex datatype.FabricIndex, entries []ACLEntry) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: replace acl: begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM matter_acl_entries WHERE fabric_index = ?`, fabricIndex); err != nil {
+		return fmt.Errorf("store: replace acl: delete: %w", err)
+	}
+
+	const ins = `
+INSERT INTO matter_acl_entries
+    (fabric_index, privilege, auth_mode, subjects_json, targets_json, position)
+VALUES (?, ?, ?, ?, ?, ?)`
+	stmt, err := tx.PrepareContext(ctx, ins)
+	if err != nil {
+		return fmt.Errorf("store: replace acl: prepare: %w", err)
+	}
+	defer func() { _ = stmt.Close() }()
+
+	for i := range entries {
+		subjectsJSON, err := json.Marshal(entries[i].Subjects)
+		if err != nil {
+			return fmt.Errorf("store: replace acl: marshal subjects: %w", err)
+		}
+		var targetsJSON any
+		if entries[i].Targets != nil {
+			b, err := json.Marshal(entries[i].Targets)
+			if err != nil {
+				return fmt.Errorf("store: replace acl: marshal targets: %w", err)
+			}
+			targetsJSON = string(b)
+		}
+		//nolint:gosec // i fits in uint16 — ACL list size capped well below 65k; see #20
+		if _, err := stmt.ExecContext(ctx, fabricIndex, uint8(entries[i].Privilege), uint8(entries[i].AuthMode),
+			string(subjectsJSON), targetsJSON, uint16(i)); err != nil {
+			return fmt.Errorf("store: replace acl: insert %d: %w", i, err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: replace acl: commit: %w", err)
+	}
+	return nil
+}
+
+func scanACLEntry(r scanRow) (ACLEntry, error) {
+	var (
+		entry        ACLEntry
+		priv         uint8
+		auth         uint8
+		subjectsJSON string
+		targetsJSON  sql.NullString
+	)
+	if err := r.Scan(&entry.ID, &entry.FabricIndex, &priv, &auth, &subjectsJSON, &targetsJSON, &entry.Position); err != nil {
+		return ACLEntry{}, err
+	}
+	entry.Privilege = datatype.Privilege(priv)
+	entry.AuthMode = datatype.AuthMode(auth)
+	if err := json.Unmarshal([]byte(subjectsJSON), &entry.Subjects); err != nil {
+		return ACLEntry{}, fmt.Errorf("unmarshal subjects: %w", err)
+	}
+	if targetsJSON.Valid {
+		if err := json.Unmarshal([]byte(targetsJSON.String), &entry.Targets); err != nil {
+			return ACLEntry{}, fmt.Errorf("unmarshal targets: %w", err)
+		}
+	}
+	return entry, nil
+}

@@ -1,0 +1,38 @@
+package sample
+
+// Run mirrors matter.js Widget.runFast (Widget.ts:40-42). Nothing else here.
+func Run() {}
+
+// Stop is `stop` (packages/core/src/Widget.ts:3), cut short.
+func Stop() {}
+
+// Tied is the gadget's #tie, e.g. its knot (src/Gadget.ts:2). The next
+// sentence names nothing (Gadget.ts:3).
+func Tied() {}
+
+// Broken paths join again: packages/core/src/
+// Gadget.ts:1 (`knot`).
+func Broken() {}
+
+// Ambiguous: index.ts:1 (`any`). Beyond: Widget.ts:99.
+func Odd() {}
+
+// Historic: Widget.ts:2 (`run`) at 0123abcd, and the harness at 6170af84.
+func Old() {}
+
+// Sinks: Widget.ts:1, then `reportStarted` (:40) and widget.go:12.
+func Sinks() {}
+
+var msg = "a message (Gadget.ts:2)" + Odd // Widget.ts:1 trails
+
+// Parts: src/Gadget.ts at 0123abcd: :2, then :30 (`#tie`); after a citation, Widget.ts:1, :3 is not read.
+func Parts() {}
+
+// One (0123abcd, Widget.ts:2). Two: matter.js 4567cdef Widget.ts:3. Three (1000000, Widget.ts:1).
+func Forms() {}
+
+// Four: Widget.ts:2 (packages/core/src/, 89abcdef). Five: at its pin 7654fedc (Widget.ts:3). Six (Widget.ts:1, HEAD 2345abcd). Seven: pin 12345678 Widget.ts:2.
+func MoreForms() {}
+
+// Alias: the validator's `idHex` (DAV:2-3). Older: DAV:4 at 0123abcd; NODAV:5 and DAVID:5 are none.
+func Alias() {}

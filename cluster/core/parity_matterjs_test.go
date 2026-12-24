@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package core
+
+import (
+	"encoding/json"
+	"slices"
+	"testing"
+
+	icddef "thingfabric.dev/go-fabric/cluster/spec/icdmanagement"
+
+	"thingfabric.dev/go-fabric/datatype"
+	matterparity "thingfabric.dev/go-fabric/parity"
+)
+
+// matter.js's MatterDefinition tree is the de-facto reference Matter
+// implementation. Hand-coding cluster IDs, attribute IDs, revisions
+// and constraints against the spec PDF is fragile — drift between the
+// spec, matter.js, the bridge and Apple Home's HAP service mapper has
+// already produced four distinct production bugs (cluster 0x0024
+// fabrication, RootNode revision, ConfigurationVersion default,
+// per-cluster revision drift). The tests here load a JSON snapshot
+// extracted from matter.js HEAD and assert that every cluster
+// go-fabric exposes carries the same ID, revision, and mandatory
+// attribute set.
+//
+// Snapshot regeneration: run the producer at
+// `script/extract-from-matter-js.ts` against an `@matter/model` install and
+// land the JSON output on `parity/schema.json`, which this file reads through
+// parity.SchemaJSON(). The snapshot is checked in so the tests run offline and
+// lock the matter.js baseline for code review.
+
+type matterAttr struct {
+	ID          uint32 `json:"id"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	Conformance string `json:"conformance"`
+	Access      string `json:"access"`
+	Constraint  string `json:"constraint"`
+	Quality     string `json:"quality"`
+}
+
+type matterCluster struct {
+	ID         uint32       `json:"id"`
+	Name       string       `json:"name"`
+	Revision   uint16       `json:"revision"`
+	FeatureMap uint32       `json:"featureMap"`
+	Attributes []matterAttr `json:"attributes"`
+}
+
+type matterDeviceType struct {
+	ID       uint32 `json:"id"`
+	Name     string `json:"name"`
+	Revision uint16 `json:"revision"`
+}
+
+type matterSchema struct {
+	DeviceTypes []matterDeviceType `json:"deviceTypes"`
+	Clusters    []matterCluster    `json:"clusters"`
+}
+
+func loadMatterSchemaT(t *testing.T) *matterSchema {
+	t.Helper()
+	var s matterSchema
+	if err := json.Unmarshal(matterparity.SchemaJSON(), &s); err != nil {
+		t.Fatalf("unmarshal embedded matter-schema-snapshot.json: %v", err)
+	}
+	if len(s.Clusters) == 0 || len(s.DeviceTypes) == 0 {
+		t.Fatalf("matter-schema-snapshot.json appears empty: %d clusters, %d deviceTypes",
+			len(s.Clusters), len(s.DeviceTypes))
+	}
+	return &s
+}
+
+func clusterByID(s *matterSchema, id uint32) (matterCluster, bool) {
+	for _, c := range s.Clusters {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return matterCluster{}, false
+}
+
+// mandatoryAttrIDs returns the IDs every implementor MUST expose for a
+// cluster — `conformance: "M"` (and `"P, M"`, the provisional-mandatory
+// shape matter.js uses for mid-spec additions like ConfigurationVersion).
+// Global attributes (FeatureMap, ClusterRevision, AttributeList,
+// AcceptedCommandList, GeneratedCommandList, EventList) are filtered;
+// they ride on the global cluster contract and are checked separately.
+func mandatoryAttrIDs(c matterCluster) []uint32 {
+	out := make([]uint32, 0, len(c.Attributes))
+	for _, a := range c.Attributes {
+		if a.ID >= 0xFFF8 { // global attribute span
+			continue
+		}
+		switch a.Conformance {
+		case "M", "P, M":
+			out = append(out, a.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// parityCase pairs a cluster's in-tree constants with the matter.js
+// id we are claiming to implement, so the test can assert the ID and the
+// mandatory-attribute coverage in one sweep. The revision a server answers
+// is read off the constructed server by node's
+// TestServedClusterRevisionAndFeatureMap (W6-test-10).
+type parityCase struct {
+	jsID             uint32
+	codeClusterID    datatype.ClusterID
+	codeAttrIDs      []datatype.AttributeID // attribute IDs implemented in MatterRead
+	skipMandatoryIDs []uint32               // matter.js IDs we explicitly do not expose
+	rationale        string
+}
+
+// parityCases enumerates every cluster go-fabric exposes on its root
+// or bridged endpoints. New cluster servers added to the bridge MUST
+// land here so the matter.js diff is visible at PR time. `codeAttrIDs`
+// mirrors the `case` arms inside each cluster's MatterRead switch — it
+// is the wire-level contract go-fabric honours.
+func parityCases() []parityCase {
+	return []parityCase{
+		{
+			jsID:          uint32(basicInfoClusterID), // 0x0028
+			codeClusterID: basicInfoClusterID,
+			codeAttrIDs: []datatype.AttributeID{
+				basicInfoAttrDataModelRevision, basicInfoAttrVendorName, basicInfoAttrVendorID,
+				basicInfoAttrProductName, basicInfoAttrProductID, basicInfoAttrNodeLabel,
+				basicInfoAttrLocation, basicInfoAttrHardwareVersion, basicInfoAttrHardwareVersionStr,
+				basicInfoAttrSoftwareVersion, basicInfoAttrSoftwareVersionStr,
+				basicInfoAttrManufacturingDate, basicInfoAttrPartNumber, basicInfoAttrProductURL,
+				basicInfoAttrProductLabel, basicInfoAttrSerialNumber,
+				basicInfoAttrLocalConfigDisabled, basicInfoAttrReachable, basicInfoAttrUniqueID,
+				basicInfoAttrCapabilityMinima, basicInfoAttrProductAppearance,
+				basicInfoAttrSpecificationVersion, basicInfoAttrMaxPathsPerInvoke,
+				basicInfoAttrConfigurationVersion,
+			},
+		},
+		{
+			jsID:          uint32(bridgedBasicInfoClusterID), // 0x0039
+			codeClusterID: bridgedBasicInfoClusterID,
+			// bridgedBasicInfoAttrConfigurationVersion (0x0018) verifies
+			// parity with matter.js
+			// bridged-device-basic-information.element.ts:48 (conformance
+			// "P, [Rev >= v5]"). Production code in MatterRead and
+			// The description's Attributes already serves uint32(1) for this attribute.
+			codeAttrIDs: []datatype.AttributeID{
+				bridgedBasicInfoAttrVendorName, bridgedBasicInfoAttrVendorID,
+				bridgedBasicInfoAttrProductName, bridgedBasicInfoAttrProductID,
+				bridgedBasicInfoAttrNodeLabel,
+				bridgedBasicInfoAttrHardwareVersion, bridgedBasicInfoAttrHardwareVersionStr,
+				bridgedBasicInfoAttrSoftwareVersion, bridgedBasicInfoAttrSoftwareVersionStr,
+				bridgedBasicInfoAttrManufacturingDate, bridgedBasicInfoAttrPartNumber,
+				bridgedBasicInfoAttrProductURL, bridgedBasicInfoAttrProductLabel,
+				bridgedBasicInfoAttrSerialNumber, bridgedBasicInfoAttrReachable,
+				bridgedBasicInfoAttrUniqueID, bridgedBasicInfoAttrConfigurationVersion,
+			},
+		},
+		{
+			jsID:          uint32(descriptorClusterID), // 0x001D
+			codeClusterID: descriptorClusterID,
+			codeAttrIDs: []datatype.AttributeID{
+				descriptorAttrDeviceTypeList, descriptorAttrServerList,
+				descriptorAttrClientList, descriptorAttrPartsList,
+			},
+			skipMandatoryIDs: []uint32{
+				// TagList (0x04) is mandatory in Matter 1.4+ but only
+				// when the endpoint participates in a tag-based
+				// composition pattern; go-fabric's root + bridged
+				// shapes don't, and Apple Home tolerates absence.
+				0x04,
+			},
+			rationale: "Descriptor.TagList — only required for tag-based composition; not used by the bridge.",
+		},
+		{
+			jsID:          uint32(gencommClusterID), // 0x0030
+			codeClusterID: gencommClusterID,
+			codeAttrIDs: []datatype.AttributeID{
+				gencommAttrBreadcrumb, gencommAttrBasicCommissioningInfo,
+				gencommAttrRegulatoryConfig, gencommAttrLocationCapability,
+				gencommAttrSupportsConcurrentConnection,
+			},
+		},
+		{
+			jsID:          uint32(opcredsClusterID), // 0x003E
+			codeClusterID: opcredsClusterID,
+			codeAttrIDs: []datatype.AttributeID{
+				opcredsAttrNOCs, opcredsAttrFabrics, opcredsAttrSupportedFabrics,
+				opcredsAttrCommissionedFabrics, opcredsAttrTrustedRootCertificates,
+				opcredsAttrCurrentFabricIndex,
+			},
+		},
+		{
+			jsID:          uint32(accessControlClusterID), // 0x001F
+			codeClusterID: accessControlClusterID,
+			codeAttrIDs: []datatype.AttributeID{
+				accessControlAttrACL, accessControlAttrExtension,
+				accessControlAttrSubjectsPerAccessControl,
+				accessControlAttrTargetsPerAccessControl,
+				accessControlAttrAccessControlEntriesPerFabric,
+				accessControlAttrAuxiliaryACL, // AUX, with Groupcast mounted
+			},
+		},
+		{
+			jsID:          uint32(GroupcastClusterID), // 0x0065
+			codeClusterID: GroupcastClusterID,
+			codeAttrIDs: []datatype.AttributeID{
+				groupcastAttrMembership, groupcastAttrMaxMembershipCount, groupcastAttrMaxMcastAddrCount,
+				groupcastAttrUsedMcastAddrCount, groupcastAttrFabricUnderTest,
+			},
+		},
+		{
+			jsID:          uint32(identifyClusterID), // 0x0003
+			codeClusterID: identifyClusterID,
+			codeAttrIDs: []datatype.AttributeID{
+				identifyAttrTime, identifyAttrType,
+			},
+		},
+		{
+			jsID:          uint32(groupKeyMgmtClusterID), // 0x003F
+			codeClusterID: groupKeyMgmtClusterID,
+			codeAttrIDs: []datatype.AttributeID{
+				groupKeyMgmtAttrGroupKeyMap, groupKeyMgmtAttrGroupTable,
+				groupKeyMgmtAttrMaxGroupsPerFabric, groupKeyMgmtAttrMaxGroupKeysPerFabric,
+			},
+		},
+		{
+			jsID:          uint32(netcommClusterID), // 0x0031
+			codeClusterID: netcommClusterID,
+			// ScanMaxTimeSeconds (0x0002) and ConnectMaxTimeSeconds (0x0003) have
+			// conformance "WI | TH" — feature-conditional; bridge is Ethernet-only.
+			codeAttrIDs: []datatype.AttributeID{
+				netcommAttrMaxNetworks, netcommAttrNetworks,
+				netcommAttrInterfaceEnabled,
+				netcommAttrLastNetworkingStatus, netcommAttrLastNetworkID, netcommAttrLastConnectErrorValue,
+			},
+		},
+		{
+			jsID:          uint32(gendiagClusterID), // 0x0033
+			codeClusterID: gendiagClusterID,
+			// TotalOperationalHours (0x0003), BootReason (0x0004) and fault
+			// list attrs (0x0005–0x0007) are conformance "O" in matter.js HEAD;
+			// only NetworkInterfaces, RebootCount, UpTime and
+			// TestEventTriggersEnabled carry conformance "M".
+			codeAttrIDs: []datatype.AttributeID{
+				gendiagAttrNetworkInterfaces, gendiagAttrRebootCount,
+				gendiagAttrUpTime, gendiagAttrTestEventTriggersEnabled,
+			},
+		},
+		{
+			// DiagnosticLogs (0x0032) has no cluster-specific attributes with
+			// conformance "M" in matter.js HEAD — only commands. The cluster
+			// exposes no readable attributes beyond the globals (FeatureMap +
+			// ClusterRevision). skipMandatoryIDs is intentionally empty; the
+			// non-nil codeAttrIDs signals "checked, no mandatory cluster attrs".
+			jsID:             uint32(diaglogsClusterID), // 0x0032
+			codeClusterID:    diaglogsClusterID,
+			skipMandatoryIDs: []uint32{},
+			rationale:        "DiagnosticLogs has no cluster-specific mandatory attributes; all are commands only.",
+		},
+		{
+			jsID:          uint32(timeSyncClusterID), // 0x0038
+			codeClusterID: timeSyncClusterID,
+			// All other attrs (TimeSource, TrustedTimeSource, DefaultNtp, etc.)
+			// are conformance "O", "TSC", "NTPC", "TZ" or "NTPS" — feature-conditional.
+			codeAttrIDs: []datatype.AttributeID{
+				timeSyncAttrUTCTime, timeSyncAttrGranularity,
+			},
+		},
+		{
+			jsID:          uint32(icddef.ClusterID), // 0x0046
+			codeClusterID: icddef.ClusterID,
+			// All other attrs (RegisteredClients, IcdCounter, etc.) are
+			// conformance "CIP", "UAT" or "LITS" — feature-conditional.
+			codeAttrIDs: []datatype.AttributeID{
+				0x0000, 0x0001, 0x0002, // IdleModeDuration, ActiveModeDuration, ActiveModeThreshold
+			},
+		},
+		{
+			jsID:          uint32(otaRequestorClusterID), // 0x002A — matter.js HEAD ota-software-update-requestor.element.ts:20
+			codeClusterID: otaRequestorClusterID,
+			codeAttrIDs: []datatype.AttributeID{
+				otaRequestorAttrDefaultOTAProviders, otaRequestorAttrUpdatePossible,
+				otaRequestorAttrUpdateState, otaRequestorAttrUpdateStateProgress,
+			},
+		},
+		{
+			jsID:          uint32(bindingClusterID), // 0x001E
+			codeClusterID: bindingClusterID,
+			codeAttrIDs: []datatype.AttributeID{
+				bindingAttrBinding,
+			},
+		},
+	}
+}
+
+// TestParityMatterJS_ClusterIDs asserts the bridge advertises the same
+// cluster ID matter.js HEAD ships in `MatterDefinition`. The revision is
+// read off the constructed servers by node's
+// TestServedClusterRevisionAndFeatureMap (W6-test-10); comparing a
+// revision constant with the snapshot it was generated from tested
+// nothing.
+func TestParityMatterJS_ClusterIDs(t *testing.T) {
+	t.Parallel()
+	schema := loadMatterSchemaT(t)
+	for _, p := range parityCases() {
+		js, ok := clusterByID(schema, p.jsID)
+		if !ok {
+			t.Errorf("matter-schema snapshot has no cluster 0x%04X — refresh the snapshot or remove the case", p.jsID)
+			continue
+		}
+		t.Run(js.Name, func(t *testing.T) {
+			t.Parallel()
+			if p.codeClusterID != datatype.ClusterID(p.jsID) {
+				t.Errorf("code cluster ID 0x%04X != matter.js 0x%04X", p.codeClusterID, p.jsID)
+			}
+		})
+	}
+}
+
+// TestParityMatterJS_MandatoryAttributeCoverage asserts that every
+// matter.js-mandatory attribute (conformance "M" or "P, M") for a
+// cluster is implemented by go-fabric. A pair-abort
+// chain revealed multiple symptoms (ConfigurationVersion default=0,
+// HardwareVersionString empty); the underlying root cause was a
+// missing-or-violated mandatory attribute. This test catches the
+// same class of bug at PR time.
+func TestParityMatterJS_MandatoryAttributeCoverage(t *testing.T) {
+	t.Parallel()
+	schema := loadMatterSchemaT(t)
+	for _, p := range parityCases() {
+		js, ok := clusterByID(schema, p.jsID)
+		if !ok {
+			continue // covered by ClusterIDsAndRevisions
+		}
+		// Skip cases that opt out of attribute checking — primarily the
+		// commissioning / diagnostic clusters we have not finished
+		// cataloguing in `codeAttrIDs`. Those are still revision-checked
+		// above.
+		if len(p.codeAttrIDs) == 0 {
+			continue
+		}
+		t.Run(js.Name, func(t *testing.T) {
+			t.Parallel()
+			impl := make(map[uint32]bool, len(p.codeAttrIDs))
+			for _, id := range p.codeAttrIDs {
+				impl[uint32(id)] = true
+			}
+			skip := make(map[uint32]bool, len(p.skipMandatoryIDs))
+			for _, id := range p.skipMandatoryIDs {
+				skip[id] = true
+			}
+			missing := make([]uint32, 0)
+			for _, id := range mandatoryAttrIDs(js) {
+				if skip[id] || impl[id] {
+					continue
+				}
+				missing = append(missing, id)
+			}
+			if len(missing) > 0 {
+				names := make(map[uint32]string)
+				for _, a := range js.Attributes {
+					names[a.ID] = a.Name
+				}
+				for _, id := range missing {
+					t.Errorf("missing mandatory attribute 0x%04X (%s) on cluster %s 0x%04X",
+						id, names[id], js.Name, js.ID)
+				}
+				if p.rationale != "" {
+					t.Logf("cluster %s rationale: %s", js.Name, p.rationale)
+				}
+			}
+		})
+	}
+}
+
+// TestParityMatterJS_NoSpuriousAttributes asserts go-fabric does NOT
+// advertise an attribute ID that matter.js's MatterDefinition doesn't
+// know about for a cluster. A spurious ID makes Apple Home's HAP
+// service mapper bucket the cluster as "unknown" and the pair aborts
+// after Subscribe-Initial.
+func TestParityMatterJS_NoSpuriousAttributes(t *testing.T) {
+	t.Parallel()
+	schema := loadMatterSchemaT(t)
+	for _, p := range parityCases() {
+		js, ok := clusterByID(schema, p.jsID)
+		if !ok || len(p.codeAttrIDs) == 0 {
+			continue
+		}
+		t.Run(js.Name, func(t *testing.T) {
+			t.Parallel()
+			known := make(map[datatype.AttributeID]bool, len(js.Attributes))
+			for _, a := range js.Attributes {
+				known[datatype.AttributeID(a.ID)] = true
+			}
+			for _, id := range p.codeAttrIDs {
+				if id >= 0xFFF8 {
+					continue // global attributes are universal
+				}
+				if !known[id] {
+					t.Errorf("code exposes attr 0x%04X on cluster %s 0x%04X but matter.js does not define it",
+						id, js.Name, js.ID)
+				}
+			}
+		})
+	}
+}
+
+// TestParityMatterJS_DeviceTypeRevisions asserts every device-type
+// revision the bridge advertises matches matter.js HEAD.
+// `endpoint.deviceTypeRevision` carries the BridgedDevice primary-type
+// table; the root endpoint's RootNode (0x0016) and Aggregator (0x000E)
+// revisions are supplied by the host at bridge construction and verified
+// here too.
+func TestParityMatterJS_DeviceTypeRevisions(t *testing.T) {
+	t.Parallel()
+	schema := loadMatterSchemaT(t)
+	jsByID := make(map[uint32]matterDeviceType, len(schema.DeviceTypes))
+	for _, dt := range schema.DeviceTypes {
+		jsByID[dt.ID] = dt
+	}
+	cases := []struct {
+		id       uint32
+		name     string
+		revision uint16
+	}{
+		// Root endpoint primary types.
+		// RootNode (0x0016) revision is 5 in matter.js HEAD (Matter 1.6.1).
+		// Production paths use schema.DeviceTypeRevisions[0x0016] = 5.
+		// This entry tracks matter.js HEAD truth; the schema codegen
+		// (endpoint/helpers.go) uses it directly.
+		{0x0016, "RootNode", 5},
+		{0x000E, "Aggregator", 2},
+		// Bridged endpoint primary types — matches helpers.go::deviceTypeRevision.
+		{0x0013, "BridgedNode", 3},
+		{0x0015, "ContactSensor", 2},
+		{0x0043, "WaterLeakDetector", 2},
+		{0x002C, "AirQualitySensor", 1},
+		{0x0076, "SmokeCoAlarm", 2},
+		{0x0106, "LightSensor", 4},
+		{0x0107, "OccupancySensor", 4},
+		{0x0302, "TemperatureSensor", 3},
+		{0x0305, "PressureSensor", 3},
+		{0x0307, "HumiditySensor", 3},
+		{0x000F, "GenericSwitch", 3},
+		{0x0100, "OnOffLight", 4},
+		{0x0101, "DimmableLight", 4},
+		{0x010A, "OnOffPlugInUnit", 5},
+		{0x010C, "ColorTemperatureLight", 5},
+		{0x010D, "ExtendedColorLight", 5},
+		{0x0202, "WindowCovering", 7},
+		{0x0301, "Thermostat", 7},
+		{0x000A, "DoorLock", 4},
+	}
+	for _, c := range cases {
+		js, ok := jsByID[c.id]
+		if !ok {
+			t.Errorf("matter.js schema has no device-type 0x%04X (%s)", c.id, c.name)
+			continue
+		}
+		t.Run(js.Name, func(t *testing.T) {
+			t.Parallel()
+			if c.revision != js.Revision {
+				t.Errorf("code revision %d != matter.js %d for %s (0x%04X)", c.revision, js.Revision, js.Name, js.ID)
+			}
+		})
+	}
+}

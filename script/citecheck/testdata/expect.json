@@ -1,0 +1,48 @@
+{
+  "comment": "What sample.go.txt yields against the test's in-memory tree. Kept out of the Go test so the guard does not read these citations as the module's own.",
+  "citations": [
+    {"line": 3, "text": "Widget.ts:40-42", "idents": ["runFast"], "attached": ["runFast"]},
+    {"line": 6, "text": "packages/core/src/Widget.ts:3", "idents": ["stop"], "attached": ["stop"]},
+    {"line": 9, "text": "src/Gadget.ts:2", "idents": ["#tie"], "why": "e.g. ends no sentence; #tie is not tied by parentheses"},
+    {"line": 10, "text": "Gadget.ts:3"},
+    {"line": 14, "text": "packages/core/src/Gadget.ts:1", "idents": ["knot"], "attached": ["knot"], "why": "rejoined after the '/'"},
+    {"line": 17, "text": "index.ts:1", "idents": ["any"], "attached": ["any"]},
+    {"line": 17, "text": "Widget.ts:99"},
+    {"line": 20, "text": "Widget.ts:2", "idents": ["run"], "attached": ["run"], "shas": ["0123abcd", "6170af84"]},
+    {"line": 23, "text": "Widget.ts:1", "why": "reportStarted is the bare line part's"},
+    {"line": 26, "text": "Gadget.ts:2", "why": "the message is the sentence"},
+    {"line": 26, "text": "Widget.ts:1"},
+    {"line": 28, "text": ":2", "path": "src/Gadget.ts", "bare": true, "shas": ["0123abcd"], "why": "a bare part bound to the file named before it without a line"},
+    {"line": 28, "text": ":30", "path": "src/Gadget.ts", "bare": true, "idents": ["#tie"], "attached": ["#tie"], "shas": ["0123abcd"], "why": "a part after a bound part continues its file"},
+    {"line": 28, "text": "Widget.ts:1", "shas": ["0123abcd"], "why": "the :3 after it follows a citation and is not bound"},
+    {"line": 31, "text": "Widget.ts:2", "shas": ["0123abcd"], "why": "a sha opening a parenthesis"},
+    {"line": 31, "text": "Widget.ts:3", "shas": ["4567cdef"], "why": "matter.js <sha>"},
+    {"line": 31, "text": "Widget.ts:1", "why": "a number in a parenthesis is no sha"},
+    {"line": 34, "text": "Widget.ts:2", "shas": ["89abcdef"], "why": "a sha closing a parenthesis after a comma"},
+    {"line": 34, "text": "Widget.ts:3", "shas": ["7654fedc"], "why": "pin <sha>"},
+    {"line": 34, "text": "Widget.ts:1", "shas": ["2345abcd"], "why": "HEAD <sha>"},
+    {"line": 34, "text": "Widget.ts:2", "why": "a sha of digits only after pin is a number"},
+    {"line": 37, "text": "DAV:2-3", "path": "packages/protocol/src/certificate/DeviceAttestationValidator.ts", "idents": ["idHex"], "attached": ["idHex"], "why": "an alias stands for its file"},
+    {"line": 37, "text": "DAV:4", "path": "packages/protocol/src/certificate/DeviceAttestationValidator.ts", "shas": ["0123abcd"], "why": "an alias citation is checked at the commit its sentence names; NODAV and DAVID are no alias"}
+  ],
+  "results": {
+    "basename": "3 Widget.ts:40-42",
+    "exact": "6 packages/core/src/Widget.ts:3",
+    "suffix": "9 src/Gadget.ts:2",
+    "ambiguous": "10 Gadget.ts:3",
+    "beyond": "17 Widget.ts:99",
+    "unnamed": "23 Widget.ts:1",
+    "alias": "37 DAV:2-3"
+  },
+  "fixes": {
+    "3 Widget.ts:40-42": "Widget.ts:60-62",
+    "10 Gadget.ts:3": "src/Gadget.ts:3",
+    "26 Gadget.ts:2": "src/Gadget.ts:2",
+    "37 DAV:2-3": "DAV:30-31"
+  },
+  "owner": [
+    "17 Widget.ts:99 line beyond end of file",
+    "17 index.ts:1 ambiguous",
+    "9 src/Gadget.ts:2 drift"
+  ]
+}

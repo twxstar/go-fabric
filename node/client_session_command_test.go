@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package node_test
+
+import (
+	"context"
+	"net/netip"
+	"runtime"
+	"testing"
+	"time"
+
+	"thingfabric.dev/go-fabric/client/exchange"
+	"thingfabric.dev/go-fabric/client/peer"
+	"thingfabric.dev/go-fabric/cluster/spec"
+	opcreds "thingfabric.dev/go-fabric/cluster/spec/operationalcredentials"
+	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/endpoint"
+	"thingfabric.dev/go-fabric/fabrictest"
+	"thingfabric.dev/go-fabric/internal/fabrictestseam"
+	"thingfabric.dev/go-fabric/node"
+)
+
+// controllerOnClientSession commissions a device with a client stack, ends
+// the device's server-stack sessions with the controller and has the
+// device open a session to the controller from its client stack: the
+// controller's commands then arrive on the session the device opened.
+func controllerOnClientSession(t *testing.T) (p *fabrictest.Pair, ctlAddr exchange.PeerAddress) {
+	t.Helper()
+	ctx := parityCtx(t)
+	site := tcpSite(t)
+	light, err := device.NewOnOffLight(context.Background(), device.Options{StableKey: endpoint.StringKey("l:1"), Name: "l"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = site.CommissionedPair(fabrictest.PairOptions{Device: fabrictest.Topology{Bridged: []node.Endpoint{light}, Configure: func(cfg *node.Config) {
+		cfg.Client = &node.ClientConfig{}
+	}}})
+	fabric := oneFabric(t, p.Device)
+	ctlAddr = exchange.PeerAddress{FabricIndex: fabric.FabricIndex, NodeID: p.Controller.Fabric().RootNodeID}
+	if err := site.Run(ctx, func(ctx context.Context) error {
+		p.Device.Node().Sessions().CloseAllGraceful(time.Now().Add(time.Second))
+		pr, err := p.Device.Node().Peers().For(ctlAddr)
+		if err != nil {
+			return err
+		}
+		// The site answers no operational record for its controller: the
+		// connection process is handed the controller's address.
+		done := make(chan error, 1)
+		go func() {
+			_, err := pr.Connect(ctx, peer.ConnectOptions{})
+			done <- err
+		}()
+		at := p.Controller.Addr()
+		hint := netip.AddrPortFrom(netip.MustParseAddr(at.IP.String()), uint16(at.Port)) //nolint:gosec // a socket's port
+		for pr.HintAddresses(hint) == 0 {
+			select {
+			case err := <-done:
+				return err
+			default:
+				runtime.Gosched()
+			}
+		}
+		return <-done
+	}); err != nil {
+		t.Fatalf("the device's own session to the controller: %v", err)
+	}
+	if n := len(p.Device.Node().Sessions().Sessions()); n != 0 {
+		t.Fatalf("the device still holds %d server-stack sessions", n)
+	}
+	// The device's server-stack sessions are gone on its side; the
+	// controller learns it from their CloseSession. Wait until the
+	// controller's peer holds no open session but those the device's
+	// client stack opened, so no command below can pick a session the
+	// device already closed (R2-P6-test-3106, N6a-flake-3; a hardening,
+	// the stale window was not seen in 120 probe runs).
+	waitLive(t, "the controller to drop the device's closed server-stack sessions", func() bool {
+		opened := map[datatype.SessionID]bool{}
+		if dp := p.Device.Node().Peers().Get(ctlAddr); dp != nil {
+			for _, s := range dp.Sessions() {
+				opened[s.ID()] = true
+			}
+		}
+		for _, s := range fabrictestseam.PairOf(p).Peer().Sessions() {
+			if !s.IsClosed() && !opened[s.PeerSessionID()] {
+				return false
+			}
+		}
+		return len(opened) > 0
+	})
+	return p, ctlAddr
+}
+
+// clientSessionsWith is the device's client-stack sessions with addr.
+func clientSessionsWith(d *fabrictest.Device, addr exchange.PeerAddress) int {
+	pr := d.Node().Peers().Get(addr)
+	if pr == nil {
+		return 0
+	}
+	return len(pr.Sessions())
+}
+
+// eventuallyNoClientSession waits until the device holds no client-stack
+// session with addr.
+func eventuallyNoClientSession(t *testing.T, d *fabrictest.Device, addr exchange.PeerAddress) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); clientSessionsWith(d, addr) != 0; {
+		if time.Now().After(deadline) {
+			t.Fatal("the invoking client-stack session outlived its command's response")
+		}
+		runtime.Gosched()
+	}
+}
+
+// TestCommandOnAClientSessionGetsItsResponse: a RemoveFabric and an
+// UpdateNOC the controller sends on the session the device's client stack
+// opened run command → hook → sweep on the device and are answered there;
+// the session closes once the response is out (review II, Fable R2-1 and
+// R3-2; matter.js closes the invoking session after its exchange).
+func TestCommandOnAClientSessionGetsItsResponse(t *testing.T) {
+	t.Run("RemoveFabric", func(t *testing.T) {
+		p, ctlAddr := controllerOnClientSession(t)
+		fabric := oneFabric(t, p.Device)
+		res, err := fabrictest.Invoke(parityCtx(t), p, 0, spec.CustomRequest{Cluster: ocCluster, Command: opcreds.CmdRemoveFabric, Fields: opcreds.RemoveFabricRequest{FabricIndex: fabric.FabricIndex}})
+		if status := nocStatus(t, res, err); status != 0 {
+			t.Fatalf("RemoveFabric StatusCode %d, want Ok", status)
+		}
+		if n := len(p.Device.Node().Sessions().Sessions()); n != 0 {
+			t.Fatalf("the RemoveFabric arrived on the server stack (%d sessions)", n)
+		}
+		eventuallyNoClientSession(t, p.Device, ctlAddr)
+	})
+	t.Run("UpdateNOC", func(t *testing.T) {
+		p, ctlAddr := controllerOnClientSession(t)
+		fabric := oneFabric(t, p.Device)
+		if status := updateNOC(t, p, p.Controller.Fabric().FabricID, fabric.NodeID); status != 0 {
+			t.Fatalf("UpdateNOC StatusCode %d, want Ok", status)
+		}
+		if n := len(p.Device.Node().Sessions().Sessions()); n != 0 {
+			t.Fatalf("the UpdateNOC arrived on the server stack (%d sessions)", n)
+		}
+		eventuallyNoClientSession(t, p.Device, ctlAddr)
+	})
+}

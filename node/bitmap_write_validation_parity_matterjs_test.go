@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+// A port of matter.js packages/node/test/node/BitmapWriteValidationTest.ts at
+// 862ad75f: a write of WindowCovering.Mode (a map8 with bits 0..3 defined)
+// — a reserved bit refused with CONSTRAINT_ERROR, a defined bit accepted,
+// on a covering with lift and tilt and on one with tilt only.
+//
+// matter.js writes on a MockServerNode as administrator; the port writes
+// over the wire from a commissioned fabrictest pair. The covering is a
+// bridged endpoint below the Aggregator, where matter.js has endpoint 1.
+package node_test
+
+import (
+	"context"
+	"testing"
+
+	"thingfabric.dev/go-fabric/client/interaction"
+	"thingfabric.dev/go-fabric/cluster/cover"
+	wcdef "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/endpoint"
+	"thingfabric.dev/go-fabric/fabrictest"
+	"thingfabric.dev/go-fabric/node"
+)
+
+func TestBitmapWriteValidationParity(t *testing.T) {
+	t.Parallel()
+
+	// TestWindowCoveringDevice: Lift, Tilt, PositionAwareLift,
+	// PositionAwareTilt, TiltBlindLift, InteriorVenetianBlind.
+	liftTilt := cover.Config{
+		Features: cover.ServedLiftTiltFeatures, Type: uint8(wcdef.TypeTiltBlindLift),
+		EndProductType: uint8(wcdef.EndProductTypeInteriorVenetianBlind),
+	}
+	// TiltOnlyWindowCoveringDevice.
+	tiltOnly := cover.Config{
+		Features: cover.ServedTiltFeatures, Type: uint8(wcdef.TypeTiltBlindTiltOnly),
+		EndProductType: uint8(wcdef.EndProductTypeTiltOnlyInteriorBlind),
+	}
+
+	for _, c := range []struct {
+		name  string
+		cfg   cover.Config
+		value uint64
+		want  contract.Status
+	}{
+		{"rejects a reserved bit with ConstraintError", liftTilt, 0x10, contract.StatusConstraintError},
+		{"accepts a defined bit", liftTilt, 0x01, contract.StatusSuccess},
+		// ConfigStatus.LiftMovementReversed states the Lift feature, so a
+		// covering with no lift must not mirror the mode into it.
+		{"accepts the motor direction bit on a covering with no lift", tiltOnly, 0x01, contract.StatusSuccess},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			site := quietSite(t)
+			wc, err := device.NewWindowCovering(context.Background(), device.Options{StableKey: endpoint.StringKey("cover:1"), Name: "cover"},
+				wcdef.Declare{HostServer: mustServer(cover.New(c.cfg))})
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := site.CommissionedPair(fabrictest.PairOptions{Device: fabrictest.Topology{Bridged: []node.Endpoint{wc}}})
+			ep, _ := p.Device.EndpointOf("cover:1")
+			m := &mockPair{site: site, pair: p}
+			mode := attrPath(ep, wcdef.ClusterID, wcdef.AttrMode)
+			got := writeStatuses(parityCtx(t), t, m, interaction.WriteRequest{Path: mode, Value: uintVal(c.value)})
+			assertWriteStatuses(t, got, []interaction.WriteStatus{{Path: mode, Status: c.want}})
+		})
+	}
+}

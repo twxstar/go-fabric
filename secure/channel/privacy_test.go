@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package channel_test
+
+import (
+	"bytes"
+	"errors"
+	"testing"
+
+	"thingfabric.dev/go-fabric/secure/channel"
+)
+
+// TestDerivePrivacyKey_BadLength — 15-byte and 17-byte keys both
+// return ErrPrivacyKeySource.
+func TestDerivePrivacyKey_BadLength(t *testing.T) {
+	t.Parallel()
+	for _, l := range []int{15, 17} {
+		_, err := channel.DerivePrivacyKey(make([]byte, l))
+		if !errors.Is(err, channel.ErrPrivacyKeySource) {
+			t.Errorf("len=%d: err=%v, want ErrPrivacyKeySource", l, err)
+		}
+	}
+}
+
+// TestDerivePrivacyKey_Deterministic — same 16-byte input yields
+// byte-identical, 16-byte, non-nil output on both calls.
+func TestDerivePrivacyKey_Deterministic(t *testing.T) {
+	t.Parallel()
+	key := make([]byte, 16)
+	key[0] = 0xAB
+	a, err := channel.DerivePrivacyKey(key)
+	if err != nil {
+		t.Fatalf("first call: %v", err)
+	}
+	b, err := channel.DerivePrivacyKey(key)
+	if err != nil {
+		t.Fatalf("second call: %v", err)
+	}
+	if len(a) != channel.PrivacyKeySize {
+		t.Fatalf("len(a)=%d, want %d", len(a), channel.PrivacyKeySize)
+	}
+	if !bytes.Equal(a, b) {
+		t.Fatalf("outputs differ: % X vs % X", a, b)
+	}
+}
+
+// TestDerivePrivacyKey_DifferentInputsDifferOutputs — two distinct
+// 16-byte session keys produce different privacy keys.
+func TestDerivePrivacyKey_DifferentInputsDifferOutputs(t *testing.T) {
+	t.Parallel()
+	key1 := make([]byte, 16)
+	key2 := make([]byte, 16)
+	key2[0] = 0xFF
+	a, err := channel.DerivePrivacyKey(key1)
+	if err != nil {
+		t.Fatalf("key1: %v", err)
+	}
+	b, err := channel.DerivePrivacyKey(key2)
+	if err != nil {
+		t.Fatalf("key2: %v", err)
+	}
+	if bytes.Equal(a, b) {
+		t.Fatal("distinct inputs produced identical privacy keys")
+	}
+}
+
+// TestDerivePrivacyKey_NotEqualToInput — HKDF actually transforms
+// the bytes; output must differ from input.
+func TestDerivePrivacyKey_NotEqualToInput(t *testing.T) {
+	t.Parallel()
+	key := []byte{
+		0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
+		0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f,
+	}
+	out, err := channel.DerivePrivacyKey(key)
+	if err != nil {
+		t.Fatalf("DerivePrivacyKey: %v", err)
+	}
+	if bytes.Equal(out, key) {
+		t.Fatal("output equals input — HKDF did not transform the key")
+	}
+}
+
+// TestPrivacyMask_BadKeyLength — a 15-byte privacyKey returns
+// ErrPrivacyKeySource.
+func TestPrivacyMask_BadKeyLength(t *testing.T) {
+	t.Parallel()
+	mic := make([]byte, 16)
+	_, err := channel.PrivacyMask(make([]byte, 15), 0x0001, mic)
+	if !errors.Is(err, channel.ErrPrivacyKeySource) {
+		t.Fatalf("err=%v, want ErrPrivacyKeySource", err)
+	}
+}
+
+// TestPrivacyMask_ShortMIC — a 13-byte MIC (short of the 16-byte
+// AES-CCM tag) returns ErrPrivacyMICShort.
+func TestPrivacyMask_ShortMIC(t *testing.T) {
+	t.Parallel()
+	key := make([]byte, 16)
+	_, err := channel.PrivacyMask(key, 0x0001, make([]byte, 13))
+	if !errors.Is(err, channel.ErrPrivacyMICShort) {
+		t.Fatalf("err=%v, want ErrPrivacyMICShort", err)
+	}
+}
+
+// TestPrivacyMask_AcceptsExactly16Bytes — a full 16-byte AES-CCM MIC
+// is valid and returns a 16-byte keystream block without error.
+func TestPrivacyMask_AcceptsExactly16Bytes(t *testing.T) {
+	t.Parallel()
+	key := make([]byte, 16)
+	mic := make([]byte, 16)
+	mask, err := channel.PrivacyMask(key, 0x0001, mic)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(mask) != channel.PrivacyKeySize {
+		t.Fatalf("mask len=%d, want %d", len(mask), channel.PrivacyKeySize)
+	}
+}
+
+// TestPrivacyMask_UsesLast11BytesOfMIC — the nonce reads mic[5:16], so
+// two MICs that share their last 11 bytes but differ in the first 5
+// must produce identical masks (proves the mic[5:16] slice, not
+// mic[0:11] or mic[len-14:]).
+func TestPrivacyMask_UsesLast11BytesOfMIC(t *testing.T) {
+	t.Parallel()
+	key := make([]byte, 16)
+	base := []byte{
+		0x01, 0x02, 0x03, 0x04, 0x05, // first 5 bytes — NOT in the nonce
+		0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, // last 11 — these matter
+	}
+	other := append([]byte(nil), base...)
+	other[0], other[1], other[2], other[3], other[4] = 0xFF, 0xFE, 0xFD, 0xFC, 0xFB
+	maskBase, err := channel.PrivacyMask(key, 0x0042, base)
+	if err != nil {
+		t.Fatalf("base mic: %v", err)
+	}
+	maskOther, err := channel.PrivacyMask(key, 0x0042, other)
+	if err != nil {
+		t.Fatalf("other mic: %v", err)
+	}
+	if !bytes.Equal(maskBase, maskOther) {
+		t.Fatalf("masks differ though last 11 MIC bytes match: % X vs % X", maskBase, maskOther)
+	}
+}
+
+// TestPrivacyMask_DifferentSessionIDsDifferMasks — same key+mic,
+// different sessionIDs produce different masks.
+func TestPrivacyMask_DifferentSessionIDsDifferMasks(t *testing.T) {
+	t.Parallel()
+	key := make([]byte, 16)
+	mic := make([]byte, 16)
+	mask1, err := channel.PrivacyMask(key, 0x0001, mic)
+	if err != nil {
+		t.Fatalf("sid=1: %v", err)
+	}
+	mask2, err := channel.PrivacyMask(key, 0x0002, mic)
+	if err != nil {
+		t.Fatalf("sid=2: %v", err)
+	}
+	if bytes.Equal(mask1, mask2) {
+		t.Fatal("different sessionIDs produced identical masks")
+	}
+}
+
+// TestApplyPrivacyMask_RoundTrip — applying the same mask twice
+// (XOR symmetry) returns the slice to its original content.
+func TestApplyPrivacyMask_RoundTrip(t *testing.T) {
+	t.Parallel()
+	key := make([]byte, 16)
+	key[0] = 0x55
+	mic := make([]byte, 16)
+	mask, err := channel.PrivacyMask(key, 0x0099, mic)
+	if err != nil {
+		t.Fatalf("PrivacyMask: %v", err)
+	}
+	header := []byte{0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02, 0x03, 0x04}
+	original := bytes.Clone(header)
+	if err := channel.ApplyPrivacyMask(mask, header); err != nil {
+		t.Fatalf("first apply: %v", err)
+	}
+	if err := channel.ApplyPrivacyMask(mask, header); err != nil {
+		t.Fatalf("second apply: %v", err)
+	}
+	if !bytes.Equal(header, original) {
+		t.Fatalf("after round-trip: % X, want % X", header, original)
+	}
+}
+
+// TestApplyPrivacyMask_BadMaskLength — a 15-byte mask returns a
+// non-nil error.
+func TestApplyPrivacyMask_BadMaskLength(t *testing.T) {
+	t.Parallel()
+	if err := channel.ApplyPrivacyMask(make([]byte, 15), []byte{0x01}); err == nil {
+		t.Fatal("expected error for 15-byte mask, got nil")
+	}
+}
+
+// TestApplyPrivacyMask_OverSizedSlice — a 17-byte headerSlice returns
+// a non-nil error.
+func TestApplyPrivacyMask_OverSizedSlice(t *testing.T) {
+	t.Parallel()
+	if err := channel.ApplyPrivacyMask(make([]byte, 16), make([]byte, 17)); err == nil {
+		t.Fatal("expected error for 17-byte headerSlice, got nil")
+	}
+}
+
+// TestApplyPrivacyMask_ZeroSliceIsNoOp — empty headerSlice with a
+// valid mask causes no error and no panic.
+func TestApplyPrivacyMask_ZeroSliceIsNoOp(t *testing.T) {
+	t.Parallel()
+	if err := channel.ApplyPrivacyMask(make([]byte, 16), []byte{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// TestApplyPrivacyMask_PartialSlice — a 4-byte header gets XORed
+// with exactly the first 4 bytes of the mask.
+func TestApplyPrivacyMask_PartialSlice(t *testing.T) {
+	t.Parallel()
+	mask := []byte{
+		0x11, 0x22, 0x33, 0x44,
+		0x55, 0x66, 0x77, 0x88,
+		0x99, 0xaa, 0xbb, 0xcc,
+		0xdd, 0xee, 0xff, 0x00,
+	}
+	header := []byte{0x01, 0x02, 0x03, 0x04}
+	if err := channel.ApplyPrivacyMask(mask, header); err != nil {
+		t.Fatalf("ApplyPrivacyMask: %v", err)
+	}
+	want := []byte{
+		0x01 ^ 0x11,
+		0x02 ^ 0x22,
+		0x03 ^ 0x33,
+		0x04 ^ 0x44,
+	}
+	if !bytes.Equal(header, want) {
+		t.Fatalf("header=% X, want % X", header, want)
+	}
+}

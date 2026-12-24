@@ -1,0 +1,786 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package ble
+
+import (
+	"container/list"
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"thingfabric.dev/go-fabric/client/discovery"
+	"thingfabric.dev/go-fabric/clock"
+	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/transport/btp"
+)
+
+// Timing of the scanner. Mirrors matter.js
+// packages/protocol/src/common/BleScanner.ts:92-115 (STALE_ENTRY_AGE,
+// RECORD_MAX_AGE) and the default discovery timeout of
+// findCommissionableDevices (:543-546) at db91886c.
+const (
+	// StaleEntryAge is the silence after which a record is dropped once
+	// its service data arrives from another address, and after which it
+	// is no candidate when the client reports listening time.
+	StaleEntryAge = 60 * time.Second
+	// RecordMaxAge is the age after which a record is forgotten
+	// (§5.4.2.3: the longest a device announces at the rapid interval).
+	RecordMaxAge = 15 * time.Minute
+	// DefaultDiscoveryTimeout is [Scanner.Find]'s timeout when none is given.
+	DefaultDiscoveryTimeout = 10 * time.Second
+	// ScanTransitionTimeout is how long a client's StartScanning or
+	// StopScanning may take before it counts as failed with
+	// [ErrScanTransitionTimeout]: a radio that powers off may never settle
+	// the call. Mirrors matter.js
+	// packages/protocol/src/common/BleScanner.ts:110-114
+	// (SCAN_TRANSITION_TIMEOUT).
+	ScanTransitionTimeout = 10 * time.Second
+)
+
+// maxScannerRecords is how many records a scanner holds; past it the
+// record seen longest ago is forgotten. It follows the controller's
+// DNS-SD cache bound on what unauthenticated senders make it hold
+// (client/discovery/names.go, maxCachedRecords = 8192): any party in
+// radio range advertises from as many addresses as it likes, and while a
+// discovery runs no record ages out (ageOfLocked). matter.js has no bound
+// (review II, R2-P3-ble-02).
+const maxScannerRecords = 8192
+
+// ErrScanTransitionTimeout is a client's scan start or stop that did not
+// settle within [ScanTransitionTimeout] — matter.js's PromiseTimeoutError
+// of withTimeout (common/BleScanner.ts:186-188, :662).
+var ErrScanTransitionTimeout = errors.New("ble: scan transition timed out")
+
+// ErrNoDevice is [Scanner.Device] without a usable record — matter.js's
+// BleError of getDiscoveredDevice (common/BleScanner.ts:145-154).
+var ErrNoDevice = errors.New("ble: no device")
+
+// Device is a commissionable device a BLE advertisement describes —
+// matter.js CommissionableDeviceData with its DiscoveredBleDevice
+// (common/BleScanner.ts:66-75, built at :388-399).
+type Device struct {
+	// Peripheral is the advertising peripheral; its address is the
+	// device identifier.
+	Peripheral Peripheral
+	// Discriminator is the 16-bit discriminator field, unmasked as
+	// matter.js reads it (D).
+	Discriminator uint16
+	// VendorID and ProductID are the advertisement's (VP), 0 in an
+	// extended announcement.
+	VendorID  datatype.VendorID
+	ProductID uint16
+	// HasAdditionalAdvertisementData is the flag of C3 data.
+	HasAdditionalAdvertisementData bool
+}
+
+// ShortDiscriminator is the discriminator's upper four bits (SD, :394).
+func (d Device) ShortDiscriminator() uint8 { return uint8((d.Discriminator >> 8) & 0x0f) } //nolint:gosec // 4 bits
+
+// Commissionable is the device as discovery describes one: the
+// peripheral's address as instance id, D, VP, CM 1 (:391-397).
+func (d Device) Commissionable() discovery.Device {
+	vp := strconv.Itoa(int(d.VendorID)) + "+" + strconv.Itoa(int(d.ProductID))
+	dd := discovery.Device{InstanceID: d.Peripheral.Address, D: d.Discriminator, CM: 1}
+	dd.VP = &vp
+	return dd
+}
+
+// record is a StoredDiscoveredBleDevice (:83-91).
+type record struct {
+	device         Device
+	serviceDataHex string
+	lastSeen       time.Time
+	seenAt         time.Duration
+	hasSeenAt      bool
+	// place is the record's element in Scanner.seen.
+	place *list.Element
+	// epoch numbers the stay of its address in the records: a refresh
+	// keeps it, an address stored after it was forgotten gets the next.
+	// FindContinuously's bound tells a peripheral forgotten and seen again
+	// by it.
+	epoch uint64
+}
+
+// waiter is one discovery waiting for an advertisement it selects (:77-82).
+type waiter struct {
+	id       discovery.Identifier
+	wake     chan struct{}
+	canceled bool
+	err      error
+}
+
+// ScannerOptions are a [Scanner]'s clock and logger; the zero value is
+// the system clock and no log.
+type ScannerOptions struct {
+	Clock  clock.Clock
+	Logger *slog.Logger
+}
+
+// Scanner finds commissionable devices by their BLE advertisements —
+// matter.js BleScanner (packages/protocol/src/common/BleScanner.ts:124-674) at db91886c. One radio
+// serves every discovery: the scan starts with the first and stops with
+// the last. It is safe for concurrent use.
+type Scanner struct {
+	client Central
+	clock  clock.Clock
+	log    *slog.Logger
+
+	// scans serializes the client's scan transitions in the order they
+	// were queued, so no start and stop overlap (#enqueueScanTransition,
+	// :160-172).
+	scans scanQueue
+
+	// mu guards activeDiscoveries, byData, closed, epochs, lastScanEndedAt, records, scanning, seen and waiters.
+	mu      sync.Mutex
+	records map[string]*record
+	// byData indexes records by their service data, and seen holds their
+	// addresses in the order last seen ([maxScannerRecords]).
+	byData            map[string]map[string]*record
+	seen              *list.List
+	waiters           map[*waiter]struct{}
+	activeDiscoveries int
+	scanning          bool
+	closed            bool
+	lastScanEndedAt   time.Time
+	// epochs is the last record epoch given out.
+	epochs uint64
+}
+
+// scanQueue runs scan transitions one after another in the order they
+// were queued — #enqueueScanTransition's promise chain (:160-172), which a
+// mutex would not order: a Close queued while a start is in flight must
+// run before the stop a discovery queues once that start returned.
+type scanQueue struct {
+	// mu guards tail.
+	mu   sync.Mutex
+	tail chan struct{}
+}
+
+// enqueue waits for every transition queued before it and returns the
+// function that ends this one.
+func (q *scanQueue) enqueue() func() {
+	q.mu.Lock()
+	prev := q.tail
+	next := make(chan struct{})
+	q.tail = next
+	q.mu.Unlock()
+	if prev != nil {
+		<-prev
+	}
+	return func() { close(next) }
+}
+
+// NewScanner returns a scanner over client and installs its discovery
+// callback.
+func NewScanner(client Central, opts ScannerOptions) *Scanner {
+	if opts.Clock == nil {
+		opts.Clock = clock.System{}
+	}
+	if opts.Logger == nil {
+		opts.Logger = slog.New(slog.DiscardHandler)
+	}
+	s := &Scanner{
+		client: client, clock: opts.Clock, log: opts.Logger,
+		records: map[string]*record{}, waiters: map[*waiter]struct{}{},
+		byData: map[string]map[string]*record{}, seen: list.New(),
+	}
+	client.SetDiscoveryCallback(s.handleDiscovered)
+	return s
+}
+
+func (s *Scanner) listeningTime() (time.Duration, bool) {
+	if c, ok := s.client.(ListeningClock); ok {
+		return c.ListeningTime(), true
+	}
+	return 0, false
+}
+
+func (s *Scanner) isReachable(address string) bool {
+	if r, ok := s.client.(Reachability); ok {
+		return r.IsPeripheralReachable(address)
+	}
+	return true
+}
+
+// handleDiscovered is #handleDiscoveredDevice (:384-441): the service
+// data decoded, aged-out records forgotten, a record of another address
+// with the same service data and silent past StaleEntryAge dropped (the
+// device rotated its address), the record stored, and — when the
+// peripheral is reachable — every discovery it answers woken.
+func (s *Scanner) handleDiscovered(p Peripheral, serviceData []byte) {
+	adv, err := btp.DecodeAdvertisementServiceData(serviceData)
+	if err != nil {
+		s.log.Debug("matter.ble.scan.not_matter", slog.String("address", p.Address), slog.Any("err", err))
+		return
+	}
+	dev := Device{Peripheral: p, Discriminator: adv.Discriminator, VendorID: datatype.VendorID(adv.VendorID), ProductID: adv.ProductID, HasAdditionalAdvertisementData: adv.HasAdditionalAdvertisementData}
+	listening, hasListening := s.listeningTime()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forgetAgedOutLocked(listening, hasListening)
+	dataHex := hex.EncodeToString(serviceData)
+	for addr, other := range s.byData[dataHex] {
+		if addr == p.Address {
+			continue
+		}
+		if s.silenceOfLocked(other, listening, hasListening) <= StaleEntryAge {
+			continue
+		}
+		s.log.Debug("matter.ble.scan.rotated", slog.String("dropped", addr), slog.String("address", p.Address))
+		s.forgetLocked(addr)
+	}
+	s.storeLocked(&record{device: dev, serviceDataHex: dataHex, lastSeen: s.clock.Now(), seenAt: listening, hasSeenAt: hasListening})
+	if !s.isReachable(p.Address) {
+		return
+	}
+	dd := dev.Commissionable()
+	for w := range s.waiters {
+		if w.id.MatchesBLE(&dd) {
+			s.finishLocked(w, nil)
+		}
+	}
+}
+
+// storeLocked stores r as its address's record and, past
+// [maxScannerRecords], forgets the records seen longest ago.
+func (s *Scanner) storeLocked(r *record) {
+	addr := r.device.Peripheral.Address
+	if old, ok := s.records[addr]; ok {
+		r.epoch = old.epoch
+	} else {
+		s.epochs++
+		r.epoch = s.epochs
+	}
+	s.forgetLocked(addr)
+	s.records[addr] = r
+	r.place = s.seen.PushBack(addr)
+	same := s.byData[r.serviceDataHex]
+	if same == nil {
+		same = map[string]*record{}
+		s.byData[r.serviceDataHex] = same
+	}
+	same[addr] = r
+	dropped := 0
+	for len(s.records) > maxScannerRecords {
+		oldest, _ := s.seen.Front().Value.(string)
+		s.forgetLocked(oldest)
+		dropped++
+	}
+	if dropped > 0 {
+		s.log.Debug("matter.ble.scan.records_evicted", slog.Int("dropped", dropped),
+			slog.String("reason", "the scanner holds at most "+strconv.Itoa(maxScannerRecords)+" records"))
+	}
+}
+
+// forgetLocked deletes the record of addr, if any.
+func (s *Scanner) forgetLocked(addr string) {
+	r, ok := s.records[addr]
+	if !ok {
+		return
+	}
+	delete(s.records, addr)
+	s.seen.Remove(r.place)
+	if same := s.byData[r.serviceDataHex]; same != nil {
+		delete(same, addr)
+		if len(same) == 0 {
+			delete(s.byData, r.serviceDataHex)
+		}
+	}
+}
+
+// silenceOfLocked is #silenceOf (:253-258).
+func (s *Scanner) silenceOfLocked(r *record, listening time.Duration, hasListening bool) time.Duration {
+	if hasListening && r.hasSeenAt {
+		return listening - r.seenAt
+	}
+	return s.clock.Now().Sub(r.lastSeen)
+}
+
+// isStaleLocked is #isStale (:260-270): only listening time can tell
+// silence from nobody listening.
+func (s *Scanner) isStaleLocked(r *record, listening time.Duration, hasListening bool) bool {
+	if !hasListening || !r.hasSeenAt {
+		return false
+	}
+	return s.silenceOfLocked(r, listening, hasListening) > StaleEntryAge
+}
+
+// ageOfLocked is #ageOf (:272-287).
+func (s *Scanner) ageOfLocked(r *record, listening time.Duration, hasListening bool) time.Duration {
+	if hasListening && r.hasSeenAt {
+		return s.silenceOfLocked(r, listening, hasListening)
+	}
+	if s.activeDiscoveries > 0 {
+		return 0
+	}
+	since := r.lastSeen
+	if s.lastScanEndedAt.After(since) {
+		since = s.lastScanEndedAt
+	}
+	return s.clock.Now().Sub(since)
+}
+
+// forgetAgedOutLocked is #forgetAgedOut (:289-297).
+func (s *Scanner) forgetAgedOutLocked(listening time.Duration, hasListening bool) {
+	if !hasListening && s.activeDiscoveries > 0 {
+		// ageOfLocked is 0 for every record: nothing ages out, and the
+		// walk is skipped (review II, R2-P3-ble-02).
+		return
+	}
+	for addr, r := range s.records {
+		if age := s.ageOfLocked(r, listening, hasListening); age > RecordMaxAge {
+			s.log.Debug("matter.ble.scan.forget", slog.String("address", addr), slog.Duration("age", age))
+			s.forgetLocked(addr)
+		}
+	}
+}
+
+// devicesLocked is #getCommissionableDevices (:497-541): the records the
+// identifier selects, newest first; unreachable and stale ones only with
+// includeUnavailable.
+func (s *Scanner) devicesLocked(id discovery.Identifier, includeUnavailable bool) []*record {
+	listening, hasListening := s.listeningTime()
+	s.forgetAgedOutLocked(listening, hasListening)
+	var out []*record
+	for _, r := range s.records {
+		if !includeUnavailable && (!s.isReachable(r.device.Peripheral.Address) || s.isStaleLocked(r, listening, hasListening)) {
+			continue
+		}
+		dd := r.device.Commissionable()
+		if id.MatchesBLE(&dd) {
+			out = append(out, r)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b *record) int { return b.lastSeen.Compare(a.lastSeen) })
+	return out
+}
+
+func devicesOf(rs []*record) []Device {
+	out := make([]Device, len(rs))
+	for i, r := range rs {
+		out[i] = r.device
+	}
+	return out
+}
+
+// Discovered is getDiscoveredCommissionableDevices (:652-654): the
+// stored devices the identifier selects, newest first.
+func (s *Scanner) Discovered(id discovery.Identifier) []Device {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return devicesOf(s.devicesLocked(id, false))
+}
+
+// Device is the stored record of a peripheral — getDiscoveredDevice
+// (common/BleScanner.ts:145-154): an error when there is none or the client
+// cannot reach the peripheral now.
+func (s *Scanner) Device(address string) (Device, error) {
+	s.mu.Lock()
+	r, ok := s.records[address]
+	s.mu.Unlock()
+	if !ok {
+		return Device{}, fmt.Errorf("%w: no device found for address %s", ErrNoDevice, address)
+	}
+	if !s.isReachable(address) {
+		return Device{}, fmt.Errorf("%w: device with address %s is currently not reachable", ErrNoDevice, address)
+	}
+	return r.device, nil
+}
+
+// reconcileScan is #reconcileScan (:174-211): the client driven to the
+// scan the discoveries need; a failed start fails every waiting
+// discovery and is returned to a starting caller.
+func (s *Scanner) reconcileScan(ctx context.Context, starting bool) error {
+	defer s.scans.enqueue()()
+	s.mu.Lock()
+	wanted := s.activeDiscoveries > 0 && !s.closed
+	scanning := s.scanning
+	s.mu.Unlock()
+	var err error
+	switch {
+	case wanted:
+		err = s.transition(ctx, s.client.StartScanning)
+	case scanning:
+		err = s.transition(ctx, s.client.StopScanning)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		s.scanning = wanted
+		return nil
+	}
+	// The client may scan or not after a failed call (:192-193).
+	s.scanning = true
+	if wanted {
+		for w := range s.waiters {
+			s.finishLocked(w, err)
+		}
+	} else {
+		s.log.WarnContext(ctx, "matter.ble.scan.stop_failed", slog.Any("err", err))
+	}
+	if starting {
+		return err
+	}
+	return nil
+}
+
+// transition runs one client scan call, failing it with
+// [ErrScanTransitionTimeout] when it has not settled within
+// [ScanTransitionTimeout]; the call's context is canceled then. Mirrors
+// matter.js packages/protocol/src/common/BleScanner.ts:186-188 and :662
+// (withTimeout(SCAN_TRANSITION_TIMEOUT, …)).
+func (s *Scanner) transition(ctx context.Context, call func(context.Context) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- call(ctx) }()
+	expired := make(chan struct{})
+	t := s.clock.AfterFunc(ScanTransitionTimeout, func() { close(expired) })
+	defer t.Stop()
+	select {
+	case err := <-done:
+		return err
+	case <-expired:
+		return ErrScanTransitionTimeout
+	}
+}
+
+// startDiscovering is #startDiscovering (:213-225). On a closed scanner
+// the discovery counts but the scan is not wanted, so no client call is
+// made (:181).
+func (s *Scanner) startDiscovering(ctx context.Context) error {
+	s.mu.Lock()
+	s.activeDiscoveries++
+	s.mu.Unlock()
+	if err := s.reconcileScan(ctx, true); err != nil {
+		s.mu.Lock()
+		s.endDiscoveryLocked()
+		last := s.activeDiscoveries == 0
+		s.mu.Unlock()
+		if last {
+			_ = s.reconcileScan(ctx, false)
+		}
+		return err
+	}
+	return nil
+}
+
+// stopDiscovering is #stopDiscovering (:227-230).
+func (s *Scanner) stopDiscovering(ctx context.Context) {
+	s.mu.Lock()
+	s.endDiscoveryLocked()
+	s.mu.Unlock()
+	_ = s.reconcileScan(context.WithoutCancel(ctx), false)
+}
+
+func (s *Scanner) endDiscoveryLocked() {
+	s.activeDiscoveries--
+	if s.activeDiscoveries == 0 {
+		s.lastScanEndedAt = s.clock.Now()
+	}
+}
+
+func (s *Scanner) addWaiterLocked(id discovery.Identifier) *waiter {
+	w := &waiter{id: id, wake: make(chan struct{}, 1)}
+	s.waiters[w] = struct{}{}
+	return w
+}
+
+// finishLocked is #finishWaiter (:352-366): the waiter removed and woken,
+// with err when the scan failed.
+func (s *Scanner) finishLocked(w *waiter, err error) {
+	if _, ok := s.waiters[w]; !ok {
+		return
+	}
+	delete(s.waiters, w)
+	w.err = err
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+}
+
+// expiry arms the discovery timeout before its waiter becomes visible:
+// a nil channel for no timeout, else one closed when timeout elapses on
+// the scanner's clock. Armed under the scanner's lock together with the
+// waiter, so a test that waits for the waiter and then advances a fake
+// clock (TestBleScannerTimeoutEndsOneDiscovery) cannot run past a timer
+// not yet armed — armed inside wait, after the waiter was counted, the
+// timeout could be set on a clock already advanced and never fire.
+func (s *Scanner) expiry(timeout time.Duration) (expired <-chan struct{}, stop func()) {
+	if timeout <= 0 {
+		return nil, func() {}
+	}
+	ch := make(chan struct{})
+	t := s.clock.AfterFunc(timeout, func() { close(ch) })
+	return ch, func() { t.Stop() }
+}
+
+// wait blocks until w is woken, ctx ends or timeout (0: none) elapses.
+// A timeout and ctx end the waiter alone (:326-345).
+func (s *Scanner) wait(ctx context.Context, w *waiter, expired <-chan struct{}) error {
+	select {
+	case <-w.wake:
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return w.err
+	case <-expired:
+	case <-ctx.Done():
+	}
+	s.mu.Lock()
+	s.finishLocked(w, nil)
+	s.mu.Unlock()
+	return nil
+}
+
+// Find is findCommissionableDevices (:543-575): the stored devices the
+// identifier selects, else a scan until the first advertisement that
+// selects one or timeout (0 is [DefaultDiscoveryTimeout]).
+// ignoreExisting forgets the matching records first, for a fresh
+// result. An identifier BLE cannot select by returns none.
+func (s *Scanner) Find(ctx context.Context, id discovery.Identifier, timeout time.Duration, ignoreExisting bool) ([]Device, error) {
+	if !id.SupportedOverBLE() {
+		return nil, nil
+	}
+	if timeout == 0 {
+		timeout = DefaultDiscoveryTimeout
+	}
+	s.mu.Lock()
+	if ignoreExisting {
+		for _, r := range s.devicesLocked(id, true) {
+			s.forgetLocked(r.device.Peripheral.Address)
+		}
+	}
+	var found []*record
+	if !ignoreExisting {
+		found = s.devicesLocked(id, false)
+	}
+	s.mu.Unlock()
+	if len(found) > 0 {
+		return devicesOf(found), nil
+	}
+	if err := s.startDiscovering(ctx); err != nil {
+		return nil, err
+	}
+	defer s.stopDiscovering(ctx)
+	s.mu.Lock()
+	// An advertisement may have arrived while the scan started (:563-564).
+	found = s.devicesLocked(id, false)
+	if len(found) > 0 || s.closed {
+		s.mu.Unlock()
+		return devicesOf(found), nil
+	}
+	expired, stop := s.expiry(timeout)
+	defer stop()
+	w := s.addWaiterLocked(id)
+	s.mu.Unlock()
+	if err := s.wait(ctx, w, expired); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return devicesOf(s.devicesLocked(id, false)), nil
+}
+
+// FindContinuously is findCommissionableDevicesContinuously (:576-644):
+// callback receives every device the identifier selects, once per
+// peripheral (address) for the discovery — as matter.js, which reports
+// each deviceIdentifier once (:617-621), the address (:392) — until
+// timeout (0: none), ctx ends, [Scanner.Cancel] or [Scanner.Close]; it
+// returns the devices then stored. The peripherals already reported are
+// bounded as the records are: past [maxScannerRecords] of them, those
+// whose record the scanner forgot are dropped, and such a peripheral
+// advertising again is reported again — also when it advertised again
+// before the drop: the record's epoch tells it from the one reported
+// (review II, R2-P6-bound-2029). callback gets ctx without its
+// cancellation: a notification, which the search's own ctx keeps
+// governing.
+func (s *Scanner) FindContinuously(ctx context.Context, id discovery.Identifier, callback func(ctx context.Context, d Device), timeout time.Duration) ([]Device, error) {
+	if !id.SupportedOverBLE() {
+		return nil, nil
+	}
+	var end time.Time
+	if timeout > 0 {
+		end = s.clock.Now().Add(timeout)
+	}
+	if err := s.startDiscovering(ctx); err != nil {
+		return nil, err
+	}
+	defer s.stopDiscovering(ctx)
+	cctx := context.WithoutCancel(ctx)
+	seen := map[string]uint64{} // address -> epoch of the record reported
+	for {
+		news, w, expired, stop := s.nextRound(ctx, id, end)
+		for _, c := range news {
+			if _, ok := seen[c.device.Peripheral.Address]; !ok {
+				seen[c.device.Peripheral.Address] = c.epoch
+				callback(cctx, c.device)
+			}
+		}
+		if len(seen) > maxScannerRecords {
+			// A record forgotten since it was reported is dropped, and so
+			// is one forgotten and stored anew: news may hold the new one,
+			// passed over above, which is reported now; a store after
+			// news was read woke w and the next round reports it.
+			renewed := map[string]uint64{}
+			s.mu.Lock()
+			for addr, epoch := range seen {
+				r, held := s.records[addr]
+				if held && r.epoch == epoch {
+					continue
+				}
+				delete(seen, addr)
+				if held {
+					renewed[addr] = r.epoch
+				}
+			}
+			s.mu.Unlock()
+			for _, c := range news {
+				addr := c.device.Peripheral.Address
+				if epoch, ok := renewed[addr]; ok && epoch == c.epoch {
+					seen[addr] = c.epoch
+					callback(cctx, c.device)
+				}
+			}
+		}
+		if w == nil {
+			break
+		}
+		err := s.wait(ctx, w, expired)
+		stop()
+		if err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		canceled := w.canceled
+		s.mu.Unlock()
+		if canceled {
+			break
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return devicesOf(s.devicesLocked(id, false)), nil
+}
+
+// candidate is a device a round of FindContinuously read, with its
+// record's epoch.
+type candidate struct {
+	device Device
+	epoch  uint64
+}
+
+// nextRound is one turn of findCommissionableDevicesContinuously's loop
+// up to its await (:617-640): the devices stored now and, unless the
+// discovery is over — the scanner closed, ctx done, end reached — the
+// waiter for the next advertisement. The waiter is registered in the
+// critical section of the closed check, before the callbacks run: in
+// matter.js that turn is one synchronous step, so a close or cancel finds
+// the discovery either waiting or before its next check. Here the
+// callbacks run between the two, and a waiter registered after them
+// missed a Close that ran meanwhile and waited forever (#306,
+// TestBleScannerCloseDuringContinuousCallback). A nil waiter ends the
+// discovery once the callbacks for news ran; closed and ctx end it before
+// them, as the loop's condition does (:617).
+func (s *Scanner) nextRound(ctx context.Context, id discovery.Identifier, end time.Time) (news []candidate, w *waiter, expired <-chan struct{}, stop func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || ctx.Err() != nil {
+		return nil, nil, nil, nil
+	}
+	for _, r := range s.devicesLocked(id, false) {
+		news = append(news, candidate{device: r.device, epoch: r.epoch})
+	}
+	var remaining time.Duration
+	if !end.IsZero() {
+		if remaining = end.Sub(s.clock.Now()); remaining <= 0 {
+			return news, nil, nil, nil
+		}
+	}
+	expired, stop = s.expiry(remaining)
+	return news, s.addWaiterLocked(id), expired, stop
+}
+
+// ForgetCommissioned forgets the records of a device that was
+// commissioned: its advertisement described a commissioning window that is
+// now closed. peripheralAddresses are the BLE addresses it was reached
+// at (a device commissioned over another transport has none); with an
+// identity, every record of its discriminator and vendor (and product,
+// when the identity names one) is forgotten too. A device that advertises
+// again is discovered again. Mirrors matter.js
+// packages/protocol/src/common/BleScanner.ts:298-320 (forgetCommissionedDevice)
+// and :116-122 (matchesVendorProduct).
+func (s *Scanner) ForgetCommissioned(peripheralAddresses []string, identity *discovery.CommissionedIdentity) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, addr := range peripheralAddresses {
+		if _, ok := s.records[addr]; ok {
+			s.log.Debug("matter.ble.scan.forget_commissioned", slog.String("address", addr))
+			s.forgetLocked(addr)
+		}
+	}
+	if identity == nil {
+		return
+	}
+	for addr, r := range s.records {
+		d := r.device
+		vp := strconv.Itoa(int(d.VendorID)) + "+" + strconv.Itoa(int(d.ProductID))
+		matches := vp == identity.VP
+		if !strings.Contains(identity.VP, "+") {
+			matches = strconv.Itoa(int(d.VendorID)) == identity.VP
+		}
+		if d.Discriminator != identity.D || !matches {
+			continue
+		}
+		s.log.Debug("matter.ble.scan.forget_identity", slog.String("address", addr))
+		s.forgetLocked(addr)
+	}
+}
+
+// Cancel ends every discovery waiting for the identifier
+// (cancelCommissionableDeviceDiscovery, :374-382).
+func (s *Scanner) Cancel(id discovery.Identifier) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for w := range s.waiters {
+		if w.id == id {
+			w.canceled = true
+			s.finishLocked(w, nil)
+		}
+	}
+}
+
+// Close stops the scan and ends every discovery (close, :654-673): the
+// stop queues behind a transition still running and fails with
+// [ErrScanTransitionTimeout] when it does not settle in time.
+func (s *Scanner) Close(ctx context.Context) error {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	release := s.scans.enqueue()
+	err := s.transition(ctx, s.client.StopScanning)
+	// No stop is sent after close: the flag is reset inside the
+	// transition, before a queued one can read it (:663-666).
+	s.mu.Lock()
+	s.scanning = false
+	s.mu.Unlock()
+	release()
+	s.mu.Lock()
+	for w := range s.waiters {
+		w.canceled = true
+		s.finishLocked(w, nil)
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return fmt.Errorf("ble: stop scanning: %w", err)
+	}
+	return nil
+}

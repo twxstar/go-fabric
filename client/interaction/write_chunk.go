@@ -1,0 +1,351 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package interaction
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	"thingfabric.dev/go-fabric/cluster/spec"
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/tlv"
+)
+
+// The chunking of a write into WriteRequest messages — matter.js
+// InteractionClientMessenger.#chunkWriteRequest and sendWriteCommand
+// (packages/protocol/src/interaction/InteractionMessenger.ts:1326-1498 at
+// db91886c, Matter 1.6.1 § 10.6.4.3.1, § 10.7.6.2).
+
+// writeValue encodes an AttributeDataIB's Data: a [spec.Encodable]
+// value that writes exactly one element ([spec.EncodeElement]), and
+// nothing else — any other value is [im.ErrUnencodableValue], so the
+// write fails instead of sending an AttributeDataIB without its value.
+func writeValue(e *tlv.Encoder, tag tlv.Tag, v im.AttributeValue) error {
+	value, ok := v.Value.(spec.Encodable)
+	if !ok {
+		return fmt.Errorf("%w: %T", im.ErrUnencodableValue, v.Value)
+	}
+	return spec.EncodeElement(e, tag, value)
+}
+
+// encodeWrite encodes req, its flags as how says. The chunking measures
+// with the same how the chunks are sent with: the flags are decided once,
+// before the write is chunked, as matter.js applies requestFlagsForSending
+// before #chunkWriteRequest (InteractionMessenger.ts:1330-1331 at
+// db91886c), so every chunk goes without the omitted flags.
+func encodeWrite(req im.WriteRequest, how im.RequestEncoding) ([]byte, error) {
+	enc := tlv.NewEncoder()
+	if err := req.MarshalTLVWith(enc, writeValue, how); err != nil {
+		return nil, err
+	}
+	return enc.Bytes()
+}
+
+// writeSize is the size of req's encoding with how.
+func writeSize(req im.WriteRequest, how im.RequestEncoding) int {
+	b, err := encodeWrite(req, how)
+	if err != nil {
+		return 0
+	}
+	return len(b)
+}
+
+// attributeDataSize is the size of w as one AttributeDataIB of a
+// WriteRequest (TlvAttributeData.encode) — a difference of two encodings
+// with the same flags, so the flags' encoding does not enter it.
+func attributeDataSize(w im.AttributeWrite) int {
+	return writeSize(im.WriteRequest{Writes: []im.AttributeWrite{w}}, im.RequestEncoding{}) - writeSize(im.WriteRequest{}, im.RequestEncoding{})
+}
+
+// responseSize is the size of a WriteResponse of statuses.
+func responseSize(statuses ...im.AttributeStatus) int {
+	enc := tlv.NewEncoder()
+	im.WriteResponse{Responses: statuses}.MarshalTLV(enc)
+	b, _ := enc.Bytes()
+	return len(b)
+}
+
+// maxStatusSizeOf is the largest AttributeStatusIB a peer answers path
+// with (InteractionMessenger.ts:102-106). The budget it makes holds for a
+// concrete path only: a write to a wildcard endpoint is answered with one
+// status per matched endpoint, a number the client does not know (review
+// II, R2-P6-par-2156).
+func maxStatusSizeOf(path im.ConcreteAttributePath) int {
+	worst := im.AttributeStatus{Path: path, Status: im.StatusIB{Status: contract.StatusFailure, ClusterStatus: uint8(contract.StatusFailure), HasClusterStatus: true}}
+	return responseSize(worst) - responseSize()
+}
+
+// isVersionedListAdd is an ADD (null ListIndex) with a DataVersion
+// (:108-110).
+func isVersionedListAdd(w im.AttributeWrite) bool { return w.Path.ListAppend && w.HasDataVersion }
+
+func sameAttribute(a, b im.ConcreteAttributePath) bool {
+	return a.Endpoint == b.Endpoint && a.Cluster == b.Cluster && a.Attribute == b.Attribute
+}
+
+// chunkWrite splits req into WriteRequest messages that each fit
+// maxPayload, and whose WriteResponse — every status at its largest —
+// fits it too (#chunkWriteRequest, :1320-1435): the AttributeDataIBs keep
+// their order, so a chunked list's ADDs follow its REPLACE; a whole-list IB
+// too large for one message goes as a REPLACE and an ADD per remaining
+// entry, the REPLACE of the ACL or its Extension carrying as many leading
+// entries as fit (the ACL is never emptied in between) and any other
+// empty; a versioned REPLACE ends its chunk. A write that fits one
+// message goes as one unless it holds a versioned ADD; a timed or
+// suppressed one that does not fit is [ErrRequestTooLarge], as is one
+// value that fits no message.
+//
+// how is the encoding of the flags every chunk is sent with.
+func chunkWrite(req im.WriteRequest, maxPayload int, how im.RequestEncoding) ([]im.WriteRequest, error) {
+	if one, err := fitsOneWrite(req, maxPayload, how); one || err != nil {
+		if err != nil {
+			return nil, err
+		}
+		return []im.WriteRequest{req}, nil
+	}
+	c := newWriteChunker(req, maxPayload, how)
+	for _, w := range req.Writes {
+		if err := c.write(w); err != nil {
+			return nil, err
+		}
+	}
+	return c.done(), nil
+}
+
+// fitsOneWrite reports whether req goes as one message (:1336-1350): it
+// fits, its statuses fit one WriteResponse, and it holds no versioned ADD
+// — a timed or suppressed write that fits goes as one either way, one that
+// does not is [ErrRequestTooLarge].
+func fitsOneWrite(req im.WriteRequest, maxPayload int, how im.RequestEncoding) (bool, error) {
+	encodedSize := writeSize(req, how)
+	statusesSize := 0
+	if !req.SuppressResponse {
+		for _, w := range req.Writes {
+			statusesSize += maxStatusSizeOf(w.Path)
+		}
+	}
+	if encodedSize <= maxPayload && (req.SuppressResponse || statusesSize <= maxPayload-responseSize()) {
+		if req.TimedRequest || req.SuppressResponse {
+			return true, nil
+		}
+		for _, w := range req.Writes {
+			if isVersionedListAdd(w) {
+				return false, nil
+			}
+		}
+		return true, nil
+	}
+	if req.TimedRequest || req.SuppressResponse {
+		kind := "timed"
+		if !req.TimedRequest {
+			kind = "sent with suppressResponse"
+		}
+		return false, fmt.Errorf("%w: a write of %d bytes with statuses of up to %d bytes exceeds the maximum message size of %d bytes and cannot be chunked because it is %s",
+			ErrRequestTooLarge, encodedSize, statusesSize, maxPayload, kind)
+	}
+	return false, nil
+}
+
+// writeChunker gathers AttributeDataIBs into chunks (the flush and add of
+// #chunkWriteRequest, :1357-1395).
+type writeChunker struct {
+	header                im.WriteRequest
+	maxPayload, available int
+	availableForStatuses  int
+	chunks                []im.WriteRequest
+	current               []im.AttributeWrite
+	used, usedForStatuses int
+}
+
+func newWriteChunker(req im.WriteRequest, maxPayload int, how im.RequestEncoding) *writeChunker {
+	header := req
+	header.Writes, header.MoreChunkedMessages = nil, true
+	return &writeChunker{header: header, maxPayload: maxPayload, available: maxPayload - writeSize(header, how), availableForStatuses: maxPayload - responseSize()}
+}
+
+func (c *writeChunker) flush() {
+	if len(c.current) > 0 {
+		chunk := c.header
+		chunk.Writes = c.current
+		c.chunks = append(c.chunks, chunk)
+		c.current, c.used, c.usedForStatuses = nil, 0, 0
+	}
+}
+
+// add appends w, flushing first when it does not fit the chunk, or when
+// it is a versioned ADD right after its list's REPLACE.
+func (c *writeChunker) add(w im.AttributeWrite) error {
+	size, statusSize := attributeDataSize(w), maxStatusSizeOf(w.Path)
+	afterReplace := false
+	if n := len(c.current); n > 0 {
+		prev := c.current[n-1].Path
+		afterReplace = !prev.HasListIndex && !prev.ListAppend && sameAttribute(prev, w.Path)
+	}
+	if c.used+size > c.available || c.usedForStatuses+statusSize > c.availableForStatuses || (isVersionedListAdd(w) && afterReplace) {
+		c.flush()
+	}
+	if size > c.available {
+		return fmt.Errorf("%w: write data for endpoint %d cluster 0x%04X attribute 0x%04X has %d bytes and does not fit a single message of %d bytes",
+			ErrRequestTooLarge, w.Path.Endpoint, w.Path.Cluster, w.Path.Attribute, size, c.maxPayload)
+	}
+	c.current = append(c.current, w)
+	c.used += size
+	c.usedForStatuses += statusSize
+	return nil
+}
+
+// write adds w — a whole-list IB too large for one message as a REPLACE
+// and an ADD per remaining entry (:1397-1430).
+func (c *writeChunker) write(w im.AttributeWrite) error {
+	entries := c.oversizedListEntries(w)
+	if entries == nil {
+		return c.add(w)
+	}
+	if !w.Path.HasEndpoint {
+		return fmt.Errorf("%w: a write of the list at a wildcard path does not fit a single message and cannot be chunked, because list ADDs need a concrete path", ErrRequestTooLarge)
+	}
+	replaceAll := func(count int) im.AttributeWrite {
+		r := w
+		r.Value = im.AttributeValue{Value: rawNode(spec.Node{El: tlv.Element{Type: tlv.TypeArray, IsContainer: true}, Children: entries[:count]})}
+		return r
+	}
+	count := 0
+	if !ListChunked(w.Path.Cluster, w.Path.Attribute) {
+		for count < len(entries) && attributeDataSize(replaceAll(count+1)) <= c.available {
+			count++
+		}
+	}
+	if err := c.add(replaceAll(count)); err != nil {
+		return err
+	}
+	for _, e := range entries[count:] {
+		a := w
+		a.Path.HasListIndex, a.Path.ListAppend = true, true
+		a.Value = im.AttributeValue{Value: rawNode(e)}
+		if err := c.add(a); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// oversizedListEntries are the entries of w, a whole-list IB too large for
+// one message; nil for anything else (listEntriesOf, :113-140).
+func (c *writeChunker) oversizedListEntries(w im.AttributeWrite) []spec.Node {
+	if w.Path.HasListIndex || w.Path.ListAppend || attributeDataSize(w) <= c.available {
+		return nil
+	}
+	v, ok := w.Value.Value.(spec.Encodable)
+	if !ok {
+		return nil
+	}
+	elements, isList, err := spec.ListElements(v)
+	if err != nil || !isList {
+		return nil
+	}
+	if elements == nil {
+		elements = []spec.Node{}
+	}
+	return elements
+}
+
+// done flushes and marks the last chunk.
+func (c *writeChunker) done() []im.WriteRequest {
+	c.flush()
+	c.chunks[len(c.chunks)-1].MoreChunkedMessages = false
+	return c.chunks
+}
+
+// versionedReplace is the status a versioned REPLACE of a list was
+// answered with.
+type versionedReplace struct {
+	path   im.ConcreteAttributePath
+	status im.StatusIB
+}
+
+// splitReplacedAdds splits a chunk's writes by the versioned REPLACEs
+// answered in earlier chunks: a versioned ADD of a list whose REPLACE
+// succeeded is sent without its DataVersion — the REPLACE moved the
+// version on —, one whose REPLACE failed is not sent and is answered with
+// the REPLACE's status, without Received — a REPLACE that fails for another
+// reason than the data version leaves the version unchanged, and a server
+// would append the ADDs to the old list. Mirrors matter.js
+// packages/protocol/src/interaction/InteractionMessenger.ts:sendWriteCommand
+// (:1360-1374 at effbe2151).
+func splitReplacedAdds(writes []im.AttributeWrite, replaces []versionedReplace) (send []im.AttributeWrite, notSent WriteStatuses) {
+	send = make([]im.AttributeWrite, 0, len(writes))
+	for _, w := range writes {
+		var replace *versionedReplace
+		if isVersionedListAdd(w) {
+			for i := range replaces {
+				if sameAttribute(replaces[i].path, w.Path) {
+					replace = &replaces[i]
+					break
+				}
+			}
+		}
+		switch {
+		case replace == nil:
+			send = append(send, w)
+		case replace.status.Status == contract.StatusSuccess:
+			w.DataVersion, w.HasDataVersion = 0, false
+			send = append(send, w)
+		default:
+			s := WriteStatus{Path: w.Path, Status: replace.status.Status}
+			if replace.status.HasClusterStatus {
+				cs := replace.status.ClusterStatus
+				s.ClusterStatus = &cs
+			}
+			notSent = append(notSent, s)
+		}
+	}
+	return send, notSent
+}
+
+// noteReplaces records the status of each versioned REPLACE a chunk sent
+// (sendWriteCommand, :1394-1404 at effbe2151): a versioned REPLACE
+// followed by ADDs ends its chunk, so its status is the last for its
+// attribute, FAILURE when the response names none.
+func noteReplaces(replaces []versionedReplace, sent []im.AttributeWrite, statuses []im.AttributeStatus) []versionedReplace {
+	for _, w := range sent {
+		if w.Path.HasListIndex || w.Path.ListAppend || !w.HasDataVersion {
+			continue
+		}
+		for i, r := range replaces {
+			if sameAttribute(r.path, w.Path) {
+				replaces = append(replaces[:i], replaces[i+1:]...)
+				break
+			}
+		}
+		status := im.StatusIB{Status: contract.StatusFailure}
+		for i := len(statuses) - 1; i >= 0; i-- {
+			if sameAttribute(statuses[i].Path, w.Path) {
+				status = statuses[i].Status
+				break
+			}
+		}
+		replaces = append(replaces, versionedReplace{path: w.Path, status: status})
+	}
+	return replaces
+}
+
+// endWrite sends the last WriteRequest of a chunked write without
+// AttributeDataIBs, so the peer ends the write and releases its
+// attributes. Every status of the write is known before, so the answer is
+// ignored, and so is an error such as a timeout. Mirrors matter.js
+// InteractionMessenger.ts:#endWrite (:1409-1428 at effbe2151).
+func endWrite(ctx context.Context, m *messenger, chunk im.WriteRequest, how im.RequestEncoding, log *slog.Logger) {
+	chunk.Writes = nil
+	payload, err := encodeWrite(chunk, how)
+	if err == nil {
+		if err = m.send(ctx, im.OpcodeWriteRequest, payload, 0); err == nil {
+			_, err = m.next(ctx, im.OpcodeWriteResponse, 0)
+		}
+	}
+	if err != nil {
+		log.DebugContext(ctx, "matter.controller.interaction.write_end_ignored", slog.Any("err", err))
+	}
+}

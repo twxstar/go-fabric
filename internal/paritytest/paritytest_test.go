@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package paritytest
+
+import (
+	"slices"
+	"testing"
+
+	"thingfabric.dev/go-fabric/datatype"
+)
+
+func TestConformance(t *testing.T) {
+	t.Parallel()
+	names := map[string]bool{"SPD": true, "Pause": true}
+	cases := []struct {
+		expr              string
+		required, allowed bool
+	}{
+		{"M", true, true},
+		{"O", false, true},
+		{"X", false, false},
+		{"D", false, false},
+		{"SPD", true, true},
+		{"[SPD]", false, true},
+		{"AUTO", false, false},
+		{"AUTO, [SPD]", false, true},
+		{"PRSCONST, [AUTO]", false, false},
+		{"Pause, O", true, true},
+		{"Start, O", false, true},
+		{"Pause | Stop | Start | Resume", true, true},
+		{"Stop | Start", false, false},
+		{"O.a+", false, true},
+		{"SPD.a+", true, true},
+		{"[Rev >= v2]", false, true},
+		{"", false, false},
+	}
+	for _, tc := range cases {
+		if r, a := Conformance(t, tc.expr, names); r != tc.required || a != tc.allowed {
+			t.Errorf("Conformance(%q) = (%v, %v), want (%v, %v)", tc.expr, r, a, tc.required, tc.allowed)
+		}
+	}
+}
+
+func TestClusterSnapshot(t *testing.T) {
+	t.Parallel()
+	c := ClusterSnapshot(t, 0x0060)
+	if c.Name != "OperationalState" || c.Revision == 0 {
+		t.Fatalf("0x0060 = %+v", c)
+	}
+	if a := c.Attribute(t, "CountdownTime"); a.ID != 0x0002 || a.Quality != "X Q" {
+		t.Errorf("CountdownTime = %+v", a)
+	}
+	if cmd := c.Command(t, "Resume"); cmd.Conformance != "Pause, O" || cmd.Response != "OperationalCommandResponse" {
+		t.Errorf("Resume = %+v", cmd)
+	}
+	if e := c.Event(t, "OperationalError"); e.Priority != "critical" {
+		t.Errorf("OperationalError = %+v", e)
+	}
+	if f := ClusterSnapshot(t, 0x0054).Features; len(f) == 0 {
+		t.Error("RvcRunMode carries no features")
+	}
+}
+
+// fatalRecorder records Fatalf instead of stopping the test.
+type fatalRecorder struct {
+	testing.TB
+	failed bool
+}
+
+func (r *fatalRecorder) Helper()               {}
+func (r *fatalRecorder) Fatalf(string, ...any) { r.failed = true }
+
+func TestLookupsFailOnUnknownNames(t *testing.T) {
+	t.Parallel()
+	c := ClusterSnapshot(t, 0x0060)
+	for name, lookup := range map[string]func(testing.TB){
+		"attribute": func(tb testing.TB) { tb.Helper(); c.Attribute(tb, "Nope") },
+		"command":   func(tb testing.TB) { tb.Helper(); c.Command(tb, "Nope") },
+		"event":     func(tb testing.TB) { tb.Helper(); c.Event(tb, "Nope") },
+		"cluster":   func(tb testing.TB) { tb.Helper(); ClusterSnapshot(tb, 0xFFFF_0000) },
+	} {
+		rec := &fatalRecorder{TB: t}
+		lookup(rec)
+		if !rec.failed {
+			t.Errorf("unknown %s did not fail", name)
+		}
+	}
+}
+
+// TestConformanceFailsOnUnmodelledForms: a negation, a conjunction, a group
+// or a comparison fails the caller instead of reading as "not allowed"
+// (W6-test-16).
+func TestConformanceFailsOnUnmodelledForms(t *testing.T) {
+	t.Parallel()
+	for _, expr := range []string{"!OFFONLY", "[MS & !AS]", "(LT | DF)", "O, MaxPresets > 0", "[!LT]"} {
+		rec := &fatalRecorder{TB: t}
+		Conformance(rec, expr, map[string]bool{"OFFONLY": true, "MS": true})
+		if !rec.failed {
+			t.Errorf("Conformance(%q) did not fail", expr)
+		}
+	}
+}
+
+// TestConformanceChoiceAndRevisionForms (R2-P6-test-2512): a bracketed
+// term with a choice suffix is the optional term it brackets; a revision
+// term is held to the "Rev >= vN" form — inside a conjunction or as
+// another comparison it is an unmodelled form, not "allowed".
+func TestConformanceChoiceAndRevisionForms(t *testing.T) {
+	t.Parallel()
+	if req, allowed := Conformance(t, "[ICTL].b+", map[string]bool{"ICTL": true}); req || !allowed {
+		t.Errorf("[ICTL].b+ with ICTL: required %v allowed %v, want optional", req, allowed)
+	}
+	if req, allowed := Conformance(t, "[ICTL].b+", nil); req || allowed {
+		t.Errorf("[ICTL].b+ without ICTL: required %v allowed %v, want not allowed", req, allowed)
+	}
+	if req, allowed := Conformance(t, "Rev >= v2", nil); req || !allowed {
+		t.Errorf("Rev >= v2: required %v allowed %v, want optional", req, allowed)
+	}
+	for _, expr := range []string{"P, [Rev >= v2 & ICTL & !ImageRotation].b+", "Rev < v2", "[Rev > v1]"} {
+		rec := &fatalRecorder{TB: t}
+		Conformance(rec, expr, map[string]bool{"ICTL": true})
+		if !rec.failed {
+			t.Errorf("Conformance(%q) did not fail", expr)
+		}
+	}
+}
+
+// TestUint32s: a typed id list compares with the snapshot's plain ids
+// element by element; an empty list is empty, not nil.
+func TestUint32s(t *testing.T) {
+	t.Parallel()
+	if got := Uint32s([]datatype.AttributeID{0, 0xFFFB}); !slices.Equal(got, []uint32{0, 0xFFFB}) {
+		t.Errorf("Uint32s = %v", got)
+	}
+	if got := Uint32s([]datatype.CommandID(nil)); got == nil || len(got) != 0 {
+		t.Errorf("Uint32s(nil) = %#v, want an empty list", got)
+	}
+}

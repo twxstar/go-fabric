@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package camera
+
+import (
+	"context"
+	"testing"
+
+	"thingfabric.dev/go-fabric/cluster/spec"
+)
+
+// TestForgottenNodeIsRemoved: a node that leaves the registry without a
+// decommission — Registry.Forget fires OnNodeDeleted only — is forgotten
+// by the camera service as a decommissioned one is: the requestor's
+// sessions of the node go (review II, R2-P2-fabric-08).
+func TestForgottenNodeIsRemoved(t *testing.T) {
+	t.Parallel()
+	d := newDevSite(t)
+	d.startService()
+	p, err := d.svc.Provider(d.n, d.ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer := rawOffer(spec.NullOf[uint16](), "v=0", 1)
+	d.run(func(ctx context.Context) error { _, _, err := p.ProvideOffer(ctx, offer); return err })
+	if got := d.c.CameraRequestor().Sessions(); len(got) != 1 {
+		t.Fatalf("requestor %+v", got)
+	}
+	d.run(func(ctx context.Context) error { return d.c.Registry().Forget(ctx, d.n) })
+	d.eventually("the requestor dropped the forgotten node", func() bool { return len(d.c.CameraRequestor().Sessions()) == 0 })
+}

@@ -1,0 +1,132 @@
+version: "2"
+run:
+  go: "1.27"
+  tests: true
+  allow-parallel-runners: true
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - errcheck
+    - errorlint
+    - exhaustive
+    - forbidigo
+    - funlen
+    - gocognit
+    - gocritic
+    - gocyclo
+    - gosec
+    - govet
+    - intrange
+    - makezero
+    - nilerr
+    - noctx
+    - perfsprint
+    - prealloc
+    - reassign
+    - revive
+    - sloglint
+    - staticcheck
+    - thelper
+    - tparallel
+    - unconvert
+    - unparam
+    - unused
+    - usestdlibvars
+    - wastedassign
+  settings:
+    errcheck:
+      check-type-assertions: true
+    exhaustive:
+      default-signifies-exhaustive: true
+    forbidigo:
+      forbid:
+        # ADR 0026 P9: a component logs through its logger() accessor or its
+        # config. slog.Default() as the accessor's fallback or as a config
+        # default has no selector after the call and is not matched.
+        - pattern: ^slog\.Default\(\)\.\w+
+          msg: take the logger from the component's logger() accessor or its config, not slog.Default().<method> inline (ADR 0026 P9)
+    funlen:
+      lines: 100
+      statements: 60
+    gocognit:
+      min-complexity: 50
+    gocyclo:
+      min-complexity: 30
+    gocritic:
+      disabled-checks:
+        - ifElseChain
+        - hugeParam
+      enabled-tags:
+        - diagnostic
+        - performance
+        - style
+        - opinionated
+    gosec:
+      excludes:
+        - G104
+    sloglint:
+      no-mixed-args: true
+      static-msg: false
+    revive:
+      severity: warning
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: exported
+        - name: if-return
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: package-comments
+        - name: range
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: superfluous-else
+        - name: time-naming
+        - name: unexported-return
+        - name: unreachable-code
+        - name: var-declaration
+        - name: var-naming
+  exclusions:
+    generated: lax
+    rules:
+      - linters:
+          - contextcheck
+          - errcheck
+          - funlen
+          - gocognit
+          - gocyclo
+          - gosec
+          - noctx
+          - unparam
+        path: _test\.go
+      # bridge's inBubble(t, func(t *testing.T) {...}) runs its body in a
+      # synctest bubble as synctest.Test does; the body is the test, not a
+      # helper, as a t.Run or synctest.Test body is (#654).
+      - linters:
+          - thelper
+        path: _test\.go
+        source: inBubble\(t, func\(t \*testing\.T\) \{
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    gofumpt:
+      extra:
+        group-params: true
+    goimports:
+      local-prefixes:
+        - thingfabric.dev/go-fabric
+  exclusions:
+    generated: lax

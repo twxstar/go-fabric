@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+// Package modeselect contains the Matter ModeSelect cluster server
+// (0x0050) — the cluster Matter offers for a characteristic that is set
+// to one of several predefined, labelled values rather than to a number
+// on a continuous scale.
+//
+// The mode list is host-supplied: a host names its own modes through
+// [msdef.ModeSource], and this package owns only the Matter projection of
+// them. Nothing here knows what a mode means to the device, which is why
+// ChangeToMode reaches the host rather than mutating state kept locally.
+//
+// The cluster's identity is the generated definition (cluster/spec/
+// modeselect, ADR 0013): ids, revision, the attribute and command lists of
+// the empty feature selection, the write statuses, the ModeOptionStruct /
+// SemanticTagStruct / ChangeToModeRequest types and the decoding of
+// ChangeToMode. The SupportedModes membership rule and the host port stay
+// here.
+package modeselect
+
+import (
+	"context"
+	"fmt"
+
+	"thingfabric.dev/go-fabric/cluster/spec"
+	msdef "thingfabric.dev/go-fabric/cluster/spec/modeselect"
+	"thingfabric.dev/go-fabric/cluster/specserver"
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/tlv"
+)
+
+// featureMap is what this server advertises: nothing.
+//
+// The cluster defines one feature bit, DEPONOFF at constraint "0" → bit
+// 0 (mode-select-cluster.element.ts:21-24), and this server leaves it
+// clear. DEPONOFF makes OnMode mandatory (conformance "DEPONOFF",
+// mode-select-cluster.element.ts:47-50) and couples the cluster to an
+// OnOff cluster on the same endpoint. This server implements neither
+// OnMode nor StartUpMode, so advertising the bit would promise an
+// attribute that is not there. There is deliberately no knob to set it.
+const featureMap uint32 = 0
+
+// instance is the definition bound to [featureMap] with no optional
+// element declared: the four mandatory attributes and ChangeToMode. The
+// selection is conformant, so New has nothing to refuse; the parity test
+// holds the server against it (spectest.CheckServer). A definition that
+// refused it would be a programming error, reported at init where it is
+// made rather than as a nil instance at its first use (R2-P6-err-1468), as
+// cluster/measurement's mustInstance does.
+var instance = must(specserver.NewElements(msdef.Definition, specserver.Selection{Features: featureMap}))
+
+// must is a construction over the package's fixed selection: an error is
+// a programming error, reported where it is made.
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(fmt.Sprintf("modeselect: the fixed selection: %v", err))
+	}
+	return v
+}
+
+// descriptionMaxBytes is the bound of the Description constraint, read
+// from the generated definition (#176). The bound is applied at encode
+// time rather than trusted from the host, because a host string longer
+// than the constraint is a wire violation a controller sees before anyone
+// reads the host's code.
+var descriptionMaxBytes = int(msdef.Definition.Attribute(msdef.AttrDescription).Constraint.Max.Int)
+
+// Config carries the construction parameters for [Server].
+type Config struct {
+	// Source supplies the mode list and takes ChangeToMode. A nil
+	// Source makes every attribute read null and ChangeToMode fail —
+	// the server never invents a mode for a device it cannot reach.
+	Source msdef.ModeSource
+}
+
+// Server implements [contract.ClusterServer] for the Matter ModeSelect
+// cluster (0x0050).
+type Server struct {
+	src msdef.ModeSource
+	// held is the generated store beside the server's own reads: it reads
+	// the ModeSource through [modeSource] and carries the typed server's
+	// command path ([specserver.InvokeHeld], decision 154).
+	held specserver.SelfHeld
+}
+
+// Compile-time assertions.
+var (
+	_ contract.ClusterServer  = (*Server)(nil)
+	_ contract.ChangeNotifier = (*Server)(nil)
+)
+
+// New constructs a ModeSelect server over cfg.Source.
+func New(cfg Config) (*Server, error) {
+	s := &Server{src: cfg.Source}
+	// The selection is the fixed one [instance] was built from.
+	srv, err := specserver.New(msdef.Definition, specserver.Selection{Features: featureMap}, specserver.Config{
+		Source:   modeSource{s},
+		Handlers: map[datatype.CommandID]specserver.CommandHandler{msdef.CmdChangeToMode: s.changeToMode},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("modeselect: %w", err)
+	}
+	s.held = specserver.NewSelfHeld(srv)
+	return s, nil
+}
+
+// modeSource answers the store's reads of the four served attributes from
+// the ModeSource, as [Server.MatterRead] does.
+type modeSource struct{ s *Server }
+
+// MatterAttribute implements [specserver.Source].
+func (m modeSource) MatterAttribute(ctx context.Context, attrID datatype.AttributeID) (any, bool) {
+	switch attrID {
+	case msdef.AttrDescription, msdef.AttrStandardNamespace, msdef.AttrSupportedModes, msdef.AttrCurrentMode:
+		return m.s.MatterRead(contract.WithSubject(ctx, contract.InternalSubject()), attrID)
+	}
+	return nil, false
+}
+
+// SetAttributes implements [specserver.AttributeSetter]: every attribute is the
+// ModeSource's — the host changes the mode there and tells the bridge
+// through the source's contract.ChangeNotifier ([specserver.ErrNotHeld]).
+func (*Server) SetAttributes(_ context.Context, patch specserver.Patch) error {
+	values := patch.AttributeValues()
+	for id := range values {
+		return fmt.Errorf("%w: modeselect: attribute 0x%04X is the ModeSource's", specserver.ErrNotHeld, id)
+	}
+	return nil
+}
+
+// Handle implements [specserver.CommandRegistrar] ([specserver.SelfHeld]).
+func (s *Server) Handle(cmdID datatype.CommandID, fn specserver.CommandHandler) error {
+	return s.held.Handle(cmdID, fn)
+}
+
+// EmitEvent implements [specserver.EventEmitting]. ModeSelect defines no event, so
+// every event is refused with [specserver.ErrNotEmitted]. ctx is the
+// host's, entered as a host call (internal/hostcall.Enter).
+func (s *Server) EmitEvent(ctx context.Context, eventID datatype.EventID, data any) error {
+	return s.held.EmitEvent(ctx, eventID, data)
+}
+
+// SetBeforeWrite implements [specserver.BeforeWriteSetter] ([specserver.SelfHeld]);
+// the served attributes are read-only, so no write reaches it.
+func (s *Server) SetBeforeWrite(fn func(ctx context.Context, attrID datatype.AttributeID, value any) error) {
+	s.held.SetBeforeWrite(fn)
+}
+
+// The typed server's optional interfaces.
+var (
+	_ specserver.AttributeSetter   = (*Server)(nil)
+	_ specserver.CommandRegistrar  = (*Server)(nil)
+	_ specserver.EventEmitting     = (*Server)(nil)
+	_ specserver.BeforeWriteSetter = (*Server)(nil)
+)
+
+// OnMatterValueChanged implements [contract.ChangeNotifier] by
+// forwarding the host port's own notifier. CurrentMode carries quality N
+// (mode-select-cluster.element.ts:42) and is the one attribute this
+// server reports; without this hop a mode the device changed by itself
+// would reach a controller only on its next read. Mirrors the
+// forwarding in cluster/measurement/measurement.go
+// (ElectricalPowerServer.OnMatterValueChanged). Returns a no-op
+// unsubscribe when the port cannot notify.
+//
+// cb gets the context the port's notifier hands its callback.
+func (s *Server) OnMatterValueChanged(cb func(ctx context.Context)) (unsubscribe func()) {
+	n, ok := s.src.(contract.ChangeNotifier)
+	if !ok || n == nil {
+		return func() {}
+	}
+	return n.OnMatterValueChanged(func(ctx context.Context) {
+		if cb != nil {
+			cb(ctx)
+		}
+	})
+}
+
+// Revision returns the cluster revision of the generated definition.
+// Reading it rather than restating it is the point: a regeneration moves
+// this value, and a hand-written copy would not follow.
+func Revision() uint16 { return msdef.Revision }
+
+// MatterRead resolves the four conformance-M attributes plus the two
+// universal globals every cluster server answers itself.
+//
+// With no host port the four projected attributes read as TLV null.
+// Only StandardNamespace carries quality X, so null is not the reading
+// the spec asks for on the other three — but the alternative is a
+// fabricated Description or a CurrentMode the device never reported,
+// and a value invented here is indistinguishable on the wire from one
+// the device confirmed.
+func (s *Server) MatterRead(ctx context.Context, attrID datatype.AttributeID) (value any, ok bool) {
+	switch attrID {
+	case msdef.AttrDescription, msdef.AttrStandardNamespace, msdef.AttrSupportedModes, msdef.AttrCurrentMode:
+		if s.src == nil {
+			return nil, true
+		}
+		return s.readFromSource(ctx, attrID)
+	default:
+		return instance.ReadGlobal(attrID)
+	}
+}
+
+// readFromSource projects one host-reported value onto the wire types
+// the encoder expects. Only reached with a non-nil port.
+func (s *Server) readFromSource(ctx context.Context, attrID datatype.AttributeID) (any, bool) {
+	switch attrID {
+	case msdef.AttrDescription:
+		// BoundedString so the encoder applies the spec's "max 64" at
+		// encode time instead of trusting the host's string length.
+		return tlv.BoundedString{Value: s.src.ModeDescription(ctx), MaxBytes: descriptionMaxBytes}, true
+	case msdef.AttrStandardNamespace:
+		// Quality "X F", default null (element :29-32). The datatype
+		// `namespace` is enum8 (matter.js namespace.element.ts:13).
+		ns, present := s.src.ModeNamespace(ctx)
+		if !present {
+			return nil, true
+		}
+		return ns, true
+	case msdef.AttrSupportedModes:
+		// A spec.List encodes itself through the generated codec
+		// (msdef.ModeOptionStruct.EncodeTLV): smallest-width integers, as
+		// matter.js's TlvOfModel writes them.
+		return spec.List[msdef.ModeOptionStruct](copyModes(s.src.SupportedModes(ctx))), true
+	case msdef.AttrCurrentMode:
+		return s.src.CurrentMode(ctx), true
+	default:
+		return nil, false
+	}
+}
+
+// copyModes deep-copies the host's mode list, including each option's
+// semantic tags. The caller must not be able to mutate host state
+// through a value it read.
+func copyModes(in []msdef.ModeOptionStruct) []msdef.ModeOptionStruct {
+	out := make([]msdef.ModeOptionStruct, len(in))
+	for i, opt := range in {
+		out[i] = opt
+		out[i].SemanticTags = append([]msdef.SemanticTagStruct(nil), opt.SemanticTags...)
+	}
+	return out
+}
+
+// MatterWrite reports that nothing on this server is writable.
+//
+// The four implemented attributes all carry access "R V", so a write to
+// one is UNSUPPORTED_WRITE; the two writable ones, StartUpMode and OnMode
+// ("RW VO"), belong to surfaces this server does not implement, so a write
+// to them is UNSUPPORTED_ATTRIBUTE — the attribute is absent, not
+// read-only. The definition answers both.
+func (*Server) MatterWrite(_ context.Context, attrID datatype.AttributeID, value any) ([]datatype.AttributeID, error) {
+	_, err := instance.ValidateWrite(attrID, value, nil)
+	return nil, err
+}
+
+// MatterInvoke handles ChangeToMode.
+//
+// A NewMode outside SupportedModes is refused with INVALID_COMMAND, not
+// ConstraintError: matter.js raises Status.InvalidCommand from
+// ModeSelectServer.ts:88-95 (#assertModeValue), and the spec text is
+// explicit — "otherwise, the server shall respond with an
+// INVALID_COMMAND status response" (matter.js
+// packages/model/src/standard/resources/mode-select-cluster.resource.ts,
+// ChangeToMode details).
+//
+// The request is held to the definition first, then a host's handler
+// ([Server.Handle]) or the server's own runs, its response checked
+// ([specserver.InvokeHeld], decision 154).
+func (s *Server) MatterInvoke(ctx context.Context, cmdID datatype.CommandID, fields any) (response any, err error) {
+	return specserver.InvokeHeld(ctx, &s.held, cmdID, fields)
+}
+
+// changeToMode is the server's own ChangeToMode.
+func (s *Server) changeToMode(ctx context.Context, fields any) (any, error) {
+	req, err := changeToModeRequest(fields)
+	if err != nil {
+		return nil, err
+	}
+	if s.src == nil {
+		return nil, errNoSource("ChangeToMode")
+	}
+	if !s.isSupported(ctx, req.NewMode) {
+		return nil, spec.Errorf(contract.StatusInvalidCommand, "modeselect: mode %d provided in NewMode is not supported", req.NewMode)
+	}
+	if err := s.src.ChangeToMode(ctx, req.NewMode); err != nil {
+		// The device refused: nothing a subscriber caches has changed.
+		return nil, fmt.Errorf("modeselect: ChangeToMode: %w", err)
+	}
+	// The server keeps no DataVersion and reports nothing itself: the
+	// host's notifier reports CurrentMode ([Server.OnMatterValueChanged]),
+	// and the bridge compares the cluster before and after the command
+	// and advances the endpoint's DataVersion once when CurrentMode moved
+	// (bridge reportInvokeChanges).
+	return nil, nil
+}
+
+// errNoSource reports that the server has no host port to reach.
+func errNoSource(what string) error {
+	return fmt.Errorf("modeselect: %s has no host port", what)
+}
+
+// isSupported reports whether mode is one of the host's SupportedModes.
+func (s *Server) isSupported(ctx context.Context, mode uint8) bool {
+	for _, opt := range s.src.SupportedModes(ctx) {
+		if opt.Mode == mode {
+			return true
+		}
+	}
+	return false
+}
+
+// changeToModeRequest reads the ChangeToMode request: the generated
+// [msdef.ChangeToModeRequest], by value or by pointer ([specserver.RequestOf]) —
+// what the bridge decodes through the definition (a missing NewMode is
+// INVALID_COMMAND there, as matter.js's request schema answers it) and
+// what an in-process caller builds. Any other payload, a nil pointer
+// included, is INVALID_COMMAND.
+func changeToModeRequest(fields any) (msdef.ChangeToModeRequest, error) {
+	if r, ok := specserver.RequestOf[msdef.ChangeToModeRequest](fields); ok {
+		return r, nil
+	}
+	return msdef.ChangeToModeRequest{}, spec.Errorf(contract.StatusInvalidCommand, "modeselect: ChangeToMode expected ChangeToModeRequest, got %T", fields)
+}
+
+// MatterDescribe implements [contract.ClusterServer].
+//
+// The description's ID returns 0x0050 (ModeSelect).
+//
+// The description's GeneratedCommands ([contract.ClusterDescription]).
+// ChangeToMode has response "status", so the server emits no command of
+// its own.
+//
+// The description's Reportable lists the attributes that change at runtime.
+// Description, StandardNamespace and SupportedModes all carry quality F
+// (fixed, element :25-40) and never report; CurrentMode carries quality
+// N (:42) and does.
+func (s *Server) MatterDescribe() contract.ClusterDescription {
+	d := instance.MatterDescribe()
+	d.ID = msdef.ClusterID
+	d.GeneratedCommands = nil
+	d.Reportable = []datatype.AttributeID{msdef.AttrCurrentMode}
+	return d
+}

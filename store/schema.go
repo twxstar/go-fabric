@@ -1,0 +1,433 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package store
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+)
+
+// schemaDDL is the DDL this package's queries are written against.
+//
+// It is embedded rather than kept under testdata/ because a host outside
+// this module cannot import a testdata file: before it was embedded, the
+// module's own example transcribed 140 lines of it, and two copies of one
+// schema drift with nothing to catch it.
+//
+//go:embed schema.sql
+var schemaDDL string
+
+// Schema returns the DDL for the matter_* tables this package reads and
+// writes, as one SQL script.
+//
+// A host that owns a migration tool feeds this text through it — as the
+// body of a new migration, or as a fixture its own migration is diffed
+// against — and keeps ownership of when it runs. A host without one calls
+// [Apply]. Either way the text is the module's, so a column added here
+// arrives with the dependency bump instead of being missed.
+//
+// A host whose migration tool needs the schema as versioned steps rather
+// than one idempotent script takes [Migrations] instead; the two produce
+// the same schema ([SchemaFingerprint]).
+//
+// It creates no endpoint table: endpoint identity is keyed on the host's
+// own source identity and lives behind endpoint.Store, whose SQLite
+// implementation ships its own schema.
+func Schema() string { return schemaDDL }
+
+// Apply executes [Schema] against db.
+//
+// Every statement is idempotent (`IF NOT EXISTS`, `INSERT OR IGNORE`), so
+// calling this on every boot is the intended use rather than a first-run
+// special case. It does not open a database and does not set pragmas: the
+// schema's foreign keys — the refusal of a row that names a fabric the
+// store does not hold, and the cascades — need `PRAGMA foreign_keys(1)` on
+// every pooled connection, which is a property of the DSN the host opened
+// ([OpenSQLite] sets it) and cannot be fixed up from here. Apply reads the
+// pragma first and refuses a handle that has it off with
+// [ErrForeignKeysOff], before it writes anything. It reads one pooled
+// connection: a DSN sets the pragma for every connection or for none.
+//
+// The DDL runs in one transaction: a statement that fails, or a ctx that
+// ends, leaves none of the script applied, and the script costs one commit
+// rather than one per statement (issue #749: on a loaded Windows runner
+// the per-statement commits outlasted a ten-second start). After the DDL
+// it runs [Upgrade], which brings a database created by an earlier release
+// of this package in line with the current schema.
+func Apply(ctx context.Context, db *sql.DB) error {
+	if err := requireForeignKeys(ctx, db); err != nil {
+		return fmt.Errorf("store: apply schema: %w", err)
+	}
+	if err := checkSchemaStamp(ctx, db); err != nil {
+		return fmt.Errorf("store: apply schema: %w", err)
+	}
+	if err := applyScript(ctx, db, schemaDDL); err != nil {
+		return fmt.Errorf("store: apply schema: %w", err)
+	}
+	return Upgrade(ctx, db)
+}
+
+// applyScript runs script, a script of one or more statements, in one
+// transaction: all of it or none. The script holds no statement SQLite
+// refuses inside a transaction (PRAGMA journal_mode, VACUUM).
+func applyScript(ctx context.Context, db *sql.DB, script string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, script); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// requireForeignKeys reads PRAGMA foreign_keys on one pooled connection
+// and refuses 0 with [ErrForeignKeysOff]: a DSN sets the pragma for every
+// connection or for none.
+func requireForeignKeys(ctx context.Context, db *sql.DB) error {
+	var fk int
+	if err := db.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&fk); err != nil {
+		return fmt.Errorf("read foreign_keys: %w", err)
+	}
+	if fk == 0 {
+		return ErrForeignKeysOff
+	}
+	return nil
+}
+
+// ErrForeignKeysOff is [Apply]'s and [Upgrade]'s refusal of a handle whose connections
+// have PRAGMA foreign_keys off — SQLite's default. The host opens its
+// database with the pragma on every pooled connection (`_pragma=foreign_keys(1)`
+// in a modernc.org/sqlite DSN; [OpenSQLite] sets it).
+var ErrForeignKeysOff = errors.New("store: the database handle has PRAGMA foreign_keys off; open it with foreign_keys(1) on every connection")
+
+// Upgrade rewrites the parts of an existing database that an idempotent
+// `CREATE TABLE IF NOT EXISTS` cannot reach: a table created by an earlier
+// release keeps its old definition, so a changed constraint needs an
+// explicit rebuild. Each step detects whether it is due and does nothing
+// otherwise, so Upgrade is safe on every boot and on a fresh database.
+//
+// [Apply] runs it. A host that feeds [Schema] through its own migration
+// tool calls it once after that tool has run. Like Apply it refuses a
+// handle with PRAGMA foreign_keys off ([ErrForeignKeysOff]) before it
+// writes anything.
+//
+// Steps:
+//
+//   - matter_group_key_map loses the foreign key from
+//     (fabric_index, group_key_set_id) to matter_group_keys. A GroupKeyMap
+//     entry may name a key set that does not exist yet — matter.js accepts
+//     the write (GroupKeyManagementServer.ts #validateGroupKeyMap, the
+//     key-set check left commented out because certification tests write
+//     the map first) — and the constraint turned that write into a Failure.
+//   - matter_fabrics and matter_node_identities gain the columns of
+//     migration v8 (the pending mark, the VID verification data, the prior
+//     values of an uncommitted UpdateNOC), and matter_server_subscriptions
+//     its save order, each one its table lacks, with v8's statements, in
+//     one transaction.
+//   - The settings matter.fabric.<index>.vid.statement and
+//     matter.fabric.<index>.vid.vvsc, where releases before v8 kept a
+//     fabric's VID verification data, move into that fabric's
+//     vid_statement and vvsc columns and are deleted, in one transaction
+//     ([moveVIDSettings]). Once moved there is no key left, so the step
+//     finds nothing to do on the next boot.
+//   - matter_resumption gains the session-parameter columns of migration
+//     v9, each one it lacks, with v9's statements, in one transaction; the
+//     schema's CREATE TABLE IF NOT EXISTS creates v9's
+//     matter_owed_fabric_events.
+//   - The tables that hold a secret gain the seal mark of migration v10,
+//     and the DoorLock users and credentials their record source, each
+//     column its table lacks, with v10's statements, in one transaction.
+//     Upgrade seals nothing under a [Sealer]: [NewSealed] seals the clear rows.
+//   - matter_group_key_map gains migration v11's position and
+//     matter_resumption its write_seq, with v11's statements; the rows they
+//     hold take 0 (the key map reads by GroupID as before, the old
+//     resumption records are evicted first).
+//   - matter_resumption gains migration v12's initiator, with v12's
+//     statement; the records it holds did not record their role and take
+//     0, the responder's, so they stay under the per-fabric cap.
+//   - matter_group_table gains migration v13's group_name_absent, with
+//     v13's statement; the entries it holds were written with their name
+//     and take 0.
+//   - matter_icd_registrations' icd_key, stored in clear before v0.12.1,
+//     is sealed under the store's ICD key ([SettingICDKey]); the schema is
+//     unchanged, so the step has no migration of its own. It runs last,
+//     after the settings have their seal mark, which it reads with the
+//     key.
+//   - The schema version this release writes is stamped into
+//     matter_metadata ([SchemaVersion]). A database stamped with a higher
+//     version — written by a newer release — is refused before any step
+//     with [ErrSchemaNewer], by Upgrade and by Apply: this release would
+//     read it without the newer columns' meaning, and a downgrade is
+//     undone by running the newer release or restoring the snapshot taken
+//     before the update.
+func Upgrade(ctx context.Context, db *sql.DB) error {
+	if err := requireForeignKeys(ctx, db); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	if err := checkSchemaStamp(ctx, db); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	if err := dropGroupKeyMapKeySetForeignKey(ctx, db); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	if err := addMigrationColumns(ctx, db, "v8"); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	if err := moveVIDSettings(ctx, db); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	if err := addMigrationColumns(ctx, db, "v9"); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	if err := addMigrationColumns(ctx, db, "v10"); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	if err := addMigrationColumns(ctx, db, "v11"); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	if err := addMigrationColumns(ctx, db, "v12"); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	if err := addMigrationColumns(ctx, db, "v13"); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	// After v10: the ICD key's setting is read with its seal mark.
+	if err := sealClearICDKeys(ctx, db); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	if err := stampSchema(ctx, db); err != nil {
+		return fmt.Errorf("store: upgrade: %w", err)
+	}
+	return nil
+}
+
+// SchemaVersion is the schema version this release writes: the number of
+// its [Migrations]. [Upgrade] stamps it into the database and refuses a
+// database stamped higher ([ErrSchemaNewer]). A release that changes the
+// schema adds a migration and moves the version with it
+// (TestSchemaVersionCountsTheMigrations).
+const SchemaVersion = 13
+
+// metadataKeySchemaVersion is the matter_metadata key of the stamp.
+const metadataKeySchemaVersion = "store.schema_version"
+
+// ErrSchemaNewer is [Apply]'s and [Upgrade]'s refusal of a database a
+// newer release wrote: its schema version stamp is higher than
+// [SchemaVersion]. Nothing is written.
+var ErrSchemaNewer = errors.New("store: the database was written by a newer release")
+
+// checkSchemaStamp refuses a database stamped with a version above
+// [SchemaVersion]. A database without matter_metadata, or without the
+// stamp (a new one, or one an earlier release wrote), passes.
+func checkSchemaStamp(ctx context.Context, db *sql.DB) error {
+	var tables int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'matter_metadata'`).Scan(&tables); err != nil {
+		return fmt.Errorf("read the schema version: %w", err)
+	}
+	if tables == 0 {
+		return nil
+	}
+	var stamped int64
+	err := db.QueryRowContext(ctx, `SELECT value FROM matter_metadata WHERE key = ?`, metadataKeySchemaVersion).Scan(&stamped)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("read the schema version: %w", err)
+	case stamped > int64(SchemaVersion):
+		return fmt.Errorf("%w: schema version %d, this release writes %d", ErrSchemaNewer, stamped, SchemaVersion)
+	}
+	return nil
+}
+
+// stampSchema writes [SchemaVersion] as the database's stamp.
+func stampSchema(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, `INSERT OR REPLACE INTO matter_metadata (key, value) VALUES (?, ?)`, metadataKeySchemaVersion, SchemaVersion); err != nil {
+		return fmt.Errorf("stamp the schema version: %w", err)
+	}
+	return nil
+}
+
+// addMigrationColumns adds each column the migration version adds (v8:
+// the fabric pending mark, the VID verification data and the prior
+// values; v9: the resumption record's session parameters) that its table
+// does not have yet, with the migration's own statement, so the table text
+// is the one [Migrations] produces. It decides per column: a database from an
+// earlier release may lack one of the two tables, which the schema's
+// CREATE TABLE IF NOT EXISTS then creates with the columns already in it.
+// The statements run in one transaction, so a failure adds none of them;
+// a table that does not exist is left alone.
+func addMigrationColumns(ctx context.Context, db *sql.DB, version string) error {
+	var due []string
+	for _, m := range addColumnRE.FindAllStringSubmatch(mustMigrationFile(version+".up.sql"), -1) {
+		var tables, columns int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, m[2]).Scan(&tables); err != nil {
+			return fmt.Errorf("inspect %s: %w", m[2], err)
+		}
+		if tables == 0 {
+			continue
+		}
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, m[2], m[3]).Scan(&columns); err != nil {
+			return fmt.Errorf("inspect %s: %w", m[2], err)
+		}
+		if columns == 0 {
+			due = append(due, m[1])
+		}
+	}
+	if len(due) == 0 {
+		return nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("add the %s columns: %w", version, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, stmt := range due {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("add the %s columns: %w", version, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("add the %s columns: %w", version, err)
+	}
+	return nil
+}
+
+// addColumnRE matches one ALTER TABLE … ADD COLUMN statement of a
+// migration: the statement, its table and its column.
+var addColumnRE = regexp.MustCompile(`(?m)^(ALTER TABLE (\w+) ADD COLUMN (\w+) [^;]*);`)
+
+// vidSettingFields are the two settings a release before v8 kept a
+// fabric's VID verification data under, "matter.fabric.<index>.vid.<field>",
+// with the column each one moves into.
+var vidSettingFields = map[string]string{"statement": "vid_statement", "vvsc": "vvsc"}
+
+// vidSettingKey is the key cluster/core's vidSettingKey builds
+// (cluster/core/vid_verification.go:65-67): the fabric index in decimal.
+func vidSettingKey(fabricIndex int, field string) string {
+	return "matter.fabric." + strconv.Itoa(fabricIndex) + ".vid." + field
+}
+
+// moveVIDSettings moves every VID setting into its fabric's column and
+// deletes the key, in one transaction. The value is decoded as
+// cluster/core's vidVerification decodes it
+// (cluster/core/vid_verification.go:73-78): hex, a decoding error ignored
+// with what decoded before it kept, an empty value meaning none; the column
+// takes NULL for none. A key present wins over the column, since only a
+// release before v8 writes the key and so it is the later write. A key
+// whose fabric the table does not hold (a removed fabric's emptied value)
+// is deleted without a move. Keys of another shape are not the caller's
+// and stay.
+func moveVIDSettings(ctx context.Context, db *sql.DB) error {
+	var columns int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('matter_fabrics') WHERE name = 'vid_statement'`).Scan(&columns); err != nil {
+		return fmt.Errorf("move the VID settings: %w", err)
+	}
+	if columns == 0 {
+		return nil // no matter_fabrics: nothing to move into
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("move the VID settings: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	moved, err := readVIDSettings(ctx, tx)
+	if err != nil || len(moved) == 0 {
+		return err
+	}
+	for _, m := range moved {
+		var value any
+		if b, _ := hex.DecodeString(m.value); len(b) > 0 {
+			value = b
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE matter_fabrics SET `+vidSettingFields[m.field]+` = ? WHERE fabric_index = ?`, value, m.fabricIndex); err != nil { //nolint:gosec // the column is one of vidSettingFields' constants
+			return fmt.Errorf("move the VID setting %q: %w", m.key, err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM matter_settings WHERE key = ?`, m.key); err != nil {
+			return fmt.Errorf("move the VID setting %q: %w", m.key, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("move the VID settings: %w", err)
+	}
+	return nil
+}
+
+type vidSetting struct {
+	key, value, field string
+	fabricIndex       int
+}
+
+// readVIDSettings returns the settings whose key is exactly one
+// [vidSettingKey] builds for a fabric index 0..255 (the uint8 the caller
+// formats).
+func readVIDSettings(ctx context.Context, tx *sql.Tx) ([]vidSetting, error) {
+	keys := make(map[string]vidSetting, 2*256)
+	for i := range 256 {
+		for field := range vidSettingFields {
+			k := vidSettingKey(i, field)
+			keys[k] = vidSetting{key: k, field: field, fabricIndex: i}
+		}
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT key, value FROM matter_settings WHERE key LIKE 'matter.fabric.%.vid.%'`)
+	if err != nil {
+		return nil, fmt.Errorf("move the VID settings: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []vidSetting
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, fmt.Errorf("move the VID settings: %w", err)
+		}
+		if m, ok := keys[k]; ok {
+			m.value = v
+			out = append(out, m)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("move the VID settings: %w", err)
+	}
+	return out, nil
+}
+
+// dropGroupKeyMapKeySetForeignKey rebuilds matter_group_key_map without its
+// foreign key to matter_group_keys when the table still carries one. SQLite
+// cannot drop a constraint in place: the rows move to a new table of the
+// current definition, which then takes the old name — all in one
+// transaction; the statements are migration v3's ([Migrations]). Nothing
+// references matter_group_key_map, so the rebuild needs no foreign_keys
+// pragma change.
+func dropGroupKeyMapKeySetForeignKey(ctx context.Context, db *sql.DB) error {
+	var n int
+	if err := db.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM pragma_foreign_key_list('matter_group_key_map') WHERE "table" = 'matter_group_keys'`,
+	).Scan(&n); err != nil {
+		return fmt.Errorf("inspect matter_group_key_map: %w", err)
+	}
+	if n == 0 {
+		return nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("rebuild matter_group_key_map: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, mustMigrationFile("v3.up.sql")); err != nil {
+		return fmt.Errorf("rebuild matter_group_key_map: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("rebuild matter_group_key_map: %w", err)
+	}
+	return nil
+}

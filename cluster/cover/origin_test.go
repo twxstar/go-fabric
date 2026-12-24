@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package cover_test
+
+import (
+	"testing"
+
+	"thingfabric.dev/go-fabric/cluster/cover"
+	"thingfabric.dev/go-fabric/cluster/spec/spectest"
+	wcdef "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
+	"thingfabric.dev/go-fabric/contract"
+)
+
+// TestWindowCoveringWriteOrigins is the controller-write row of the
+// WindowCovering server's origin audit (brief BY-1 §2): a write of Mode
+// reaches the change listeners — the host's OnChanged — as Mode, from the
+// write (Datasource.ts:1702-1708 at effbe2151).
+func TestWindowCoveringWriteOrigins(t *testing.T) {
+	t.Parallel()
+	spectest.CheckOrigins(t, func(tb testing.TB) contract.ClusterServer {
+		tb.Helper()
+		srv, err := cover.New(cover.Config{Features: wcdef.FeatureLift | wcdef.FeaturePositionAwareLift})
+		if err != nil {
+			tb.Fatal(err)
+		}
+		return srv
+	},
+		spectest.Write(wcdef.AttrMode, uint64(1)), // MotorDirectionReversed
+	)
+}

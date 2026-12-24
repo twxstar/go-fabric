@@ -1,0 +1,5376 @@
+{
+  "commit": "effbe215178f50e654c72b67f8f1df3b32d4b258",
+  "roots": [
+    "packages/general/test",
+    "packages/model/test",
+    "packages/node/test",
+    "packages/nodejs/test",
+    "packages/nodejs-ble/test",
+    "packages/protocol/test",
+    "packages/thread-br-client/test",
+    "packages/types/test"
+  ],
+  "files": [
+    {
+      "path": "packages/general/test/MatterErrorTest.ts",
+      "lines": 155,
+      "sha": "2ff1d5ae05938aa91c10e2784c3a176bc6d8ac5f",
+      "describes": [
+        "MatterError"
+      ]
+    },
+    {
+      "path": "packages/general/test/codec/Base64CodecTest.ts",
+      "lines": 105,
+      "sha": "d79fe075b58fb0cfdd33cf133784b695924bd7bd",
+      "describes": [
+        "Base64"
+      ]
+    },
+    {
+      "path": "packages/general/test/codec/DerCodecTest.ts",
+      "lines": 132,
+      "sha": "f00e4cfbf8e4d97120bd24b862d99899e6a07635",
+      "describes": [
+        "DerCodec"
+      ]
+    },
+    {
+      "path": "packages/general/test/codec/DnsCodecTest.ts",
+      "lines": 406,
+      "sha": "c188c4e8c069ad7f14ce1591b8bac2c0f1261c33",
+      "describes": [
+        "DnsCodec"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/EcdsaSignatureTest.ts",
+      "lines": 40,
+      "sha": "378c316dd42037496c5ecfca7116cbb77a8316e2",
+      "describes": [
+        "EcdsaSignature"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/KeyTest.ts",
+      "lines": 91,
+      "sha": "55fc0d1e942b01ac70b1409ad12bc14cb72a18a2",
+      "describes": [
+        "Key"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/MlDsaTest.ts",
+      "lines": 491,
+      "sha": "485deba2013fee6ad20d28ee00eed37a2d53c2b6",
+      "describes": [
+        "MlDsa",
+        "ML-DSA entropy"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/NodeJsStyleCryptoTest.ts",
+      "lines": 96,
+      "sha": "dd66f1140d655c130495631fcc4b95b3e0ea1a7d",
+      "describes": [
+        "NodeJsStyleCrypto"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/PemTest.ts",
+      "lines": 47,
+      "sha": "c1a061070c356e54ed8a1c53f5b4d6c176a8a9a9",
+      "describes": [
+        "Pem"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/Spake2pTest.ts",
+      "lines": 111,
+      "sha": "69e227ddc3f8408373f3bc0bee4087b638f18fef",
+      "describes": [
+        "Spake2p"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/StandardCryptoTest.ts",
+      "lines": 303,
+      "sha": "68339c4328af4619c6504c483507931f8afcdb23",
+      "describes": [
+        "StandardCrypto",
+        "StandardCrypto AES-CCM-8"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/X509Test.ts",
+      "lines": 52,
+      "sha": "e1307c27b0e3fe11199afabb109c191541ac8856",
+      "describes": [
+        "X509"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/aes/AesTest.ts",
+      "lines": 2112,
+      "sha": "8e3f4399c449e28be545411e3543e3009d1d7614",
+      "describes": [
+        "Aes"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/aes/CcmTest.ts",
+      "lines": 301,
+      "sha": "0b9fe4ce51f6b913fe5d696ebc0df0974bf36cfa",
+      "describes": [
+        "Ccm",
+        "configurable tag length (RFC 3610, tag=8, nonce=13, L=2)",
+        "configurable L (12-byte nonce, L=3, tag=8) self-consistency",
+        "NIST SP 800-38C Appendix C Example 3 (official KAT: L=3, 12-byte nonce, 8-byte tag)"
+      ]
+    },
+    {
+      "path": "packages/general/test/crypto/aes/CmacTest.ts",
+      "lines": 40,
+      "sha": "695b580849dba67bf2d5ab27249680e0c9a146c7",
+      "describes": [
+        "cmac (RFC 4493)"
+      ]
+    },
+    {
+      "path": "packages/general/test/environment/EnvironmentTest.ts",
+      "lines": 855,
+      "sha": "12402b5ec66f97bf2f025d39c034dad291d09c30",
+      "describes": [
+        "Environment"
+      ]
+    },
+    {
+      "path": "packages/general/test/environment/RuntimeServiceTest.ts",
+      "lines": 130,
+      "sha": "3fdec37d94462f7f0011a5cde95e22c44832ded6",
+      "describes": [
+        "RuntimeService"
+      ]
+    },
+    {
+      "path": "packages/general/test/environment/VariableServiceTest.ts",
+      "lines": 148,
+      "sha": "79ddbed7d4a8bb6db39d5a056c2bb24cd6ca3504",
+      "describes": [
+        "VariableService"
+      ]
+    },
+    {
+      "path": "packages/general/test/fs/MockFilesystemTest.ts",
+      "lines": 331,
+      "sha": "4a5f4208060a5010a17bb870766dcbf0369f3725",
+      "describes": [
+        "MockFilesystem"
+      ]
+    },
+    {
+      "path": "packages/general/test/log/LoggerTest.ts",
+      "lines": 1210,
+      "sha": "8095407509a138c4cc62e2627a7ada297a740610",
+      "describes": [
+        "Logger"
+      ]
+    },
+    {
+      "path": "packages/general/test/math/ReedSolomonTest.ts",
+      "lines": 21,
+      "sha": "272b1ab0abecf58bf37b7204b741a0e5d309c316",
+      "describes": [
+        "ReedSolomon"
+      ]
+    },
+    {
+      "path": "packages/general/test/math/VerhoeffTest.ts",
+      "lines": 17,
+      "sha": "5965c150719256bfa2f113546078131c265a188c",
+      "describes": [
+        "Verhoeff"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/AppAddressTest.ts",
+      "lines": 102,
+      "sha": "3ec1d692b28e9b68f39f689e32bcd1dda1715772",
+      "describes": [
+        "AppAddress"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/NetworkInterfaceChangesTest.ts",
+      "lines": 238,
+      "sha": "823f1994fa5eafb5928b8854389915840d4fbb84",
+      "describes": [
+        "Network interface changes"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/RetryScheduleTest.ts",
+      "lines": 392,
+      "sha": "5d4a5c5592082083deaddf034f01c3235e8e21ca",
+      "describes": [
+        "RetrySchedule"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/ServerAddressSetTest.ts",
+      "lines": 77,
+      "sha": "e319fb703d7bb063e7089ac92c50cd28c0c33cd7",
+      "describes": [
+        "ServerAddressSet"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/ServerAddressTest.ts",
+      "lines": 116,
+      "sha": "a991ab1fd74b676beae6ec0f7544e3539d73a52f",
+      "describes": [
+        "ServerAddress"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/dns-sd/DnssdNamesTest.ts",
+      "lines": 1735,
+      "sha": "8108d2285191bbac825cee0ba05d3ee83c2e21df",
+      "describes": [
+        "DnssdNames"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/dns-sd/DnssdParametersTest.ts",
+      "lines": 132,
+      "sha": "29bf78712a4b1df0d958a2ff52c2a1b3f9e8b328",
+      "describes": [
+        "DnssdParameters"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/dns-sd/IpServiceLinkLocalZoneTest.ts",
+      "lines": 87,
+      "sha": "2991ef5922987ebd8f2bf86253ed7a46cbf38e02",
+      "describes": [
+        "IpService link-local zone capture"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/dns-sd/IpServiceStatusTest.ts",
+      "lines": 121,
+      "sha": "fa8d72a31a98441efa187a51d9635488c2b4b834",
+      "describes": [
+        "IpServiceStatus"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/dns-sd/IpServiceTest.ts",
+      "lines": 203,
+      "sha": "27197bee646abdf010c365863f089189e794b811",
+      "describes": [
+        "IpService"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/dns-sd/MdnsRelevanceFilterTest.ts",
+      "lines": 356,
+      "sha": "9edda852e395cc8037247a7df5d1ff14d674430e",
+      "describes": [
+        "MdnsRelevanceFilter"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/dns-sd/MdnsSocketTest.ts",
+      "lines": 1107,
+      "sha": "3b96d9fecdbc740b05ac65d9668e9bd2c6803a99",
+      "describes": [
+        "MdnsSocket"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/dns-sd/ServiceDiscoveryTest.ts",
+      "lines": 77,
+      "sha": "b61c3722ec71d1382d85746a32ba959879463143",
+      "describes": [
+        "discoverNames"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/http/MockWsConnectionTest.ts",
+      "lines": 138,
+      "sha": "0782e5797d8c73502d246a5d65679d218c07a7ed",
+      "describes": [
+        "MockWsConnection"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/http/WebSocketClientTest.ts",
+      "lines": 100,
+      "sha": "8ce7c87e12b4a27985a3d0736515a87ae246c56f",
+      "describes": [
+        "WebSocketClient"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/mock/MockTcpTest.ts",
+      "lines": 204,
+      "sha": "7c6de63be1b9364e3c4b7260631f8c1a5bf599a0",
+      "describes": [
+        "MockTcpConnection",
+        "MockTcpListener",
+        "MockNetwork TCP support"
+      ]
+    },
+    {
+      "path": "packages/general/test/net/udp/UdpMulticastServerTest.ts",
+      "lines": 436,
+      "sha": "707c4369292f883420e9eb675544b7876fb78cc1",
+      "describes": [
+        "UdpMulticastServer"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/ByteStreamReaderTest.ts",
+      "lines": 149,
+      "sha": "a91139cb00074fa1b079575cdc0487d5f7cd8330",
+      "describes": [
+        "ByteStreamReader"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/MemoryBlobStorageDriverTest.ts",
+      "lines": 110,
+      "sha": "2e3088f4497b5b64d289e863a908fb464062ca7e",
+      "describes": [
+        "MemoryBlobStorageDriver"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/MemoryStorageDriverTest.ts",
+      "lines": 175,
+      "sha": "8dd81ac484e5b95c22ab4ddbb3a6780cb170aefa",
+      "describes": [
+        "MemoryStorageDriver"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/StorageContextTest.ts",
+      "lines": 256,
+      "sha": "bde855a948fe8320747ff257a49efe7fa17f0d23",
+      "describes": [
+        "StorageContext"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/StorageManagerTest.ts",
+      "lines": 81,
+      "sha": "9f6bcf8953b63fda4f75e6885a45cd510adb4adb",
+      "describes": [
+        "StorageManager"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/StorageServiceTest.ts",
+      "lines": 293,
+      "sha": "faadc6c1faf172fb5c5a208f0b062cb2c93bc12c",
+      "describes": [
+        "StorageService"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/StringifyToolsTest.ts",
+      "lines": 142,
+      "sha": "145788450f57d7a0d1128bb602915d0b82d3774f",
+      "describes": [
+        "JsonConverter"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/wal/WalCommitTest.ts",
+      "lines": 175,
+      "sha": "6ead86f507859939aad1fb17e739075492fca857",
+      "describes": [
+        "WalCommit"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/wal/WalReaderTest.ts",
+      "lines": 188,
+      "sha": "6905630d55f28acb0ea1d71d89c56b05aa1bd9b7",
+      "describes": [
+        "WalReader"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/wal/WalSegmentsTest.ts",
+      "lines": 129,
+      "sha": "16a6c49dc1b6eb01a4537ded123ab0d28b0ac083",
+      "describes": [
+        "WalSegments"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/wal/WalSnapshotStoreTest.ts",
+      "lines": 482,
+      "sha": "3cf40d5c35af5a53a350f87e4d9c0430151f4eff",
+      "describes": [
+        "WalSnapshotStore"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/wal/WalStorageDriverTest.ts",
+      "lines": 998,
+      "sha": "1e49667e7d487a5a42982af78887ae4ae58136d9",
+      "describes": [
+        "WalStorageDriver"
+      ]
+    },
+    {
+      "path": "packages/general/test/storage/wal/WalWriterTest.ts",
+      "lines": 181,
+      "sha": "268bd0002c84d1999d69fe49df175e2cc31da079",
+      "describes": [
+        "WalWriter"
+      ]
+    },
+    {
+      "path": "packages/general/test/time/DurationTest.ts",
+      "lines": 150,
+      "sha": "093e83eedb4a987e4d86f728f4e76d552fbc1d6f",
+      "describes": [
+        "Duration"
+      ]
+    },
+    {
+      "path": "packages/general/test/time/MockTimeResolveTest.ts",
+      "lines": 244,
+      "sha": "a6f4f5c772e14d3be6fbaffb26e603ea3e6303e3",
+      "describes": [
+        "MockTime.resolve",
+        "MockTime.resolve across tests"
+      ]
+    },
+    {
+      "path": "packages/general/test/time/StandardTimeTest.ts",
+      "lines": 269,
+      "sha": "f0842594776ff41493c0e14879068f48313f6160",
+      "describes": [
+        "StandardTime",
+        "StandardTimer"
+      ]
+    },
+    {
+      "path": "packages/general/test/time/TimeUnitTest.ts",
+      "lines": 62,
+      "sha": "0ec3f1ddb61def70035849adf3355cfb2461b912",
+      "describes": [
+        "TimeUnit"
+      ]
+    },
+    {
+      "path": "packages/general/test/time/TimespanTest.ts",
+      "lines": 48,
+      "sha": "4bf2dc0c522d83c04401f1fca054852a710d59e9",
+      "describes": [
+        "Timespan"
+      ]
+    },
+    {
+      "path": "packages/general/test/time/TimestampTest.ts",
+      "lines": 83,
+      "sha": "3954f86d7152960f230de9c97b94532e88d5d934",
+      "describes": [
+        "Timestamp"
+      ]
+    },
+    {
+      "path": "packages/general/test/transaction/ResourceSetTest.ts",
+      "lines": 111,
+      "sha": "d8a1beaa78eebe06e8fc6e54a7a773ed94ed80a6",
+      "describes": [
+        "Resource",
+        "ResourceSet"
+      ]
+    },
+    {
+      "path": "packages/general/test/transaction/StatusTest.ts",
+      "lines": 34,
+      "sha": "e66b1af64ec414400a3802bfae8b92946be1c5e1",
+      "describes": [
+        "Transaction Status"
+      ]
+    },
+    {
+      "path": "packages/general/test/transaction/TransactionTest.ts",
+      "lines": 1656,
+      "sha": "657fe7178c72f112e2ea5bd10931b48538acbff9",
+      "describes": [
+        "Transaction"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/AbortTest.ts",
+      "lines": 103,
+      "sha": "a9c8dea87ff74328da6a63d7ef0c729de6361c21",
+      "describes": [
+        "Abort"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/AsyncIteratorTest.ts",
+      "lines": 203,
+      "sha": "0d5eef96bdc896ede55036bcb8d0b017350977b4",
+      "describes": [
+        "AsyncIterator"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/BytesTest.ts",
+      "lines": 157,
+      "sha": "6e58f39f99608db4266ac3c8bf1f4e15437c10c2",
+      "describes": [
+        "ByteArray"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/CacheTest.ts",
+      "lines": 579,
+      "sha": "2a0602aadd9bf9d7a4da303d45e29614f8e19788",
+      "describes": [
+        "Cache",
+        "AsyncCache"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/CancelableTest.ts",
+      "lines": 85,
+      "sha": "b928542ee0154de8b3a9d4d7a3ae1eb65c161114",
+      "describes": [
+        "CancelablePromise"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/ConstructionTest.ts",
+      "lines": 98,
+      "sha": "d7c8845212a4af98b71345640968f186818f43ee",
+      "describes": [
+        "Construction"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/DataReadQueueTest.ts",
+      "lines": 63,
+      "sha": "a98dff2a2bf29ddee1072d727b2094d5bffcaed6",
+      "describes": [
+        "DataReadQueue"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/DataReaderTest.ts",
+      "lines": 477,
+      "sha": "9a50a951916a8d0f249b45179a6b60af94866934",
+      "describes": [
+        "DataReader"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/DataWriterTest.ts",
+      "lines": 435,
+      "sha": "ebb00665d4f2b72542d8d13cdf5e0c67508d2781",
+      "describes": [
+        "DataWriter"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/DecoratorTest.ts",
+      "lines": 21,
+      "sha": "f51a789d92631b6849cf756f8d54eb69064867f7",
+      "describes": [
+        "Decorator"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/DeepCopyTest.ts",
+      "lines": 123,
+      "sha": "3961931de31f4b5049e600681c37ca5eec54b813",
+      "describes": [
+        "DeepCopy"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/DeepEqualTest.ts",
+      "lines": 106,
+      "sha": "218b3eb4ca1f591f75184b2292df50e4963315ca",
+      "describes": [
+        "DeepEqual"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/ErrorTest.ts",
+      "lines": 73,
+      "sha": "285566b6b9fad29eaff7b81ac5fc04566d36467f",
+      "describes": [
+        "Error utils"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/FormattedTextTest.ts",
+      "lines": 198,
+      "sha": "44c1440b3f0261c44dd8cdf03192c6c8e9a6068a",
+      "describes": [
+        "FormattedText"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/GeneratedClassTest.ts",
+      "lines": 177,
+      "sha": "63edae32379be233c8287649cd3a5ce301a51802",
+      "describes": [
+        "GeneratedClass"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/GithubTest.ts",
+      "lines": 46,
+      "sha": "cd00b7a7356635f2b92791b1b561037db6cd9e16",
+      "describes": [
+        "Github"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/GzipTest.ts",
+      "lines": 66,
+      "sha": "4006d16f26f76065e9acae599cb86cf598ad3b83",
+      "describes": [
+        "Gzip"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/HeapTest.ts",
+      "lines": 195,
+      "sha": "b7b5931e92936ae5df2ad88331bb78c9139a0703",
+      "describes": [
+        "Heap"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/IntrospectionTest.ts",
+      "lines": 79,
+      "sha": "2660e75a4aaae595bc0264f8060eb8b91f40530e",
+      "describes": [
+        "Introspection"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/IpTest.ts",
+      "lines": 180,
+      "sha": "412146f763f80a08db9fed2c90ddf018c55872d6",
+      "describes": [
+        "IP"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/LifecycleTest.ts",
+      "lines": 265,
+      "sha": "4490af6a85e19f27dc0d04f29b59e04a7c8a7654",
+      "describes": [
+        "Lifecycle"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/LifetimeTest.ts",
+      "lines": 133,
+      "sha": "b7403f40d55368e63ef05e82f912c8744a2c57ad",
+      "describes": [
+        "Lifetime"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/MapTest.ts",
+      "lines": 87,
+      "sha": "d011e2b862b01259aa0f4b14713af8b770eda7be",
+      "describes": [
+        "BasicMap"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/MockFetchTest.ts",
+      "lines": 33,
+      "sha": "3f484638064a12137ffbdf098deab24a0b74f41c",
+      "describes": [
+        "MockFetch"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/MultiplexTest.ts",
+      "lines": 52,
+      "sha": "6f61b79dea1202d23fe44f5eb1033a63b4d6c357",
+      "describes": [
+        "BasicMultiplex"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/MutexTest.ts",
+      "lines": 382,
+      "sha": "efb26786fd389054b29db7a75af997b8cf31c5c9",
+      "describes": [
+        "Mutex"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/NamedHandlerTest.ts",
+      "lines": 71,
+      "sha": "a33cd1401f52475f6d39c67ee92ac9c7286e3ffe",
+      "describes": [
+        "NamedHandler"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/NumberTest.ts",
+      "lines": 82,
+      "sha": "8dd320d7bd9098506f7d0c5aa99d84a86ee50ae9",
+      "describes": [
+        "Number utilities"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/ObjectTest.ts",
+      "lines": 29,
+      "sha": "87c91d2ec9ff93c5e7140babd43d7d23f945473d",
+      "describes": [
+        "Object utilities"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/ObservableTest.ts",
+      "lines": 716,
+      "sha": "6979152563269e8605019e84c9bb1a1dbd7ad716",
+      "describes": [
+        "ObservableGroup",
+        "Observable",
+        "AsyncObservable",
+        "ObservableValue",
+        "ObservableValue error handlers",
+        "Observable.observed",
+        "nextEmitOf"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/PromisesTest.ts",
+      "lines": 134,
+      "sha": "5b9427908ff419201c874c06b4cc3a7b7863cf94",
+      "describes": [
+        "Promises"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/SchedulerTest.ts",
+      "lines": 55,
+      "sha": "e98ac5233aa36586f447b9caa608037fbda04195",
+      "describes": [
+        "Scheduler"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/SemaphoreTest.ts",
+      "lines": 950,
+      "sha": "cfd1a460241d9f04aa5d6b4296688212590809f8",
+      "describes": [
+        "Semaphore"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/SerializeTest.ts",
+      "lines": 68,
+      "sha": "d814a7f55237fdc81dbd82d81c6b5d2a620b9a9e",
+      "describes": [
+        "serialize"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/SetTest.ts",
+      "lines": 161,
+      "sha": "1ce04375b79a7682a10b0993098f9c6675fc5f4a",
+      "describes": [
+        "BasicSet"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/StreamsTest.ts",
+      "lines": 40,
+      "sha": "f1f075a9f8f44e8b8529e27f32f52ac3cac6030c",
+      "describes": [
+        "Stream",
+        "EndOfStreamError"
+      ]
+    },
+    {
+      "path": "packages/general/test/util/StringTest.ts",
+      "lines": 61,
+      "sha": "82c365cdff6043eca89892d9f48460e5d031d5b2",
+      "describes": [
+        "String"
+      ]
+    },
+    {
+      "path": "packages/model/test/MatterTest.ts",
+      "lines": 47,
+      "sha": "b6cc8e9519fd99ad9aa447b9d2fdb51cbca15008",
+      "describes": [
+        "MatterDefinition"
+      ]
+    },
+    {
+      "path": "packages/model/test/aspects/AccessTest.ts",
+      "lines": 109,
+      "sha": "c550c26f463f7210bce40ef3288f26b459897fbd",
+      "describes": [
+        "Access"
+      ]
+    },
+    {
+      "path": "packages/model/test/aspects/ConformanceTest.ts",
+      "lines": 828,
+      "sha": "24e2e0e6c80694529aaab3297d084bcf97847625",
+      "describes": [
+        "Conformance",
+        "provisionality"
+      ]
+    },
+    {
+      "path": "packages/model/test/aspects/ConstraintTest.ts",
+      "lines": 672,
+      "sha": "fe22e5457953cb80626eb01a4fcd359662f47b3e",
+      "describes": [
+        "Constraint"
+      ]
+    },
+    {
+      "path": "packages/model/test/aspects/QualityTest.ts",
+      "lines": 189,
+      "sha": "6d7875f82c327cc44890eef449472ac6a94edd9e",
+      "describes": [
+        "Quality"
+      ]
+    },
+    {
+      "path": "packages/model/test/common/FieldValueTest.ts",
+      "lines": 113,
+      "sha": "adf0e646e0fee4e9a153da8f0e0a0931cc6b531e",
+      "describes": [
+        "FieldValue"
+      ]
+    },
+    {
+      "path": "packages/model/test/common/MetatypeTest.ts",
+      "lines": 52,
+      "sha": "f6f79fb375bce904e3762ac38f72132a2d92c6cc",
+      "describes": [
+        "Metatype"
+      ]
+    },
+    {
+      "path": "packages/model/test/common/SpecificationTest.ts",
+      "lines": 51,
+      "sha": "86b40b5f0adfc00c2c953789d34f6e057b3ddaea",
+      "describes": [
+        "Specification"
+      ]
+    },
+    {
+      "path": "packages/model/test/decoration/SchemaTest.ts",
+      "lines": 72,
+      "sha": "dd65b7743e66ec78264a943eea2959fe940aa8fc",
+      "describes": [
+        "Schema"
+      ]
+    },
+    {
+      "path": "packages/model/test/decoration/semantics/ClassSemanticsTest.ts",
+      "lines": 252,
+      "sha": "c2206910bf0ee0e35459e92a45557c07529d6d82",
+      "describes": [
+        "ClassSemantics"
+      ]
+    },
+    {
+      "path": "packages/model/test/decoration/semantics/FieldSemanticsTest.ts",
+      "lines": 260,
+      "sha": "5df84c570b617920794cff5cb05120535739a580",
+      "describes": [
+        "FieldSemantics"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/ClusterVarianceTest.ts",
+      "lines": 748,
+      "sha": "c984bcaea07f03be04eb5511a027e2d332d366cb",
+      "describes": [
+        "ClusterVariance"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/DefaultValueTest.ts",
+      "lines": 158,
+      "sha": "2bc83bcd56073af2f6b10c24c14b16f77f67e113",
+      "describes": [
+        "DefaultValue"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/EffectiveAccessTest.ts",
+      "lines": 54,
+      "sha": "9a7a34920597ae516814ce027494706a3cd4113e",
+      "describes": [
+        "effective access"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/EncodedBitmapTest.ts",
+      "lines": 184,
+      "sha": "5e90c041f527a414d276b8a501a6f4cb38af1f24",
+      "describes": [
+        "EncodedBitmap",
+        "EncodedBitmap with conformance",
+        "EncodedBitmap and DecodedBitmap",
+        "DecodedBitmap"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/EncodedConstraintTest.ts",
+      "lines": 306,
+      "sha": "cb32f7d6dcb1145d2e2e1098e34db825215acd9f",
+      "describes": [
+        "EncodedConstraint",
+        "EncodedConstraint.bounds"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/EncodedValueTest.ts",
+      "lines": 30,
+      "sha": "cde2104b0ca726884b0608dc94395747c346d7c6",
+      "describes": [
+        "EncodedValue"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/FeatureSelectionErrorsTest.ts",
+      "lines": 144,
+      "sha": "f71a30b12fef70297a3a3f92ceb407c86a6f019f",
+      "describes": [
+        "FeatureSelectionErrors"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/MergedModelTest.ts",
+      "lines": 381,
+      "sha": "092e9d9d36417c6e2478872969a3114b009ec47c",
+      "describes": [
+        "MergedModels"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/ModelDiffTest.ts",
+      "lines": 333,
+      "sha": "db639487cc76959ec4187bb26bdf86bc923316ff",
+      "describes": [
+        "ModelDiff"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/ModelVariantTraversalTest.ts",
+      "lines": 107,
+      "sha": "db4837ed44d24fcf284bd1f8500d8255ea71922d",
+      "describes": [
+        "ModelVariantTraversal"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/RequirementApplicabilityTest.ts",
+      "lines": 47,
+      "sha": "34509a2f3319f8742f84a6af03433180eeebae65",
+      "describes": [
+        "requirementApplicability"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/RequirementResolverTest.ts",
+      "lines": 591,
+      "sha": "f696af1bab26757a60930a2ce64a8fa0d1983489",
+      "describes": [
+        "RequirementResolver"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/ScopeTest.ts",
+      "lines": 219,
+      "sha": "ba83ed2d116eb333d3a5f3aa874b955560c589a2",
+      "describes": [
+        "Scope"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/SecretRedactionTest.ts",
+      "lines": 244,
+      "sha": "a0371e04b9724f70d5515a5183b6bca906ad952e",
+      "describes": [
+        "SecretRedaction"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/SelectDefaultValueTest.ts",
+      "lines": 180,
+      "sha": "857d24d62cf6c0f5b6c263485e0b77a874b8d86c",
+      "describes": [
+        "MandatoryDefaultValue",
+        "SelectDefaultValue",
+        "the no value marker"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/ValidateModelTest.ts",
+      "lines": 108,
+      "sha": "f10d7f88a5e3e84ad60165c417b6fb37d9970eca",
+      "describes": [
+        "ValidateModel"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/definition-validation/AttributeValidatorTest.ts",
+      "lines": 53,
+      "sha": "7e9ccf45b2b15124416d0e046780a514f2fe94df",
+      "describes": [
+        "AttributeValidator"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/definition-validation/ClusterValidatorTest.ts",
+      "lines": 33,
+      "sha": "75c1c320f4c65cc04bfcff16b055d7818f6bad69",
+      "describes": [
+        "ClusterValidator"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/definition-validation/RequirementValidatorTest.ts",
+      "lines": 514,
+      "sha": "42358183b0d3f98a86cda430761328bd28a2682c",
+      "describes": [
+        "RequirementValidator"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/definition-validation/ValueValidatorTest.ts",
+      "lines": 1366,
+      "sha": "09ef322121abb4669e771c214d49ef696db3596d",
+      "describes": [
+        "ValueValidator"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/device-types/ConditionAssertionsTest.ts",
+      "lines": 600,
+      "sha": "f8dc5dfc37a8efbf2aba45c86c122191ec106a8d",
+      "describes": [
+        "ConditionAssertions",
+        "ResolvedEndpoint",
+        "DeviceTypeValidationPass"
+      ]
+    },
+    {
+      "path": "packages/model/test/logic/device-types/DeviceTypeConformanceTest.ts",
+      "lines": 1224,
+      "sha": "066fdb7dd24bfb8e8d11d634cf9018cbdf66beac",
+      "describes": [
+        "DeviceTypeConformance with facts that are not a node",
+        "DeviceTypeConformance with a utility component on the composing endpoint",
+        "DeviceTypeConformance with conditions asserted at the Root",
+        "DeviceTypeConformance.missingBaseServersOf",
+        "DeviceTypeValidationPass with a scope index",
+        "ReachingEndpoints",
+        "device type model lookups"
+      ]
+    },
+    {
+      "path": "packages/model/test/models/AttributeModelTest.ts",
+      "lines": 47,
+      "sha": "7f58bfcf5a401d8ab1383cc0ac82413cf47e2b09",
+      "describes": [
+        "AttributeModel"
+      ]
+    },
+    {
+      "path": "packages/model/test/models/ClusterModelTest.ts",
+      "lines": 223,
+      "sha": "4a145c86d92a08e5d5ff0069085eb9b1c7a7bfeb",
+      "describes": [
+        "ClusterModel"
+      ]
+    },
+    {
+      "path": "packages/model/test/models/DeviceTypeModelTest.ts",
+      "lines": 104,
+      "sha": "c0242591f97e1eb5b477ff02651b38f2d8d4db13",
+      "describes": [
+        "DeviceTypeModel"
+      ]
+    },
+    {
+      "path": "packages/model/test/models/FieldModelTest.ts",
+      "lines": 64,
+      "sha": "3f99e6214ce692f2bc678df16dafb84d016cecfe",
+      "describes": [
+        "FieldModel"
+      ]
+    },
+    {
+      "path": "packages/model/test/models/MatterModelTest.ts",
+      "lines": 234,
+      "sha": "4c1bedace5d346cd26e68e0822820aa9dfb663ed",
+      "describes": [
+        "MatterModel"
+      ]
+    },
+    {
+      "path": "packages/model/test/models/ModelTest.ts",
+      "lines": 814,
+      "sha": "bfe01b83ac11380edd3eb50027f786c9ffc0af1f",
+      "describes": [
+        "Model"
+      ]
+    },
+    {
+      "path": "packages/model/test/models/RequirementModelTest.ts",
+      "lines": 79,
+      "sha": "510bbe94ffb01300d89253dcf0791599651bbbe0",
+      "describes": [
+        "RequirementModel"
+      ]
+    },
+    {
+      "path": "packages/model/test/models/ResourceTest.ts",
+      "lines": 151,
+      "sha": "3879e5634323010701f70da14c801497f0af133a",
+      "describes": [
+        "Resource"
+      ]
+    },
+    {
+      "path": "packages/model/test/models/ValueModelTest.ts",
+      "lines": 87,
+      "sha": "7bcfeb03b745a3b804dea82c80a43ac81fb9b878",
+      "describes": [
+        "ValueModel"
+      ]
+    },
+    {
+      "path": "packages/model/test/standard/MatterDefinitionTest.ts",
+      "lines": 100,
+      "sha": "2a3a4620608816ffc5956dac7921989071e6b345",
+      "describes": [
+        "MatterDefinition"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/BehaviorMigrateTest.ts",
+      "lines": 106,
+      "sha": "5a48366c0b1469edae3ee60e675ec30f2d13ce11",
+      "describes": [
+        "Behavior.migrate"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/BehaviorTest.ts",
+      "lines": 478,
+      "sha": "d4011cd4c446c4b5571c1db31228d9a9fbc00584",
+      "describes": [
+        "Behavior",
+        "static schema override",
+        "schema isolation"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/BehaviorTimerTest.ts",
+      "lines": 238,
+      "sha": "5bad7d094c297ffd5856215ba34b76ffe3d63661",
+      "describes": [
+        "Behavior reactor timers"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/ReactorTransactionDeadlockTest.ts",
+      "lines": 46,
+      "sha": "3e96be88076f7d2f4aa962552db69b16d8db66ac",
+      "describes": [
+        "Deferred fabric.delete via transaction.onFinalize"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/BehaviorAccessorsTypingTest.ts",
+      "lines": 384,
+      "sha": "e0f228c7dde5266e922d75eabbc72766d958aae4",
+      "describes": [
+        "Behavior accessors typing"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/BehaviorSchemaValidationTest.ts",
+      "lines": 138,
+      "sha": "e61e1b2232eea9c20c99f6f2cfcba28cc103351c",
+      "describes": [
+        "BehaviorSchemaValidation"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ClusterBehaviorCacheTest.ts",
+      "lines": 110,
+      "sha": "a9365860efae5783f90326a02c54e6dc6228da80",
+      "describes": [
+        "ClusterBehaviorCache"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ClusterBehaviorFeaturesTest.ts",
+      "lines": 342,
+      "sha": "0fe363b1cdb501f5ff4849f3ac47834d0fe1b49d",
+      "describes": [
+        "cluster behavior feature selection"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ClusterBehaviorSemanticsTest.ts",
+      "lines": 203,
+      "sha": "d1b4c9561248176c825c95d2d9a2b29450d39e30",
+      "describes": [
+        "ClusterBehaviorSemantics"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ClusterBehaviorTest.ts",
+      "lines": 561,
+      "sha": "ef64dd399fb4e6c55d8edfcbff7de957439bcc55",
+      "describes": [
+        "ClusterBehavior"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ClusterBehaviorVarianceTest.ts",
+      "lines": 75,
+      "sha": "58f2640c292a903d34e3eeb7f2f71d379c2ce120",
+      "describes": []
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ClusterComponentMatchingTest.ts",
+      "lines": 790,
+      "sha": "1f92eaa366b899fec4ad826f893c903679065e19",
+      "describes": [
+        "ClusterComponentMatching"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ClusterEventsTest.ts",
+      "lines": 169,
+      "sha": "e4bca4c1a942d0a6b0b086c3c1ca7f8b3535defc",
+      "describes": [
+        "ClusterEvents"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ClusterInterfaceTest.ts",
+      "lines": 92,
+      "sha": "4ee48dffed2c09b61c3a0891ed48eb0a8efb244a",
+      "describes": [
+        "ClusterInterface"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ClusterNarrowingTypingTest.ts",
+      "lines": 436,
+      "sha": "5881ed06120dad102b714e1419f02e60acd8b14f",
+      "describes": [
+        "Cluster narrowing typing"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ClusterStateTest.ts",
+      "lines": 50,
+      "sha": "638c0c75d879a5200d48ef195e906eecee0fec24",
+      "describes": [
+        "ClusterState"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/DecoratedClusterBehaviorTest.ts",
+      "lines": 569,
+      "sha": "ddbfbf845a3523b282f31833323dbcea475a7784",
+      "describes": [
+        "ClusterBehavior declared with the model decorators"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/cluster/ValidatedElementsTest.ts",
+      "lines": 670,
+      "sha": "bf80da4166b0c5bf2a39dc7848d537de159e9a97",
+      "describes": [
+        "ValidatedElements"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/internal/BehaviorBackingTest.ts",
+      "lines": 432,
+      "sha": "bfb2cd1cccba6d70f44626fffc5232692c840021",
+      "describes": [
+        "BehaviorBacking"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/internal/MarkChangedTest.ts",
+      "lines": 204,
+      "sha": "1fb1c1b8e88dee014ba4d22ce015172f6b81706e",
+      "describes": [
+        "markChanged"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/internal/ReactorsTest.ts",
+      "lines": 330,
+      "sha": "61e888864970b1c8ea4160edaeefe65c3131fe5a",
+      "describes": [
+        "Reactors"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/StateTypeTest.ts",
+      "lines": 61,
+      "sha": "e538f6e4d34179aa44a0c29b64ef529dd3c15906",
+      "describes": [
+        "StateType"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/managed/ClientMirrorWriteTest.ts",
+      "lines": 77,
+      "sha": "7779a824f8e668d0a6f10f9ca9aff4f41d854cf2",
+      "describes": [
+        "Client Mirror Writes"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/managed/DatasourceTest.ts",
+      "lines": 3074,
+      "sha": "9bf40762a56cf52166ae684e33c0a362d3510572",
+      "describes": [
+        "Datasource"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/managed/InternalTest.ts",
+      "lines": 38,
+      "sha": "782d367441627dd935dc3d791c0494e83198c0cb",
+      "describes": [
+        "Internal"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/managed/ManagedReferenceTest.ts",
+      "lines": 537,
+      "sha": "e904f90fea0b6d57ed9ea9be07d32a7774ffdd0c",
+      "describes": [
+        "ManagedReference"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/managed/values/ListManagerTest.ts",
+      "lines": 1727,
+      "sha": "bfae57dda24ac217537523810032adf09f4bf59f",
+      "describes": [
+        "ListManager"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/managed/values/StructManagerTest.ts",
+      "lines": 1507,
+      "sha": "62613aff4625cc92b24d590e0d222fd1b974606e",
+      "describes": [
+        "StructManager"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/managed/values/ValuePatcherTest.ts",
+      "lines": 145,
+      "sha": "8d16b9842415d25a12a7a5dbb46d7ab8b3db411b",
+      "describes": [
+        "ValuePatcher"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/validation/ValueValidatorTest.ts",
+      "lines": 800,
+      "sha": "e4575641a4273a86bd13ba7afc66c99ae97fe445",
+      "describes": [
+        "ValueValidator"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/validation/conformanceTest.ts",
+      "lines": 1307,
+      "sha": "6d5d6808f5881ec2dc21fc9ce2a86a816027c9d9",
+      "describes": [
+        "conformance"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/state/validation/constraintTest.ts",
+      "lines": 588,
+      "sha": "5eaa02019d5683777044a85181fce454fe5eadae",
+      "describes": [
+        "constraint"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/supervision/SupervisionTest.ts",
+      "lines": 600,
+      "sha": "078f3886228579c4ef69780df369056be50f299e",
+      "describes": [
+        "Supervision"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/commissioning/CommissioningRestartTest.ts",
+      "lines": 43,
+      "sha": "acdf772580a5c842f9da7d24766649e46fb468d7",
+      "describes": [
+        "A node taken offline and started again"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/commissioning/CommissioningWindowLifetimeTest.ts",
+      "lines": 332,
+      "sha": "0eca265225f836d304af49c6a2bcb0a0872e638f",
+      "describes": [
+        "Commissioning window lifetime"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/commissioning/CommissioningWindowTest.ts",
+      "lines": 209,
+      "sha": "2f362119b40600a132651fbdfe3a07bd98c5b612",
+      "describes": [
+        "CommissioningClient commissioning-window helpers"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/commissioning/FabricBeforeStartTest.ts",
+      "lines": 172,
+      "sha": "f30dc72eb7eef72c5b1fdff10969937c8d50a5aa",
+      "describes": [
+        "A fabric created before the node starts"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/commissioning/FabricChangeLockTest.ts",
+      "lines": 95,
+      "sha": "a2069785b663bf3ea272b5470b45a05cd030c3ec",
+      "describes": [
+        "A fabric added while the node is online"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/commissioning/RemoteDescriptorTest.ts",
+      "lines": 253,
+      "sha": "da1e39e79876b6d48b2e8dcbaa83a301ffc38b83",
+      "describes": [
+        "RemoteDescriptor"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/controller/discovery/CommissioningIdentityTest.ts",
+      "lines": 69,
+      "sha": "a5d21a5f6705a7679a5040c96a9daaa727a4a730",
+      "describes": [
+        "CommissioningDiscovery.identityMismatch"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/controller/discovery/ContinuousDiscoveryTest.ts",
+      "lines": 91,
+      "sha": "c0adf3e65a382f5be567ed488776e7d38d6f490c",
+      "describes": [
+        "ContinuousDiscovery"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/controller/discovery/DiscoveryCancelTest.ts",
+      "lines": 745,
+      "sha": "34cc59d1b1534483ef1995d531648166133eee42",
+      "describes": [
+        "Discovery interruption"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/controller/discovery/DiscoveryErrorTest.ts",
+      "lines": 377,
+      "sha": "9b754259f919ad36968baa4bbcd6411c032123a5",
+      "describes": [
+        "DiscoveryError kinds"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/controller/discovery/DiscoveryTransportsTest.ts",
+      "lines": 173,
+      "sha": "4d32c07967e95dbb8ba1fad22a962328a051280b",
+      "describes": [
+        "discovery transport selection",
+        "discovery transport reporting"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/controller/discovery/ParallelPaseRaceTest.ts",
+      "lines": 146,
+      "sha": "4ffda2419c4a36087d7b506fca0e0b49d27eece7",
+      "describes": [
+        "ParallelPaseDiscovery race"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/dcl/DclBehaviorTest.ts",
+      "lines": 253,
+      "sha": "3aa10da7c5cb2c5748e34ea35de431b1c1d9698f",
+      "describes": [
+        "DclBehavior"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/events/EventsBehaviorTest.ts",
+      "lines": 55,
+      "sha": "3b11a62ead829c0a11720dd1012c52695a1637d9",
+      "describes": [
+        "EventsBehavior"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/icd/IcdClientTest.ts",
+      "lines": 2764,
+      "sha": "621b035602c12be5c0ea3d8cfc6bd10ccdf7003f",
+      "describes": [
+        "IcdClient"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/icd/IcdMultiAdminErrorTest.ts",
+      "lines": 69,
+      "sha": "abf5578094db058c0238bfae6fe8277c8f986ec6",
+      "describes": [
+        "IcdMultiAdminError.assertSingleAdmin"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/icd/IcdPeerAsleepErrorTest.ts",
+      "lines": 26,
+      "sha": "1ff415acc0fc1cff5387d6da1ab70452d95f5752",
+      "describes": [
+        "IcdPeerAsleepError"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/icd/holdUntilIcdPeerAwakeTest.ts",
+      "lines": 59,
+      "sha": "4ad65cf77dbe7c82d98c94b8266de6a06b9df99b",
+      "describes": [
+        "holdUntilIcdPeerAwake"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/icd/litSupportedTest.ts",
+      "lines": 92,
+      "sha": "58ed84ce06c1480a57769f288b5a0fba8f677684",
+      "describes": [
+        "litSupported"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/network/ConnectionStateTest.ts",
+      "lines": 281,
+      "sha": "83f5ea26601b2afee3b43f36a446375aae88d6b2",
+      "describes": [
+        "ConnectionState"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/network/FabricLabelReconciliationTest.ts",
+      "lines": 52,
+      "sha": "ed8f3865361e256da5b9dcd220144d9fc9cf68cb",
+      "describes": [
+        "FabricLabelReconciliation"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/remote/ApiTest.ts",
+      "lines": 103,
+      "sha": "d8f2b94b332c49b1e289327906796b8ef8f3e738",
+      "describes": [
+        "Api"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/remote/PeerApiTest.ts",
+      "lines": 393,
+      "sha": "46195df7c747dfdc3ae185091cafd3012d0c9671",
+      "describes": [
+        "remote API on a peer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/remote/RemoteResponseTest.ts",
+      "lines": 76,
+      "sha": "90e061a91d1a674f8bbf8939c7a1e98acf523bc6",
+      "describes": [
+        "RemoteResponse"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/sessions/SessionsBehaviorTest.ts",
+      "lines": 63,
+      "sha": "3acabc55adce8bd9b19cb1ccbfc9d7bf6a62fa90",
+      "describes": [
+        "SessionsBehavior"
+      ]
+    },
+    {
+      "path": "packages/node/test/behavior/system/subscriptions/SubscriptionsServerTest.ts",
+      "lines": 300,
+      "sha": "195b58fd287fe6b92b48f6a20581ea468ddace5e",
+      "describes": [
+        "SubscriptionsServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/access-control/AccessControlAuxiliaryTest.ts",
+      "lines": 400,
+      "sha": "ed7875ea2bd4798a1740058dbe28fbeee31bb3fa",
+      "describes": [
+        "AccessControlServer auxiliary ACL"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/access-control/AccessControlCustomExtensionTest.ts",
+      "lines": 239,
+      "sha": "4ee3a54035ed20ee81b0e0687711943b476254c5",
+      "describes": [
+        "AccessControl custom extension"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/access-control/AccessControlEventTest.ts",
+      "lines": 70,
+      "sha": "c131b4d50d6f4d9325eb5038f8620f53569a5642",
+      "describes": [
+        "AccessControlServer events"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/administrator-commissioning/AdministratorCommissioningServerTest.ts",
+      "lines": 548,
+      "sha": "9cc9e3e4c99adcb84b70d5528cf3ed29e0933670",
+      "describes": [
+        "AdministratorCommissioningServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/basic-information/BasicInformationValidatorsTest.ts",
+      "lines": 44,
+      "sha": "f76cab7ecb65f9aa7cca8359a4177216818247a4",
+      "describes": [
+        "validateBasicInfoAttributes"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/basic-information/CapabilityMinimaTest.ts",
+      "lines": 44,
+      "sha": "14c20ec658d9c76822d6e05950a7cd9a6992b721",
+      "describes": [
+        "CapabilityMinima"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/basic-information/ConfigurationVersionTest.ts",
+      "lines": 126,
+      "sha": "b255a8bb62d2df742a723bc6c3c231b13ac323aa",
+      "describes": [
+        "ConfigurationVersion"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/basic-information/StoredNodeLabelTest.ts",
+      "lines": 34,
+      "sha": "20c3a77f0ce1e645808b6f6d6a3b3fddd29d2082",
+      "describes": [
+        "BasicInformationServer stored nodeLabel"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/binding/BindingIntegrationTest.ts",
+      "lines": 894,
+      "sha": "d4807cf9c2ee54741c94d00d84858d557c9484a4",
+      "describes": [
+        "Binding integration",
+        "Binding integration, group sends"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/binding/BindingManagerTest.ts",
+      "lines": 1375,
+      "sha": "144d38ee8deab83f6752efbcebd5f324c73a9bd2",
+      "describes": [
+        "BindingManager"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/binding/BindingServerTest.ts",
+      "lines": 223,
+      "sha": "d06db74944f129d4f6ac4db3157681b5fff76b5c",
+      "describes": [
+        "BindingServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/boolean-state/BooleanStateServerTest.ts",
+      "lines": 34,
+      "sha": "0bc76387536350609742f8941b03d974fa375694",
+      "describes": [
+        "BooleanStateServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/color-control/ColorControlScenesTest.ts",
+      "lines": 529,
+      "sha": "e735aafc41509f15a69854895509326cd920f74f",
+      "describes": [
+        "ColorControl scene recall"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/color-control/ColorControlServerTest.ts",
+      "lines": 2951,
+      "sha": "936e7f24792497afba8d7a7e17e8b3f637ead346",
+      "describes": [
+        "ColorControlServer",
+        "ColorControl with hardware feedback",
+        "ColorControl stop hooks",
+        "ColorControl color loop ownership",
+        "ColorControl hue move",
+        "ColorControl rate moves",
+        "ColorControl cropped targets",
+        "ColorControl primaries",
+        "ColorControl stop",
+        "ColorControl step timing"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/color-control/ColorConversionUtilsTest.ts",
+      "lines": 131,
+      "sha": "fe8933a091de7a4439fd230448fd7b07f711eba1",
+      "describes": [
+        "ColorConversionUtils"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/color-control/RemainingTimeTest.ts",
+      "lines": 72,
+      "sha": "4144cee15d3059020ce6e9e32086baa59e9552de",
+      "describes": [
+        "ColorControl RemainingTime"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/commodity-tariff/CommodityTariffServerTest.ts",
+      "lines": 87,
+      "sha": "5bc23fc9d4794934a8b0d74db7aa0fe5c7f1610c",
+      "describes": [
+        "CommodityTariffServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/concentration-measurement/ConcentrationMeasurementServerTest.ts",
+      "lines": 97,
+      "sha": "e582be7cccdceef704f23a8cd64ae0d0dcaa1585",
+      "describes": [
+        "ConcentrationMeasurementServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/descriptor/DescriptorServerClientListTest.ts",
+      "lines": 37,
+      "sha": "6c7e9539b97e6459a15b0fcf76bcfceb5ab16618",
+      "describes": [
+        "DescriptorServer clientList"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/descriptor/DescriptorServerTest.ts",
+      "lines": 596,
+      "sha": "d67d1b2877b487d5b0b0365898c1ee49cc23fac3",
+      "describes": [
+        "DescriptorServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/dishwasher-mode/DishwasherModeServerTest.ts",
+      "lines": 51,
+      "sha": "3e270795216fadc170a125a6270ebbc8199c2b88",
+      "describes": [
+        "DishwasherModeServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/door-lock/DoorLockServerTest.ts",
+      "lines": 2037,
+      "sha": "978448f0403d2851b727a867901fe956f70a8d64",
+      "describes": [
+        "DoorLockServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/energy-evse-mode/EnergyEvsModeServerTest.ts",
+      "lines": 79,
+      "sha": "3b632e519b04ab3c06d51d697b8c3c35549ff080",
+      "describes": [
+        "EnergyEvseModeServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/fan-control/FanControlTest.ts",
+      "lines": 37,
+      "sha": "1a06e54ae96892bf2537a0b7a52b6ac5856382cb",
+      "describes": [
+        "FanControlServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/fixed-label/FixedLabelServerTest.ts",
+      "lines": 107,
+      "sha": "d0dfe0a20f02de08208df79547753681c2f461c9",
+      "describes": [
+        "FixedLabelServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/general-diagnostics/GeneralDiagnosticsFeaturesTest.ts",
+      "lines": 113,
+      "sha": "5d2125dc61e47443274f2036292662e315eda707",
+      "describes": [
+        "GeneralDiagnosticsServer features"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/general-diagnostics/GeneralDiagnosticsNetworkInterfacesTest.ts",
+      "lines": 81,
+      "sha": "e15a91f38ef7a07945faf089eb662fb50650f17d",
+      "describes": [
+        "GeneralDiagnosticsServer network interfaces"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/general-diagnostics/GeneralDiagnosticsOperationalHoursTest.ts",
+      "lines": 209,
+      "sha": "874aa320fce0728d471fb1735ae2e91049456e57",
+      "describes": [
+        "GeneralDiagnosticsServer operational hours"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/general-diagnostics/GeneralDiagnosticsServerTest.ts",
+      "lines": 535,
+      "sha": "d5b64d9fd9b849b5dcf7872703d16f5642c9ebd3",
+      "describes": [
+        "GeneralDiagnosticsServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/group-key-management/GroupKeyManagementServerTest.ts",
+      "lines": 603,
+      "sha": "e86c8c550f91b82433aca05579b8a72a0794da95",
+      "describes": [
+        "GroupKeyManagementServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/groupcast/GroupcastServerTest.ts",
+      "lines": 2672,
+      "sha": "6fd01d3d2f797d0dac4d160a394d48ce67530f5f",
+      "describes": [
+        "GroupcastServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/groups/GroupsServerSchemaTest.ts",
+      "lines": 107,
+      "sha": "a094dc99372ba1b389352572e5e1dcd88a75892f",
+      "describes": [
+        "GroupsServer schema relaxation"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/hepa-filter-monitoring/HepaFilterMonitoringServerTest.ts",
+      "lines": 94,
+      "sha": "5b00298f3b031f67d820e6a0e3f98d47edacbb63",
+      "describes": [
+        "HepaFilterMonitoringServer",
+        "HepaFilterMonitoringServer condition"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/icd-management/IcdManagementServerTest.ts",
+      "lines": 1415,
+      "sha": "f168fd993e7a6406e0233a3d47dea95842515a2b",
+      "describes": [
+        "IcdManagementServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/icd-management/IcdModeTest.ts",
+      "lines": 180,
+      "sha": "7b99feb752196c8cda93148580223886a42c2b95",
+      "describes": [
+        "IcdModeState"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/identify/IdentifyServerTest.ts",
+      "lines": 503,
+      "sha": "a168a42c06b5b4c039c69ec3ee3ac99b86c2fc04",
+      "describes": [
+        "IdentifyServer",
+        "IdentifyServer countdown",
+        "IdentifyServer startup"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/level-control/ColorTemperatureCouplingTest.ts",
+      "lines": 624,
+      "sha": "64c7b5662a10f1aefa1df6eaac808c39f3a7a940",
+      "describes": [
+        "LevelControl color temperature coupling"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/level-control/LevelControlScenesTest.ts",
+      "lines": 198,
+      "sha": "d22db72aed1e997f8e2e743bd1a7dc84493bf7ae",
+      "describes": [
+        "LevelControl scene recall"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/level-control/LevelControlServerTest.ts",
+      "lines": 1484,
+      "sha": "35f1ce84d4fbc17700ec9dfbf97224daa5779b2a",
+      "describes": [
+        "LevelControlServer",
+        "LevelControl with a transition of an unconfigured property",
+        "LevelControl with hardware feedback",
+        "LevelControl stop",
+        "LevelControl coupling of the On/Off cluster",
+        "LevelControl options without the OnOff feature",
+        "LevelControl step, move and startup"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/level-control/OnOffCouplingTest.ts",
+      "lines": 137,
+      "sha": "df38d01b59498ee88eaf48f9266be48f9bf64c36",
+      "describes": [
+        "LevelControl on/off coupling"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/level-control/RemainingTimeTest.ts",
+      "lines": 195,
+      "sha": "57ecfbd7a1732693bd794dd7a6003c760ee98384",
+      "describes": [
+        "LevelControl RemainingTime",
+        "LevelControl RemainingTime with an application-supplied value",
+        "LevelControl RemainingTime with an application-supplied remaining time",
+        "LevelControl RemainingTime with an application-managed transition"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/localization-configuration/LocalizationConfigurationServerTest.ts",
+      "lines": 201,
+      "sha": "621fa9fc5a417560709aa4a04a36c168d78792f3",
+      "describes": [
+        "LocalizationConfigurationServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/measurement/MeasurementServersTest.ts",
+      "lines": 64,
+      "sha": "770e0af190627889e1c3c04ef28d1b188d40d530",
+      "describes": [
+        "measurement cluster servers"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/mode-select/ModeSelectServerTest.ts",
+      "lines": 216,
+      "sha": "a392842d98d944a8492c9d9a0a7455144b1c6820",
+      "describes": [
+        "ModeSelectServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/occupancy-sensing/OccupancySensingServerTest.ts",
+      "lines": 55,
+      "sha": "51868775f7d7a9ae1566f27af0fd4a3615801269",
+      "describes": [
+        "OccupancySensingServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/on-off/OnOffServerTest.ts",
+      "lines": 352,
+      "sha": "14a81e94ac361ddfc4916fef611beaf6d3421c19",
+      "describes": [
+        "OnOffServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/operational-credentials/OperationalCredentialsServerTest.ts",
+      "lines": 373,
+      "sha": "c068be79b4e82b1a2e72df51a074f1b3f18b0ab1",
+      "describes": [
+        "OperationalCredentialsServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/operational-credentials/VendorIdVerificationTest.ts",
+      "lines": 156,
+      "sha": "42b8ce78e7007002e15da083f3657d5d1dba7204",
+      "describes": [
+        "VendorIdVerification"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/ota/OtaTest.ts",
+      "lines": 6745,
+      "sha": "fc70ac0a28bcdaf9af02251b676636cb101a82f1",
+      "describes": [
+        "Ota"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/power-source/PowerSourceServerTest.ts",
+      "lines": 38,
+      "sha": "10432eff46484005a9b53521644582b2b4aa7a2a",
+      "describes": [
+        "PowerSourceServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/rvc-operational-state/RvcOperationalStateServerTest.ts",
+      "lines": 73,
+      "sha": "7809ff0ed93ee0cecad53cda3a4e17581f94a91a",
+      "describes": [
+        "RvcOperationalState"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/scenes-management/ScenesManagementServerTest.ts",
+      "lines": 276,
+      "sha": "f73f1c3d3a4d590162c70d809a1dc000454f3cb0",
+      "describes": [
+        "ScenesManagementServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/service-area/ServiceAreaServerTest.ts",
+      "lines": 234,
+      "sha": "085de804e15b15fc20845678a811ebd307fb2977",
+      "describes": [
+        "ServiceAreaServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/switch/SwitchServerTest.ts",
+      "lines": 3527,
+      "sha": "2d2fce0f4c31c1f2382221e0f30e9033d1babefd",
+      "describes": [
+        "SwitchServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat-user-interface-configuration/ThermostatUserInterfaceConfgurationServerTest.ts",
+      "lines": 68,
+      "sha": "b698a21e1442c6249feaf8d3ab791eb14abaa2f7",
+      "describes": [
+        "ThermostatUserInterfaceConfigurationServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/AtomicWriteHandlerTest.ts",
+      "lines": 543,
+      "sha": "358cbb88a8a1db218eb4950d6d02d4e76a406b74",
+      "describes": [
+        "AtomicWriteHandler"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/AtomicWriteStateTest.ts",
+      "lines": 41,
+      "sha": "f01d33cb27c29ad3a8e130d3a4b8e62d2bccadea",
+      "describes": [
+        "AtomicWriteState"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/PresetsAtomicWriteTest.ts",
+      "lines": 259,
+      "sha": "56d3adc2c8261da1ca23e0fb64487b305f70cf8d",
+      "describes": [
+        "Presets atomic write"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/PresetsConfigurationTest.ts",
+      "lines": 201,
+      "sha": "fac0229f080b6b028028b698f1b9073e7eb60e7a",
+      "describes": [
+        "Presets configuration"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/PresetsLocalWriteTest.ts",
+      "lines": 619,
+      "sha": "fac5fc804aebf922782e900a84468bc7d454ac51",
+      "describes": [
+        "Presets local write"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/SchedulesAtomicWriteTest.ts",
+      "lines": 572,
+      "sha": "954601fc146aee5a3718a853340c5c36b65c42b7",
+      "describes": [
+        "Schedules atomic write"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/SchedulesConfigurationTest.ts",
+      "lines": 322,
+      "sha": "9105a48de3008e1e1608bc902db52501095214dd",
+      "describes": [
+        "Schedules configuration"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/SchedulesLocalWriteTest.ts",
+      "lines": 929,
+      "sha": "1eadbbcadfa86f0113f58c4a513fb878c075d364",
+      "describes": [
+        "Schedules local write"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/ThermostatBehaviorTest.ts",
+      "lines": 552,
+      "sha": "e9bb7fbed934e893515c05ae804cce38dfc59392",
+      "describes": [
+        "ThermostatBehavior"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/ThermostatEventsTest.ts",
+      "lines": 923,
+      "sha": "9e8d2ed9c891550c2deb0247b447b4c74a4610f9",
+      "describes": [
+        "Thermostat events",
+        "Thermostat events without the thermostat-events forward feature"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thermostat/ThermostatSuggestionsTest.ts",
+      "lines": 1846,
+      "sha": "c42cae33866f34b09baebdc0072958aee86914a6",
+      "describes": [
+        "Thermostat suggestions"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/thread-network-diagnostics/ThreadNetworkDiagnosticsProvisionalTest.ts",
+      "lines": 37,
+      "sha": "b7c1de35767659dbb9969e8df122c54dc799b4f3",
+      "describes": [
+        "provisional ThreadNetworkDiagnostics attributes"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/time-format-localization/TimeFormatLocalizationServerTest.ts",
+      "lines": 317,
+      "sha": "8fa44075d5ef8a50461f06067cd8a7479591a7e5",
+      "describes": [
+        "TimeFormatLocalizationServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/unit-localization/UnitLocalizationServerTest.ts",
+      "lines": 171,
+      "sha": "203c24dccb58e827be47fed55fea2335098a19b1",
+      "describes": [
+        "UnitLocalizationServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/user-label/UserLabelServerTest.ts",
+      "lines": 368,
+      "sha": "2d7c6b76f52fc5ab9db6b12cd29d00b1e3de1f8a",
+      "describes": [
+        "UserLabelServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/web-rtc-transport-requestor/WebRtcTransportRequestorServerTest.ts",
+      "lines": 1549,
+      "sha": "0b460c2ad6b117602ee2229790318100017e0486",
+      "describes": [
+        "WebRtcTransportRequestorServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/window-covering/WindowCoveringServerTest.ts",
+      "lines": 145,
+      "sha": "0f106520ca8434ae8540d188e02bcb7a8ecaa0d5",
+      "describes": [
+        "WindowCoveringServer",
+        "WindowCoveringServer type"
+      ]
+    },
+    {
+      "path": "packages/node/test/behaviors/zone-management/ZoneManagementServerTest.ts",
+      "lines": 779,
+      "sha": "ca5889200efd74d72138b3a470272bb733c19799",
+      "describes": [
+        "ZoneManagementServer"
+      ]
+    },
+    {
+      "path": "packages/node/test/devices/DeviceFeatureSelectionTest.ts",
+      "lines": 62,
+      "sha": "8a22b59c0c47af2823791e63105f8a2069d648e6",
+      "describes": [
+        "device type feature selection"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/EndpointClientFeaturesTest.ts",
+      "lines": 240,
+      "sha": "8fa77ba9889f106dac3447f3cd1ff8ac68338d4f",
+      "describes": [
+        "Client cluster feature access on a commissioned peer endpoint"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/EndpointGetClientTest.ts",
+      "lines": 192,
+      "sha": "05624d71d00e2633ed78960e934b2bb615a3aada",
+      "describes": [
+        "Endpoint.get on a client endpoint",
+        "Endpoint.getStateOf on a client endpoint"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/EndpointGetServerTest.ts",
+      "lines": 154,
+      "sha": "dc914d51d820d744935c4674f91d5c944f7e38d9",
+      "describes": [
+        "Endpoint.get on a server endpoint",
+        "Endpoint.getStateOf on a server endpoint"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/EndpointGetTypesTest.ts",
+      "lines": 159,
+      "sha": "eeacb81fc5931832843451f6882ba33931af8b91",
+      "describes": [
+        "Endpoint get type helpers"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/EndpointNumberConflictTest.ts",
+      "lines": 352,
+      "sha": "cdf30f5cc5585c8ac49ee6a4f72e1fd52ba4bd61",
+      "describes": [
+        "EndpointNumberConflict"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/EndpointTest.ts",
+      "lines": 456,
+      "sha": "280594723d181f05bc803a009a549bc6e96379dd",
+      "describes": [
+        "Endpoint"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/EndpointVariableServiceTest.ts",
+      "lines": 125,
+      "sha": "fd45377e2b06fe72b2261c9db8fafbd762212db6",
+      "describes": [
+        "EndpointVariableService"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/ErrorsTest.ts",
+      "lines": 43,
+      "sha": "c481efcde69e22549d30b520354904090cec7789",
+      "describes": [
+        "EndpointBehaviorNotPresentError",
+        "AttributeNotPresentError",
+        "EndpointReadFailedError"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/properties/BehaviorsForClusterTest.ts",
+      "lines": 42,
+      "sha": "53ead2d293c773cf2660a9f1755433dece6acd37",
+      "describes": [
+        "Behaviors#forCluster"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/properties/BehaviorsTest.ts",
+      "lines": 99,
+      "sha": "7397dbb06c5a67d305e680fdb054c6a1be4752d6",
+      "describes": [
+        "Behaviors"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/properties/CommandsTest.ts",
+      "lines": 82,
+      "sha": "26c0b87efaa20f53f085de5ebd8e7e2d16fbd007",
+      "describes": [
+        "Commands"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/properties/PartsTest.ts",
+      "lines": 284,
+      "sha": "8bd1e5e649fbcd6996e452a72b8086c6ece883f5",
+      "describes": [
+        "Parts"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/properties/SupportedBehaviorsTest.ts",
+      "lines": 94,
+      "sha": "0bd5dce5298c7d47362b2d2c62d26d49e5b214db",
+      "describes": [
+        "SupportedBehaviors"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/properties/SupportedClientClustersTest.ts",
+      "lines": 45,
+      "sha": "ec9efa09937f42ad4b17212bc4ffd5a2176065fd",
+      "describes": [
+        "SupportedClientClusters"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/server/InteractionProtocolTest.ts",
+      "lines": 2889,
+      "sha": "261702022d50053c420ba79073b0bb43dd969a6e",
+      "describes": [
+        "InteractionProtocol"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/server/ProtocolServiceTest.ts",
+      "lines": 834,
+      "sha": "a1874e4c26cfc2f639a2d3af4dc3442decfc4199",
+      "describes": [
+        "ProtocolServiceTest",
+        "command validation"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/server/SuppressResponseTest.ts",
+      "lines": 404,
+      "sha": "5d96919725a44fff46f0e2c1b76b7dbb542908ff",
+      "describes": [
+        "SuppressResponse on error paths"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/type/EndpointTypeTest.ts",
+      "lines": 44,
+      "sha": "af557ed02049a5d9ebd0876018f868d265c09357",
+      "describes": [
+        "EndpointType.is"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/type/MutableEndpointClientClustersTest.ts",
+      "lines": 187,
+      "sha": "c60631f06141fd733a8a3b494a55f8e5f8bd9aee",
+      "describes": [
+        "MutableEndpoint clientClusters slot",
+        "MutableEndpoint clientClusters typing",
+        "MutableEndpoint .with() router",
+        "MutableEndpoint .withClientClusters() typing",
+        "MutableEndpoint auto-merge of mandatory client clusters"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/type/MutableEndpointTest.ts",
+      "lines": 160,
+      "sha": "6ffe08b4a38ea534b8c23df0b0a730c06377fb18",
+      "describes": [
+        "MutableEndpoint"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/type/SemanticNamespaceTest.ts",
+      "lines": 89,
+      "sha": "bf9c7994abef9eb3e7b6cd8775458ff982bdd910",
+      "describes": [
+        "SemanticNamespace"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/validation/ConstructionValidationTest.ts",
+      "lines": 703,
+      "sha": "945b895c82bab2343b9c27d8ea03b9f8bc2b1b59",
+      "describes": [
+        "device type validation at construction"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/validation/DeviceTypeCompositionTest.ts",
+      "lines": 520,
+      "sha": "915ebbcd7f5ebbc0900868c4100f30f8366f5bb0",
+      "describes": [
+        "composition"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/validation/DeviceTypeConformanceServiceTest.ts",
+      "lines": 487,
+      "sha": "3b940d0cb74a8489113c97b225097f4758f6d979",
+      "describes": [
+        "DeviceTypeConformanceService"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/validation/DeviceTypeConformanceTest.ts",
+      "lines": 1004,
+      "sha": "cd9c595fabd1b048e21e658a75011f90ed116332",
+      "describes": [
+        "DeviceTypeConformance"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/validation/NodeScopeIndexTest.ts",
+      "lines": 590,
+      "sha": "00b0c05d16e413beb00973ee1fa7dd751be48206",
+      "describes": [
+        "NodeScopeIndex"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/validation/RuntimeValidationTest.ts",
+      "lines": 1421,
+      "sha": "7dceb4c71f56ffe843b5c70f4448f6c89ce701e8",
+      "describes": [
+        "device type validation after construction"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/validation/ServerEndpointFactsTest.ts",
+      "lines": 177,
+      "sha": "114a79959bf375d0902f3305edf7d3952b3fb303",
+      "describes": [
+        "ServerEndpointFacts"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/validation/StandardDeviceTypeCorpusTest.ts",
+      "lines": 605,
+      "sha": "bdfc8d3f028840052f223b3e3b1fb0f15f088d93",
+      "describes": [
+        "StandardDeviceTypeCorpus"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoint/validation/ValidationPassTest.ts",
+      "lines": 61,
+      "sha": "8406dbb0cec55ebddce3eb48aa9e7581718835a8",
+      "describes": [
+        "model-scoped lookups"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoints/BridgeTest.ts",
+      "lines": 585,
+      "sha": "620d92f3fc63304d8afa7bce449dca7c4bad61f4",
+      "describes": [
+        "a bridge",
+        "a bridge that bridges a bridge"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoints/ClusterClientIntegrationTest.ts",
+      "lines": 112,
+      "sha": "ede241ae3fadd8abbccecc401bd882ddbd4f5625",
+      "describes": [
+        "Descriptor.clientList over the interaction model"
+      ]
+    },
+    {
+      "path": "packages/node/test/endpoints/LargeBridgeTest.ts",
+      "lines": 55,
+      "sha": "7ef34cc123970d48c24eeb14568a339bec5c977f",
+      "describes": [
+        "a large bridge"
+      ]
+    },
+    {
+      "path": "packages/node/test/loader/loaderTest.ts",
+      "lines": 29,
+      "sha": "03b7a26c0321eaa8df9673495ee81bb5c9e29bff",
+      "describes": []
+    },
+    {
+      "path": "packages/node/test/node/AttributeReadResponseTest.ts",
+      "lines": 309,
+      "sha": "a8a94c17d633ea6c6aa79b8ebb98c021443867b2",
+      "describes": [
+        "AttributeReadResponse"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/AttributeSubscriptionResponseTest.ts",
+      "lines": 218,
+      "sha": "97d57dadbd480fb2cc28677a90efcc1e53dc54f4",
+      "describes": [
+        "AttributeSubscriptionResponse"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/AttributeWriteResponseTest.ts",
+      "lines": 409,
+      "sha": "8364800f12a8ec2f1484b142f3bc82fe033f75ac",
+      "describes": [
+        "AttributeWriteRequest"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/BitmapWriteValidationTest.ts",
+      "lines": 82,
+      "sha": "42e420d20f6b0762235a48ee1846f6ceb82e60b5",
+      "describes": [
+        "bitmap reserved-bit write validation"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/CaseConnectionTimeoutTest.ts",
+      "lines": 111,
+      "sha": "4b4dd0e33775a00065001e755f1ff1b6bfa29482",
+      "describes": [
+        "caseConnectionTimeout"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/CaseSessionCatsTest.ts",
+      "lines": 216,
+      "sha": "224b6d12ca13531ffd8fe4a3d43ebe0342f470f4",
+      "describes": [
+        "CASE session CATs"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientAddressProbeTest.ts",
+      "lines": 129,
+      "sha": "2265059468a48efe509c0de97e04c6b9fa13fe23",
+      "describes": [
+        "ClientAddressProbeTest"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientAttestationTest.ts",
+      "lines": 834,
+      "sha": "52ed65c64b296b77f87f1178512e5cacb5f37e7f",
+      "describes": [
+        "device attestation during commissioning"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientBridgeStructureTest.ts",
+      "lines": 1618,
+      "sha": "aa02f0a0c940e11ad3d153b739b1b1c7146bfdf7",
+      "describes": [
+        "a peer that is a bridge",
+        "a peer that reports its bridge across two interactions",
+        "a peer that serves an endpoint no PartsList on the node names",
+        "a peer whose root names only its aggregator",
+        "a peer that changes what it says between interactions",
+        "a peer that nests an aggregator below an aggregator",
+        "a peer that reports an aggregator below an aggregator",
+        "a peer that bridges a device of several endpoints"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientCacheBufferTest.ts",
+      "lines": 166,
+      "sha": "f4e85786ef257fc669131507ef9b404405197701",
+      "describes": [
+        "ClientCacheBuffer"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientChunkedListTest.ts",
+      "lines": 114,
+      "sha": "5cae8c1538f3b9be0529ee877624e3c900cd08a9",
+      "describes": [
+        "ClientChunkedList"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientChunkedWriteTest.ts",
+      "lines": 186,
+      "sha": "7d49f82e5f15c08b2be2cc0c0cc7fb3e54f2dc4d",
+      "describes": [
+        "ClientChunkedWrite"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientConnectivityTest.ts",
+      "lines": 864,
+      "sha": "436f7020d3096f94939c16b820c0e45432850fde",
+      "describes": [
+        "ClientConnectivityTest"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientEventNotificationTest.ts",
+      "lines": 1406,
+      "sha": "1bd3786a8dbad8c7797ad1637c4afd3ce3ad7f3c",
+      "describes": [
+        "Client Event Notification"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientFabricScopedListWriteTest.ts",
+      "lines": 1178,
+      "sha": "291476de591ba264cb572afce2c9856dcc4e2bde",
+      "describes": [
+        "ClientNode fabric-scoped list write"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientGroupTest.ts",
+      "lines": 200,
+      "sha": "67717df0390a896433f66b8900970a21cacf9fbf",
+      "describes": [
+        "ClientGroup"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientInvokeTest.ts",
+      "lines": 1006,
+      "sha": "e4bb5e36921852ec597d711bec312d1cf020cf86",
+      "describes": [
+        "ClientInvoke"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientNestedStructStateTest.ts",
+      "lines": 48,
+      "sha": "f5ad6b03b3099d7792c5d4e02fb4bfb8cd555f73",
+      "describes": [
+        "Client State for Nested Structs"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientNodeConfigurationVersionTest.ts",
+      "lines": 24,
+      "sha": "60eef13b9fe3d856d15f527ff30dcd5d074a218e",
+      "describes": [
+        "ClientNode ConfigurationVersion"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientNodePhysicalPropertiesTest.ts",
+      "lines": 88,
+      "sha": "4e0bec609a35936dadc889c13dbaa3a781e59947",
+      "describes": [
+        "ClientNodePhysicalProperties"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientNodeTcpTest.ts",
+      "lines": 469,
+      "sha": "4cedd1b21ab6b6f8301cee7f8351965da37795e1",
+      "describes": [
+        "ClientNodeTcp"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientNodeTest.ts",
+      "lines": 5301,
+      "sha": "7b456db38f64c2d106b2efdecdd78f7f197ab9fe",
+      "describes": [
+        "ClientNode"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientRequireExistingSessionTest.ts",
+      "lines": 69,
+      "sha": "b4454fdb8218fdb5947f6c1aaae7fd63236cb5b2",
+      "describes": [
+        "ClientRequest.requireExistingSession"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientStartUpTest.ts",
+      "lines": 155,
+      "sha": "5d655676134846a85112850fe8039e6acb7317d1",
+      "describes": [
+        "Client startUp event handling"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientStructureOffloadTest.ts",
+      "lines": 65,
+      "sha": "8132391c19d2618d96a60a30ecc065605214dc94",
+      "describes": [
+        "ClientStructureOffload"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientSubscribeTest.ts",
+      "lines": 1334,
+      "sha": "6f24c7c29431bee6f95cf43b440ec1868640eeed",
+      "describes": [
+        "ClientSubscribe"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientTuningTest.ts",
+      "lines": 395,
+      "sha": "0cad53772922911f1cb81cb2bd3eb8892bb20694",
+      "describes": [
+        "ClientTuningTest"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ClientUncachedMandatoryWriteTest.ts",
+      "lines": 542,
+      "sha": "f3dc3596376747636ff477793ccf72d4df9f9122",
+      "describes": [
+        "ClientNode change of a mandatory value its cache does not hold"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/CommandInvokeResponseTest.ts",
+      "lines": 863,
+      "sha": "7a608d06c0c577a418a72819984344b6a20ac9ee",
+      "describes": [
+        "CommandInvokeResponse"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/CommissioningAttemptLimitTest.ts",
+      "lines": 179,
+      "sha": "f5ffae1edecf26ffec59bfd5cc5d9e2112783317",
+      "describes": [
+        "Commissioning attempt limit"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/CommissioningCancelTest.ts",
+      "lines": 402,
+      "sha": "dee6d5e9d96150aea3487fd0112d667049b055ce",
+      "describes": [
+        "Commissioning cancel"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/CommissioningClosedSessionReArmTest.ts",
+      "lines": 72,
+      "sha": "b08e549f5ba36963dec113deac0cc568c0fd2151",
+      "describes": [
+        "Commissioning failsafe re-arm"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/CommissioningFailsafeExpiryTest.ts",
+      "lines": 215,
+      "sha": "982e496bbe50eb54d79116d4c085796c050979fa",
+      "describes": [
+        "Commissioning failsafe expiry"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/CommissioningPaseLifetimeTest.ts",
+      "lines": 65,
+      "sha": "f0d47ddd295a239f55020671bc3f3b0a2eb5fe0e",
+      "describes": [
+        "Commissioning PASE session lifetime"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/CsrNonceCommissioningTest.ts",
+      "lines": 52,
+      "sha": "88eb201fa1fa2c695fba0e7ad0286754e4ea8e80",
+      "describes": [
+        "CSR nonce check during commissioning"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/DecommissionTest.ts",
+      "lines": 707,
+      "sha": "5b47ca0994036499252751cb35bd24c58eb30b3d",
+      "describes": [
+        "Decommission"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/DelayReportDataTest.ts",
+      "lines": 533,
+      "sha": "6b443572e37a38b23ef06c114159a461c70cf58b",
+      "describes": [
+        "DelayReportData"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/DotQualifiedConstraintTest.ts",
+      "lines": 265,
+      "sha": "d89b3df6751ca920a8963e8b054bf198282f02dc",
+      "describes": [
+        "dot-qualified constraint bounds"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/EventReadResponseTest.ts",
+      "lines": 503,
+      "sha": "4021d5971f674ff584362f0a46db84fb4c9c916f",
+      "describes": [
+        "EventReadResponse"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/FailsafeCommissioningTest.ts",
+      "lines": 347,
+      "sha": "8e1751cc53222167bae7811a878aa7bb8f11fc4d",
+      "describes": [
+        "Failsafe commissioning re-announcement"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/InteractionModelRevisionAbsentTest.ts",
+      "lines": 134,
+      "sha": "e9c03c469a03b8531257785578c47fd678dfd151",
+      "describes": [
+        "Actions without InteractionModelRevision"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/LifetimeReleaseTest.ts",
+      "lines": 75,
+      "sha": "a1dd4fadd459904f0cc7ec46bd0daec479192483",
+      "describes": [
+        "LifetimeRelease"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/MdnsServiceLifecycleTest.ts",
+      "lines": 78,
+      "sha": "6b27d1438fe1c477b68751b6a86f727e7f63ffa6",
+      "describes": [
+        "MdnsServiceLifecycle"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/MockServerNodeTest.ts",
+      "lines": 31,
+      "sha": "7e63c77e3300b19d00a4ba3af47d3dcdefe64e22",
+      "describes": [
+        "MockServerNode"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/MockSiteTest.ts",
+      "lines": 16,
+      "sha": "b071c124d3aaf2d76d876b1cf0f2f003337885ea",
+      "describes": [
+        "MockSite"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/NodeLifecycleSeededTest.ts",
+      "lines": 637,
+      "sha": "e037c87521b89ae9eddf56c890938bb8c99e0da1",
+      "describes": [
+        "NodeLifecycle#isSeeded/seeded",
+        "ClientNode with a root that reports no device type",
+        "client/server lifecycle split"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/NodePhysicalPropertiesTest.ts",
+      "lines": 265,
+      "sha": "f7921db5589915e15ee22c65d9ee93ed62c6496a",
+      "describes": [
+        "NodePhysicalProperties"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/OperationalCertificateUpdateTest.ts",
+      "lines": 2317,
+      "sha": "1b4f8d6d2d5c14853503e103cd76e9480633ecb2",
+      "describes": [
+        "OperationalCertificateUpdate"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/PaseBleChannelCloseTest.ts",
+      "lines": 253,
+      "sha": "34afabb9dde56c1791bc10911a35e1457c90e508",
+      "describes": [
+        "PASE over BLE"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/PasePairingTimeoutTest.ts",
+      "lines": 90,
+      "sha": "80c8429fad33d4ba5a6bc649603e7989ca431e13",
+      "describes": [
+        "PASE pairing timeout"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/PeerBehaviorTest.ts",
+      "lines": 373,
+      "sha": "7ea7285d6778eccd28637b0cb37a4e8048a4bd8e",
+      "describes": [
+        "PeerBehavior"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/PeerDescriptorTest.ts",
+      "lines": 519,
+      "sha": "44893a69e911625ee185e40671c623021f9b45fb",
+      "describes": [
+        "Peer descriptor"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/PluginsTest.ts",
+      "lines": 77,
+      "sha": "9ea798747896898d3b8f13e595bc9f4e9e14e326",
+      "describes": []
+    },
+    {
+      "path": "packages/node/test/node/ReceivedStatusTest.ts",
+      "lines": 214,
+      "sha": "b39c57afa3dc45d8c5a7adbc5f155aea3baab88e",
+      "describes": [
+        "ReceivedStatus"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/RegulatoryConfigCommissioningTest.ts",
+      "lines": 121,
+      "sha": "4d7ac664ddc68db7b290ff9ac464826a8da8bbf5",
+      "describes": [
+        "Regulatory config commissioning"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ReportedSessionParametersTest.ts",
+      "lines": 77,
+      "sha": "da6d23d239f29280dae99d8c5448bde73a71ed85",
+      "describes": [
+        "Reported session parameters"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ScanNetworksRejectionCommissioningTest.ts",
+      "lines": 389,
+      "sha": "a044dded9f253d1868a6a0add6933dd5ab58f415",
+      "describes": [
+        "ScanNetworks rejection during commissioning"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/SecretLoggingTest.ts",
+      "lines": 331,
+      "sha": "67fbefe13ddc735968f04e3b4fa0f20afa3f8243",
+      "describes": [
+        "SecretLogging"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ServerNodeTest.ts",
+      "lines": 1969,
+      "sha": "6b898f522247220a2d2ea42014fcef4e230e0499",
+      "describes": [
+        "ServerNode"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ServerSubscriptionSessionTest.ts",
+      "lines": 715,
+      "sha": "221d0abfacf7b1bde7012f019404b8763d932cec",
+      "describes": [
+        "ServerSubscriptionSession"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ServerSubscriptionTest.ts",
+      "lines": 1958,
+      "sha": "dcbced15be4acf1ed7686c0a1ee2d399850259b3",
+      "describes": [
+        "ServerSubscription"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/SessionViewsTest.ts",
+      "lines": 353,
+      "sha": "0e89c2168cdfb70c564c146ab78c3c230d30f275",
+      "describes": [
+        "SessionViews"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/SetRegulatoryConfigSideEffectTest.ts",
+      "lines": 57,
+      "sha": "7b57d30a4213f7b04da9d529d901d4ee5d1f06be",
+      "describes": [
+        "SetRegulatoryConfig side effects"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/SettledTest.ts",
+      "lines": 60,
+      "sha": "6ac641b5b1c7183d3c18532653aa97c92a465e30",
+      "describes": [
+        "settled"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/ShutdownActivityTest.ts",
+      "lines": 26,
+      "sha": "b8c6ccb318ee18b475ed90df71863bbd2a5bc743",
+      "describes": [
+        "shutdown activity draining"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/SplitCommissioningTest.ts",
+      "lines": 425,
+      "sha": "60a2ef797d0a088f95f648600143dff9ee7fc8ef",
+      "describes": [
+        "split commissioning"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/CacheFabricFilterTest.ts",
+      "lines": 345,
+      "sha": "9c54cafa2bdc1d0a44bc9f207bc06bfabe6b3e3e",
+      "describes": [
+        "cache fabric filter"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/ClientNodeInteractionIcdTest.ts",
+      "lines": 329,
+      "sha": "9da38fcd797e58ae516b293033782ad23ec8d803",
+      "describes": [
+        "ClientNodeInteraction ICD hold"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/ClientNodePhysicalPropertiesIcdTest.ts",
+      "lines": 79,
+      "sha": "486381f021feb18de5462aa4d237e73b174f6306",
+      "describes": [
+        "ClientNodePhysicalProperties ICD operating mode"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/ClientNodeSemanticTagTest.ts",
+      "lines": 49,
+      "sha": "274e8bf105db0fc95581f36c1673420b856bcd7a",
+      "describes": [
+        "ClientNode semantic tags"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/PeersAutoStartTest.ts",
+      "lines": 75,
+      "sha": "94fe8d98d4d868596d1a29f85590869bc76170fe",
+      "describes": [
+        "Peers auto-start on owner online"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/PeersCommissionedTest.ts",
+      "lines": 50,
+      "sha": "aa2b783cf0406787a80b300f04c989826c6f4c44",
+      "describes": [
+        "Peers#commissioned"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/PeersForDescriptorTest.ts",
+      "lines": 99,
+      "sha": "01d584ca2af6df2232d3833c70518cc5a7610889",
+      "describes": [
+        "Peers.forDescriptor"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/PeersInstrumentBasicInformationTest.ts",
+      "lines": 88,
+      "sha": "998fea04843c325b797a19e1c7cee026426a11bb",
+      "describes": [
+        "Peers#instrumentBasicInformation"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/PeersInstrumentBridgedConfigurationVersionTest.ts",
+      "lines": 46,
+      "sha": "4fd872fdda3d928e217044479041d92a24dc1f10",
+      "describes": [
+        "Peers#instrumentBridgedConfigurationVersion"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/PeersLoadFailureTest.ts",
+      "lines": 170,
+      "sha": "2fe273483c118756e6c91e220a2139780ff52553",
+      "describes": [
+        "Peers load failures"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/client/WireChangeKeysTest.ts",
+      "lines": 93,
+      "sha": "64526e74eab28e465b5f352e6e57e732fd638957",
+      "describes": [
+        "wire change keys"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/integration/ChangeNotificationServiceTest.ts",
+      "lines": 262,
+      "sha": "a256a98dc4ae87bfa641c886888cdb230c0ceada",
+      "describes": [
+        "ChangeNotificationService"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/integration/StateStreamTest.ts",
+      "lines": 389,
+      "sha": "1dbe2b541426736bb898074e53cdc541394a42da",
+      "describes": [
+        "StateStream"
+      ]
+    },
+    {
+      "path": "packages/node/test/node/remote/WebSocketConnectionTest.ts",
+      "lines": 164,
+      "sha": "c3f6c42276fcbb9492353732cee1c7595bfefcab",
+      "describes": [
+        "WebSocketConnection"
+      ]
+    },
+    {
+      "path": "packages/node/test/storage/DatasourceCacheErrorTest.ts",
+      "lines": 705,
+      "sha": "36aea0bffd342395ee80976a164cce4ad0954050",
+      "describes": [
+        "DatasourceCache error handling",
+        "settlement errors",
+        "remote write preparation",
+        "ClientCacheBuffer error handling"
+      ]
+    },
+    {
+      "path": "packages/node/test/storage/DatasourceCacheTest.ts",
+      "lines": 362,
+      "sha": "5ed7ca6408e475e1ea880d3917daabe2417a63d7",
+      "describes": [
+        "DatasourceCache settlement order"
+      ]
+    },
+    {
+      "path": "packages/node/test/storage/FabricScopedListWriteTest.ts",
+      "lines": 324,
+      "sha": "3d9ea0a1c73d36ffc84ed67d3698f6003157e5b0",
+      "describes": [
+        "FabricScopedListWrite"
+      ]
+    },
+    {
+      "path": "packages/node/test/testing/MockServerNodeTest.ts",
+      "lines": 51,
+      "sha": "b14f701d14115165654bd8c016e9e205bff43be8",
+      "describes": [
+        "MockServerNode"
+      ]
+    },
+    {
+      "path": "packages/node/test/tsconfigs/nonstrict/lenientTest.ts",
+      "lines": 20,
+      "sha": "eb4c08f0d95e02eefcb7abf1cbb8d2d24c0750e4",
+      "describes": []
+    },
+    {
+      "path": "packages/nodejs-ble/test/BlenoBleServerTest.ts",
+      "lines": 97,
+      "sha": "a93a4f759a6003bcb309e34e9e0e37591c87d1d5",
+      "describes": [
+        "BlenoBleServer"
+      ]
+    },
+    {
+      "path": "packages/nodejs-ble/test/NobleBleChannelTest.ts",
+      "lines": 1171,
+      "sha": "e3ff124138962a8bb1d5037ea7546c9c458bf5bb",
+      "describes": [
+        "NobleBleCentralInterface",
+        "NobleBleChannel.create"
+      ]
+    },
+    {
+      "path": "packages/nodejs-ble/test/ScanControlTest.ts",
+      "lines": 286,
+      "sha": "82e28dddce1c6e61a7c8f2d09316041efc0655e0",
+      "describes": [
+        "ScanControl"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/config/ConfigTest.ts",
+      "lines": 36,
+      "sha": "8008428a91178b5c81bb84b6273b8827e3394988",
+      "describes": [
+        "config"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/crypto/CryptoInteropTest.ts",
+      "lines": 261,
+      "sha": "d428af25ca97e58ba15cf9c68f287dd0145a1100",
+      "describes": [
+        "Crypto interop (StandardCrypto \u003c-\u003e NodeJsCrypto)"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/crypto/NodeJsCryptoDefectTest.ts",
+      "lines": 315,
+      "sha": "ecc02cb012c2dcfee1e743419a33460cf987c11a",
+      "describes": [
+        "nodeCryptoDefect",
+        "NodeJsCrypto",
+        "crypto selection"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/crypto/NodeJsCryptoTest.ts",
+      "lines": 313,
+      "sha": "79d6a5ea34fbb8276cd395ade7ab7f750c9eb786",
+      "describes": [
+        "NodeJsCrypto"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/environment/NodeJsEnvironmentTest.ts",
+      "lines": 342,
+      "sha": "931276c87a82ff028529956d96cf0ca47de3a7d2",
+      "describes": [
+        "NodeJsEnvironment"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/fs/DirectoryLockTest.ts",
+      "lines": 164,
+      "sha": "923798cba7092ef0a8bb9f7785a964e0e7e14845",
+      "describes": [
+        "DirectoryLock"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/fs/FsUtilsTest.ts",
+      "lines": 121,
+      "sha": "20169755f0b94856b53b02e70adec35bee097c11",
+      "describes": [
+        "fs-utils"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/fs/NodeJsFilesystemTest.ts",
+      "lines": 377,
+      "sha": "145538ea43ca7ff23eb11057ad3c673e71b34513",
+      "describes": [
+        "NodeJsFilesystem"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/log/FileLoggerTest.ts",
+      "lines": 63,
+      "sha": "cd71c458b778555fe0627a355b63938cd6e93b40",
+      "describes": [
+        "FileLogger"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/net/NodeJsHttpEndpointTest.ts",
+      "lines": 58,
+      "sha": "443a12ef70da6d45a647af6f51aae3a37057ab9e",
+      "describes": [
+        "NodeJsHttpEndpoint"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/net/NodeJsNetworkTest.ts",
+      "lines": 462,
+      "sha": "93e57329eff76827a62c5a214dbd0b5558376cbb",
+      "describes": [
+        "NodeJsNetwork"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/net/NodeJsTcpConnectionTest.ts",
+      "lines": 213,
+      "sha": "9ac56d7837ee4399d2ad12bfff51f9299a852e65",
+      "describes": [
+        "NodeJsTcpConnection"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/net/NodeJsTcpListenerTest.ts",
+      "lines": 115,
+      "sha": "0b7d06b1de03db1e061528fdf0d4d049eb93dd91",
+      "describes": [
+        "NodeJsTcpListener"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/net/NodeJsUdpSocketTest.ts",
+      "lines": 61,
+      "sha": "218db2c54f768175601b599a2e2956542d96f5cc",
+      "describes": [
+        "NodeJsUdpSocket"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/storage/DirectoryBlobStorageDriverTest.ts",
+      "lines": 183,
+      "sha": "983155ab92d18d526249a44b0046cb449fd353ce",
+      "describes": [
+        "DirectoryBlobStorageDriver"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/storage/FlatFileBlobStorageDriverTest.ts",
+      "lines": 180,
+      "sha": "42c0fafb7dab81a3bedac71d0d438cf670be6336",
+      "describes": [
+        "FlatFileBlobStorageDriver"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/storage/JsonFileStorageDriverTest.ts",
+      "lines": 153,
+      "sha": "809253ed68e02c6af58c027b7aec9aad0fecf40c",
+      "describes": [
+        "Storage in JSON File"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/storage/SqliteBlobStorageDriverTest.ts",
+      "lines": 135,
+      "sha": "8ff36f5f8552d6a87fda2add58a0ce8ca1b9de78",
+      "describes": []
+    },
+    {
+      "path": "packages/nodejs/test/storage/StorageDriverTest.ts",
+      "lines": 411,
+      "sha": "025521583454e1f526b24bb2f7b9dd8bb34b7857",
+      "describes": [
+        "StorageDrivers"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/storage/StorageMigrationTest.ts",
+      "lines": 910,
+      "sha": "b58b1e863f15031ce7a53b21e21810fb66d1b45d",
+      "describes": [
+        "StorageMigration",
+        "StorageService migration",
+        "StorageService clearOnFirstOpen"
+      ]
+    },
+    {
+      "path": "packages/nodejs/test/storage/sqlite/SqliteUtilTest.ts",
+      "lines": 68,
+      "sha": "09dfd03541ae7d88561d10ce1d92d3576d25bc1e",
+      "describes": [
+        "SqliteUtil"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/InvokeLargeMessageTest.ts",
+      "lines": 350,
+      "sha": "08ffe617eb5b02a7b5253cde9e714413da17f104",
+      "describes": [
+        "Invoke largeMessage flag"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/client/ClientInteractionInvokeTest.ts",
+      "lines": 1014,
+      "sha": "607d821387aeef518e3e631002ade96f19141fb6",
+      "describes": [
+        "ClientInteraction invoke response reconciliation",
+        "ClientInteraction invoke commandRef wire handling",
+        "ClientInteraction invoke DelayReportData",
+        "ClientInteraction request flags",
+        "ClientInteraction invoke response without InteractionModelRevision",
+        "ClientInteraction invoke status origin"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/client/ClientInteractionSubscribeTest.ts",
+      "lines": 424,
+      "sha": "b6973b7ffb35e98ac521606a93eaebc792956ebf",
+      "describes": [
+        "ClientInteraction subscribe"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/client/InputChunkTest.ts",
+      "lines": 909,
+      "sha": "61e0a78ee2bbd95545eee96104c4459a5a275c37",
+      "describes": [
+        "InputChunk"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/client/LargeMessageTransportTest.ts",
+      "lines": 106,
+      "sha": "c24beaf874e59c6d35ddb66ccd36b6ac1984ac2f",
+      "describes": [
+        "largeMessage transport requirement"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/client/ReadScopeTest.ts",
+      "lines": 60,
+      "sha": "eef880b90358e4fc34c70657b7cdf3752b6489e2",
+      "describes": [
+        "ReadScope"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/client/subscription/ClientSubscriptionHandlerTest.ts",
+      "lines": 209,
+      "sha": "e2f5b028323b3382c0339d8b848783359cb59fe4",
+      "describes": [
+        "ClientSubscriptionHandler"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/client/subscription/ClientSubscriptionsTest.ts",
+      "lines": 181,
+      "sha": "0a900e12f928a8687e2a602e1e27acd81929c889",
+      "describes": [
+        "ClientSubscriptions"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/client/subscription/PeerSubscriptionTest.ts",
+      "lines": 114,
+      "sha": "d0e5bcddcb58c10007d852aed00720205cea3efe",
+      "describes": [
+        "PeerSubscription"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/client/subscription/SustainedSubscriptionTest.ts",
+      "lines": 1712,
+      "sha": "5452d36b2dc08104d60de241f6ee35269f7fdcb5",
+      "describes": [
+        "SustainedSubscription"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/request/InvokeTest.ts",
+      "lines": 252,
+      "sha": "17f1034af2903c6a91ddc2fa6a747f4bb1a72d8e",
+      "describes": [
+        "Invoke"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/request/ReadAttributePathsTest.ts",
+      "lines": 62,
+      "sha": "33b289ded47eccab872ed9c616cb84b8c291914b",
+      "describes": [
+        "Read.AttributePaths"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/request/ReadTest.ts",
+      "lines": 311,
+      "sha": "8edabceb05dc561b8fbfacf6e48cf945c380225c",
+      "describes": [
+        "Read"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/request/SpecifierTest.ts",
+      "lines": 163,
+      "sha": "704f0b3d0f5ea55aeb192df1f7aec69fc5944df1",
+      "describes": [
+        "Specifier"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/request/SubscribeTest.ts",
+      "lines": 341,
+      "sha": "1ae482b1028184daed89da56401c1b4c4ff7cb93",
+      "describes": [
+        "Subscribe"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/request/WriteTest.ts",
+      "lines": 361,
+      "sha": "986d306340e45e12ea40db5ab64bab03d260371d",
+      "describes": [
+        "Write"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/response/InvokeResultTest.ts",
+      "lines": 214,
+      "sha": "9e0cada810267483ed0f95acde5c0b93c50be424",
+      "describes": [
+        "InvokeResult"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/response/ReadResultTest.ts",
+      "lines": 261,
+      "sha": "33369fce73ec44ea5ab4265a2d64d029524a2097",
+      "describes": [
+        "ReadResult"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/response/ResultStatusTest.ts",
+      "lines": 35,
+      "sha": "49a527aa045d954dfef47a5894df320b8534f1ea",
+      "describes": [
+        "ResultStatus"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/action/response/WriteResultTest.ts",
+      "lines": 322,
+      "sha": "efd04381ea421d3ebfec9472ed9f580c3770ac38",
+      "describes": [
+        "WriteResult"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/advertisement/AdvertisementTest.ts",
+      "lines": 96,
+      "sha": "265213350c880e665ae510dae3cb087ded2b0991",
+      "describes": [
+        "Advertisement"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/advertisement/ServiceDescriptionTest.ts",
+      "lines": 34,
+      "sha": "c6e1ff1f1e3c2bc4f881d400ca02a9faeb5e7eaa",
+      "describes": [
+        "ServiceDescription"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/bdx/BdxTest.ts",
+      "lines": 2982,
+      "sha": "f0472a1f9e759f9c88be329f83bf3f5979b683a1",
+      "describes": [
+        "BdxTest"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/bdx/PersistedFileDesignatorTest.ts",
+      "lines": 72,
+      "sha": "45b6333bf9e7d739689557211b15d93ac9ce9ba7",
+      "describes": [
+        "PersistedFileDesignator"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/ble/BtpSessionHandlerClosedObservableTest.ts",
+      "lines": 42,
+      "sha": "cfe443f3f9209613e2584c673adf9957b28f12e8",
+      "describes": [
+        "BtpSessionHandler closed observable"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/ble/BtpSessionHandlerTest.ts",
+      "lines": 1577,
+      "sha": "8850fdab847982eece4e34ee72e4fd0f2a994a7f",
+      "describes": [
+        "BtpSessionHandler"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/AttestationCertificateProfileTest.ts",
+      "lines": 679,
+      "sha": "db88a9b238d33b07319810eb4440217b1b669dfd",
+      "describes": [
+        "Attestation certificate profile"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/CdSignersTest.ts",
+      "lines": 109,
+      "sha": "7bc4a792a7085eb26e26ec9046616cd867b3c67c",
+      "describes": [
+        "CdSigners"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/CertificateAuthorityTest.ts",
+      "lines": 340,
+      "sha": "b73f24722d5d61d3517fb6bd70e78ee6aa88a84d",
+      "describes": [
+        "CertificateAuthority"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/CertificatesTest.ts",
+      "lines": 798,
+      "sha": "c50ea526cfcd6a8b29d523f9ec23ee7ec4d6dc0b",
+      "describes": [
+        "Certificates"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/CertificationDeclarationTest.ts",
+      "lines": 240,
+      "sha": "f6317e94d346c0291b13ffb106a97462098a9a28",
+      "describes": [
+        "CertificationDeclaration"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/DeviceAttestationValidatorChipCdTest.ts",
+      "lines": 234,
+      "sha": "290a102e9467451709b4a05ee83df0d5dbfec9ec",
+      "describes": [
+        "DeviceAttestationValidator with CHIP CD test vectors"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/DeviceAttestationValidatorTest.ts",
+      "lines": 1019,
+      "sha": "0106b91119d6a9f9fa1c247824f6a765ee960835",
+      "describes": [
+        "DeviceAttestationValidator"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/DistinguishedNameTest.ts",
+      "lines": 855,
+      "sha": "c7dc86645ecae3b3946d51b3ecdcb08a773ba3f0",
+      "describes": [
+        "Certificate distinguished name"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/NocsrValidatorTest.ts",
+      "lines": 207,
+      "sha": "84475a5dde09d2878f3ac5641ca92121774b019e",
+      "describes": [
+        "NocsrValidator"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/OperationalCertificateVerifyTest.ts",
+      "lines": 1033,
+      "sha": "471755ea6549b21d946b85baf1dd1c48311f5de1",
+      "describes": [
+        "Operational certificate verification"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/certificate/PqcAttestationCertificatesTest.ts",
+      "lines": 1013,
+      "sha": "64aa9992dc61650ae7f17ae3b486049d30a0a363",
+      "describes": [
+        "PQC Phase 1 attestation certificates",
+        "PQC Phase 1 attestation certificates while forward Matter features are off"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/codec/BtpCodecTest.ts",
+      "lines": 358,
+      "sha": "851ac88e80c66cc1c09644236f0cf8450e796c26",
+      "describes": [
+        "BtpCodec"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/codec/MessageCodecTest.ts",
+      "lines": 390,
+      "sha": "3c23c514c0d9895340cbbfbac50be5d0741bb361",
+      "describes": [
+        "MessageCodec"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/codec/MessagePrivacyTest.ts",
+      "lines": 51,
+      "sha": "add8c5c3f49dc9829e051bda62c36b6d612a07d0",
+      "describes": [
+        "MessagePrivacy"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/common/BleListeningClockTest.ts",
+      "lines": 56,
+      "sha": "45e6558bf207fca3a76f0b5cb153973dc29eb301",
+      "describes": [
+        "BleListeningClock"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/common/BleScannerTest.ts",
+      "lines": 1363,
+      "sha": "e8134057bbae2f03f1fb279e5cb79bf4f9c646e3",
+      "describes": [
+        "BleScanner"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/common/DiscoveryDataTest.ts",
+      "lines": 128,
+      "sha": "a33584fd792721ab0c81c706c643f1fe918cbd3f",
+      "describes": [
+        "DiscoveryData"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/common/ExpandedPathTest.ts",
+      "lines": 134,
+      "sha": "2c0c43121cee4367fbb5229d654a0017d9da5c0d",
+      "describes": [
+        "ExpandedPath"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/common/ExpandedStatusTest.ts",
+      "lines": 59,
+      "sha": "722b3953dd3b473a0cdfc27236300e18eb738761",
+      "describes": [
+        "ExpandedStatus"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/common/FailsafeContextTest.ts",
+      "lines": 117,
+      "sha": "14ec78a082cf5f073b5cd8a2a1a6de1c0e06c191",
+      "describes": [
+        "FailsafeContext"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/common/FailsafeTimerTest.ts",
+      "lines": 84,
+      "sha": "d0ae50e074347215ae3f3dac23c9b356b1ffacba",
+      "describes": [
+        "FailSafeTimer Test"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/common/PathErrorTest.ts",
+      "lines": 53,
+      "sha": "6531abbf0da39f2bd80235b9b5ab75048b4f0129",
+      "describes": [
+        "PathError"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/dcl/DclCertificateServiceRevocationTest.ts",
+      "lines": 420,
+      "sha": "89e260f31854c8898e0fad7e0a30f8930fa3f723",
+      "describes": [
+        "DclCertificateService revocation outside the DCL"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/dcl/DclCertificateServiceSeedTest.ts",
+      "lines": 311,
+      "sha": "d93dfffb084280a4cae501052984f616e597cb72",
+      "describes": [
+        "DclCertificateService seed"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/dcl/DclCertificateServiceTest.ts",
+      "lines": 2497,
+      "sha": "cdf9d0f4d2c28e9853db94c980e0408120d0ad97",
+      "describes": [
+        "DclCertificateService"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/dcl/DclClientRevocationTest.ts",
+      "lines": 397,
+      "sha": "f7d82e10e5482d7dcb6d456568549969de334c5c",
+      "describes": [
+        "DclClient revocation distribution points"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/dcl/DclClientTest.ts",
+      "lines": 631,
+      "sha": "962cd4b5fd085bbb257bd32d88de85d6a2836958",
+      "describes": [
+        "DclClient"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/dcl/DclConfigTest.ts",
+      "lines": 59,
+      "sha": "3875760a2b9106df46a9810f637a864ea490a887",
+      "describes": [
+        "DclConfig",
+        "DclGithubConfig"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/dcl/DclCrlAuthenticationTest.ts",
+      "lines": 900,
+      "sha": "2ce0bbd5c9d5e5d3409ed3d596ce23a3e607c269",
+      "describes": [
+        "DclCertificateService CRL authentication (Matter Core §6.2.6.1)"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/dcl/DclOtaUpdateServiceTest.ts",
+      "lines": 2052,
+      "sha": "da2c838d95f32a71a4cf0cbd7a74f4f3a62a8182",
+      "describes": [
+        "DclOtaUpdateService"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/dcl/DclVendorInfoServiceSeedTest.ts",
+      "lines": 270,
+      "sha": "dbc5f6e9dd6e9b6563fee27833b3baeeb05dc4b6",
+      "describes": [
+        "DclVendorInfoService seed"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/dcl/DclVendorInfoServiceTest.ts",
+      "lines": 682,
+      "sha": "7b6c7c4ac0261f9fc1b23913e81a8ff236a79692",
+      "describes": [
+        "DclVendorInfoService"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/events/NonvolatileEventStoreTest.ts",
+      "lines": 157,
+      "sha": "548cf597186ea667b0f5ed49c520ea864d37cfa4",
+      "describes": [
+        "NonvolatileEventStore"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/events/OccurrenceManagerTest.ts",
+      "lines": 159,
+      "sha": "66e37e59778592f254e327355ed3f3d72f90f5e4",
+      "describes": [
+        "OccurrenceManager"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/events/VolatileEventStoreTest.ts",
+      "lines": 309,
+      "sha": "0927c32fb87c053ba767901f30461770fefe656f",
+      "describes": [
+        "VolatileEventStore"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/fabric/FabricAuthorityTest.ts",
+      "lines": 470,
+      "sha": "4f8ba2cbb4d304486b6fba557d00c9b99f3499e4",
+      "describes": [
+        "FabricAuthority"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/fabric/FabricManagerTest.ts",
+      "lines": 417,
+      "sha": "cc956c2491bcc44b885290b52099f6f19ef9a856",
+      "describes": [
+        "FabricManager"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/fabric/FabricTest.ts",
+      "lines": 326,
+      "sha": "6b6f02fa0090d5fc1c9107da4f2b672243c510a9",
+      "describes": [
+        "FabricBuilder",
+        "Fabric"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/groups/FabricGroupsManagerTest.ts",
+      "lines": 42,
+      "sha": "1c53515df212fbf503dec294be72a04eb31456dd",
+      "describes": [
+        "FabricGroupsManager"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/groups/GroupsMulticastPolicyTest.ts",
+      "lines": 74,
+      "sha": "a8249e79ca6107f182b9f5f89c0da73af796cc63",
+      "describes": [
+        "Groups multicast address policy (Groupcast, Matter 1.6)"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/groups/GroupsTest.ts",
+      "lines": 148,
+      "sha": "38bb4ef7a272061022e72e85bf211b9645c53e82",
+      "describes": [
+        "Groups"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/groups/KeySetsTest.ts",
+      "lines": 174,
+      "sha": "63ab34a45d0cbe4b2da1181f1f6556c27356ec6c",
+      "describes": [
+        "KeySets"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/groups/MessagingStateTest.ts",
+      "lines": 76,
+      "sha": "8ee0caea698f3cd0993ea8a0a23bb649e2c2f41c",
+      "describes": [
+        "MessagingState"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/icd/CheckInMessageTest.ts",
+      "lines": 154,
+      "sha": "55acba9967c1a110bfcd11496c11392d47f9d1af",
+      "describes": [
+        "CheckInMessage"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/icd/FabricIcdTest.ts",
+      "lines": 463,
+      "sha": "887aa640d481599b87d43448937cc99621716dd6",
+      "describes": [
+        "FabricIcd"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/icd/IcdCheckInBackOffTest.ts",
+      "lines": 63,
+      "sha": "af97184883104629241b16e0f8e6227afee16864",
+      "describes": [
+        "DoublingCheckInBackOff"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/icd/IcdCheckInSenderTest.ts",
+      "lines": 97,
+      "sha": "60e32d5ff88c138ffd0fb328ed559c73aefce106",
+      "describes": [
+        "IcdCheckInSender"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/icd/IcdCheckInSuppressionTest.ts",
+      "lines": 32,
+      "sha": "5000cacfe58dfc1755ab88ba7a4e85fb68697df7",
+      "describes": [
+        "isMonitoredSubjectCovered"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/icd/IcdCounterTest.ts",
+      "lines": 60,
+      "sha": "2bb80a11d7cdce1a0fc21e256b5f2ded6c168250",
+      "describes": [
+        "IcdCounter"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/icd/IcdPeerScheduleTest.ts",
+      "lines": 101,
+      "sha": "a384c9fd72822a0f56f2b4c2e2dc538a6b6db7ed",
+      "describes": [
+        "IcdPeerSchedule"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/icd/IcdPeerWakefulnessTest.ts",
+      "lines": 340,
+      "sha": "5bdf22eb5e54328ad9715454ab897b117e9c943d",
+      "describes": [
+        "IcdPeerWakefulness"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/interaction/InteractionClientMessengerTest.ts",
+      "lines": 1067,
+      "sha": "231b085f7c9c39b9e3183f6096f0a0befd618711",
+      "describes": [
+        "InteractionClientMessenger",
+        "InteractionClientMessenger.requestFlagsForSending"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/mdns/CommissionableMdnsScannerTest.ts",
+      "lines": 1307,
+      "sha": "888b31ce4e51043bcf1ad55655cf22ced20f25d1",
+      "describes": [
+        "CommissionableMdnsScanner"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/mdns/CommissionableMdnsScannerWindowChangeTest.ts",
+      "lines": 321,
+      "sha": "65ac23f88c838fd746be94397757be933a2b7753",
+      "describes": [
+        "CommissionableMdnsScanner across a commissioning window change"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/mdns/MdnsServerAddressChangeTest.ts",
+      "lines": 265,
+      "sha": "ca85534121a565c2158700f3fcac45b31a3d91b7",
+      "describes": [
+        "MdnsServer interface address changes"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/mdns/MdnsServerTest.ts",
+      "lines": 3943,
+      "sha": "9f1289a1d5a857f986a77dd88eaa621838b118c1",
+      "describes": [
+        "MdnsServer"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/mdns/MdnsServerTransportTest.ts",
+      "lines": 559,
+      "sha": "4663aa6f30574b7b7dcb524ef94a9f8a19be13c0",
+      "describes": [
+        "MdnsServer on the UDP transport"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/mdns/MdnsServiceTest.ts",
+      "lines": 79,
+      "sha": "3b509d187b0800305a2fdc43e7a94806d69975d1",
+      "describes": [
+        "MdnsService"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/mdns/MdnsTest.ts",
+      "lines": 1082,
+      "sha": "aeadedc23563954d5d62a38ba98056a3d320880c",
+      "describes": [
+        "MDNS announcement overflow",
+        "MDNS goodbye of one advertisement among several"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/ota/OtaImageReaderTest.ts",
+      "lines": 468,
+      "sha": "04a20f60d44a9fb6454a8737c29324b7a0c4c73e",
+      "describes": [
+        "OtaImageReader"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/ota/OtaImageWriterTest.ts",
+      "lines": 524,
+      "sha": "e7ece676a33bda942b008ee5ae79666073fec1e4",
+      "describes": [
+        "OtaImageWriter"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/CommissioningConnectionTest.ts",
+      "lines": 859,
+      "sha": "4dc9e970ca51938c50a80f0790b831e68b72018b",
+      "describes": [
+        "CommissioningConnection"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/InitialContactScheduleTest.ts",
+      "lines": 344,
+      "sha": "454f6c02c901fbed7421d7e3de896f49bdb15b2d",
+      "describes": [
+        "InitialContactSchedule"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/NetworkProfileTest.ts",
+      "lines": 112,
+      "sha": "96b368b7b5483585ae5cced11100b36ba550ccd6",
+      "describes": [
+        "NetworkProfiles"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PeerAddressMonitorTest.ts",
+      "lines": 465,
+      "sha": "6e69549d9e68858d4b087b95eb3c32703ae77a4d",
+      "describes": [
+        "PeerAddressMonitor.verifyReachability",
+        "PeerAddressMonitor backoff"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PeerAddressStoreTest.ts",
+      "lines": 139,
+      "sha": "0a0c7be79e5a14077af75d8bf5733ffa389db9ba",
+      "describes": [
+        "PeerAddressStore"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PeerAddressTest.ts",
+      "lines": 94,
+      "sha": "75ff91cef8bdae84809d941fe801ba9b9fdf86ec",
+      "describes": [
+        "PeerAddress"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PeerConnectTimeoutTest.ts",
+      "lines": 64,
+      "sha": "9e03dac5a4c1594eb0490afab2d97cca5e6187cf",
+      "describes": [
+        "Peer.connect timeout semantics"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PeerConnectionBusyTest.ts",
+      "lines": 443,
+      "sha": "c1416b757fb64dbd01fc93771f4632b31b975551",
+      "describes": [
+        "PeerConnection BUSY"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PeerConnectionErrorHandlerTest.ts",
+      "lines": 213,
+      "sha": "0c50761bbbb22c729a1df590be8c1285b0661bc5",
+      "describes": [
+        "PeerConnection error handler"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PeerConnectionFallbackRetirementTest.ts",
+      "lines": 253,
+      "sha": "56b81559e7a471d841107791d7c8835cd0147ec4",
+      "describes": [
+        "PeerConnection fallback retirement"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PeerConnectionKickTest.ts",
+      "lines": 400,
+      "sha": "f1f5581c208632561936cf7b4c862d4cca46a6e4",
+      "describes": [
+        "PeerConnection kick redesign"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PeerConnectionSocketOwnershipTest.ts",
+      "lines": 142,
+      "sha": "9a8ee919d14a3f7f88f32b7a6c220c691f43a27d",
+      "describes": [
+        "PeerConnection socket ownership"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PeerDescriptorTest.ts",
+      "lines": 82,
+      "sha": "86149181d4acb3b3d57c407b1b74313932695ce2",
+      "describes": [
+        "OperationalAddress.from",
+        "ObservablePeerDescriptor"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/PhysicalDevicePropertiesTest.ts",
+      "lines": 335,
+      "sha": "267fa04265be9d62f993a8e59cac15e002d14bfa",
+      "describes": [
+        "PhysicalDeviceProperties"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/RebootResubscribeArmerTest.ts",
+      "lines": 656,
+      "sha": "fc3bed1dd9aaddc0f0af1d1e35ea626072abc625",
+      "describes": [
+        "RebootResubscribeArmer"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/peer/ThreadNetworkNameResolutionTest.ts",
+      "lines": 51,
+      "sha": "de49fbbdf64bbf926d868b2e8f54f3b0bdd3407f",
+      "describes": [
+        "resolveThreadNetworkName"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/DeviceAdvertiserTest.ts",
+      "lines": 392,
+      "sha": "d97f23cdc7aa5fec7ceaf7d1cec6ccaf1f56e856",
+      "describes": [
+        "DeviceAdvertiser"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/ExchangeManagerTest.ts",
+      "lines": 1737,
+      "sha": "cdd62acd976ece63628644c7ce7b5445458b317f",
+      "describes": [
+        "ExchangeManager"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/MRPTest.ts",
+      "lines": 340,
+      "sha": "bed8f378fbba434e2451dcd1446b4815d0730193",
+      "describes": [
+        "MRP"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/MessageChannelTest.ts",
+      "lines": 220,
+      "sha": "59cf9deb0ce2a262ea2ab36284f76100dd5f1f0d",
+      "describes": [
+        "MessageChannel socket swap",
+        "MessageChannel release",
+        "MessageChannel maxPayloadSize",
+        "MessageChannel send over TCP"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/MessageCounterTest.ts",
+      "lines": 216,
+      "sha": "17b1fb8728fd817d91291a442c5ab808c6f98465",
+      "describes": [
+        "MessageCounter"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/MessageExchangeTest.ts",
+      "lines": 1071,
+      "sha": "0a27eba01e86d924fed19976de23e2f6002ffa5b",
+      "describes": [
+        "MessageExchange"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/MessageReceptionStateTest.ts",
+      "lines": 1052,
+      "sha": "b676603b82db8ec777e1c48591f3ccf2d9b0055a",
+      "describes": [
+        "MessageReceptionState"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/ProtocolStatusCodeTest.ts",
+      "lines": 63,
+      "sha": "dd6c059350965b26d9728d18d9d5b6aa05cba848",
+      "describes": [
+        "ProtocolStatusCode"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/TcpSessionBindingTest.ts",
+      "lines": 542,
+      "sha": "ab88337d1d04aebf539b9dea13084287744eb65d",
+      "describes": [
+        "TCP Session-Connection Binding"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/interaction/AttributeDataDecoderTest.ts",
+      "lines": 1234,
+      "sha": "69fcb84bb6880680db064ffacfe13056d1b2add0",
+      "describes": [
+        "AttributeDataDecoder"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/interaction/AttributeDataEncoderTest.ts",
+      "lines": 362,
+      "sha": "f703ff2baa3301401d8ad308d7130072e91c3dff",
+      "describes": [
+        "AttributeDataEncoder"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/protocol/interaction/EventDataDecoderTest.ts",
+      "lines": 362,
+      "sha": "5fdb16df8de7ba78594571c7ba7822ade17ab003",
+      "describes": [
+        "EventDataDecoder"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/securechannel/SecureChannelMessengerTest.ts",
+      "lines": 108,
+      "sha": "75e7b7b0399f0ad3b344d723b851b6785c15b0fd",
+      "describes": [
+        "SecureChannelMessenger"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/securechannel/SecureChannelProtocolTest.ts",
+      "lines": 99,
+      "sha": "5c8a8d7cf6d42e511bce0d354c4c8c7b5a315577",
+      "describes": [
+        "SecureChannelProtocol — ICD Check-In routing"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/session/SecureSessionTest.ts",
+      "lines": 947,
+      "sha": "9532ed4c74542694066cb3bbe83cc1fb67de9e92",
+      "describes": [
+        "SecureSession"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/session/SessionIntervalsTest.ts",
+      "lines": 99,
+      "sha": "255bf727cd890c56dc1a632e0ea6ed13aeed2ea0",
+      "describes": [
+        "SessionIntervals"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/session/SessionManagerTest.ts",
+      "lines": 1606,
+      "sha": "a2f189858045a968dbb38c27baf6a0438ed50cdf",
+      "describes": [
+        "SessionManager"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/session/SessionParametersTest.ts",
+      "lines": 124,
+      "sha": "dc94995d451ae0b0e6c2637e8015e28c140d95b9",
+      "describes": [
+        "SessionParameters"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/session/secure/CasePairingTest.ts",
+      "lines": 131,
+      "sha": "771af26c9e5c0402a2c8a285339fac06ec35f0d4",
+      "describes": [
+        "CasePairing"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/session/secure/CaseServerTest.ts",
+      "lines": 77,
+      "sha": "5530dd43afaed6461f9301b1d819f6b81aff2f4f",
+      "describes": [
+        "CaseServer"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/session/secure/PasePairingTest.ts",
+      "lines": 316,
+      "sha": "410e318e6523e044afa1711a0a250461c8225547",
+      "describes": [
+        "PasePairing"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/thread/BasicTlvCodecTest.ts",
+      "lines": 97,
+      "sha": "b913ee2b36fecdebf55e7e21655976367ce0035c",
+      "describes": [
+        "BasicTlv"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/thread/MeshCopTlvTypesTest.ts",
+      "lines": 53,
+      "sha": "09349adbb983699d1b1a6d51bd83e999e4c5d756",
+      "describes": [
+        "MeshCopTlvType",
+        "MeshCopTlvTypeName"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/thread/OperationalDatasetTest.ts",
+      "lines": 200,
+      "sha": "23a7743a0cdbbf0bc272afab04f65fa1ea695e03",
+      "describes": [
+        "OperationalDataset.decode",
+        "OperationalDataset.encode",
+        "OperationalDataset.decode hex input",
+        "OperationalDataset.redact"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/transport/tcp/TcpChannelTest.ts",
+      "lines": 518,
+      "sha": "9fbb1298c1a469d731d088e2d30b02ae87323ce9",
+      "describes": [
+        "TcpChannel"
+      ]
+    },
+    {
+      "path": "packages/protocol/test/transport/tcp/TcpTransportTest.ts",
+      "lines": 276,
+      "sha": "2bd01254e917beb77613a9be516573772dcf2cc7",
+      "describes": [
+        "TcpTransport"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/AesCcm8Test.ts",
+      "lines": 154,
+      "sha": "2ce2c2f122530c8d99a35cab4790b104408a32e9",
+      "describes": [
+        "AesCcm8.encrypt (RFC 3610 §8 vectors)",
+        "AesCcm8.decrypt (RFC 3610 §8 vectors)",
+        "AesCcm8 round-trip"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/AesCmacPrf128Test.ts",
+      "lines": 37,
+      "sha": "e6776161aa820eb59915df5dde0b9482e64ddf51",
+      "describes": [
+        "AesCmacPrf128.compute (RFC 4615)"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/AgnersCrossValidationTest.ts",
+      "lines": 88,
+      "sha": "670873b0dea19d7d661d9cc06c95ffa9c6e462ab",
+      "describes": [
+        "OperationalDataset cross-validation against Agners' Python parser"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/AntiReplayWindowTest.ts",
+      "lines": 87,
+      "sha": "ae2fc9c31fe0c856710e74d879207fa62e551a53",
+      "describes": [
+        "AntiReplayWindow"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/BorderRouterRegistryTest.ts",
+      "lines": 1107,
+      "sha": "bd9a74954f4ff4e7d1d37576e04a600c27620d04",
+      "describes": [
+        "BorderRouterRegistry"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/CaseNormalizerTest.ts",
+      "lines": 84,
+      "sha": "639b81fe415c699db2118cb65c1c0ff5c36db521",
+      "describes": [
+        "normalizeKeys"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/ClientHelloMessageTest.ts",
+      "lines": 177,
+      "sha": "bf2227974811b1a022c6dfcf4791f0840505c1c2",
+      "describes": [
+        "ClientHelloMessage.build"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/ClientKeyExchangeMessageTest.ts",
+      "lines": 51,
+      "sha": "b8aa04116a1e349e9d1b20a4dbddab0be1b72037",
+      "describes": [
+        "ServerHelloDoneMessage.parse",
+        "ClientKeyExchangeMessage.build"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/CoapClientTest.ts",
+      "lines": 524,
+      "sha": "210f7132604cf6594d3947c381d6e7ffb28937bd",
+      "describes": [
+        "CoapClient"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/CoapMessageTest.ts",
+      "lines": 242,
+      "sha": "5e5834736e88879e3e0853e747137ad9e045bc19",
+      "describes": [
+        "CoapMessage"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/CommissionerTest.ts",
+      "lines": 346,
+      "sha": "770873ab057a54d68f39c82f9c16f7104129ec93",
+      "describes": [
+        "Commissioner"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/ConnectDtlsTest.ts",
+      "lines": 53,
+      "sha": "295c12cbb6a9d7a043b26379a35d7b9a52b70d57",
+      "describes": [
+        "connectDtls"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/ConnectMeshcopTest.ts",
+      "lines": 249,
+      "sha": "f851857844ba5078e1e3f634fd7a83c93c326cc5",
+      "describes": [
+        "connectMeshcop"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/DiagnosticResetTest.ts",
+      "lines": 338,
+      "sha": "dc26832ccb3ffb8cb31882cfd8545a0484750e7e",
+      "describes": [
+        "MeshCopDiagnosticSource.resetCounters",
+        "OtbrRestDiagnosticSource.resetCounters"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/DiagnosticSourceTest.ts",
+      "lines": 699,
+      "sha": "b154a4a2877718b7bab8a9c0171c4d675bace7f6",
+      "describes": [
+        "MeshCopDiagnosticSource",
+        "missingRouterIds"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/DtlsChannelInterfaceTest.ts",
+      "lines": 38,
+      "sha": "ee7c9ff9e2d84d2d30aeae51951aff82fb8a1c9d",
+      "describes": [
+        "DtlsChannel / DtlsConnectOpts — interface shape"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/DtlsCipherStateTest.ts",
+      "lines": 295,
+      "sha": "246fbc68c4e897924f9fd05aab7da0f5ecf1f8c1",
+      "describes": [
+        "DtlsCipherState role-based key/salt selection",
+        "DtlsCipherState.nonceFor",
+        "DtlsCipherState.aadFor",
+        "DtlsCipherState sequence + epoch counters",
+        "DtlsRecord + DtlsCipherState end-to-end (epoch=1)"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/DtlsClientTest.ts",
+      "lines": 845,
+      "sha": "55ccaeef59ad9d9b87a8edb2885dfe554e3ac987",
+      "describes": [
+        "DtlsClient — happy-path handshake (mirror server)",
+        "DtlsClient — failure paths",
+        "DtlsClient — retransmit",
+        "DtlsClient — multi-record datagram",
+        "DtlsClient — pre/post-state guards"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/DtlsRecordTest.ts",
+      "lines": 325,
+      "sha": "90f4a5b060462086fba302146a177d88c66b7a4e",
+      "describes": [
+        "DtlsRecord plaintext (epoch=0)",
+        "DtlsRecord encrypted (epoch=1)"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/DtlsRetransmitTimerTest.ts",
+      "lines": 173,
+      "sha": "e85a9e615e46f344b8e2f93dce2709a17ec415ce",
+      "describes": [
+        "DtlsRetransmitTimer — RFC 6347 §4.2.4 doubling"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/EcJpakePmsTest.ts",
+      "lines": 107,
+      "sha": "d53ef9b8c53cd95c0105300ec2c141a76b1815f6",
+      "describes": [
+        "EcJpakePms.derive (mbedTLS oracle)"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/EcJpakeRound2Test.ts",
+      "lines": 204,
+      "sha": "b05b1384bc215e13e384be3a02d64d0d222b0b53",
+      "describes": [
+        "EcJpakeRound.parseRound2 + verifyRound2Zkp (mbedTLS oracle)",
+        "EcJpakeRound.serializeRound2 (byte-identical round-trip with mbedTLS oracle)",
+        "EcJpakeRound.buildRound2 (deterministic ephemerals)"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/EcJpakeRoundRoundTripTest.ts",
+      "lines": 65,
+      "sha": "51240deb403917340d72c60e0b1bd5cbb963ba0e",
+      "describes": [
+        "EcJpakeRound parse -\u003e serialize round-trip"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/EcJpakeRoundTest.ts",
+      "lines": 163,
+      "sha": "c0e682053890e8411695f854d68cb4b2e12de23c",
+      "describes": [
+        "EcJpakeRound.parseRound1 (mbedTLS oracle)",
+        "EcJpakeRound.serializeRound1 (byte-identical with mbedTLS oracle)",
+        "EcJpakeRound.parseRound1 defensive copies",
+        "EcJpakeRound.buildRound1 (deterministic ephemerals)"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/EnergyScanTest.ts",
+      "lines": 308,
+      "sha": "b020ca99d3bfe9742c4aa9f24f7bce66a681d760",
+      "describes": [
+        "MeshCopDiagnosticSource.energyScan",
+        "OtbrRestClient.getEnergyScanTask"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/ExtPanIdLockManagerTest.ts",
+      "lines": 148,
+      "sha": "da8c0f46fb396236aec343c96553939db3660e42",
+      "describes": [
+        "ExtPanIdLockManager"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/FinishedMessageTest.ts",
+      "lines": 50,
+      "sha": "f0ff5e5845c65653881277b1e124e243c87da5d6",
+      "describes": [
+        "FinishedMessage",
+        "ChangeCipherSpec"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/HandshakeMessageTest.ts",
+      "lines": 203,
+      "sha": "e767e9792779b8530a2ac182ad9955ea4651840e",
+      "describes": [
+        "HandshakeType.isHandshakeType",
+        "HandshakeMessage envelope"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/HandshakeTranscriptTest.ts",
+      "lines": 77,
+      "sha": "cbdea2fdc8f82aedbe6518ee8ffd7e921ac70616",
+      "describes": [
+        "HandshakeTranscript"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/HelloVerifyRequestMessageTest.ts",
+      "lines": 58,
+      "sha": "672926d362966a14253fb64d71bd13bae70d79b7",
+      "describes": [
+        "HelloVerifyRequestMessage.parse"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/HybridDiagnosticSourceTest.ts",
+      "lines": 111,
+      "sha": "e2bf1f97dd855410e7b0a6706ededf44dff824c4",
+      "describes": [
+        "HybridDiagnosticSource"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/Ip6AddressTlvTest.ts",
+      "lines": 25,
+      "sha": "1f164175bac8e462a183ff53e16c068d66e53e83",
+      "describes": [
+        "Ip6AddressTlv"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/LeadKaTest.ts",
+      "lines": 90,
+      "sha": "da81fa7d66892a4488db752a9eef159dc6b9b6ad",
+      "describes": [
+        "LeadKa"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/LeadPetTest.ts",
+      "lines": 96,
+      "sha": "f806ab8e55fa1e4d1cd6f07417b4b45e61bc17dc",
+      "describes": [
+        "LeadPet"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/MeshLocalAddrTest.ts",
+      "lines": 46,
+      "sha": "ec80a0ea6f4368e1c6a8a7585a0b6ea2a333e310",
+      "describes": [
+        "meshLocalAddr"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/NetworkDataTlvTest.ts",
+      "lines": 95,
+      "sha": "11952f0f2093e285d408fa256a9d31a7d113b49f",
+      "describes": [
+        "NetworkData.decode"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/NetworkDiagTlvTypesTest.ts",
+      "lines": 66,
+      "sha": "e72ed53e0fa32bba3e0869f4f161afd4a6ed0d01",
+      "describes": [
+        "NetworkDiagTlvType",
+        "NetworkDiagTlvTypeName"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/NetworkDiagnosticTlvTest.ts",
+      "lines": 67,
+      "sha": "ee63b5fb1077cb5a258fcec348fe64bb6c648d56",
+      "describes": [
+        "NetworkDiagnosticTlv"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/NobleDtlsChannelHandshakeTest.ts",
+      "lines": 883,
+      "sha": "f99a972bb03366ff9f829bc368e5e36e10822cd8",
+      "describes": [
+        "NobleDtlsChannel — UDP-bound EC-JPAKE handshake"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/OtbrRestActionRunnerTest.ts",
+      "lines": 62,
+      "sha": "008b52c8a80eeff8908910138c5ed4557cb54c07",
+      "describes": [
+        "runActionToCompletion"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/OtbrRestClientTest.ts",
+      "lines": 730,
+      "sha": "cd3218c3c5cf1ed4477269179de2c9a546f0a870",
+      "describes": [
+        "OtbrRestClient",
+        "OtbrRestClient read-only getters",
+        "OtbrRestClient mutations",
+        "OtbrRestClient collection API",
+        "OtbrRestClient.detectDiagnosticsApi"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/OtbrRestCollectionDiagnosticsTest.ts",
+      "lines": 285,
+      "sha": "653f5dcd4412a5f2bd7778f1cfcb5716698ef4d4",
+      "describes": [
+        "OtbrRestDiagnosticSource collection API"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/OtbrRestDiagnosticSourceTest.ts",
+      "lines": 186,
+      "sha": "bc97d6b13bae80e94a5c7b5039a51ee4a3462267",
+      "describes": [
+        "OtbrRestDiagnosticSource"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/OtbrRestProbeTest.ts",
+      "lines": 189,
+      "sha": "bd4a5f736e101ba3ff2f5d5ea08573b012251fd8",
+      "describes": [
+        "OtbrRestProbe"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/PanIdQueryTest.ts",
+      "lines": 274,
+      "sha": "a5a7eddfd84a440861bab126506c3afc555c6fc4",
+      "describes": [
+        "MeshCopDiagnosticSource.panIdQuery"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/Pbkdf2AesCmacTest.ts",
+      "lines": 79,
+      "sha": "50aeed4dd88219f3fcd00b2b50825dccefa988a7",
+      "describes": [
+        "pbkdf2AesCmac"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/PortableCryptoSmokeTest.ts",
+      "lines": 39,
+      "sha": "1c8beafb28e6852fe95b6f8166e18b213366057c",
+      "describes": [
+        "portable crypto smoke (StandardCrypto only, no node:crypto)"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/PskcTest.ts",
+      "lines": 68,
+      "sha": "f1bcc4a8e4e7600af49ec85ecc46f47b7080aae0",
+      "describes": [
+        "Pskc.derive"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/SchnorrZkpTest.ts",
+      "lines": 331,
+      "sha": "470e6c44145dd7da4651d584b87fd6d00254ab00",
+      "describes": [
+        "SchnorrZkp.verify (mbedTLS oracle)",
+        "SchnorrZkp.generate -\u003e verify round-trip",
+        "SchnorrZkp custom generator (round-2 prep)"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/SelectBrTest.ts",
+      "lines": 166,
+      "sha": "eacb49a3dc04b78401bd32f78a2b7379560737aa",
+      "describes": [
+        "selectBr",
+        "decodeStateBitmap"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/SelectSourceTest.ts",
+      "lines": 263,
+      "sha": "0300939e9aafb31582343ed2390fa9a80e7a31be",
+      "describes": [
+        "selectSource"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/ServerHelloMessageTest.ts",
+      "lines": 172,
+      "sha": "b12bb135789aefcd7451533e83c1887ba7a2bf0e",
+      "describes": [
+        "ServerHelloMessage.parse"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/ServerKeyExchangeMessageTest.ts",
+      "lines": 58,
+      "sha": "7d2d396ebd424ef3bf9a3602f218bc60d44c8f33",
+      "describes": [
+        "ServerKeyExchangeMessage.parse"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/ThreadCredentialsRegistryTest.ts",
+      "lines": 225,
+      "sha": "c375d6fc301f9ea7a3bfbb65457ee7fefa624fd8",
+      "describes": [
+        "ThreadCredentialsRegistry"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/TlsPrfTest.ts",
+      "lines": 247,
+      "sha": "1b625a97e5abf8b47828d188451e6dde79824b23",
+      "describes": []
+    },
+    {
+      "path": "packages/thread-br-client/test/TranslationTest.ts",
+      "lines": 261,
+      "sha": "f9e5320e15e7a52e3587ddf45e47ec678c946c11",
+      "describes": [
+        "translateNodeJson"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/TypeListTlvTest.ts",
+      "lines": 53,
+      "sha": "c776a173b87b40216b0d8328246c8c20003a584b",
+      "describes": [
+        "TypeListTlv"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/UdpEncapsulationTlvTest.ts",
+      "lines": 45,
+      "sha": "c88020ed821b83db67ea750dc79d911faf858211",
+      "describes": [
+        "UdpEncapsulationTlv"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/ChildIpv6AddressListTest.ts",
+      "lines": 50,
+      "sha": "bc65aaa7650457c39fe5133f39a83fe60f39fea4",
+      "describes": [
+        "ChildIpv6AddressList.decode"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/ChildTableTest.ts",
+      "lines": 90,
+      "sha": "4a0e514063855a72de4b686cb85fed826f4ac927",
+      "describes": [
+        "ChildTable"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/ConnectivityTest.ts",
+      "lines": 65,
+      "sha": "c7b0fd8c1c0d5e0ab7e44ad81ef5a9bbcf2ce5ef",
+      "describes": [
+        "Connectivity"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/Ipv6AddressListTest.ts",
+      "lines": 50,
+      "sha": "af26de1c5c35031718147b660ec9c70c8b84280f",
+      "describes": [
+        "Ipv6AddressList"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/LeaderDataTest.ts",
+      "lines": 42,
+      "sha": "c427782d9bfc88d25e8a4000c0e37449d1380341",
+      "describes": [
+        "LeaderData"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/MacCountersTest.ts",
+      "lines": 77,
+      "sha": "2f8f4cc45c85ff525d49b7364cac38d3272e6235",
+      "describes": [
+        "MacCounters"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/MleCountersTest.ts",
+      "lines": 89,
+      "sha": "98473c9be221d0eee95758894b13086b5fcbf053",
+      "describes": [
+        "MleCounters"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/ModeTest.ts",
+      "lines": 45,
+      "sha": "4d0fc7e78dc7933dab22c94a393f3a2675e559bc",
+      "describes": [
+        "Mode"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/PrimitivesTest.ts",
+      "lines": 119,
+      "sha": "5ae49bec6fa3081ec0cd7179dea37e386540c645",
+      "describes": [
+        "ExtMacAddress",
+        "Eui64",
+        "Address16",
+        "BatteryLevel",
+        "SupplyVoltage",
+        "MaxChildTimeout",
+        "ChannelPages"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/Route64Test.ts",
+      "lines": 90,
+      "sha": "9d6d75dc010881c518cc9766e27b723dcf4477a1",
+      "describes": [
+        "Route64"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/RouterNeighborTest.ts",
+      "lines": 111,
+      "sha": "7ffe7eb3a97d01ffea6bdf50181ce62fcb0f6fa2",
+      "describes": [
+        "RouterNeighbor.decode"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/TimeoutTest.ts",
+      "lines": 34,
+      "sha": "cd2b04aca476a5ef6abef8dfd7fbbf574298d7f8",
+      "describes": [
+        "Timeout"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diag/VendorInfoTest.ts",
+      "lines": 100,
+      "sha": "dcf6f2c7040133a60e72e3de6b2d86fbc512e468",
+      "describes": [
+        "Version",
+        "VendorName",
+        "VendorModel",
+        "VendorSwVersion",
+        "ThreadStackVersion",
+        "VendorAppUrl"
+      ]
+    },
+    {
+      "path": "packages/thread-br-client/test/diagnostic/DefaultTlvSetTest.ts",
+      "lines": 41,
+      "sha": "82724a5e679277f9d7cc1630171b09d533fbf466",
+      "describes": [
+        "DefaultTlvSet"
+      ]
+    },
+    {
+      "path": "packages/types/test/cluster/ClassForValueModelTest.ts",
+      "lines": 104,
+      "sha": "76cde19ecc954ec36258de2aef8a2c481b9d41c4",
+      "describes": [
+        "ClassForValueModel bitmap classes",
+        "ClassForValueModel"
+      ]
+    },
+    {
+      "path": "packages/types/test/cluster/ClusterNamingTest.ts",
+      "lines": 95,
+      "sha": "f8b8a89a571274bb24cedab466146ca4b453366a",
+      "describes": [
+        "ClusterLookup"
+      ]
+    },
+    {
+      "path": "packages/types/test/cluster/ClusterTypeObsoleteTest.ts",
+      "lines": 60,
+      "sha": "293f7a423edd806b0d0de41f4fa44f7d5547967a",
+      "describes": [
+        "ClusterType with obsolete elements"
+      ]
+    },
+    {
+      "path": "packages/types/test/cluster/ClusterTypeWithCompatTest.ts",
+      "lines": 107,
+      "sha": "d5eca57e1c19e28d945e70f9e53c0a77c2db1a9d",
+      "describes": [
+        "ClusterType.Cluster.with() compat shim"
+      ]
+    },
+    {
+      "path": "packages/types/test/cluster/EnumForValueModelTest.ts",
+      "lines": 25,
+      "sha": "e9c6a1334f64a4b123a9d994102e619af007a150",
+      "describes": [
+        "EnumForValueModel runtime shape"
+      ]
+    },
+    {
+      "path": "packages/types/test/cluster/RetiredClusterTypeTest.ts",
+      "lines": 431,
+      "sha": "985ec513a2d53bb431937c208c48635bf915e9c7",
+      "describes": [
+        "ClusterCompat"
+      ]
+    },
+    {
+      "path": "packages/types/test/clusters/administrator-commissioningTest.ts",
+      "lines": 42,
+      "sha": "ab94a9561bbca162c0185841ec16ac6d81b18e5f",
+      "describes": [
+        "Administrator Commissioning Cluster"
+      ]
+    },
+    {
+      "path": "packages/types/test/clusters/door-lockTest.ts",
+      "lines": 41,
+      "sha": "9665abdfa4be14232b3d4ccfaa0be771bb2dbaa4",
+      "describes": [
+        "Door Lock Cluster types"
+      ]
+    },
+    {
+      "path": "packages/types/test/clusters/window-coveringTest.ts",
+      "lines": 32,
+      "sha": "78d46c71ce2d55a6e5d9c0065521e60a2b0e270d",
+      "describes": [
+        "Window Covering Cluster"
+      ]
+    },
+    {
+      "path": "packages/types/test/common/StatusResponseErrorTest.ts",
+      "lines": 145,
+      "sha": "58c4df70e183b77256ed43157fd87b1ad5d29df5",
+      "describes": [
+        "StatusResponseError"
+      ]
+    },
+    {
+      "path": "packages/types/test/datatype/CaseAuthenticatedTagTest.ts",
+      "lines": 59,
+      "sha": "0b12be4e9f95a8d5d476f3d48f1a6f696520eab1",
+      "describes": [
+        "CaseAuthenticatedTag"
+      ]
+    },
+    {
+      "path": "packages/types/test/datatype/ManufacturerExtensibleIdentifierTest.ts",
+      "lines": 54,
+      "sha": "337cf59efe158f1dd7e17c17fd7089837d28e785",
+      "describes": [
+        "Mei",
+        "Mei.asMei",
+        "ClusterId",
+        "FieldId",
+        "AttributeId"
+      ]
+    },
+    {
+      "path": "packages/types/test/datatype/NodeIdTest.ts",
+      "lines": 84,
+      "sha": "1a51181ac169d673b3c2dfed2d6baad38bad7575",
+      "describes": [
+        "NodeId"
+      ]
+    },
+    {
+      "path": "packages/types/test/datatype/VendorIdTest.ts",
+      "lines": 29,
+      "sha": "bc6c12efaf95efe5da560385b0467ced7485453b",
+      "describes": [
+        "VendorId"
+      ]
+    },
+    {
+      "path": "packages/types/test/protocol/TlvInvokeRequestTest.ts",
+      "lines": 96,
+      "sha": "1ee2a8f6ade2c5664c1d6ea3223bd473e3a5b821",
+      "describes": [
+        "TlvInvokeRequest"
+      ]
+    },
+    {
+      "path": "packages/types/test/protocol/TlvWriteRequestTest.ts",
+      "lines": 24,
+      "sha": "f383cf710e4e86c35af975b9853d84b8436fa745",
+      "describes": [
+        "TlvWriteRequest"
+      ]
+    },
+    {
+      "path": "packages/types/test/schema/Base38SchemaTest.ts",
+      "lines": 50,
+      "sha": "febcb820ca71d98ff8fd4a8fac415ea0ea23aed0",
+      "describes": [
+        "Base38Schema"
+      ]
+    },
+    {
+      "path": "packages/types/test/schema/BitmapSchemaTest.ts",
+      "lines": 138,
+      "sha": "577356a6381b3c76277b81c36c4210c9d14eab7f",
+      "describes": [
+        "BitmapSchema",
+        "ByteArrayBitmapSchema"
+      ]
+    },
+    {
+      "path": "packages/types/test/schema/PairingCodeSchemaTest.ts",
+      "lines": 580,
+      "sha": "b4f39f1a350f294cc4de4c6dffb9888344c26b5f",
+      "describes": [
+        "QrPairingCodeCodec",
+        "assertValidPayloadIdentity",
+        "ManualPairingCodeCodec",
+        "isValidPasscode"
+      ]
+    },
+    {
+      "path": "packages/types/test/schema/QrCodeSchemaTest.ts",
+      "lines": 34,
+      "sha": "4e234bda227585a7da2af0cdb230182ae4cb35bd",
+      "describes": [
+        "QrCodeSchema"
+      ]
+    },
+    {
+      "path": "packages/types/test/schema/SpecificationVersionSchemaTest.ts",
+      "lines": 30,
+      "sha": "852e50e4a10b9d58706a0c82b2e750e06b8d9dfa",
+      "describes": [
+        "SpecificationVersionSchema"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvAnyTest.ts",
+      "lines": 150,
+      "sha": "bdcb8d435ebe347394dcaf16d1edb0908674e5f5",
+      "describes": [
+        "TlvAny"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvArrayTest.ts",
+      "lines": 151,
+      "sha": "a48a55de1ec0d65742a7f223ba319dd92bbc0af7",
+      "describes": [
+        "TlvArray"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvBooleanTest.ts",
+      "lines": 57,
+      "sha": "a0248363c91345151b0b2e5fb93022eba44335e1",
+      "describes": [
+        "TlvBoolean"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvCodecTest.ts",
+      "lines": 77,
+      "sha": "e95b1b5643bbbba4ac4c2b07227f9bd4e1c28d32",
+      "describes": [
+        "TlvCodec"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvComplexTest.ts",
+      "lines": 214,
+      "sha": "47c5a2844a671b00c78b670e865963cc2da42ae3",
+      "describes": [
+        "TlvObject"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvNullableTest.ts",
+      "lines": 157,
+      "sha": "3bad37cff84d63a75fc5a84e7c96931f44b646cd",
+      "describes": [
+        "TlvNullable"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvNumberTest.ts",
+      "lines": 275,
+      "sha": "f5f0d999724d435b7c742e0be8d802bdb4495265",
+      "describes": [
+        "TlvNumber"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvObjectTest.ts",
+      "lines": 626,
+      "sha": "35e9343db99a3571ed38804be8d61d3298fe3f11",
+      "describes": [
+        "TlvObject tests"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvOfModelTest.ts",
+      "lines": 288,
+      "sha": "f449d80c5d0beb1f36549fcc19b1b4e7ce30ad29",
+      "describes": [
+        "TlvOfModel"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvSchemaElementTest.ts",
+      "lines": 276,
+      "sha": "1b4283b2027383f083ae0bae59a9d54561483e3e",
+      "describes": [
+        "TlvSchema.element"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvSchemaTest.ts",
+      "lines": 184,
+      "sha": "34dc19be34548d25921e747ad0f0f451bc8af8e5",
+      "describes": [
+        "Test TlvSchema"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvStringTest.ts",
+      "lines": 207,
+      "sha": "8427cef413ef020969ae798d4415e05a3066ed12",
+      "describes": [
+        "TlvString",
+        "TlvByteString"
+      ]
+    },
+    {
+      "path": "packages/types/test/tlv/TlvVoidTest.ts",
+      "lines": 34,
+      "sha": "aa0e3269698ffc50179e26885fdacc55cb275023",
+      "describes": [
+        "TlvVoid"
+      ]
+    }
+  ]
+}

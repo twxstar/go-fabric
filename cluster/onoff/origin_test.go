@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package onoff_test
+
+import (
+	"testing"
+
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+
+	"thingfabric.dev/go-fabric/cluster/onoff"
+	"thingfabric.dev/go-fabric/cluster/spec/spectest"
+	"thingfabric.dev/go-fabric/contract"
+)
+
+// TestOnOffWriteOrigins is the controller-write rows of the OnOff
+// server's origin audit (brief BY-1 §2): each writable attribute of the
+// Lighting feature reaches the change listeners — the host's OnChanged —
+// as the written attribute, from the write (Datasource.ts:1702-1708 at
+// db91886c).
+func TestOnOffWriteOrigins(t *testing.T) {
+	t.Parallel()
+	spectest.CheckOrigins(t, func(tb testing.TB) contract.ClusterServer {
+		tb.Helper()
+		srv, err := onoff.New(onoff.Config{Features: onoffdef.FeatureLighting})
+		if err != nil {
+			tb.Fatal(err)
+		}
+		return srv
+	},
+		spectest.Write(onoffdef.AttrOnTime, uint64(30)),
+		spectest.Write(onoffdef.AttrOffWaitTime, uint64(30)),
+		spectest.Write(onoffdef.AttrStartUpOnOff, uint64(1)),
+	)
+}

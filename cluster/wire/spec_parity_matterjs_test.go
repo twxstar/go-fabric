@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package wire_test
+
+import (
+	"testing"
+
+	"thingfabric.dev/go-fabric/cluster/spec/spectest"
+	swdef "thingfabric.dev/go-fabric/cluster/spec/switchcluster"
+)
+
+// TestSwitchEventsAreTheGeneratedPayloads round-trips the press payloads
+// the Switch server emits through the definition's event decoders.
+func TestSwitchEventsAreTheGeneratedPayloads(t *testing.T) {
+	t.Parallel()
+	spectest.RoundTripEvent(t, swdef.Definition, swdef.EventInitialPress, swdef.InitialPressEvent{NewPosition: 1})
+	spectest.RoundTripEvent(t, swdef.Definition, swdef.EventLongPress, swdef.LongPressEvent{NewPosition: 1})
+	spectest.RoundTripEvent(t, swdef.Definition, swdef.EventShortRelease, swdef.ShortReleaseEvent{PreviousPosition: 1})
+	spectest.RoundTripEvent(t, swdef.Definition, swdef.EventLongRelease, swdef.LongReleaseEvent{PreviousPosition: 1})
+}

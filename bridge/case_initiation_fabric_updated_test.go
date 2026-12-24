@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package bridge
+
+import (
+	"context"
+	"errors"
+	"runtime"
+	"testing"
+	"time"
+
+	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/secure/operational"
+)
+
+// TestFabricUpdateAbortsPendingInitiation: UpdateNOC's session teardown
+// ([Bridge.CloseFabricSessionsAfterUpdate]) ends a CASE handshake this
+// node opened on the updated fabric and that has not finished — the peer
+// here never answers its Sigma1 — while an update of another fabric
+// leaves it running. connectedhomeip aborts a pending establishment on the
+// updated fabric in either role (src/protocols/secure_channel/CASESession.cpp:476,
+// :529, :423-433 at 6170af84). Review II, R2-P6-sec-2412, owner decision
+// 233.
+func TestFabricUpdateAbortsPendingInitiation(t *testing.T) {
+	t.Parallel()
+	inBubble(t, func(t *testing.T) {
+		fab := newResumeFabric(t)
+		nw := newTestNet()
+		silent := silentPeer(t, nw)
+		dev := startResumeDevice(t, nw, newMemSubscriptionStore(), func(br *Bridge, sessions *operational.Manager) {
+			br.AttachCaseInitiatorProvider(resumeInitiatorProvider(fab, sessions))
+			br.AttachOperationalResolver(staticResolver{addr: silent})
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		result := make(chan error, 1)
+		go func() {
+			_, err := connectPeerForTest(ctx, dev.br, resumeFabricIndex, datatype.NodeID(resumeCtrlNode))
+			result <- err
+		}()
+		initiating := func() int {
+			dev.br.resumption.mu.Lock()
+			defer dev.br.resumption.mu.Unlock()
+			return len(dev.br.resumption.initiating)
+		}
+		settle(t, "the initiation to begin", func() bool { return initiating() > 0 })
+		// The abort cancels synchronously (abortFabricInitiations); the yields
+		// give a wrongly cancelled initiation its chance to return.
+		dev.br.CloseFabricSessionsAfterUpdate(context.Background(), resumeFabricIndex+1)
+		for range 100 {
+			runtime.Gosched()
+		}
+		select {
+		case err := <-result:
+			t.Fatalf("an update of another fabric ended the initiation: %v", err)
+		default:
+		}
+		dev.br.CloseFabricSessionsAfterUpdate(context.Background(), resumeFabricIndex)
+		var ended error
+		settle(t, "the initiation on the updated fabric to end", func() bool {
+			select {
+			case ended = <-result:
+				return true
+			default:
+				return false
+			}
+		})
+		if !errors.Is(ended, errFabricUpdated) {
+			t.Fatalf("the initiation ended with %v, want errFabricUpdated", ended)
+		}
+		if n := initiating(); n != 0 {
+			t.Fatalf("%d initiations still registered", n)
+		}
+	})
+}

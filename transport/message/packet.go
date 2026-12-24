@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package message
+
+import (
+	"errors"
+	"fmt"
+)
+
+// Errors of [Header.MarshalPacket].
+var (
+	// ErrGroupHeader is returned for a group-session header that lacks
+	// the destination group id or the source node id, or names a
+	// destination node id. Mirrors the InternalError of matter.js
+	// packages/protocol/src/codec/MessageCodec.ts:492-499 at db91886c
+	// (encodePacketHeader).
+	ErrGroupHeader = errors.New("message: group session must have a destination group id and a source node id and no destination node id")
+
+	// ErrEncodeExtensions is returned for a header that carries Message
+	// Extensions: matter.js encodes none (MessageCodec.ts:452-454 at
+	// db91886c, encodePacket: "Message extensions not supported when
+	// encoding a packet").
+	ErrEncodeExtensions = errors.New("message: message extensions not supported when encoding a packet")
+)
+
+// MarshalPacket encodes the header of an outbound packet, refusing what
+// matter.js refuses to encode. Mirrors matter.js
+// packages/protocol/src/codec/MessageCodec.ts at db91886c:
+//
+//   - :451-456 encodePacket — a header with Message Extensions is not
+//     encoded (:452-454, [ErrEncodeExtensions]);
+//   - :483-516 encodePacketHeader — a group-session header must carry the
+//     destination group id and the source node id and no destination node
+//     id (:492-499, [ErrGroupHeader]);
+//   - a unicast header naming a destination group id is refused
+//     ([ErrUnicastGroupDestination]): matter.js cannot build one, and its
+//     decoder (MessageCodec.ts:233-235 at db91886c) and chip's
+//     (MessageHeader.cpp:209-212 at 6170af84) discard it;
+//   - :500-515 — the bytes: Message Flags, Session ID, Security Flags,
+//     Message Counter, Source Node ID, the destination.
+//
+// The unchecked encoder behind it is unexported: [Header.AAD] re-encodes
+// with it for a header built in memory, and every sender goes through
+// MarshalPacket.
+func (h Header) MarshalPacket() ([]byte, error) {
+	// The reserved DSIZ 0b11 has no destination field and every receiver
+	// discards it ([UnmarshalHeader]; matter.js MessageCodec.ts:220-223
+	// at db91886c, chip MessageHeader.cpp:192-195); matter.js cannot
+	// build one, its flags follow from the fields present.
+	if h.DestSize > DestGroup {
+		return nil, fmt.Errorf("%w: 0b%02b", ErrReservedDestSize, h.DestSize)
+	}
+	if h.HasExtension || len(h.MessageExtension) > 0 {
+		return nil, ErrEncodeExtensions
+	}
+	if h.SessionType == SessionGroup && (h.DestSize != DestGroup || !h.HasSourceNodeID) {
+		return nil, ErrGroupHeader
+	}
+	if h.SessionType == SessionUnicast && h.DestSize == DestGroup {
+		return nil, ErrUnicastGroupDestination
+	}
+	// The unsecured node-id rule (UnmarshalHeader, ErrUnsecuredNodeIDs) is
+	// the decoder's alone, as matter.js's encodePacketHeader refuses only
+	// the group case (MessageCodec.ts:492-499 at db91886c); the senders
+	// name one node id by construction (bridge/reply.go, bridge/ackpump.go).
+	return h.marshal(), nil
+}
+
+// ErrEncodeSecuredExtensions is returned for a protocol header that carries
+// Secured Extensions: matter.js encodes none (MessageCodec.ts:441-443 at
+// db91886c, encodePayload: "Security extensions not supported when
+// encoding a payload").
+var ErrEncodeSecuredExtensions = errors.New("message: security extensions not supported when encoding a payload")
+
+// MarshalPayload encodes the protocol header of an outbound message,
+// refusing what matter.js refuses to encode — the payload-side twin of
+// [Header.MarshalPacket]. Mirrors matter.js
+// packages/protocol/src/codec/MessageCodec.ts:440-449 (encodePayload) at
+// db91886c: a header with Secured Extensions is not encoded (:441-443,
+// [ErrEncodeSecuredExtensions]); otherwise the bytes are those of
+// encodePayloadHeader (:518-543), which checks nothing. The unchecked
+// encoder behind it is unexported; every sender goes through
+// MarshalPayload.
+func (h ProtocolHeader) MarshalPayload() ([]byte, error) {
+	if h.HasSecuredExt || len(h.SecuredExtension) > 0 {
+		return nil, ErrEncodeSecuredExtensions
+	}
+	return h.marshal(), nil
+}

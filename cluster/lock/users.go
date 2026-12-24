@@ -1,0 +1,603 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package lock
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"thingfabric.dev/go-fabric/contract"
+
+	"thingfabric.dev/go-fabric/cluster/spec"
+	lockdef "thingfabric.dev/go-fabric/cluster/spec/doorlock"
+	"thingfabric.dev/go-fabric/cluster/specserver"
+	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/store"
+)
+
+// clearAll is the index that names every entry of ClearUser and
+// ClearCredential (0xFFFE), clearAllSchedules that of the Clear…Schedule
+// commands (0xFE).
+const (
+	clearAll          uint16 = 0xFFFE
+	clearAllSchedules uint8  = 0xFE
+)
+
+// maxExpiryDelay is the longest single wait of an expiry timer; the
+// deadline is wall-clock time, so a longer wait re-arms and picks up clock
+// corrections (DoorLockServer.ts:48-49).
+const maxExpiryDelay = 24 * time.Hour
+
+// requestAs reads a command's decoded fields as T.
+func requestAs[T any](fields any) (T, error) {
+	switch v := fields.(type) {
+	case *T:
+		if v != nil {
+			return *v, nil
+		}
+	case T:
+		return v, nil
+	}
+	var zero T
+	return zero, spec.Errorf(contract.StatusInvalidCommand, "lock: command fields %T, want %T", fields, zero)
+}
+
+// requestFabric is matter.js #fabricIndex (DoorLockServer.ts:935-941):
+// the accessing fabric, UNSUPPORTED_ACCESS without one.
+func requestFabric(ctx context.Context) (datatype.FabricIndex, error) {
+	if fabricIndex, _ := contract.SubjectOf(ctx).AccessingFabric(); fabricIndex != 0 {
+		return fabricIndex, nil
+	}
+	return 0, spec.Errorf(contract.StatusUnsupportedAccess, "lock: fabric required")
+}
+
+// ── User database (USR) ─────────────────────────────────────────────────
+
+func (s *DoorLockServer) handleSetUser(ctx context.Context, fields any) (any, error) {
+	req, err := requestAs[lockdef.SetUserRequest](fields)
+	if err != nil {
+		return nil, err
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	return nil, s.commit(ctx, func() error { return s.setUserLocked(ctx, req) })
+}
+
+// setUserLocked mirrors matter.js DoorLockServer.ts:261-339 (setUser).
+func (s *DoorLockServer) setUserLocked(ctx context.Context, req lockdef.SetUserRequest) error {
+	userIndex := req.UserIndex
+	maxUsers, _ := s.uint16Attr(lockdef.AttrNumberOfTotalUsersSupported)
+	fabricIndex, err := requestFabric(ctx)
+	if err != nil {
+		return err
+	}
+	if userIndex < 1 || userIndex > maxUsers {
+		return spec.Errorf(contract.StatusInvalidCommand, "lock: invalid user index %d", userIndex)
+	}
+	existing := s.findUser(userIndex)
+	switch req.OperationType {
+	case lockdef.DataOperationTypeAdd:
+		if existing != nil {
+			// DoorLock.OccupiedError is FAILURE with the cluster status
+			// Occupied (matter.js ClusterType.ts:283-293 builds every
+			// cluster status error on Status.Failure).
+			return spec.ClusterErrorf(contract.StatusFailure, uint8(lockdef.StatusCodeOccupied), "lock: user slot %d is occupied", userIndex)
+		}
+		user := store.DoorLockUser{
+			UserIndex:               userIndex,
+			UserStatus:              uint8(lockdef.UserStatusOccupiedEnabled),
+			UserType:                uint8(lockdef.UserTypeUnrestrictedUser),
+			CredentialRule:          uint8(lockdef.CredentialRuleSingle),
+			Credentials:             []store.DoorLockCredentialRef{},
+			CreatorFabricIndex:      fabricIndex,
+			LastModifiedFabricIndex: fabricIndex,
+			CreatedThroughMatter:    true,
+			ModifiedThroughMatter:   true,
+		}
+		if !req.UserName.Null {
+			user.UserName = req.UserName.Value
+		}
+		if !req.UserUniqueId.Null {
+			id := req.UserUniqueId.Value
+			user.UserUniqueID = &id
+		}
+		if !req.UserStatus.Null {
+			user.UserStatus = uint8(req.UserStatus.Value)
+		}
+		if !req.UserType.Null {
+			user.UserType = uint8(req.UserType.Value)
+		}
+		if !req.CredentialRule.Null {
+			user.CredentialRule = uint8(req.CredentialRule.Value)
+		}
+		if err := s.checkUserRecord(&user); err != nil {
+			return err
+		}
+		s.addUserLocked(user)
+		s.emitLockUserChangeLocked(ctx, lockdef.LockDataTypeUserIndex, lockdef.DataOperationTypeAdd, &userIndex, &userIndex)
+	case lockdef.DataOperationTypeModify:
+		return s.modifyUserLocked(ctx, req, existing, fabricIndex)
+	default:
+		return spec.Errorf(contract.StatusInvalidCommand, "lock: invalid operation type %d", req.OperationType)
+	}
+	return nil
+}
+
+// modifyUserLocked is the Modify branch of setUserLocked: mirrors matter.js
+// packages/node/src/behaviors/door-lock/DoorLockServer.ts:293-335 at
+// db91886c (setUser, DataOperationType.Modify).
+func (s *DoorLockServer) modifyUserLocked(ctx context.Context, req lockdef.SetUserRequest, existing *store.DoorLockUser, fabricIndex datatype.FabricIndex) error {
+	userIndex := req.UserIndex
+	if existing == nil {
+		return spec.Errorf(contract.StatusInvalidCommand, "lock: user slot %d is available", userIndex)
+	}
+	if !req.UserName.Null && fabricIndex != existing.CreatorFabricIndex {
+		return spec.Errorf(contract.StatusInvalidCommand, "lock: cannot modify userName from a different fabric")
+	}
+	if !req.UserUniqueId.Null && fabricIndex != existing.CreatorFabricIndex {
+		return spec.Errorf(contract.StatusInvalidCommand, "lock: cannot modify userUniqueId from a different fabric")
+	}
+	status, userType := existing.UserStatus, existing.UserType
+	if !req.UserStatus.Null {
+		status = uint8(req.UserStatus.Value)
+	}
+	if !req.UserType.Null {
+		userType = uint8(req.UserType.Value)
+	}
+	candidate := *existing
+	candidate.UserStatus, candidate.UserType = status, userType
+	if !req.CredentialRule.Null {
+		candidate.CredentialRule = uint8(req.CredentialRule.Value)
+	}
+	// Checked before the expiry timer or the record changes. matter.js
+	// stops the timer first (:312-315) and refuses in replaceUser
+	// (:317-326), so a refused Modify leaves its timer stopped until the
+	// PIN's next use or a restart; here a refused command changes nothing
+	// (by_design BD-Matter-DoorLock-RefusedModifyKeepsExpiryTimer). commit
+	// could not undo it either: it restores the records, not the timers.
+	if err := s.checkUserRecord(&candidate); err != nil {
+		return err
+	}
+	// A status or type change starts a new ExpiringUser cycle; the
+	// timeout arms again on the next first use (:311-315).
+	restartsExpiry := status != existing.UserStatus || userType != existing.UserType
+	if restartsExpiry {
+		s.stopExpiryTimerLocked(userIndex)
+		existing.ExpiringUserExpiresAt = nil
+	}
+	if !req.UserName.Null {
+		existing.UserName = req.UserName.Value
+	}
+	if !req.UserUniqueId.Null {
+		id := req.UserUniqueId.Value
+		existing.UserUniqueID = &id
+	}
+	existing.UserStatus, existing.UserType = status, userType
+	if !req.CredentialRule.Null {
+		existing.CredentialRule = uint8(req.CredentialRule.Value)
+	}
+	existing.LastModifiedFabricIndex, existing.ModifiedThroughMatter = fabricIndex, true
+	s.dirty = true
+	s.emitLockUserChangeLocked(ctx, lockdef.LockDataTypeUserIndex, lockdef.DataOperationTypeModify, &userIndex, &userIndex)
+	return nil
+}
+
+func (s *DoorLockServer) handleGetUser(_ context.Context, fields any) (any, error) {
+	req, err := requestAs[lockdef.GetUserRequest](fields)
+	if err != nil {
+		return nil, err
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.getUserLocked(req)
+}
+
+// getUserLocked mirrors matter.js DoorLockServer.ts:341-379 (getUser).
+func (s *DoorLockServer) getUserLocked(req lockdef.GetUserRequest) (any, error) {
+	maxUsers, _ := s.uint16Attr(lockdef.AttrNumberOfTotalUsersSupported)
+	if req.UserIndex < 1 || req.UserIndex > maxUsers {
+		return nil, spec.Errorf(contract.StatusInvalidCommand, "lock: invalid user index %d", req.UserIndex)
+	}
+	user := s.findUser(req.UserIndex)
+	resp := lockdef.GetUserResponse{
+		UserIndex:               req.UserIndex,
+		UserName:                spec.NullOf[string](),
+		UserUniqueId:            spec.NullOf[uint32](),
+		UserStatus:              spec.NullOf[lockdef.UserStatusEnum](),
+		UserType:                spec.NullOf[lockdef.UserTypeEnum](),
+		CredentialRule:          spec.NullOf[lockdef.CredentialRuleEnum](),
+		Credentials:             spec.NullOf[[]lockdef.CredentialStruct](),
+		CreatorFabricIndex:      spec.NullOf[datatype.FabricIndex](),
+		LastModifiedFabricIndex: spec.NullOf[datatype.FabricIndex](),
+		NextUserIndex:           nullable(s.findNextOccupiedUserIndex(req.UserIndex)),
+	}
+	if user == nil {
+		return resp, nil
+	}
+	resp.UserName = spec.ValueOf(user.UserName)
+	resp.UserUniqueId = nullable(user.UserUniqueID)
+	resp.UserStatus = spec.ValueOf(lockdef.UserStatusEnum(user.UserStatus))
+	resp.UserType = spec.ValueOf(lockdef.UserTypeEnum(user.UserType))
+	resp.CredentialRule = spec.ValueOf(lockdef.CredentialRuleEnum(user.CredentialRule))
+	creds := make([]lockdef.CredentialStruct, 0, len(user.Credentials))
+	for _, c := range user.Credentials {
+		creds = append(creds, lockdef.CredentialStruct{CredentialType: lockdef.CredentialTypeEnum(c.Type), CredentialIndex: c.Index})
+	}
+	resp.Credentials = spec.ValueOf(creds)
+	resp.CreatorFabricIndex = fabricThroughMatter(user.CreatedThroughMatter, user.CreatorFabricIndex)
+	resp.LastModifiedFabricIndex = fabricThroughMatter(user.ModifiedThroughMatter, user.LastModifiedFabricIndex)
+	return resp, nil
+}
+
+// fabricThroughMatter is a record's creator or last-modifier fabric as
+// GetUser and GetCredentialStatus answer it (R2-P5-port-08): the index
+// when a Matter command made the creation or the change, null for a record
+// the host seeded (Config.Initial), which no fabric made. Each
+// index follows its own source: connectedhomeip sets the creator only when
+// the creation, and the last modifier only when the last modification,
+// came through Matter IM
+// (src/app/clusters/door-lock-server/CodegenIntegration.cpp:570-578,
+// :967-974 at 6170af84).
+func fabricThroughMatter(throughMatter bool, fabricIndex datatype.FabricIndex) spec.Nullable[datatype.FabricIndex] {
+	if !throughMatter {
+		return spec.NullOf[datatype.FabricIndex]()
+	}
+	return spec.ValueOf(fabricIndex)
+}
+
+func (s *DoorLockServer) handleClearUser(ctx context.Context, fields any) (any, error) {
+	req, err := requestAs[lockdef.ClearUserRequest](fields)
+	if err != nil {
+		return nil, err
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	return nil, s.commit(ctx, func() error { return s.clearUserLocked(ctx, req.UserIndex) })
+}
+
+// clearUserLocked mirrors matter.js DoorLockServer.ts:381-415 (clearUser).
+func (s *DoorLockServer) clearUserLocked(ctx context.Context, userIndex uint16) error {
+	maxUsers, _ := s.uint16Attr(lockdef.AttrNumberOfTotalUsersSupported)
+	if _, err := requestFabric(ctx); err != nil {
+		return err
+	}
+	if userIndex == clearAll {
+		for _, u := range s.data.Users {
+			s.clearCredentialsForUserLocked(u.UserIndex)
+			s.clearSchedulesForUserLocked(u.UserIndex)
+			s.stopExpiryTimerLocked(u.UserIndex)
+		}
+		s.data.Users = nil
+		s.dirty = true
+		idx := clearAll
+		s.emitLockUserChangeLocked(ctx, lockdef.LockDataTypeUserIndex, lockdef.DataOperationTypeClear, &idx, &idx)
+		return nil
+	}
+	if userIndex < 1 || userIndex > maxUsers {
+		return spec.Errorf(contract.StatusInvalidCommand, "lock: invalid user index %d", userIndex)
+	}
+	if s.findUser(userIndex) == nil {
+		// CHIP clears a user that does not exist silently (:404-407).
+		return nil
+	}
+	s.clearCredentialsForUserLocked(userIndex)
+	s.clearSchedulesForUserLocked(userIndex)
+	s.stopExpiryTimerLocked(userIndex)
+	s.removeUserLocked(userIndex)
+	s.emitLockUserChangeLocked(ctx, lockdef.LockDataTypeUserIndex, lockdef.DataOperationTypeClear, &userIndex, &userIndex)
+	return nil
+}
+
+// ── ExpiringUser timeout (§ 5.2.6.18.8) ─────────────────────────────────
+//
+// The persisted deadline is the source of truth; the timer only triggers a
+// re-check against it. The deadline is wall-clock time because it has to
+// survive a reboot (DoorLockServer.ts:1203-1206).
+
+// hasExpired mirrors matter.js DoorLockServer.ts:1595-1598.
+func (s *DoorLockServer) hasExpired(user *store.DoorLockUser) bool {
+	return lockdef.UserTypeEnum(user.UserType) == lockdef.UserTypeExpiringUser &&
+		user.ExpiringUserExpiresAt != nil && *user.ExpiringUserExpiresAt <= s.clock.Now().UnixMilli()
+}
+
+// armExpiringUserOnFirstUseLocked mirrors matter.js DoorLockServer.ts:1208-1221.
+func (s *DoorLockServer) armExpiringUserOnFirstUseLocked(ctx context.Context, user store.DoorLockUser) {
+	if lockdef.UserTypeEnum(user.UserType) != lockdef.UserTypeExpiringUser || user.ExpiringUserExpiresAt != nil {
+		return
+	}
+	minutes, ok := s.uint16Attr(lockdef.AttrExpiringUserTimeout)
+	if !ok {
+		return
+	}
+	expiresAt := s.clock.Now().UnixMilli() + int64(minutes)*int64(time.Minute/time.Millisecond)
+	if live := s.findUser(user.UserIndex); live != nil {
+		live.ExpiringUserExpiresAt = &expiresAt
+		s.dirty = true
+	}
+	s.armExpiryTimer(ctx, user.UserIndex, expiresAt)
+}
+
+// armExpiryTimer mirrors matter.js DoorLockServer.ts:1223-1231: the timer
+// waits for the remaining time, at most [maxExpiryDelay], at once for a
+// deadline that has passed; the expiry runs under ctx's values
+// ([timerContext]). The caller holds mu (or is New).
+func (s *DoorLockServer) armExpiryTimer(ctx context.Context, userIndex uint16, expiresAt int64) {
+	s.stopExpiryTimerLocked(userIndex)
+	remaining := time.Duration(expiresAt-s.clock.Now().UnixMilli()) * time.Millisecond
+	delay := min(max(remaining, 0), maxExpiryDelay)
+	t := &serverTimer{ctx: timerContext(ctx)}
+	// The action takes op: it runs in a goroutine of its own, as matter.js's
+	// callback waits for the lock (:166, `{ lock: true }`).
+	t.t = s.clock.AfterFunc(delay, func() { s.goTimerAction(t, func(ctx context.Context) { s.runExpireUser(ctx, userIndex, t) }) }) //nolint:contextcheck // the action runs under t.ctx, the arming call's values (timerContext), never cancelled
+	s.expiryTimers[userIndex] = t
+}
+
+// stopExpiryTimerLocked mirrors matter.js DoorLockServer.ts:1241-1244.
+func (s *DoorLockServer) stopExpiryTimerLocked(userIndex uint16) {
+	if t, ok := s.expiryTimers[userIndex]; ok {
+		t.stop()
+		delete(s.expiryTimers, userIndex)
+	}
+}
+
+// runExpireUser mirrors matter.js DoorLockServer.ts:1246-1268 (#expireUser):
+// the deadline is checked again; one not reached yet re-arms the timer.
+func (s *DoorLockServer) runExpireUser(ctx context.Context, userIndex uint16, t *serverTimer) {
+	s.op.Lock()
+	defer s.op.Unlock()
+	_ = s.commit(ctx, func() error { //nolint:contextcheck // a timer action runs under its own context (goTimerAction): no request stands behind it
+		if s.expiryTimers[userIndex] == t {
+			delete(s.expiryTimers, userIndex)
+		}
+		user := s.findUser(userIndex)
+		if user == nil || lockdef.UserTypeEnum(user.UserType) != lockdef.UserTypeExpiringUser ||
+			lockdef.UserStatusEnum(user.UserStatus) == lockdef.UserStatusOccupiedDisabled || user.ExpiringUserExpiresAt == nil {
+			return nil
+		}
+		if !s.hasExpired(user) {
+			s.armExpiryTimer(ctx, userIndex, *user.ExpiringUserExpiresAt)
+			return nil
+		}
+		s.disableUserLocked(userIndex)
+		return nil
+	})
+}
+
+// disableUserLocked mirrors matter.js DoorLockServer.ts:1270-1285: the
+// user is OccupiedDisabled, reported as a change of no fabric and no
+// source node.
+func (s *DoorLockServer) disableUserLocked(userIndex uint16) {
+	user := s.findUser(userIndex)
+	if user == nil {
+		return
+	}
+	user.UserStatus = uint8(lockdef.UserStatusOccupiedDisabled)
+	s.dirty = true
+	s.queue = append(s.queue, queuedEvent{lockdef.EventLockUserChange, lockdef.LockUserChangeEvent{
+		LockDataType:      lockdef.LockDataTypeUserIndex,
+		DataOperationType: lockdef.DataOperationTypeModify,
+		OperationSource:   lockdef.OperationSourceUnspecified,
+		UserIndex:         spec.ValueOf(userIndex),
+		FabricIndex:       spec.NullOf[datatype.FabricIndex](),
+		SourceNode:        spec.NullOf[datatype.NodeID](),
+		DataIndex:         spec.ValueOf(userIndex),
+	}})
+}
+
+// ── The user and credential store (LockAuth.Store, LockAuth.ts:129-278) ──
+
+// findUser is LockAuth.Store.findUser (:140-142): the live record.
+func (s *DoorLockServer) findUser(userIndex uint16) *store.DoorLockUser {
+	for i := range s.data.Users {
+		if s.data.Users[i].UserIndex == userIndex {
+			return &s.data.Users[i]
+		}
+	}
+	return nil
+}
+
+// findNextOccupiedUserIndex is LockAuth.Store :144-152.
+func (s *DoorLockServer) findNextOccupiedUserIndex(after uint16) *uint16 {
+	var next *uint16
+	for _, u := range s.data.Users {
+		if u.UserIndex > after && (next == nil || u.UserIndex < *next) {
+			idx := u.UserIndex
+			next = &idx
+		}
+	}
+	return next
+}
+
+// findAvailableUserIndex is LockAuth.Store :154-160.
+func (s *DoorLockServer) findAvailableUserIndex(maxUsers uint16) (uint16, bool) {
+	for i := uint16(1); i <= maxUsers && i != 0; i++ {
+		if s.findUser(i) == nil {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// findUserIndexForCredential is LockAuth.Store :162-169.
+func (s *DoorLockServer) findUserIndexForCredential(credType uint8, index uint16) (uint16, bool) {
+	for _, u := range s.data.Users {
+		for _, c := range u.Credentials {
+			if c.Type == credType && c.Index == index {
+				return u.UserIndex, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// checkUserRecord refuses a user record that carries a value its enum does
+// not define: UserStatus, UserType, CredentialRule and each credential's
+// CredentialType. It runs where a user is stored, before any change, so
+// a local MatterInvoke — which no request gate judges — is held to the
+// same values a peer's request is.
+//
+// A defined value whose own conformance the lock's features do not meet
+// is refused as well (checkEnumValue), as matter.js's store validation
+// does by the lines cited there (derived, not run against a DoorLock).
+// Only the record being stored is checked: one a host loaded through the
+// configuration or the store is not checked at load, so a later Modify
+// of such a user — a peer's too — is refused until the value is changed.
+//
+// Mirrors matter.js
+// packages/node/src/behavior/state/managed/values/StructManager.ts:278-297
+// at db91886c (a managed property set is validated; a throw undoes the
+// set and reaches the caller) and
+// packages/node/src/behavior/state/validation/ValueValidator.ts:162-185
+// at db91886c (createEnumValidator: UnknownEnumValueError, status
+// CONSTRAINT_ERROR). The state lists are
+// packages/node/src/behaviors/door-lock/DoorLockServer.ts:1547-1554 at
+// db91886c (State.users, State.credentials). A credential reference's
+// type is
+// packages/node/src/behaviors/door-lock/LockAuth.ts:34-35 at db91886c
+// (CredentialRef). The user's enum fields are
+// packages/node/src/behaviors/door-lock/LockAuth.ts:55-62 at db91886c
+// (userStatus, userType, credentialRule). A stored credential's type is
+// packages/node/src/behaviors/door-lock/LockAuth.ts:88-89 at db91886c
+// (Credential). Users are stored by
+// packages/node/src/behaviors/door-lock/LockAuth.ts:173-179 at db91886c
+// (addUser, replaceUser). Credentials are stored by
+// packages/node/src/behaviors/door-lock/LockAuth.ts:229-238 at db91886c
+// (addCredential).
+//
+// matter.js refuses inside the assignment and leaves the rest of the
+// transaction to its caller: an error that leaves the act rolls back the
+// credential setCredential added before the user
+// (packages/node/src/behavior/context/server/LocalActorContext.ts:60-65
+// at db91886c, act: a thrown actor rejects the transaction;
+// packages/general/src/transaction/Tx.ts:377-392 at db91886c, reject:
+// rollback), one a local caller catches inside the act is committed with
+// the act
+// (packages/node/src/behavior/context/server/LocalActorContext.ts:84 at
+// db91886c, resolve). Here every invoke is one
+// commit, so a refused user always takes the credential added before it
+// with it — this module's transaction boundary, not a matter.js line.
+func (s *DoorLockServer) checkUserRecord(u *store.DoorLockUser) error {
+	if err := s.checkEnumValue("UserStatus", lockdef.UserStatusEnumDef, u.UserStatus); err != nil {
+		return err
+	}
+	if err := s.checkEnumValue("UserType", lockdef.UserTypeEnumDef, u.UserType); err != nil {
+		return err
+	}
+	if err := s.checkEnumValue("CredentialRule", lockdef.CredentialRuleEnumDef, u.CredentialRule); err != nil {
+		return err
+	}
+	for _, c := range u.Credentials {
+		if err := s.checkEnumValue("Credentials.CredentialType", lockdef.CredentialTypeEnumDef, c.Type); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkEnumValue refuses v when the enum e has members and none of them
+// is v: no value's id and in no range member. An enum without members
+// admits every value of its width. A member v is refused too when its
+// own conformance the server's features do not meet (UserType
+// RemoteOnlyUser without COTA, CredentialType Fingerprint without FGP),
+// judged by [specserver.Elements.EnumSupported] as the request gate judges it.
+//
+// Mirrors matter.js
+// packages/node/src/behavior/state/validation/ValueValidator.ts:162-185
+// at db91886c (createEnumValidator: definesValues, the valid ids and the
+// range members; the message's stem). The member conformance follows
+// packages/node/src/behavior/state/validation/ValueValidator.ts:137 at
+// db91886c (every validator wrapped by the conformance validator) and
+// packages/node/src/behavior/state/validation/conformance-compiler.ts:215-217
+// at db91886c (an enum's members get member validation), and
+// packages/node/src/behavior/state/validation/conformance-compiler.ts:762-862
+// at db91886c (addEnumMemberValidation: a Nonconformant or Disallowed
+// member is refused), with the message of
+// packages/node/src/behavior/state/validation/conformance-compiler.ts:734-746
+// at db91886c (disallowEnumValue) and the status of
+// packages/protocol/src/action/errors.ts:108-123 at db91886c
+// (EnumValueConformanceError: CONSTRAINT_ERROR).
+func (s *DoorLockServer) checkEnumValue(field string, e *spec.Enum, v uint8) error {
+	if len(e.Values) == 0 && len(e.Ranges) == 0 {
+		return nil
+	}
+	n := uint64(v)
+	name, what, text, found := "", "", "", false
+	for i := range e.Values {
+		if m := &e.Values[i]; m.Value == n {
+			name, what, text, found = m.Name, fmt.Sprintf("ID %d", n), m.Conformance.Text, true
+			break
+		}
+	}
+	for i := 0; !found && i < len(e.Ranges); i++ {
+		if r := &e.Ranges[i]; r.Contains(n) {
+			name, what, text, found = r.Name, fmt.Sprintf("range %d to %d", r.Min, r.Max), r.Conformance.Text, true
+		}
+	}
+	if !found {
+		return spec.Errorf(contract.StatusConstraintError, "lock: %s: Matter does not define the enum value %d for %s: %w", field, v, e.Name, specserver.ErrUnknownEnumValue)
+	}
+	if !s.EnumSupported(e, n) {
+		return spec.Errorf(contract.StatusConstraintError, "lock: %s: Conformance %q: Matter does not allow enum value %s (%s) here: %w", field, text, name, what, specserver.ErrEnumValueConformance)
+	}
+	return nil
+}
+
+func (s *DoorLockServer) addUserLocked(u store.DoorLockUser) {
+	s.data.Users = append(s.data.Users, u)
+	s.dirty = true
+}
+
+func (s *DoorLockServer) removeUserLocked(userIndex uint16) {
+	s.data.Users = slices.DeleteFunc(s.data.Users, func(u store.DoorLockUser) bool { return u.UserIndex == userIndex })
+	s.dirty = true
+}
+
+// clearSchedulesForUserLocked mirrors matter.js DoorLockServer.ts:1485-1488.
+func (s *DoorLockServer) clearSchedulesForUserLocked(userIndex uint16) {
+	s.data.WeekDaySchedules = slices.DeleteFunc(s.data.WeekDaySchedules, func(w store.DoorLockWeekDaySchedule) bool { return w.UserIndex == userIndex })
+	s.data.YearDaySchedules = slices.DeleteFunc(s.data.YearDaySchedules, func(y store.DoorLockYearDaySchedule) bool { return y.UserIndex == userIndex })
+	s.dirty = true
+}
+
+// cloneUser deep-copies a user.
+func cloneUser(u store.DoorLockUser) store.DoorLockUser {
+	out := u
+	out.Credentials = slices.Clone(u.Credentials)
+	if u.UserUniqueID != nil {
+		v := *u.UserUniqueID
+		out.UserUniqueID = &v
+	}
+	if u.ExpiringUserExpiresAt != nil {
+		v := *u.ExpiringUserExpiresAt
+		out.ExpiringUserExpiresAt = &v
+	}
+	return out
+}
+
+// cloneAuth deep-copies the records.
+func cloneAuth(a store.DoorLockAuth) store.DoorLockAuth {
+	out := store.DoorLockAuth{
+		WeekDaySchedules: slices.Clone(a.WeekDaySchedules),
+		YearDaySchedules: slices.Clone(a.YearDaySchedules),
+		HolidaySchedules: slices.Clone(a.HolidaySchedules),
+	}
+	if a.Users != nil {
+		out.Users = make([]store.DoorLockUser, len(a.Users))
+		for i, u := range a.Users {
+			out.Users[i] = cloneUser(u)
+		}
+	}
+	if a.Credentials != nil {
+		out.Credentials = make([]store.DoorLockCredential, len(a.Credentials))
+		for i, c := range a.Credentials {
+			out.Credentials[i] = c
+			out.Credentials[i].Data = slices.Clone(c.Data)
+		}
+	}
+	return out
+}

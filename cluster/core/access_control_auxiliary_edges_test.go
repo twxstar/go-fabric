@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package core_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+
+	acldef "thingfabric.dev/go-fabric/cluster/spec/accesscontrol"
+
+	"thingfabric.dev/go-fabric/contract"
+
+	"thingfabric.dev/go-fabric/cluster/core"
+	"thingfabric.dev/go-fabric/datatype"
+)
+
+// The edges of the auxiliary ACL's synchronisation and read that no other
+// test reaches (R2-P5-tmut-18 rest).
+
+// failingAuxSource is an auxSource whose AuxiliaryACL fails while failing
+// is set.
+type failingAuxSource struct {
+	auxSource
+	mu      sync.Mutex
+	failing bool
+}
+
+func (s *failingAuxSource) AuxiliaryACL(ctx context.Context, fabric datatype.FabricIndex) ([]contract.ACLEntry, error) {
+	s.mu.Lock()
+	failing := s.failing
+	s.mu.Unlock()
+	if failing {
+		return nil, errors.New("source down")
+	}
+	return s.auxSource.AuxiliaryACL(ctx, fabric)
+}
+
+func auxUpdates(e *gcRecordingEmitter) []core.AuxiliaryAccessUpdatedEvent {
+	var out []core.AuxiliaryAccessUpdatedEvent
+	for _, ev := range e.take() {
+		if u, ok := ev.data.(core.AuxiliaryAccessUpdatedEvent); ok {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+func newAuxACL(t *testing.T, src core.AuxiliaryACLSource) (*core.AccessControl, *gcRecordingEmitter) {
+	t.Helper()
+	acl, err := core.NewAccessControl(context.Background(), core.AccessControlConfig{Store: newFakeStore()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	em := &gcRecordingEmitter{}
+	acl.SetMatterEventEmitter(em)
+	if src != nil {
+		acl.RegisterAuxiliaryProvider(context.Background(), src)
+	}
+	return acl, em
+}
+
+// TestAuxiliaryBatchEndWithoutABeginOpensNothing: an end without a begin
+// leaves the batch count at zero, so a later nested batch still syncs once,
+// at its outer end.
+func TestAuxiliaryBatchEndWithoutABeginOpensNothing(t *testing.T) {
+	t.Parallel()
+	src := &auxSource{fabrics: []datatype.FabricIndex{1}}
+	acl, em := newAuxACL(t, src)
+	ctx := context.Background()
+	acl.EndAuxiliaryBatch(ctx)
+	acl.BeginAuxiliaryBatch()
+	acl.BeginAuxiliaryBatch()
+	src.emit(auxEntry(1, []datatype.EndpointNumber{1}))
+	acl.EndAuxiliaryBatch(ctx)
+	if got := auxUpdates(em); len(got) != 0 {
+		t.Fatalf("events after the inner end of a nested batch: %+v, want none", got)
+	}
+	acl.EndAuxiliaryBatch(ctx)
+	if got := auxUpdates(em); len(got) != 1 || got[0].FabricIndex != 1 {
+		t.Fatalf("events after the outer end: %+v, want one for fabric 1", got)
+	}
+}
+
+// TestAuxiliaryBatchWithoutASource: a batch on a server without an
+// auxiliary source syncs nothing.
+func TestAuxiliaryBatchWithoutASource(t *testing.T) {
+	t.Parallel()
+	acl, em := newAuxACL(t, nil)
+	before := acl.MatterDataVersion()
+	acl.BeginAuxiliaryBatch()
+	acl.EndAuxiliaryBatch(context.Background())
+	if acl.MatterDataVersion() != before || len(auxUpdates(em)) != 0 {
+		t.Fatal("a batch without an auxiliary source changed the cluster")
+	}
+}
+
+// TestAuxiliarySyncOnASourceErrorKeepsTheState: a source that fails keeps
+// the entries applied before — no event, no DataVersion change — and the
+// AuxiliaryAcl read fails rather than answering an empty list.
+func TestAuxiliarySyncOnASourceErrorKeepsTheState(t *testing.T) {
+	t.Parallel()
+	src := &failingAuxSource{auxSource: auxSource{fabrics: []datatype.FabricIndex{1}}}
+	acl, em := newAuxACL(t, src)
+	src.emit(auxEntry(1, []datatype.EndpointNumber{1}))
+	_ = auxUpdates(em)
+	before := acl.MatterDataVersion()
+	src.mu.Lock()
+	src.failing = true
+	src.mu.Unlock()
+	src.emit(auxEntry(1, []datatype.EndpointNumber{1}))
+	if acl.MatterDataVersion() != before {
+		t.Error("a failing source moved the DataVersion")
+	}
+	if got := auxUpdates(em); len(got) != 0 {
+		t.Errorf("a failing source emitted %+v", got)
+	}
+	if v, ok := acl.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x0007); ok {
+		t.Errorf("AuxiliaryAcl with a failing source = %+v, want unreadable", v)
+	}
+}
+
+// TestAuxiliarySyncWithoutAChange: a signal whose entries did not change
+// keeps the DataVersion and emits nothing.
+func TestAuxiliarySyncWithoutAChange(t *testing.T) {
+	t.Parallel()
+	src := &auxSource{fabrics: []datatype.FabricIndex{1}}
+	acl, em := newAuxACL(t, src)
+	src.emit(auxEntry(1, []datatype.EndpointNumber{1}))
+	_ = auxUpdates(em)
+	before := acl.MatterDataVersion()
+	src.emit(auxEntry(1, []datatype.EndpointNumber{1}))
+	if acl.MatterDataVersion() != before {
+		t.Error("an unchanged signal moved the DataVersion")
+	}
+	if got := auxUpdates(em); len(got) != 0 {
+		t.Errorf("an unchanged signal emitted %+v", got)
+	}
+}
+
+// TestAuxiliaryEventOnlyForAKnownFabric: entries of a fabric the node does
+// not hold change nothing anyone is told of.
+func TestAuxiliaryEventOnlyForAKnownFabric(t *testing.T) {
+	t.Parallel()
+	src := &auxSource{fabrics: []datatype.FabricIndex{1}}
+	_, em := newAuxACL(t, src)
+	src.emit(auxEntry(1, []datatype.EndpointNumber{1}), auxEntry(3, []datatype.EndpointNumber{1}))
+	got := auxUpdates(em)
+	if len(got) != 1 || got[0].FabricIndex != 1 {
+		t.Fatalf("events %+v, want one for fabric 1", got)
+	}
+}
+
+// TestAuxiliaryEventAdminNode: the event names the CASE subject of the
+// change's request; a PASE request and a request without a subject name
+// none.
+func TestAuxiliaryEventAdminNode(t *testing.T) {
+	t.Parallel()
+	base := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1})
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want datatype.NodeID // 0: none
+	}{
+		{"CASE subject", contract.WithSubject(base, func() contract.Subject { s := contract.SubjectOf(base); s.NodeID = 0xA1; s.CATs = nil; return s }()), 0xA1},
+		{"PASE", contract.WithSubject(base, func() contract.Subject {
+			s := contract.SubjectOf(base)
+			s.AuthMode = datatype.AuthModePASE
+			s.NodeID = 0xA1
+			s.CATs = nil
+			return s
+		}()), 0},
+		{"no subject", base, 0},
+	} {
+		src := &auxSource{fabrics: []datatype.FabricIndex{1}}
+		acl, em := newAuxACL(t, src)
+		acl.BeginAuxiliaryBatch()
+		src.emit(auxEntry(1, []datatype.EndpointNumber{1}))
+		acl.EndAuxiliaryBatch(tc.ctx)
+		got := auxUpdates(em)
+		if len(got) != 1 {
+			t.Fatalf("%s: events %+v, want one", tc.name, got)
+		}
+		switch a := got[0].AdminNodeID; {
+		case tc.want == 0 && a != nil:
+			t.Errorf("%s: AdminNodeID %#x, want none", tc.name, *a)
+		case tc.want != 0 && (a == nil || *a != tc.want):
+			t.Errorf("%s: AdminNodeID %v, want %#x", tc.name, a, tc.want)
+		}
+	}
+}
+
+// TestAuxiliaryACLSplitEdges: a wildcard (empty) subject list stays one
+// entry, and a subject list of exactly twice the limit splits into two.
+func TestAuxiliaryACLSplitEdges(t *testing.T) {
+	t.Parallel()
+	src := &auxSource{fabrics: []datatype.FabricIndex{1}}
+	acl, _ := newAuxACL(t, src)
+	wildcard := auxEntry(1, []datatype.EndpointNumber{1})
+	wildcard.Subjects = nil
+	src.emit(wildcard, auxEntry(1, []datatype.EndpointNumber{2}, 1, 2, 3, 4, 5, 6, 7, 8))
+	v, ok := acl.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x0007)
+	if !ok {
+		t.Fatal("AuxiliaryAcl unreadable")
+	}
+	got := v.([]acldef.AccessControlEntryStruct)
+	if len(got) != 3 {
+		t.Fatalf("AuxiliaryAcl = %d entries, want 3 (the wildcard one, then 4 + 4 subjects): %+v", len(got), got)
+	}
+	if len(got[0].Subjects.Value) != 0 || len(got[1].Subjects.Value) != 4 || len(got[2].Subjects.Value) != 4 {
+		t.Fatalf("AuxiliaryAcl subjects %v %v %v, want [] and 4 + 4", got[0].Subjects.Value, got[1].Subjects.Value, got[2].Subjects.Value)
+	}
+}

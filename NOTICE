@@ -1,0 +1,22 @@
+go-fabric
+Copyright 2026 SukramJ
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may
+not use this software except in compliance with the License. A copy of
+the License is in the file LICENSE.
+
+go-fabric follows matter.js (https://github.com/matter-js/matter.js),
+Copyright 2022-2026 Matter.js Authors, licensed under the Apache License
+2.0, as its reference implementation. Portions of go-fabric are derived from
+matter.js: the Matter data model extracted from it and embedded
+(parity/schema.json) with the code generated from it, the behaviour mirrored
+from it (defaults, status codes, wire shapes, ordering), its tests ported to
+Go, and the packages that are ports of named matter.js files, with comment
+text carried over from them; each names its source. Its NOTICE is reproduced in
+licenses/NOTICE-matter.js.txt and applies to all of these. The attribution
+of every other upstream project and Go module is in THIRD-PARTY-NOTICES.md.
+
+Use of go-fabric does not certify any product and does not convey the right
+to describe any device, software, product or service as Matter compliant,
+certified or similar; certification is limited to members of the
+Connectivity Standards Alliance.

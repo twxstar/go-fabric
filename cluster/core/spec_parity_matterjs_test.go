@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package core
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"thingfabric.dev/go-fabric/cluster/spec"
+	actionsdef "thingfabric.dev/go-fabric/cluster/spec/actions"
+	bidef "thingfabric.dev/go-fabric/cluster/spec/basicinformation"
+	bindingdef "thingfabric.dev/go-fabric/cluster/spec/binding"
+	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
+	descdef "thingfabric.dev/go-fabric/cluster/spec/descriptor"
+	diaglogsdef "thingfabric.dev/go-fabric/cluster/spec/diagnosticlogs"
+	ecodef "thingfabric.dev/go-fabric/cluster/spec/ecosysteminformation"
+	gencommdef "thingfabric.dev/go-fabric/cluster/spec/generalcommissioning"
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
+	icddef "thingfabric.dev/go-fabric/cluster/spec/icdmanagement"
+	identifydef "thingfabric.dev/go-fabric/cluster/spec/identify"
+	netcommdef "thingfabric.dev/go-fabric/cluster/spec/networkcommissioning"
+	otadef "thingfabric.dev/go-fabric/cluster/spec/otasoftwareupdaterequestor"
+	pscfgdef "thingfabric.dev/go-fabric/cluster/spec/powersourceconfiguration"
+	"thingfabric.dev/go-fabric/cluster/spec/spectest"
+	timesyncdef "thingfabric.dev/go-fabric/cluster/spec/timesynchronization"
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
+)
+
+// listedGlobals hides the globals a server lists in its AttributeList
+// itself (Descriptor does, for Apple Home's cache) from the conformance
+// check, which judges the cluster's own attributes.
+type listedGlobals struct {
+	contract.ClusterServer
+}
+
+// MatterDescribe implements [contract.ClusterServer].
+func (l listedGlobals) MatterDescribe() contract.ClusterDescription {
+	d := l.ClusterServer.MatterDescribe()
+	d.Attributes = slices.DeleteFunc(slices.Clone(d.Attributes), func(id datatype.AttributeID) bool {
+		return id >= spec.AttrGeneratedCommandList
+	})
+	return d
+}
+
+// TestDescriptorMatchesTheGeneratedDefinition holds Descriptor against
+// matter.js descriptor.element.ts for the selection it serves (no
+// feature: TagList stays out).
+func TestDescriptorMatchesTheGeneratedDefinition(t *testing.T) {
+	t.Parallel()
+	d, err := NewDescriptor(DescriptorConfig{DeviceTypes: []descdef.DeviceTypeStruct{{DeviceType: 0x0100, Revision: 3}}, ServerList: []datatype.ClusterID{0x001D}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spectest.CheckServer(t, listedGlobals{d}, descdef.Definition, 0)
+	spectest.RoundTrip(t, descdef.DeviceTypeStruct{DeviceType: 0x0100, Revision: 3}, spec.DecodeStruct[descdef.DeviceTypeStruct])
+}
+
+// TestIdentifyMatchesTheGeneratedDefinition holds Identify against
+// matter.js identify.element.ts (cluster/spec/identify, ADR 0013), and
+// pins that the generated IdentifyRequest the bridge now decodes sets
+// IdentifyTime.
+func TestIdentifyMatchesTheGeneratedDefinition(t *testing.T) {
+	t.Parallel()
+	id := mustNew(NewIdentify(IdentifyConfig{}))
+	defer id.Close()
+	spectest.CheckServer(t, id, identifydef.Definition, 0)
+
+	for _, fields := range []any{identifydef.IdentifyRequest{IdentifyTime: 30}, &identifydef.IdentifyRequest{IdentifyTime: 30}} {
+		if _, err := id.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), identifydef.CmdIdentify, fields); err != nil {
+			t.Fatalf("%T: %v", fields, err)
+		}
+		if v, _ := id.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), identifydef.AttrIdentifyTime); v.(uint16) < 29 {
+			t.Errorf("%T: IdentifyTime = %v, want 30", fields, v)
+		}
+	}
+	if _, err := id.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), identifydef.CmdIdentify, (*identifydef.IdentifyRequest)(nil)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := id.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), identifydef.CmdTriggerEffect, identifydef.TriggerEffectRequest{}); err != nil {
+		t.Errorf("TriggerEffect: %v", err)
+	}
+}
+
+// TestBasicInformationMatchesTheGeneratedDefinition holds BasicInformation
+// against matter.js basic-information.element.ts, bare and with every
+// optional string and ProductAppearance set, and round-trips the
+// structures and event payloads it reports through the generated codecs.
+func TestBasicInformationMatchesTheGeneratedDefinition(t *testing.T) {
+	t.Parallel()
+	cfg := BasicInformationConfig{VendorID: 0x1234, ProductID: 0x5678, NodeLabel: "bridge", VendorName: "go-fabric", ProductName: "Bridge"}
+	b, err := NewBasicInformation(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spectest.CheckServer(t, b, bidef.Definition, 0)
+	cfg.ManufacturingDate, cfg.PartNumber, cfg.ProductURL, cfg.ProductLabel = "20260101", "PN", "https://example.org", "Label"
+	cfg.ProductAppearance = &bidef.ProductAppearanceStruct{Finish: 1, PrimaryColor: spec.NullOf[bidef.ColorEnum]()}
+	full, err := NewBasicInformation(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spectest.CheckServer(t, full, bidef.Definition, 0)
+
+	v, _ := full.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), bidef.AttrProductAppearance)
+	pa, err := spec.DecodeStruct[bidef.ProductAppearanceStruct](spectest.Decode(t, spectest.Encode(t, v.(bidef.ProductAppearanceStruct))))
+	if err != nil || pa.Finish != 1 || !pa.PrimaryColor.Null {
+		t.Errorf("ProductAppearance decoded as %+v (%v)", pa, err)
+	}
+	v, _ = full.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), bidef.AttrCapabilityMinima)
+	cm, err := spec.DecodeStruct[bidef.CapabilityMinimaStruct](spectest.Decode(t, spectest.Encode(t, v.(CapabilityMinimaStruct))))
+	if err != nil || cm.CaseSessionsPerFabric < 3 || cm.ReadPathsSupported == nil || *cm.ReadPathsSupported != 20 {
+		t.Errorf("CapabilityMinima decoded as %+v (%v)", cm, err)
+	}
+	spectest.RoundTripEvent(t, bidef.Definition, bidef.EventStartUp, bidef.StartUpEvent{SoftwareVersion: 7})
+	spectest.RoundTripEvent(t, bidef.Definition, bidef.EventShutDown, bidef.ShutDownEvent{})
+	spectest.RoundTripEvent(t, bidef.Definition, bidef.EventLeave, bidef.LeaveEvent{FabricIndex: 2})
+}
+
+// TestBridgedDeviceBasicInformationMatchesTheGeneratedDefinition holds
+// the bridged server against bridged-device-basic-information.element.ts,
+// bare and with every optional attribute set.
+func TestBridgedDeviceBasicInformationMatchesTheGeneratedDefinition(t *testing.T) {
+	t.Parallel()
+	bare, err := NewBridgedDeviceBasicInformation(BridgedConfig{NodeLabel: "Lamp", UniqueID: "u1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spectest.CheckServer(t, bare, bdbidef.Definition, 0)
+	full, err := NewBridgedDeviceBasicInformation(BridgedConfig{
+		NodeLabel: "Lamp", UniqueID: "u1", VendorName: "V", VendorID: 0x1234, ProductName: "P", ProductID: 1,
+		HardwareVersion: 1, HardwareVersionStr: "1", SoftwareVersion: 1, SoftwareVersionStr: "1",
+		ManufacturingDate: "20260101", PartNumber: "PN", ProductURL: "https://example.org", ProductLabel: "L",
+		SerialNumber: "S", ProductAppearance: &bidef.ProductAppearanceStruct{Finish: 2, PrimaryColor: spec.ValueOf[bidef.ColorEnum](3)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spectest.CheckServer(t, full, bdbidef.Definition, 0)
+	spectest.RoundTripEvent(t, bdbidef.Definition, bdbidef.EventReachableChanged, bdbidef.ReachableChangedEvent{ReachableNewValue: true})
+}
+
+// TestGeneralDiagnosticsMatchesTheGeneratedDefinition holds
+// GeneralDiagnostics against general-diagnostics.element.ts (DMTEST), and
+// drives PayloadTestRequest and TimeSnapshot with the generated request
+// and response payloads the bridge now decodes and encodes.
+func TestGeneralDiagnosticsMatchesTheGeneratedDefinition(t *testing.T) {
+	t.Parallel()
+	key := []byte("0123456789abcdef")
+	g := mustNew(NewGeneralDiagnostics(GeneralDiagnosticsConfig{
+		BootReason: gendiagdef.BootReasonPowerOnReboot, TestEnableKey: key, TestEventTriggers: acceptTriggers{},
+	}))
+	spectest.CheckServer(t, g, gendiagdef.Definition, uint32(gendiagdef.FeatureDataModelTest))
+
+	resp, err := g.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), gendiagdef.CmdPayloadTestRequest,
+		gendiagdef.PayloadTestRequestRequest{EnableKey: key, Value: 0xAB, Count: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spectest.RoundTripCommand(t, gendiagdef.Definition, gendiagdef.CmdPayloadTestResponse, spec.Response, resp.(gendiagdef.PayloadTestResponse))
+	if _, err := g.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), gendiagdef.CmdTestEventTrigger,
+		gendiagdef.TestEventTriggerRequest{EnableKey: key, EventTrigger: 1}); err != nil {
+		t.Errorf("TestEventTrigger: %v", err)
+	}
+	resp, err = g.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), gendiagdef.CmdTimeSnapshot, gendiagdef.TimeSnapshotRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts, err := gendiagdef.Definition.Command(gendiagdef.CmdTimeSnapshotResponse, spec.Response).Decode(spectest.Decode(t, spectest.Encode(t, resp.(TimeSnapshotResponse))))
+	if r, _ := ts.(gendiagdef.TimeSnapshotResponse); err != nil || !r.PosixTimeMs.Null {
+		t.Errorf("TimeSnapshotResponse decoded as %+v (%v), want a null PosixTimeMs without a UTC clock", ts, err)
+	}
+	if v, _ := g.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), gendiagdef.AttrNetworkInterfaces); v != nil {
+		if _, err := gendiagdef.Definition.Attribute(gendiagdef.AttrNetworkInterfaces).Decode(spectest.Decode(t, spectest.Encode(t, NetworkInterfaceList(v.([]NetworkInterfaceStruct))))); err != nil {
+			t.Errorf("NetworkInterfaces do not decode: %v", err)
+		}
+	}
+	spectest.RoundTripEvent(t, gendiagdef.Definition, gendiagdef.EventBootReason, gendiagdef.BootReasonEvent{BootReason: 1})
+}
+
+// TestGeneralCommissioningMatchesTheGeneratedDefinition holds
+// GeneralCommissioning against general-commissioning.element.ts for the
+// selection it serves (no TC).
+func TestGeneralCommissioningMatchesTheGeneratedDefinition(t *testing.T) {
+	t.Parallel()
+	g, err := NewGeneralCommissioning(GeneralCommissioningConfig{FailSafeContext: NewTestFailSafe()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spectest.CheckServer(t, g, gencommdef.Definition, 0)
+}
+
+// TestSmallSystemServersMatchTheGeneratedDefinitions holds TimeSynchronization,
+// Binding, ICDManagement, NetworkCommissioning (Ethernet) and
+// DiagnosticLogs against their matter.js elements, and round-trips the
+// RetrieveLogsResponse the bridge now encodes through the generated codec.
+func TestSmallSystemServersMatchTheGeneratedDefinitions(t *testing.T) {
+	t.Parallel()
+	spectest.CheckServer(t, mustNew(NewTimeSynchronization(TimeSynchronizationConfig{})), timesyncdef.Definition, 0)
+	spectest.CheckServer(t, mustNew(NewBinding(BindingConfig{})), bindingdef.Definition, 0)
+	spectest.CheckServer(t, mustICD(t, ICDManagementConfig{}), icddef.Definition, uint32(icddef.FeatureCheckInProtocolSupport))
+	spectest.CheckServer(t, mustNew(NewNetworkCommissioning(NetworkCommissioningConfig{})), netcommdef.Definition, NetworkCommFeatureEthernet)
+	d := mustNew(NewDiagnosticLogs(DiagnosticLogsConfig{}))
+	spectest.CheckServer(t, d, diaglogsdef.Definition, 0)
+
+	resp, err := d.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), diaglogsdef.CmdRetrieveLogsRequest,
+		diaglogsdef.RetrieveLogsRequestRequest{Intent: diaglogsdef.IntentCrashLogs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := resp.(RetrieveLogsResponse)
+	got, err := diaglogsdef.Definition.Command(diaglogsdef.CmdRetrieveLogsResponse, spec.Response).Decode(spectest.Decode(t, spectest.Encode(t, r)))
+	// NoLogs is a failure: the status alone, no timestamps (chip
+	// DiagnosticLogsCluster.cpp:44-49 at the harness pin, ADR 0021).
+	if g, _ := got.(diaglogsdef.RetrieveLogsResponse); err != nil || g.Status != diaglogsdef.StatusNoLogs || g.UtcTimeStamp != nil || g.TimeSinceBoot != nil {
+		t.Errorf("RetrieveLogsResponse decoded as %+v (%v)", got, err)
+	}
+	if c, id := r.ResponseCommand(); c != diaglogsdef.ClusterID || id != diaglogsdef.CmdRetrieveLogsResponse {
+		t.Errorf("RetrieveLogsResponse names 0x%04X/0x%02X", c, id)
+	}
+}
+
+// TestOTARequestorMatchesTheGeneratedDefinition holds the OTA requestor
+// against ota-software-update-requestor.element.ts: the four attributes,
+// AnnounceOTAProvider, and the three mandatory events (brief N).
+func TestOTARequestorMatchesTheGeneratedDefinition(t *testing.T) {
+	t.Parallel()
+	r, err := NewOTASoftwareUpdateRequestor(OTARequestorConfig{
+		NodeInformation: func() OtaNodeInformation { return OtaNodeInformation{} },
+		DownloadDir:     t.TempDir(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spectest.CheckServer(t, r, otadef.Definition, 0)
+}
+
+// The three node clusters of brief J hold their generated definitions
+// (matter.js power-source-configuration.element.ts,
+// ecosystem-information.element.ts, actions.element.ts); each matter.js
+// server is an empty subclass of its behavior.
+
+func TestPowerSourceConfigurationMatchesTheGeneratedDefinition(t *testing.T) {
+	t.Parallel()
+	p, err := NewPowerSourceConfiguration(PowerSourceConfigurationConfig{Sources: []datatype.EndpointNumber{3}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spectest.CheckServer(t, p, pscfgdef.Definition, 0)
+}
+
+func TestEcosystemInformationMatchesTheGeneratedDefinition(t *testing.T) {
+	t.Parallel()
+	e := mustNew(NewEcosystemInformation(EcosystemInformationConfig{Directory: &ecoDir{}}))
+	spectest.CheckServer(t, e, ecodef.Definition, 0)
+	// Both lists need Manage to read ("R F M").
+	for _, id := range []datatype.AttributeID{ecodef.AttrDeviceDirectory, ecodef.AttrLocationDirectory} {
+		if got := max(datatype.PrivilegeView, e.MatterDescribe().ReadPrivilege[id]); got != 4 {
+			t.Errorf("MinReadPrivilege(0x%04X) = %d, want Manage (4)", id, got)
+		}
+	}
+	if _, err := e.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), 0, nil); err == nil {
+		t.Error("invoke accepted")
+	}
+	if _, ok := e.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x0005); ok {
+		t.Error("unknown attribute read succeeded")
+	}
+	if v, ok := e.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), spec.AttrClusterRevision); !ok || v != ecodef.Revision {
+		t.Errorf("ClusterRevision = %v", v)
+	}
+}
+
+func TestActionsMatchesTheGeneratedDefinition(t *testing.T) {
+	t.Parallel()
+	url := "https://example.com/setup"
+	a, err := NewActions(ActionsConfig{Host: newActionsStub(), SetupURL: &url})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spectest.CheckServer(t, a, actionsdef.Definition, 0)
+	// All twelve commands are accepted, as connectedhomeip lists them
+	// (ActionsCluster.cpp AcceptedCommands :231-252).
+	if got := a.MatterDescribe().AcceptedCommands; len(got) != 12 {
+		t.Errorf("AcceptedCommandList = %v, want all twelve", got)
+	}
+	if v, ok := a.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), actionsdef.AttrSetupUrl); !ok || v != url {
+		t.Errorf("SetupURL = %v (%v)", v, ok)
+	}
+	bare, err := NewActions(ActionsConfig{Host: newActionsStub()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range bare.MatterDescribe().Attributes {
+		if id == actionsdef.AttrSetupUrl {
+			t.Error("SetupURL served without a URL")
+		}
+	}
+	if _, err := NewActions(ActionsConfig{}); err == nil {
+		t.Error("NewActions accepted no host")
+	}
+	long := string(make([]byte, 513))
+	if _, err := NewActions(ActionsConfig{Host: newActionsStub(), SetupURL: &long}); err == nil {
+		t.Error("NewActions accepted a SetupURL over 512")
+	}
+}
+
+// acceptTriggers takes every test event trigger.
+type acceptTriggers struct{}
+
+func (acceptTriggers) HandleTestEventTrigger(context.Context, uint64) error { return nil }

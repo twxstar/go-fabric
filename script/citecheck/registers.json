@@ -1,0 +1,107 @@
+[
+  {
+    "file": "notes/parity/by_design.md",
+    "tree": "matterjs-server",
+    "line": 133,
+    "citation": "camera-controller.ts:133",
+    "at": "0bd06f2",
+    "error": "file not found"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "tree": "matterjs-server",
+    "line": 143,
+    "citation": "NetworkClient.ts:35",
+    "at": "0bd06f22",
+    "error": "file not found"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "tree": "matterjs-server",
+    "line": 144,
+    "citation": "ClientEventEmitter.ts:45-74",
+    "at": "0bd06f22",
+    "error": "file not found"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "tree": "matterjs-server",
+    "line": 145,
+    "citation": "LogDestination.ts:77-91",
+    "at": "0bd06f22",
+    "error": "file not found"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "tree": "matterjs-server",
+    "line": 150,
+    "citation": "PeerSet.ts:218",
+    "at": "0bd06f2",
+    "error": "file not found"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "tree": "matterjs-server",
+    "line": 150,
+    "citation": "SessionManager.ts:376",
+    "at": "0bd06f2",
+    "error": "file not found"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "line": 1304,
+    "citation": "packages/protocol/src/interaction/SubscriptionHandler.ts:284",
+    "error": "file not found"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "line": 1332,
+    "citation": "element.ts:568-573",
+    "error": "line beyond end of file"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "line": 1333,
+    "citation": "element.ts:568-573",
+    "error": "line beyond end of file"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "line": 1514,
+    "citation": "aggregator.ts:62",
+    "error": "ambiguous"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "line": 3111,
+    "citation": "endpoints/bridged-node.ts:39-73",
+    "error": "ambiguous"
+  },
+  {
+    "file": "notes/parity/by_design.md",
+    "line": 4997,
+    "citation": "BleScanner.ts:46-52",
+    "at": "862ad75f",
+    "error": "ambiguous"
+  },
+  {
+    "file": "notes/parity/matter_behaviour_findings.md",
+    "line": 87,
+    "citation": "ValueValidator.ts:392-467",
+    "at": "862ad75f",
+    "error": "ambiguous"
+  },
+  {
+    "file": "notes/parity/matter_behaviour_findings.md",
+    "line": 87,
+    "citation": "conformance.ts:19-60",
+    "at": "862ad75f",
+    "error": "line beyond end of file"
+  },
+  {
+    "file": "notes/parity/matter_behaviour_findings.md",
+    "line": 512,
+    "citation": "ValueValidatorTest.ts:478-480",
+    "error": "ambiguous"
+  }
+]
