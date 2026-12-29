@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2022 Project CHIP Authors, Copyright 2019 Google LLC, Copyright 2013-2017 Nest Labs, Inc, Apache-2.0.
 
 package core_test
 
@@ -118,7 +118,7 @@ func TestPin_ValidateRCAC_SubjectVsIssuer(t *testing.T) {
 //
 // The certificate is signed by its own key over the DER-encoded TBS bytes,
 // matching the verification path in mattercert — a fixture that merely
-// carried a zero signature would be rejected for the wrong reason.
+// carried a zero signature would be refused, but not for what the test is about.
 func buildRootCertWithIDs(t *testing.T, priv *ecdsa.PrivateKey, issuerRCACID, subjectRCACID uint64) []byte {
 	t.Helper()
 

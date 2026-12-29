@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package im
 
@@ -11,11 +11,11 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestEventLog_PersistRunsWithoutTheLock pins G1-16 (ADR 0026 P6): the
-// counter ceiling is persisted — the host's store — with the log's lock
-// released, so a persist that reads the log does not deadlock; and under
-// concurrent Appends no number is handed out before a ceiling covering it
-// was persisted.
+// TestEventLog_PersistRunsWithoutTheLock (ADR 0026 principle 6): the counter
+// ceiling is persisted — the host's store — with the log's lock released,
+// so a persist that reads the log does not deadlock; and under concurrent
+// Appends no number is handed out before a ceiling covering it was
+// persisted.
 func TestEventLog_PersistRunsWithoutTheLock(t *testing.T) {
 	t.Parallel()
 	log := NewEventLog()
@@ -40,7 +40,7 @@ func TestEventLog_PersistRunsWithoutTheLock(t *testing.T) {
 		for range 8 {
 			wg.Go(func() {
 				for range 50 {
-					n := log.AppendRecord(EventRecord{Priority: EventPriorityInfo}).Number
+					n := appended(log, EventRecord{Priority: EventPriorityInfo}).Number
 					mu.Lock()
 					covered := n < datatype.EventNumber(stored)
 					mu.Unlock()

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package exchange
 
 // A port of the TCP cases matter.js #4793 added to
-// packages/protocol/test/protocol/MessageChannelTest.ts at effbe2151
-// (:96-215, "MessageChannel maxPayloadSize" and "MessageChannel send over
-// TCP"): a session on a TCP channel sends at most the MAX_TCP_MESSAGE_SIZE
-// the peer announced under the channel's own limit, the spec default when
-// it announced none, never below the UDP message size, and refuses a
-// larger message instead of sending it (MessageChannel.ts:77-112,
-// Session.ts:229-239). matter.js reads MessageChannel.maxPayloadSize, the
+// packages/protocol/test/protocol/MessageChannelTest.ts at 2fc8945be
+// (MessageChannelTest.ts:96-220, "MessageChannel maxPayloadSize" and
+// "MessageChannel send over TCP"): a session on a TCP channel sends at
+// most the MAX_TCP_MESSAGE_SIZE
+// the peer announced under the channel's own limit, 64000 without an
+// announcement, never less than the UDP message size, and refuses a
+// larger message instead of sending it (MessageChannel.ts:78-112,
+// Session.ts:230-239). matter.js reads MessageChannel.maxPayloadSize, the
 // whole message; the Go session exposes the payload an exchange may send,
 // MaxPayloadSize, which is that less the Matter message overhead.
 
@@ -85,9 +86,9 @@ func TestMessageChannelTCPLimitParity(t *testing.T) {
 			}
 		})
 	}
-	// matter.js's two non-TCP cases: a channel with large-message support
-	// that is not TCP (BTP) and one without it ignore the peer's TCP
-	// limit. A Go session without a channel sends UDP or BLE sized.
+	// Of matter.js's two non-TCP cases the one with large-message support
+	// (supportsLargeMessages, MessageChannelTest.ts:154-159) is not ported:
+	// a Go session without a channel sends messages of UDP size at most.
 	t.Run("ignores the peer's TCP limit on a channel without large-message support", func(t *testing.T) {
 		t.Parallel()
 		m := bindingManager(t)
@@ -134,7 +135,7 @@ func TestMessageChannelTCPLimitParity(t *testing.T) {
 
 // TestSessionParametersMaxTCPMessageSizeParity ports the two cases
 // matter.js #4793 added to
-// packages/protocol/test/session/SessionParametersTest.ts at effbe2151
+// packages/protocol/test/session/SessionParametersTest.ts at 2fc8945be
 // (:89-95): the SessionParameters factory (here PeerParameters) keeps a
 // TCP peer's limit below the default and takes the default for 0
 // (SessionParameters.ts:66-73).

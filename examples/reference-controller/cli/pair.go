@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package cli
 
@@ -76,8 +76,9 @@ func codeOf(passcode uint32, discriminator uint16) (pairing, error) {
 
 // networkOptions are the operational network the device is to join
 // (commissioner.Options.WiFiNetwork, ThreadNetwork): the flow's network
-// steps configure it (ControllerCommissioningFlow.ts:1527-1958) when the
-// device advertises Wi-Fi or Thread.
+// steps configure it when the device advertises Wi-Fi or Thread
+// (ControllerCommissioningFlow.ts:624-654 at 2fc8945be, which runs them over
+// BLE only).
 func networkOptions(ssid, credentials, dataset string) (*commissioner.WiFiNetwork, *commissioner.ThreadNetwork, error) {
 	var wifi *commissioner.WiFiNetwork
 	var thread *commissioner.ThreadNetwork
@@ -181,8 +182,7 @@ func cmdPair(e *env, args []string) error { //nolint:funlen // one flag per line
 		fs.StringVar(&code, "code", "", "the QR code (MT:…) or the manual code (11 or 21 digits)")
 		// The passcode is parsed as text and converted below: package
 		// flag reports a value its own parser refuses as `invalid value
-		// "<value>"`, the passcode in the text that reaches a log
-		// (R2-C2-sec-2601).
+		// "<value>"`, the passcode in the text that reaches a log.
 		fs.StringVar(&passcodeArg, "passcode", "", "the setup passcode (with --discriminator, instead of --code)")
 		fs.UintVar(&discriminator, "discriminator", 0, "the 12-bit long discriminator")
 		fs.StringVar(&nodeIDArg, "node-id", "", "the node id to assign (default random)")
@@ -246,9 +246,8 @@ func cmdPair(e *env, args []string) error { //nolint:funlen // one flag per line
 	return withStack(e, func(s *stack) error {
 		ctx, cancel := e.timeoutCtx()
 		defer cancel()
-		noSubscribe := false
 		opts := controller.PairOptions{
-			AutoSubscribe: &noSubscribe, OnAttestationFailure: s.policy, WiFi: wifi, Thread: thread,
+			AutoSubscribe: client.AutoSubscribeOff, OnAttestationFailure: s.policy, WiFi: wifi, Thread: thread,
 			NodeID: nodeID,
 		}
 		over := ""
@@ -265,7 +264,7 @@ func cmdPair(e *env, args []string) error { //nolint:funlen // one flag per line
 			defer func() { _ = central.Close() }()
 			opts.BLE, over = central, " over BLE"
 		}
-		n, err := s.ctl.Pair(ctx, pr.code, opts)
+		n, err := s.ctl.Pair(ctx, controller.ByCode(pr.code), opts)
 		switch {
 		case errors.Is(err, controller.ErrNoDevice):
 			return fmt.Errorf("no commissionable device with %s answered%s: %w", pr.what, over, err)

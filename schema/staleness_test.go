@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package schema_test
 
@@ -63,9 +63,10 @@ var (
 
 // parseLiveClusterRevisions reads every *.element.ts in dir and returns the
 // live ClusterRevision default per cluster ID. Type-inheriting clusters that
-// declare no inline ClusterRevision (a handful in the ConcentrationMeasurement /
-// ResourceMonitoring families) are skipped: their revision cannot be read
-// from the element source, so the diff covers the clusters that state one.
+// declare no inline ClusterRevision (at 2fc8945be the concentration
+// measurement and resource monitoring clusters and UserLabel) are skipped:
+// their revision cannot be read from the element source, so the diff covers
+// the clusters that state one.
 func parseLiveClusterRevisions(dir string) (map[uint32]uint16, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -184,7 +185,7 @@ func TestMatterJSSchemaStalenessAgainstLiveCheckout(t *testing.T) {
 	if len(live) == 0 {
 		// The checkout is there and nothing parsed: the parser or the
 		// element layout broke, which the guard reports rather than
-		// passing (R2-P5 DR5a-ci-06).
+		// passing.
 		t.Fatalf("no cluster revisions parsed from %s — matter.js element layout may have changed", dir)
 	}
 

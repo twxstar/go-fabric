@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Apache-2.0.
 
 package exchange
 
@@ -58,7 +58,8 @@ func (r *lossRecorder) count(s *Session) int {
 
 // TestSessionHandlePeerLoss: the session is marked lost, the hook runs
 // once, every exchange ends with the cause, and the session closes without
-// a CloseSession (NodeSession.ts:311-314, :389-395).
+// a CloseSession (handlePeerLoss, NodeSession.ts:419-422;
+// a lost peer gets no gracefulClose, NodeSession.ts:492-503).
 func TestSessionHandlePeerLoss(t *testing.T) {
 	t.Parallel()
 	var rec lossRecorder
@@ -94,7 +95,7 @@ func TestSessionHandlePeerLoss(t *testing.T) {
 // TestExchangePeerLossClosesThePeersSessions: a send that shows the peer
 // gone loses every session of the peer created before the exchange; the
 // session of the failing exchange closes once that exchange does
-// (ExchangeManager.ts:556-579, Session.ts:324-327, NodeSession.ts:354-362).
+// (ExchangeManager.ts:630-653, Session.ts:331-344, NodeSession.ts:445-460).
 func TestExchangePeerLossClosesThePeersSessions(t *testing.T) {
 	t.Parallel()
 	var rec lossRecorder
@@ -130,7 +131,7 @@ func TestExchangePeerLossClosesThePeersSessions(t *testing.T) {
 // exchange runs on is lost when the exchange shows the peer gone, even
 // when the clock did not move between the session's creation and the
 // exchange's — the session precedes its exchange whatever the clock's
-// resolution, so the asOf cutoff (SessionManager.ts:740-742) cannot spare
+// resolution, so the asOf cutoff (SessionManager.ts:840-842) cannot spare
 // it. A session created later at that instant is still kept.
 func TestExchangePeerLossLosesItsOwnSessionAtTheSameInstant(t *testing.T) {
 	t.Parallel()
@@ -162,9 +163,7 @@ func TestExchangePeerLossLosesItsOwnSessionAtTheSameInstant(t *testing.T) {
 // Initiate returns ErrSessionClosed, as connectedhomeip's NewContext
 // refuses an inactive session (ExchangeMgr.cpp:115-129 at 043d5633) — and
 // the deferred close still runs when the spared exchange ends, without a
-// CloseSession (BD-Matter-InitiateRefusedOnPeerLostSession). Before the
-// refusal the new exchange joined the session after the loss's snapshot,
-// was never aborted and held the lost session open.
+// CloseSession (BD-Matter-InitiateRefusedOnPeerLostSession).
 func TestInitiateRefusedOnPeerLostSession(t *testing.T) {
 	t.Parallel()
 	var rec lossRecorder

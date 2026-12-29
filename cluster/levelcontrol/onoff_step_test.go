@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package levelcontrol_test
 
@@ -63,11 +63,11 @@ func heldOn(t *testing.T, features lvldef.Feature, level uint8, onOff *notifying
 
 // TestOnOffCouplingOfTheLevel ports matter.js
 // packages/node/test/behaviors/level-control/LevelControlServerTest.ts
-// describe "LevelControl coupling of the On/Off cluster" (at effbe2151) by
+// describe "LevelControl coupling of the On/Off cluster" (at 2fc8945be) by
 // meaning: with OO the server reacts to every OnOff change no level
 // command made — an Off stops a running transition and reports
 // RemainingTime 0 (handleOnOffChange → stopLogic,
-// LevelControlServer.ts:785-789) — and not to the switch of a level
+// LevelControlServer.ts:786-789) — and not to the switch of a level
 // command (#reactToOnOffChange :279-285, #expectOnOffChange :763-765).
 func TestOnOffCouplingOfTheLevel(t *testing.T) {
 	const both = lvldef.FeatureOnOff | lvldef.FeatureLighting
@@ -134,10 +134,11 @@ func TestOnOffCouplingOfTheLevel(t *testing.T) {
 }
 
 // TestOnOffWithoutTheOOFeature ports matter.js LevelControlServerTest.ts
-// describe "LevelControl options without the OnOff feature" (at effbe2151)
+// describe "LevelControl options without the OnOff feature" (at 2fc8945be)
 // by meaning: the gate and the "with On/Off" coupling follow the presence
-// of the On/Off cluster (#optionsAllowExecution :861-863, #couplesOnOff
-// :833-835), the reaction to its changes needs OO (:144-146).
+// of the On/Off cluster (#optionsAllowExecution
+// LevelControlServer.ts:861-863, #couplesOnOff :833-835), the reaction to its
+// changes needs OO (:144-146).
 func TestOnOffWithoutTheOOFeature(t *testing.T) {
 	t.Run("ignores MoveToLevel while the On/Off cluster of the endpoint is off", func(t *testing.T) {
 		o := &notifyingOnOff{}
@@ -207,7 +208,7 @@ func (d *offDuringWrite) MoveToLevel(ctx context.Context, req lvldef.MoveToLevel
 // TestOffDuringAStepsHostWriteStopsTheTransition: matter.js skips only
 // the OnOff change of the level command's own transaction
 // (LevelControlServer.ts #reactToOnOffChange :279-282, handleOnOffChange's
-// doc :770-773 at effbe2151); every other Off stops the transition
+// doc :770-773 at 2fc8945be); every other Off stops the transition
 // (:786-789). An Off told while a step's host write runs is not dropped:
 // the transition ends after that step and reports RemainingTime 0.
 func TestOffDuringAStepsHostWriteStopsTheTransition(t *testing.T) {

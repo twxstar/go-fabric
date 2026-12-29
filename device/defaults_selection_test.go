@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2026 Project CHIP Authors, Apache-2.0.
 
 package device
 
@@ -47,10 +47,10 @@ func (fakeLevel) StopWithOnOff(context.Context, lvldef.StopWithOnOffRequest) err
 
 // TestALevelSourceServesTheSelection: a declared LevelSource gets the
 // module's LevelControl server with the device type's selection — none
-// for a Speaker: matter.js's LevelControlServer is .with() with no
-// features, a selection of none (ClusterBehaviorType.ts:75-76)
-// (LevelControlServer.ts:865) — not the generated server a FeatureMap
-// mismatch would leave behind.
+// for a Speaker, as matter.js's LevelControlServer selects none
+// (LevelControlBaseServer.with(), LevelControlServer.ts:991;
+// applyFeatureSelection, ClusterBehaviorType.ts:64-66) — not the generated
+// server a FeatureMap mismatch would leave behind.
 func TestALevelSourceServesTheSelection(t *testing.T) {
 	d, err := NewSpeaker(context.Background(), testOptions("speaker"), lvldef.Declare{LevelSource: fakeLevel{}})
 	if err != nil {
@@ -89,11 +89,11 @@ func TestPumpSpeedLimitsWithoutAuto(t *testing.T) {
 	}
 }
 
-// TestALevelSelectionWithFrequencyIsNotServed (review PR 2, C-5): a
-// declared LevelControl with FQ fails the device with
-// ErrSelectionNotServed, wrapping levelcontrol.ErrFeatures, whether the
-// kit builds the held server or the one over a declared LevelSource — one
-// selection, one error identity (ErrSelectionNotServed's doc).
+// TestALevelSelectionWithFrequencyIsNotServed: a declared LevelControl
+// with FQ fails the device with ErrSelectionNotServed, wrapping
+// levelcontrol.ErrFeatures, whether the kit builds the held server or the
+// one over a declared LevelSource — one selection, one error identity
+// (ErrSelectionNotServed's doc).
 func TestALevelSelectionWithFrequencyIsNotServed(t *testing.T) {
 	t.Parallel()
 	fq := lvldef.FeatureOnOff | lvldef.FeatureLighting | lvldef.FeatureFrequency

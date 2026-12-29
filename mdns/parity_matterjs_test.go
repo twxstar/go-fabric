@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2023 Project CHIP Authors, Apache-2.0.
 
-// Parity tests for mDNS goodbye behaviour against matter.js HEAD.
-//
-// matter.js reference:
-//   packages/protocol/src/mdns/MdnsServer.ts::close — calls
-//   this.#records.close() which sends TTL=0 DNS records (goodbye
-//   multicast) before tearing down the server.
+// Withdraw and Close of an [mdns.Advertiser], beside matter.js's
+// packages/protocol/src/mdns/MdnsServer.ts at 2fc8945be: the withdrawal of a
+// service takes it out of the registrations and has every interface say goodbye
+// to it (#withdraw, MdnsServer.ts:172-185); its end stops the answers and closes
+// the interfaces, without a goodbye for what is still registered (#close,
+// MdnsServer.ts:442-452).
 //
 // go-fabric mapping:
 //   [Noop] advertiser implements Withdraw via in-memory delete only
 //   (no multicast TTL=0 packets — Noop is test / boot-phase only).
-//   [Responder] sends the record set with TTL 0 on Withdraw and Close
-//   (announce.go goodbyeLocked; the packets are pinned by
+//   [Responder] says goodbye, with TTL 0, on Withdraw and Close to the
+//   records peers may cache that no remaining service publishes
+//   (publication.go goodbyesLocked; the packets are pinned by
 //   TestMdnsAdvertisementParity and TestSubtypePTRTTLParity). This file
 //   covers the structural contract that [Advertiser.Withdraw] removes the
 //   record from the active set so subsequent [Advertiser.Active] no longer
@@ -35,8 +36,9 @@ import (
 // TestParityMatterJS_Goodbye_WithdrawRemovesFromActive verifies that
 // Withdraw removes the service from the active set.
 //
-// Mirrors matter.js MdnsServer.ts::close — after a goodbye the record
-// MUST NOT be served any longer; Active() reflects this immediately.
+// As matter.js's #withdraw takes the registration out before it says goodbye
+// (#unregister, MdnsServer.ts:188-196), so the record is served no
+// longer; Active() reflects this immediately.
 func TestParityMatterJS_Goodbye_WithdrawRemovesFromActive(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -44,7 +46,7 @@ func TestParityMatterJS_Goodbye_WithdrawRemovesFromActive(t *testing.T) {
 	adv := mdns.NewNoop()
 
 	svc := buildGoodbyeTestService(t)
-	if err := adv.Publish(ctx, svc); err != nil {
+	if err := adv.Publish(ctx, svc, mdns.EventStartup); err != nil {
 		t.Fatalf("Publish: %v", err)
 	}
 
@@ -63,8 +65,9 @@ func TestParityMatterJS_Goodbye_WithdrawRemovesFromActive(t *testing.T) {
 
 // TestParityMatterJS_Goodbye_WithdrawUnknownReturnsError verifies that
 // Withdraw on an instance that was never published returns an error.
-// matter.js's close path silently ignores non-existent records; we
-// surface an error so callers can detect double-withdraw bugs early.
+// matter.js's #withdraw returns without an error for a registration the
+// server does not hold (#withdraw, MdnsServer.ts:172-185); this module
+// returns ErrServiceNotFound.
 func TestParityMatterJS_Goodbye_WithdrawUnknownReturnsError(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -82,11 +85,10 @@ func TestParityMatterJS_Goodbye_WithdrawUnknownReturnsError(t *testing.T) {
 // TestParityMatterJS_Goodbye_CloseDoesNotError verifies that Close on a
 // live advertiser returns nil.
 //
-// Mirrors matter.js MdnsServer.ts::close — close() resolves without error.
-// The production [Responder] additionally sends goodbye packets (TTL=0)
-// for all active records and clears the active set. The [Noop] advertiser is test / boot-phase
-// only and does not perform multicast — the no-TTL-0 divergence is
-// documented in notes/parity/by_design.md.
+// matter.js sends no goodbye at its end for the services still registered
+// (#close, MdnsServer.ts:442-452). The [Responder]'s Close does
+// (notes/parity/by_design.md BD-mDNS-Close-Goodbye); the [Noop] advertiser
+// of this test sends no packets at all.
 func TestParityMatterJS_Goodbye_CloseDoesNotError(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -112,10 +114,10 @@ func TestParityMatterJS_Goodbye_CloseDoesNotError(t *testing.T) {
 		SessionIdleInterval:   5000,
 		SessionActiveInterval: 300,
 	})
-	if err := adv.Publish(ctx, svc1); err != nil {
+	if err := adv.Publish(ctx, svc1, mdns.EventStartup); err != nil {
 		t.Fatalf("Publish svc1: %v", err)
 	}
-	if err := adv.Publish(ctx, svc2); err != nil {
+	if err := adv.Publish(ctx, svc2, mdns.EventStartup); err != nil {
 		t.Fatalf("Publish svc2: %v", err)
 	}
 
@@ -130,8 +132,8 @@ func TestParityMatterJS_Goodbye_CloseDoesNotError(t *testing.T) {
 
 // TestParityMatterJS_Goodbye_CloseIsIdempotent verifies that calling Close
 // twice does not panic or return an error.
-// Mirrors matter.js MdnsServer.ts::close which guards against double-close
-// via an internal isInitialized flag.
+// matter.js's close may be called again too: every call returns the promise of
+// the first (#closing, MdnsServer.ts:437-440).
 func TestParityMatterJS_Goodbye_CloseIsIdempotent(t *testing.T) {
 	t.Parallel()
 
@@ -148,8 +150,8 @@ func TestParityMatterJS_Goodbye_CloseIsIdempotent(t *testing.T) {
 // verifies that withdrawing one service type does not affect a
 // co-published service of a different type.
 //
-// matter.js publishes operational and commissionable records independently;
-// close() on one path does not affect the other.
+// matter.js registers each service by itself and withdraws one of them
+// (#withdraw, MdnsServer.ts:172-185).
 func TestParityMatterJS_Goodbye_WithdrawOperationalLeavesCommissionable(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -158,7 +160,7 @@ func TestParityMatterJS_Goodbye_WithdrawOperationalLeavesCommissionable(t *testi
 
 	opSvc := buildGoodbyeTestService(t)
 	commSvc := mdns.BuildCommissionableService(mdns.CommissionableServiceConfig{
-		InstanceID:        [8]byte{0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00, 0x33},
+		InstanceID:        [8]byte{0x5A, 0x17, 0xC4, 0x9E, 0x20, 0xB3, 0x6D, 0xF8},
 		Discriminator:     0x100,
 		VendorID:          0xFFF1,
 		ProductID:         0x8001,
@@ -169,10 +171,10 @@ func TestParityMatterJS_Goodbye_WithdrawOperationalLeavesCommissionable(t *testi
 		Addresses:         []net.IP{net.ParseIP("192.0.2.1")},
 	})
 
-	if err := adv.Publish(ctx, opSvc); err != nil {
+	if err := adv.Publish(ctx, opSvc, mdns.EventStartup); err != nil {
 		t.Fatalf("Publish operational: %v", err)
 	}
-	if err := adv.Publish(ctx, commSvc); err != nil {
+	if err := adv.Publish(ctx, commSvc, mdns.EventStartup); err != nil {
 		t.Fatalf("Publish commissionable: %v", err)
 	}
 	if len(adv.Active()) != 2 {
@@ -210,12 +212,14 @@ func buildGoodbyeTestService(t *testing.T) mdns.Service {
 }
 
 // TestParityMatterJS_OperationalInstanceQName pins the operational instance
-// name the subscription re-establishment path queries to matter.js
-// packages/protocol/src/mdns/MdnsConsts.ts:getOperationalDeviceQname —
-// `${hex.fixed(globalId,16).toUpperCase()}-${hex.fixed(nodeId,16).toUpperCase()}._matter._tcp.local`
-// — and to the name this module advertises for the same identity.
+// name client/discovery's OperationalQName queries to matter.js
+// packages/protocol/src/mdns/MdnsConsts.ts:36-37 (getOperationalDeviceQname):
+// the global fabric id and the node id in capital hexadecimal digits, a hyphen
+// between them, under _matter._tcp.local — and to the name this module advertises for the same identity.
 func TestParityMatterJS_OperationalInstanceQName(t *testing.T) {
 	t.Parallel()
+	// The compressed fabric id of connectedhomeip's
+	// src/crypto/tests/TestChipCryptoPAL.cpp:2644 at 043d5633.
 	cfid := [8]byte{0x87, 0xE1, 0xB0, 0x04, 0xE2, 0x35, 0xA1, 0x30}
 	const node = uint64(0x0000_0000_0000_0A0B)
 	const want = "87E1B004E235A130-0000000000000A0B._matter._tcp.local."

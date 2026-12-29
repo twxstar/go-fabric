@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package specserver
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 	"math/big"
@@ -26,7 +25,7 @@ import (
 // names ("minMeasuredValue to maxMeasuredValue", "max numberOfPositions -
 // 1"); nil resolves none. A bound computed from a name that does not
 // resolve admits every value, as matter.js's does (Constraint.ts:193-205
-// at db91886c); one computed from literals alone ("max 2^62 - 1") always
+// at 2fc8945be); one computed from literals alone ("max 2^62 - 1") always
 // holds.
 type Siblings func(attrID datatype.AttributeID) (any, bool)
 
@@ -63,13 +62,13 @@ func (i *Elements) ValidateWrite(attrID datatype.AttributeID, value any, peers S
 	}
 	t, c := held(a.Type, a.Constraint, a.Relaxed)
 	// A named scalar type is judged by its underlying kind, as CheckValue
-	// and CheckWrite judge it (review II, R2-P6-api-1309).
+	// and CheckWrite judge it.
 	v, err := i.checkValue(a.Name, t, a.Quality.Nullable, c, specbase.Underlying(value), peers)
 	if err != nil {
 		return nil, err
 	}
 	if c.In != "" && v != nil && !i.inPeer(c.In, v, peers) {
-		return nil, spec.Errorf(contract.StatusConstraintError, "%s: %s %v is not one of the values allowed by %q", i.def.Name, a.Name, v, a.Constraint.Text)
+		return nil, spec.Errorf(contract.StatusConstraintError, "%s: %s %v is none of those %q lists", i.def.Name, a.Name, v, a.Constraint.Text)
 	}
 	return v, nil
 }
@@ -81,7 +80,7 @@ func (i *Elements) ValidateWrite(attrID datatype.AttributeID, value any, peers S
 // "in" validator throws ConstraintError) and
 // packages/model/src/aspects/Constraint.ts:164-170 (test: a non-array
 // operand is a one-entry set, an undefined one an empty set, membership by
-// identity) at db91886c.
+// identity) at 2fc8945be.
 func (i *Elements) inPeer(in string, v any, peers Siblings) bool {
 	if peers == nil {
 		return false
@@ -113,10 +112,11 @@ func (i *Elements) inPeer(in string, v any, peers Siblings) bool {
 // CheckValue holds a value of the attribute attrID to its type, its
 // nullability and its constraint — the checks [Elements.ValidateWrite]
 // makes after access — whether the attribute is served or not, and
-// returns it normalised as ValidateWrite does. matter.js validates a
-// behavior's state against the model on every commit, not only on a
-// controller's write (packages/node/src/behavior/state/validation/
-// ValueValidator.ts, constraint.ts); a server holds the values its host
+// returns it normalised as ValidateWrite does. matter.js holds every value
+// assigned to a behavior's state to the model, a host's as a controller's
+// (packages/node/src/behavior/state/managed/values/StructManager.ts:278-298
+// at 2fc8945be), and the whole state after the initializer
+// (ServerBehaviorBacking.ts:64-67); a server holds the values its host
 // sets to the same checks, and — the device being the actor — a bitmap
 // value to the conformance of the bits it sets ([Elements.ValidateWrite]
 // does not). A refusal is a [spec.StatusError] with CONSTRAINT_ERROR,
@@ -128,7 +128,7 @@ func (i *Elements) CheckValue(attrID datatype.AttributeID, value any, peers Sibl
 	}
 	// The bits of a feature map are the feature selection itself, which a
 	// bit's conformance is judged against (state/validation/ValueValidator.ts:228-232 at
-	// db91886c).
+	// 2fc8945be).
 	scope := nameScope{peers: peers, bits: attrID != featureMapAttributeID}
 	return i.checkValueIn(a.Name, a.Type, a.Quality.Nullable, a.Constraint, specbase.Underlying(value), peers, scope)
 }
@@ -159,9 +159,9 @@ func (i *Elements) checkValueIn(name string, t spec.Type, nullable bool, c spec.
 		if n, ok := asUint(value); ok && why != "" && t.Kind == spec.KindEnum && n <= spec.UintMax(t.Bits, nullable) && enumUndefined(t.Enum, n) {
 			// Mirrors matter.js
 			// packages/node/src/behavior/state/validation/ValueValidator.ts:162-185
-			// at db91886c (createEnumValidator: UnknownEnumValueError, the
-			// only check for a value the enum does not define).
-			return nil, spec.Errorf(contract.StatusConstraintError, "%s: %s: Matter does not define the enum value %d for %s: %w", i.def.Name, name, n, t.Enum.Name, ErrUnknownEnumValue)
+			// at 2fc8945be (createEnumValidator: UnknownEnumValueError). No
+			// other check refuses a value without a member.
+			return nil, spec.Errorf(contract.StatusConstraintError, "%s: %s: %d has no member in %s: %w", i.def.Name, name, n, t.Enum.Name, ErrUnknownEnumValue)
 		}
 		if n, ok := v.(uint64); ok && why == "" && scope.bits && t.Kind == spec.KindBitmap && t.Bitmap != nil {
 			if err := i.checkBitConformance(name, t.Bitmap, n); err != nil {
@@ -204,7 +204,7 @@ func (i *Elements) checkValueIn(name string, t spec.Type, nullable bool, c spec.
 // enum without members accepts every value of its width: its values are
 // defined outside it (matter.js
 // packages/node/src/behavior/state/validation/ValueValidator.ts:171-172 at
-// db91886c, definesValues).
+// 2fc8945be, definesValues).
 func (i *Elements) checkUnsigned(t spec.Type, nullable bool, c spec.Constraint, value any, peers Siblings) (v any, why string) {
 	limit := spec.UintMax(t.Bits, nullable)
 	n, ok := asUint(value)
@@ -216,9 +216,9 @@ func (i *Elements) checkUnsigned(t spec.Type, nullable bool, c spec.Constraint, 
 	case t.Kind == spec.KindBitmap && nullable && n>>(specbase.BitWidth(t.Bits)-1) != 0:
 		// A nullable bitmap reserves its most-significant bit for null
 		// (Core § 7.19.1.2). Mirrors matter.js
-		// packages/types/src/tlv/TlvNullable.ts:53-56 at db91886c, which
+		// packages/types/src/tlv/TlvNullable.ts:53-56 at 2fc8945be, which
 		// wraps a nullable BitmapWrapper in withReservedMsb, and
-		// packages/types/src/tlv/TlvNumber.ts:327-330 at db91886c, whose
+		// packages/types/src/tlv/TlvNumber.ts:327-330 at 2fc8945be, whose
 		// withReservedMsb bounds the value by half the base type's maximum.
 		return nil, fmt.Sprintf("0x%X sets the most-significant bit a nullable bitmap reserves", n)
 	case t.Kind == spec.KindBitmap && t.Bitmap != nil && n&^t.Bitmap.Defined() != 0:
@@ -253,44 +253,24 @@ func enumUndefined(e *spec.Enum, v uint64) bool {
 }
 
 // checkBitConformance refuses a value that sets a bit, or any bit of a
-// multi-bit member, whose conformance the instance's features disallow:
-// each member's conformance compiled with no record around it, judged
-// only where it refuses outright — a nonconformant or disallowed node, or
-// a value that is undefined. A conformance naming something only a record
-// decides (an attribute, an unknown name) or one the compiler cannot
-// decide leaves the bit unjudged, and a clear bit is never judged: a bit's
-// conformance says whether it may be set, never that it must be. The
-// refusal is CONSTRAINT_ERROR ([ErrConformance]), matter.js's
-// ConformanceError. Mirrors matter.js
-// packages/node/src/behavior/state/validation/ValueValidator.ts:199-304
-// (createBitmapValidator, the per-member conformance from
-// astToFunction(field, supervisor, { refusalOnly: true })) and
-// conformance-compiler.ts:73-184 (refusalOnly) at db91886c.
+// multi-bit member, whose conformance the instance's features leave no room
+// for. It is judged on the features alone: a conformance naming something only
+// a record decides (an attribute, an unknown name) leaves it unjudged, as
+// one nobody can read does. A clear bit is never judged, since the
+// conformance can forbid a bit but not demand it. The refusal is
+// CONSTRAINT_ERROR ([ErrConformance]).
+//
+// Mirrors matter.js packages/node/src/behavior/state/validation/
+// ValueValidator.ts:199-304 (createBitmapValidator) at 2fc8945be.
 func (i *Elements) checkBitConformance(name string, b *spec.Bitmap, n uint64) error {
-	c := &confCompiler{inst: i}
 	for mi := range b.Members {
 		m := &b.Members[mi]
-		if n&m.Mask() == 0 || m.Conformance.Op == "" {
+		if n&m.Mask() == 0 {
 			continue
 		}
-		c.unreadable = false
-		node := c.compile(m.Conformance)
-		if c.unreadable {
-			// A conformance the compiler cannot read is one matter.js
-			// cannot enforce; it leaves the bit unjudged rather than
-			// refuse to supervise the cluster (state/validation/ValueValidator.ts:235-243).
-			continue
-		}
-		refused := false
-		switch node.code {
-		case codeNonconformant, codeDisallowed:
-			refused = true
-		case codeValue:
-			refused = !node.value.defined
-		default:
-		}
-		if refused {
-			return spec.Errorf(contract.StatusConstraintError, "%s: %s.%s: conformance %q: Matter does not allow you to set this value: %w",
+		j := conformanceJudge{elements: i}
+		if j.read(m.Conformance).refuses() && !j.malformed {
+			return spec.Errorf(contract.StatusConstraintError, "%s: %s.%s: conformance %q: the bit must stay clear: %w",
 				i.def.Name, name, m.Name, m.Conformance.Text, ErrConformance)
 		}
 	}
@@ -341,8 +321,7 @@ func (i *Elements) checkLength(t spec.Type, c spec.Constraint, value any, peers 
 	// After the length in bytes, a string's codepoints against cpMax: the
 	// second unit stays the codepoint. Mirrors matter.js
 	// packages/node/src/behavior/state/validation/constraint.ts:217-235
-	// at db91886c ([...value].length > cpMax is a ConstraintError;
-	// W3-clugen-02).
+	// at 2fc8945be ([...value].length > cpMax is a ConstraintError).
 	if s, ok := value.(string); ok && c.CpMax > 0 {
 		if cp := utf8.RuneCountInString(s); cp > c.CpMax {
 			return nil, fmt.Sprintf("%d codepoints violate %q", cp, c.Text)
@@ -365,7 +344,7 @@ func (i *Elements) checkList(name string, t spec.Type, c spec.Constraint, value 
 		// The list's own constraint, then its entries: each error to
 		// scope.reject (matter.js
 		// packages/node/src/behavior/state/validation/ValueValidator.ts:500-508,
-		// the entries :481-493, at db91886c).
+		// the entries :481-493, at 2fc8945be).
 		if err := scope.reject(spec.Errorf(contract.StatusConstraintError, "%s: %s length %d violates %q", i.def.Name, name, rv.Len(), c.Text)); err != nil {
 			return err
 		}
@@ -410,7 +389,7 @@ func (i *Elements) checkList(name string, t spec.Type, c spec.Constraint, value 
 // packages/node/src/behavior/state/validation/ValueValidator.ts:375-453
 // (createStructValidator) over conformance.ts:20-58
 // (createConformanceValidator) and conformance-compiler.ts:86-863
-// (astToFunction) at db91886c; each field's conformance, then its value
+// (astToFunction) at 2fc8945be; each field's conformance, then its value
 // ([Elements.checkFields]).
 func (i *Elements) checkStruct(name string, s *spec.Struct, value any, scope nameScope) error {
 	if d, ok := value.(DefinitionFormer); ok {
@@ -527,8 +506,8 @@ func (i *Elements) satisfies(c spec.Constraint, v float64, peers Siblings) bool 
 // satisfiesInt is [Elements.satisfies] for an integer value: the value and
 // every bound are compared exactly, not as float64, so a 64-bit value
 // beyond 2^53 is not admitted by a bound it exceeds within float64's
-// spacing ("0 to 2^62" admitted 2^62 + 512, review II, R2-P6-par-1306). A
-// bound the runtime cannot evaluate holds, as in satisfies.
+// spacing ("0 to 2^62" admitted 2^62 + 512). A bound the runtime cannot
+// evaluate holds, as in satisfies.
 func (i *Elements) satisfiesInt(c spec.Constraint, v *big.Int, peers Siblings) bool {
 	if len(c.Parts) > 0 {
 		for _, p := range c.Parts {
@@ -573,59 +552,6 @@ func (i *Elements) satisfiesInt(c spec.Constraint, v *big.Int, peers Siblings) b
 	return true
 }
 
-// boundExact is [Elements.bound] computed exactly ([Elements.evalBoundExact]).
-func (i *Elements) boundExact(b *spec.Bound, peers Siblings) (*big.Rat, bool) {
-	switch {
-	case b == nil:
-		return nil, false
-	case b.Expr != "":
-		return i.evalBoundExact(parseBoundExpr(b.Expr), peers)
-	case b.Ref == "":
-		return new(big.Rat).SetInt64(b.Int), true
-	}
-	v, ok := i.resolveName(b.Ref, peers)
-	if !ok {
-		return nil, false
-	}
-	return ratOf(v)
-}
-
-// ratOf is a numeric value as an exact rational: an integer of any width
-// exactly, a float as the binary value it holds; NaN, an infinity and a
-// value that is no number have none.
-func ratOf(v any) (*big.Rat, bool) {
-	v = specbase.Underlying(v)
-	if n, ok := asInt(v); ok {
-		return new(big.Rat).SetInt64(n), true
-	}
-	if n, ok := asUint(v); ok {
-		return new(big.Rat).SetInt(new(big.Int).SetUint64(n)), true
-	}
-	if f, ok := asFloat(v); ok && !math.IsNaN(f) && !math.IsInf(f, 0) {
-		return new(big.Rat).SetFloat64(f), true
-	}
-	return nil, false
-}
-
-func (i *Elements) bound(b *spec.Bound, peers Siblings) (float64, bool) {
-	switch {
-	case b == nil:
-		return 0, false
-	case b.Expr != "":
-		// An expression the generator keeps as its tree — arithmetic,
-		// maxOf / minOf, a dotted reference or a unit value it could not
-		// restate in the type's units — is computed (bound_expr.go).
-		return i.evalBound(parseBoundExpr(b.Expr), peers)
-	case b.Ref == "":
-		return float64(b.Int), true
-	}
-	v, ok := i.resolveName(b.Ref, peers)
-	if !ok {
-		return 0, false
-	}
-	return asFloat(v)
-}
-
 // resolveName is the value of the sibling attribute a reference names, or
 // of a field of it.
 func (i *Elements) resolveName(ref string, peers Siblings) (any, bool) {
@@ -635,8 +561,8 @@ func (i *Elements) resolveName(ref string, peers Siblings) (any, bool) {
 	// A qualified reference ("holdTimeLimits.holdTimeMin") names a sibling
 	// attribute by its first segment and a field of its value by each
 	// further one. Mirrors matter.js
-	// packages/node/src/behavior/state/managed/NameResolver.ts:107-131 at
-	// db91886c (resolveQualifiedName); an unresolved field admits every
+	// packages/node/src/behavior/state/managed/NameResolver.ts:108-131 at
+	// 2fc8945be (resolveQualifiedName); an unresolved field admits every
 	// value, as an unresolved bound does. Such a bound was never resolved.
 	segments := strings.Split(ref, ".")
 	a := i.def.AttributeByName(segments[0])
@@ -653,32 +579,6 @@ func (i *Elements) resolveName(ref string, peers Siblings) (any, bool) {
 		}
 	}
 	return v, true
-}
-
-// dottedReference is the qualified name a "." expression tree of
-// references spells ("holdTimeLimits.holdTimeMin"), or "" for any other
-// expression.
-func dottedReference(expr string) string {
-	var node struct {
-		Type string          `json:"type"`
-		Name string          `json:"name"`
-		LHS  json.RawMessage `json:"lhs"`
-		RHS  json.RawMessage `json:"rhs"`
-	}
-	if err := json.Unmarshal([]byte(expr), &node); err != nil {
-		return ""
-	}
-	switch node.Type {
-	case "reference":
-		return node.Name
-	case ".":
-		lhs, rhs := dottedReference(string(node.LHS)), dottedReference(string(node.RHS))
-		if lhs == "" || rhs == "" {
-			return ""
-		}
-		return lhs + "." + rhs
-	}
-	return ""
 }
 
 // structField is the field of struct value v whose name is name, matched

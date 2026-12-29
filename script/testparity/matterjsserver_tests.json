@@ -1,21 +1,31 @@
 {
-  "commit": "0bd06f222a3d51415980022c5f207705de57b8aa",
+  "commit": "9df552b14ab837cdc2480477dee1aeaa57225ae7",
   "roots": [
+    "packages/custom-clusters/test/ClusterExtensionTest.ts",
+    "packages/custom-clusters/test/UnitTestingClusterTest.ts",
     "packages/ws-client/test/TopologyUtilsTest.ts",
     "packages/ws-controller/test/CameraCommandsTest.ts",
     "packages/ws-controller/test/CameraErrorsTest.ts",
     "packages/ws-controller/test/CameraStreamManagerTest.ts",
     "packages/ws-controller/test/CameraVideoAllocateTest.ts",
     "packages/ws-controller/test/CameraWireContractTest.ts",
+    "packages/ws-controller/test/CustomClusterPollerTest.ts",
+    "packages/ws-controller/test/HostTimeZoneTest.ts",
+    "packages/ws-controller/test/LongIdleTimeTest.ts",
     "packages/ws-controller/test/MatterCameraDeviceIoTest.ts",
     "packages/ws-controller/test/MatterControllerCameraStreamsTest.ts",
     "packages/ws-controller/test/NetworkTopologyServiceTest.ts",
+    "packages/ws-controller/test/NodeProcessorTest.ts",
     "packages/ws-controller/test/OverlayPolicyTest.ts",
     "packages/ws-controller/test/SdpConstraintsTest.ts",
     "packages/ws-controller/test/SessionRegistryClientKeyTest.ts",
     "packages/ws-controller/test/SnapshotPolicyTest.ts",
     "packages/ws-controller/test/StartingSessionSignallingTest.ts",
     "packages/ws-controller/test/StreamPolicyTest.ts",
+    "packages/ws-controller/test/ThreadDetailsPollerTest.ts",
+    "packages/ws-controller/test/ThreadDiagnosticsServiceTest.ts",
+    "packages/ws-controller/test/TimeSyncCommandsTest.ts",
+    "packages/ws-controller/test/TimeSyncManagerTest.ts",
     "packages/ws-controller/test/VideoWindowSearchTest.ts",
     "packages/ws-controller/test/WebRtcCallbackBridgeTest.ts",
     "packages/ws-controller/test/WebRtcProviderArgumentsTest.ts",
@@ -25,6 +35,22 @@
     "packages/ws-controller/test/WebRtcSessionStreamsTest.ts"
   ],
   "files": [
+    {
+      "path": "packages/custom-clusters/test/ClusterExtensionTest.ts",
+      "lines": 621,
+      "sha": "1c27e22e9d59bb64a195b3dbaf95bacc9a83999e",
+      "describes": [
+        "clusterExtension"
+      ]
+    },
+    {
+      "path": "packages/custom-clusters/test/UnitTestingClusterTest.ts",
+      "lines": 26,
+      "sha": "aa3849200ff7cbf1157e0dabec57c054e293e540",
+      "describes": [
+        "CHIP UnitTesting cluster"
+      ]
+    },
     {
       "path": "packages/ws-client/test/TopologyUtilsTest.ts",
       "lines": 690,
@@ -51,8 +77,8 @@
     },
     {
       "path": "packages/ws-controller/test/CameraStreamManagerTest.ts",
-      "lines": 10369,
-      "sha": "56f452c0535ca2bfc1d69af935636eb1dbc20aef",
+      "lines": 10590,
+      "sha": "08472905c6d87a2a993dca89c7cc004ba147d53d",
       "describes": [
         "CameraStreamManager",
         "CameraStreamManager reuse before the device has reported",
@@ -70,8 +96,8 @@
     },
     {
       "path": "packages/ws-controller/test/CameraVideoAllocateTest.ts",
-      "lines": 611,
-      "sha": "4506f229c6a033503cd407378205c3dd183fe51f",
+      "lines": 659,
+      "sha": "94709b79a8f1ee882a203a6642afe1f85ce00d8e",
       "describes": [
         "VideoStreamAllocate against a camera with fixed stream profiles"
       ]
@@ -85,9 +111,33 @@
       ]
     },
     {
+      "path": "packages/ws-controller/test/CustomClusterPollerTest.ts",
+      "lines": 204,
+      "sha": "2363d6b4c381d4f1c9d922ff729e13764ba30f71",
+      "describes": [
+        "CustomClusterPoller"
+      ]
+    },
+    {
+      "path": "packages/ws-controller/test/HostTimeZoneTest.ts",
+      "lines": 443,
+      "sha": "cebb4b2eea4075862f65e17b91a6c003b517487c",
+      "describes": [
+        "hostTimeZone"
+      ]
+    },
+    {
+      "path": "packages/ws-controller/test/LongIdleTimeTest.ts",
+      "lines": 53,
+      "sha": "67bcfe951fa69c8dbe9cf42f9bf6298fc8b7b424",
+      "describes": [
+        "isLongIdleTimeDevice"
+      ]
+    },
+    {
       "path": "packages/ws-controller/test/MatterCameraDeviceIoTest.ts",
       "lines": 909,
-      "sha": "4982d64c2ec3a967908bc7c7feb570d34c7fb99a",
+      "sha": "2c50f8b107b9717d05b2f3e9a33889cd5aeee0ac",
       "describes": [
         "toCameraState",
         "MatterCameraDeviceIo.invoke (webrtcProvider routing)",
@@ -111,6 +161,14 @@
       "sha": "c7414f2618576185fadb1ebd5e23b5133b3ec8f2",
       "describes": [
         "NetworkTopologyService"
+      ]
+    },
+    {
+      "path": "packages/ws-controller/test/NodeProcessorTest.ts",
+      "lines": 221,
+      "sha": "6b391bac1d0d93321aedb20af5375f8d0b2eea48",
+      "describes": [
+        "NodeProcessor"
       ]
     },
     {
@@ -157,16 +215,53 @@
     },
     {
       "path": "packages/ws-controller/test/StreamPolicyTest.ts",
-      "lines": 1608,
-      "sha": "c28e500ec75811c295936ec0a64a390826733a55",
+      "lines": 2065,
+      "sha": "faa42d0c973258101436538c54bd0584a59cc538",
       "describes": [
         "streamPolicy"
       ]
     },
     {
+      "path": "packages/ws-controller/test/ThreadDetailsPollerTest.ts",
+      "lines": 207,
+      "sha": "ce8f6203387f5fd429b1ca76bc9d6cea36ed2dca",
+      "describes": [
+        "ThreadDetailsPoller"
+      ]
+    },
+    {
+      "path": "packages/ws-controller/test/ThreadDiagnosticsServiceTest.ts",
+      "lines": 1679,
+      "sha": "bb8379319933ebeeb6a0b536f156ba0f769e6338",
+      "describes": [
+        "ThreadDiagnosticsService"
+      ]
+    },
+    {
+      "path": "packages/ws-controller/test/TimeSyncCommandsTest.ts",
+      "lines": 243,
+      "sha": "33e5a32561908496bf39e973c0a3f8f1ec78985f",
+      "describes": [
+        "pushNodeTime"
+      ]
+    },
+    {
+      "path": "packages/ws-controller/test/TimeSyncManagerTest.ts",
+      "lines": 766,
+      "sha": "70330540be177dce486753425a84584d5b656cc9",
+      "describes": [
+        "hasTimeSyncCluster",
+        "hasTimeZoneFeature",
+        "dstOffsetListMaxSize",
+        "startupDelay",
+        "resyncDelay",
+        "TimeSyncManager"
+      ]
+    },
+    {
       "path": "packages/ws-controller/test/VideoWindowSearchTest.ts",
-      "lines": 646,
-      "sha": "71366af59a2b9321a245af33273feb2dc86d77f5",
+      "lines": 741,
+      "sha": "2a4e7b1f137a65a5c7cdf080bcc8754459a0ed65",
       "describes": [
         "VideoWindowSearch"
       ]
@@ -174,7 +269,7 @@
     {
       "path": "packages/ws-controller/test/WebRtcCallbackBridgeTest.ts",
       "lines": 326,
-      "sha": "4f82aaf875180f1f7bdd8654fd44596adc369b63",
+      "sha": "6dfb0c94b53903bfd0a00c0a087bd038be08a118",
       "describes": [
         "WebRtcCallbackBridge"
       ]
@@ -189,8 +284,8 @@
     },
     {
       "path": "packages/ws-controller/test/WebRtcProviderDeviceTest.ts",
-      "lines": 392,
-      "sha": "7755b13a8ae651c08431ef663ac97bc0a29fad96",
+      "lines": 466,
+      "sha": "fede306093118b51042ecf598431c1f3427149a9",
       "describes": [
         "WebRTC provider sessions against a simulated camera"
       ]
@@ -205,16 +300,16 @@
     },
     {
       "path": "packages/ws-controller/test/WebRtcProviderSessionsTest.ts",
-      "lines": 464,
-      "sha": "2c8374c2bfd42cc178cbf70e75ad7e6327039227",
+      "lines": 484,
+      "sha": "918769ac973ef5da585bc77db02d28f2fd60c1d7",
       "describes": [
         "WebRtcProviderSessions"
       ]
     },
     {
       "path": "packages/ws-controller/test/WebRtcSessionStreamsTest.ts",
-      "lines": 933,
-      "sha": "545b9556d5be11ccd58351411085f02d46c466e3",
+      "lines": 1086,
+      "sha": "6eee3794995d2a56c7c1fe8099c004a629e6a656",
       "describes": [
         "resolveWebRtcSessionStreams",
         "selectWebRtcStreamFields",

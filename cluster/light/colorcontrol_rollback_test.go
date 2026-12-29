@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package light
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -84,9 +85,9 @@ func TestFailedColorCommandKeepsTheScene(t *testing.T) {
 	}
 }
 
-// TestColorQuiesceDropsQuieterReports holds R2-P6-fsm-1403: a report the
-// quieters hold back when the server is quiesced is dropped with its
-// timer, as LevelControl's MatterClose drops its own.
+// TestColorQuiesceDropsQuieterReports: a report the quieters hold back
+// when the server is quiesced is dropped with its timer, as
+// LevelControl's MatterClose drops its own.
 func TestColorQuiesceDropsQuieterReports(t *testing.T) {
 	fc := clocktest.New(time.Unix(1000, 0))
 	hs := ColorModeHueSaturation
@@ -119,10 +120,36 @@ func TestColorQuiesceDropsQuieterReports(t *testing.T) {
 	}
 }
 
-// TestHueTransitionRateFromTheEngineRead holds R2-P6-conc-1407's rate
-// half: MoveToHue's rate follows the hue the engine reads when it starts
-// the transition (RateFrom), not a value the command read before, which a
-// step of a running transition may have moved since.
+// TestAHeldBackColorReportNamesItsOwnChange: a command's hue the throttle
+// held back is reported as the command's, though the host changed the
+// saturation before it went out.
+func TestAHeldBackColorReportNamesItsOwnChange(t *testing.T) {
+	fc := clocktest.New(time.Unix(1000, 0))
+	hs := ColorModeHueSaturation
+	s, err := New(Config{Features: ccdef.FeatureHueSaturation, InitialColorMode: &hs, Clock: fc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hue := map[contract.Origin]int{}
+	s.OnAttributeReport(func(_ context.Context, c contract.Change) {
+		if slices.Contains(c.Attributes, ccdef.AttrCurrentHue) {
+			hue[c.Origin]++
+		}
+	})
+	s.report(t.Context(), nil, contract.OriginCommand, colorState{hue: 1}, colorState{hue: 10})
+	fc.Advance(100 * time.Millisecond)
+	s.report(t.Context(), nil, contract.OriginCommand, colorState{hue: 10}, colorState{hue: 20})
+	s.report(t.Context(), nil, contract.OriginHostSet, colorState{hue: 20}, colorState{hue: 20, saturation: 5})
+	fc.Advance(2 * time.Second)
+	if hue[contract.OriginCommand] != 2 || len(hue) != 1 {
+		t.Errorf("hue reports by origin %v, want two of the command's", hue)
+	}
+}
+
+// TestHueTransitionRateFromTheEngineRead: MoveToHue's rate follows the
+// hue the engine reads when it starts the transition (RateFrom), not a
+// value the command read before, which a step of a running transition may
+// have moved since.
 func TestHueTransitionRateFromTheEngineRead(t *testing.T) {
 	hs := ColorModeHueSaturation
 	s, err := New(Config{Features: ccdef.FeatureHueSaturation, InitialColorMode: &hs})
@@ -138,11 +165,10 @@ func TestHueTransitionRateFromTheEngineRead(t *testing.T) {
 	}
 }
 
-// TestRefusedSceneApplyRollsBack holds review finding #146 at the
-// ColorControl server: a scene recall whose step the device refuses
-// returns the refusal and leaves every attribute as it was, the mode
-// switch included, as a failed command does
-// (BD-Matter-ColorControl-SceneRecallRollback).
+// TestRefusedSceneApplyRollsBack, at the ColorControl server: a scene
+// recall whose step the device refuses returns the refusal and leaves
+// every attribute as it was, the mode switch included, as a failed
+// command does (BD-Matter-ColorControl-SceneRecallRollback).
 func TestRefusedSceneApplyRollsBack(t *testing.T) {
 	attrs := []datatype.AttributeID{
 		ccdef.AttrColorMode, ccdef.AttrEnhancedColorMode, ccdef.AttrCurrentHue, ccdef.AttrEnhancedCurrentHue,

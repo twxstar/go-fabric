@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
 // A port of matter.js packages/protocol/test/peer/PeerAddressMonitorTest.ts at
-// db91886c: verifyReachability's address-change and session-suspect runs,
-// their coalescing, close, a joiner's abort, and the probe backoff.
+// 2fc8945be: verifyReachability's address-change and session-suspect runs,
+// their coalescing, close, a caller's abort, and the probe backoff.
 //
 // matter.js drives the monitor against a scripted fake peer; Go drives it
 // against a live session whose node side the test plays (monitoredWith):
@@ -113,13 +113,14 @@ func waitVerifyCallers(t *testing.T, n int) {
 // TestPeerAddressMonitorVerifyReachability is the describe
 // "PeerAddressMonitor.verifyReachability" (the other cases are
 // TestMonitorSessionSuspect, TestMonitorMigratesToAnAlternate,
-// TestMonitorStillDiscoveredAndCooldown and TestMonitorAllProbesFail).
-// "session-suspect alone: current fails → no alternate walk" is not
-// ported, and neither is the describe "coalescing"'s "session-suspect
-// stays current-only even when an address-change joins the run": a
-// suspect run walks the alternates here
-// (BD-Matter-SuspectProbeWalksAlternates; TestMonitorSessionSuspect and
-// TestMonitorSuspectMigratesToAnAlternate hold this module's behaviour).
+// TestMonitorStillDiscoveredAndCooldown, TestMonitorAllProbesFail,
+// TestPeerAddressMonitorCoalescing and TestPeerAddressMonitorSleepingLITICD).
+// Two cases are not ported, the ones that hold a suspect run to the
+// session's own address, alone and joined by an address change
+// (PeerAddressMonitorTest.ts:144 and :223): a suspect run walks the
+// alternates here (BD-Matter-SuspectProbeWalksAlternates;
+// TestMonitorSessionSuspect and TestMonitorSuspectMigratesToAnAlternate hold
+// this module's behaviour).
 func TestPeerAddressMonitorVerifyReachability(t *testing.T) {
 	t.Parallel()
 	t.Run("address-change: current matches a channel-agnostic discovered address → skip, no probe", func(t *testing.T) {
@@ -149,7 +150,7 @@ func TestPeerAddressMonitorVerifyReachability(t *testing.T) {
 		}()
 		// close stops the debounce first, on its own goroutine: wait for
 		// that rather than read the timers after one Yield, which may come
-		// before close ran (the -race flake of make ci on 2026-11-19).
+		// before close ran.
 		eventually(t, "close stopping the debounce", func() bool { return !h.clock.hasTimer(99 * time.Hour) })
 		h.clock.Yield()
 		select {
@@ -212,12 +213,14 @@ func TestPeerAddressMonitorCoalescing(t *testing.T) {
 }
 
 // TestPeerAddressMonitorBackoff is the describe "PeerAddressMonitor
-// backoff": the discovered set never holds the current address.
+// backoff": the discovered set never holds the current address. The cases
+// of a stepped wall clock and "a timer-fired address check is tracked
+// exactly once" (PeerAddressMonitorTest.ts:395-446) are not ported.
 func TestPeerAddressMonitorBackoff(t *testing.T) {
 	t.Parallel()
 	backoff := func(t *testing.T) (*harness, *Peer, nodeSide) {
 		t.Helper()
-		return monitorFixture(t, 99*time.Hour, 2*time.Second, 24*time.Hour, "fd00::9") // :308-312
+		return monitorFixture(t, 99*time.Hour, 2*time.Second, 24*time.Hour, "fd00::9") // PeerAddressMonitorTest.ts:353-355
 	}
 	// answered runs a verification whose probe the node answers.
 	answered := func(t *testing.T, h *harness, p *Peer, n nodeSide, reason ReachabilityReason) {
@@ -244,8 +247,8 @@ func TestPeerAddressMonitorBackoff(t *testing.T) {
 		answered(t, h, p, n, ReasonAddressChange) // cooldown 2 s
 		h.clock.Advance(2001 * time.Millisecond)
 		answered(t, h, p, n, ReasonAddressChange)       // cooldown 4 s
-		n.s.SetRoute(route.FromUDPAddr(udpAddr(addr2))) // the current address churns
-		h.clock.Advance(3 * time.Second)                // past the old 2 s floor, under 4 s
+		n.s.SetRoute(route.FromUDPAddr(udpAddr(addr2))) // the address moves
+		h.clock.Advance(3 * time.Second)                // more than 2 s, less than 4 s
 		skipped(t, h, p)
 	})
 
@@ -284,14 +287,14 @@ func TestPeerAddressMonitorBackoff(t *testing.T) {
 }
 
 // TestPeerAddressMonitorSleepingLITICD ports the four sleeping-LIT-ICD
-// cases of PeerAddressMonitorTest.ts (:280-344 at effbe2151): the peer
+// cases of PeerAddressMonitorTest.ts (:280-344 at 2fc8945be): the peer
 // awaits an ICD check-in (SetICDAwait), no probe answers, and the monitor
 // neither probes nor closes the session; it adopts a discovered address
 // on trust, in the session's IP family first, and keeps one still
-// discovered (review II, R2-C2-doc-2156). The family case of the source
-// passes `[10.0.0.5, fd00::2]` for an IPv6 session (:300), but its fixture
-// holds them in a ServerAddressSet (:94), which iterates most desirable
-// first — IPv6 before IPv4 (ServerAddressSet.ts:100-107, :165-170;
+// discovered. The family case of the source passes `[10.0.0.5, fd00::2]`
+// for an IPv6 session (:300), but its fixture holds them in a
+// ServerAddressSet (:94), which iterates most desirable first — IPv6
+// before IPv4 (ServerAddressSet.ts:100-107, :165-170;
 // ServerAddress.ts:170-176) — as the Go service does (asserted below). So
 // the port inverts the case — an IPv4 session, the IPv6 candidate first —
 // the one arrangement in which the first candidate is in the other family.

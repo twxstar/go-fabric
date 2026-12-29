@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/door-lock/DoorLockServerTest.ts
-// at effbe2151: describe("week day window bounds") (:1028-1059) inside
+// at 2fc8945be: describe("week day window bounds") (:1028-1059) inside
 // "schedule-restricted access" — LockSchedule.isAccessGranted on one
 // Monday schedule, called directly as matter.js calls it
 // ([lock.IsAccessGranted], LockSchedule.ts:129-167).
@@ -18,7 +18,7 @@ import (
 	"thingfabric.dev/go-fabric/store"
 )
 
-// weekDayAccess is DoorLockServerTest.ts:938-956.
+// weekDayAccess is DoorLockServerTest.ts:1029-1047.
 func weekDayAccess(start, end, at [2]int) bool {
 	return lock.IsAccessGranted(lockdef.UserTypeWeekDayScheduleUser, 1,
 		[]store.DoorLockWeekDaySchedule{{

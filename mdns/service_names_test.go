@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package mdns
 
@@ -29,11 +29,10 @@ func packs(svc Service, host string) error {
 	return new(dns.Msg).Unpack(b)
 }
 
-// TestValidateAcceptsOnlyWhatPacks is the standing guard of
-// R2-C2-err-0252's class: Validate passes a Service only when its record
-// set packs, so a name that cannot go on the wire fails Publish instead
-// of publishing nothing. Each case is checked both ways — Validate's
-// verdict against the packer's.
+// TestValidateAcceptsOnlyWhatPacks is a standing guard: Validate passes
+// a Service only when its record set packs, so a name that cannot go on
+// the wire fails Publish instead of publishing nothing. Each case is
+// checked both ways — Validate's verdict against the packer's.
 func TestValidateAcceptsOnlyWhatPacks(t *testing.T) {
 	base := func() Service {
 		return Service{
@@ -85,7 +84,7 @@ func TestValidateAcceptsOnlyWhatPacks(t *testing.T) {
 }
 
 // TestPublishRefusesUnpackableHost: the Responder's own host-name
-// override is held to the same rule as the Service's. R2-C2-err-0252.
+// override is held to the same rule as the Service's.
 func TestPublishRefusesUnpackableHost(t *testing.T) {
 	svc := Service{
 		InstanceName: "9C71D38FBE48F2E5-0000000012345678",
@@ -95,14 +94,14 @@ func TestPublishRefusesUnpackableHost(t *testing.T) {
 	}
 	r := NewResponder()
 	defer r.Close()
-	if err := r.Publish(context.Background(), svc); !errors.Is(err, ErrInvalidService) {
+	if err := r.Publish(context.Background(), svc, EventStartup); !errors.Is(err, ErrInvalidService) {
 		t.Fatalf("Publish(host label 70) = %v, want ErrInvalidService", err)
 	}
 	r2 := NewResponder()
 	r2.HostName = strings.Repeat("h", 70)
 	defer r2.Close()
 	svc.HostName = "go-fabric"
-	if err := r2.Publish(context.Background(), svc); !errors.Is(err, ErrInvalidService) {
+	if err := r2.Publish(context.Background(), svc, EventStartup); !errors.Is(err, ErrInvalidService) {
 		t.Fatalf("Publish(Responder.HostName label 70) = %v, want ErrInvalidService", err)
 	}
 }

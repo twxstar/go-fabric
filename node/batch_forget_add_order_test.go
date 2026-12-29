@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -13,10 +13,9 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// TestBatchForgetAndAddOfOneKeyIgnoreCallOrder (decision 582: "whatever
-// the call order"; fable-diff-g5g N2, probes Q1 and Q2): a batch forgets
-// the owner of a part, forgets the part's key and adds a device that
-// takes that key.
+// TestBatchForgetAndAddOfOneKeyIgnoreCallOrder ("whatever the call
+// order"): a batch forgets the owner of a part, forgets the part's key
+// and adds a device that takes that key.
 //
 // As a part key (Q2) the outcome is the same in every call order: both
 // Forgets apply, the new device is served and the key starts new. Before,

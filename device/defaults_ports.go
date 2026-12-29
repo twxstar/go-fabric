@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device
 
@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 
 	"thingfabric.dev/go-fabric/cluster/fan"
 	"thingfabric.dev/go-fabric/cluster/levelcontrol"
 	"thingfabric.dev/go-fabric/cluster/modebase"
+	"thingfabric.dev/go-fabric/cluster/spec"
 	ccdef "thingfabric.dev/go-fabric/cluster/spec/colorcontrol"
 	demmdef "thingfabric.dev/go-fabric/cluster/spec/deviceenergymanagementmode"
 	dwmdef "thingfabric.dev/go-fabric/cluster/spec/dishwashermode"
@@ -32,56 +34,52 @@ import (
 
 // The kit's servers that run on a host port the cluster's declaration
 // carries: without the port the cluster keeps the generated server, as
-// before; with it the module's server is the default (brief BU, the ports
-// brief BX1 listed). Their configuration attributes (a fan's
-// FanModeSequence, a mode cluster's SupportedModes) come from the
-// declaration's Initial.
+// before; with it the module's server is the default. Their configuration
+// attributes (a fan's FanModeSequence, a mode cluster's SupportedModes)
+// come from the declaration's Initial.
 
 // errNoPort: the declaration carries no port for a server that needs one.
 var errNoPort = errors.New("device: the declaration carries no host port for the cluster's server")
 
-func init() {
-	for id, f := range map[datatype.ClusterID]serverFactory{
-		lwmdef.ClusterID: modeServer(modebase.NewLaundryWasherMode, func(p any) modebase.ModeChanger {
-			d, _ := p.(lwmdef.Declare)
-			return modeChangerOf[lwmdef.ModeChangeStatus](d.ModeChanger)
+// modeDefaults are the mode servers over a declared ModeChanger ([selfHeldDefaults]).
+var modeDefaults = map[datatype.ClusterID]serverFactory{
+	lwmdef.ClusterID: modeServer(modebase.NewLaundryWasherMode, func(p any) modebase.ModeChanger {
+		d, _ := p.(lwmdef.Declare)
+		return modeChangerOf[lwmdef.ModeChangeStatus](d.ModeChanger)
+	}),
+	dwmdef.ClusterID: modeServer(modebase.NewDishwasherMode, func(p any) modebase.ModeChanger {
+		d, _ := p.(dwmdef.Declare)
+		return modeChangerOf[dwmdef.ModeChangeStatus](d.ModeChanger)
+	}),
+	rvcrdef.ClusterID: modeServer(modebase.NewRvcRunMode, func(p any) modebase.ModeChanger {
+		d, _ := p.(rvcrdef.Declare)
+		return modeChangerOf[rvcrdef.ModeChangeStatus](d.ModeChanger)
+	}),
+	rvccdef.ClusterID: modeServer(modebase.NewRvcCleanMode, func(p any) modebase.ModeChanger {
+		d, _ := p.(rvccdef.Declare)
+		return modeChangerOf[rvccdef.ModeChangeStatus](d.ModeChanger)
+	}),
+	ovenmdef.ClusterID: modeServer(modebase.NewOvenMode, func(p any) modebase.ModeChanger {
+		d, _ := p.(ovenmdef.Declare)
+		return modeChangerOf[ovenmdef.ModeChangeStatus](d.ModeChanger)
+	}),
+	rtccdef.ClusterID: modeServer(modebase.NewRefrigeratorAndTemperatureControlledCabinetMode,
+		func(p any) modebase.ModeChanger {
+			d, _ := p.(rtccdef.Declare)
+			return modeChangerOf[rtccdef.ModeChangeStatus](d.ModeChanger)
 		}),
-		dwmdef.ClusterID: modeServer(modebase.NewDishwasherMode, func(p any) modebase.ModeChanger {
-			d, _ := p.(dwmdef.Declare)
-			return modeChangerOf[dwmdef.ModeChangeStatus](d.ModeChanger)
-		}),
-		rvcrdef.ClusterID: modeServer(modebase.NewRvcRunMode, func(p any) modebase.ModeChanger {
-			d, _ := p.(rvcrdef.Declare)
-			return modeChangerOf[rvcrdef.ModeChangeStatus](d.ModeChanger)
-		}),
-		rvccdef.ClusterID: modeServer(modebase.NewRvcCleanMode, func(p any) modebase.ModeChanger {
-			d, _ := p.(rvccdef.Declare)
-			return modeChangerOf[rvccdef.ModeChangeStatus](d.ModeChanger)
-		}),
-		ovenmdef.ClusterID: modeServer(modebase.NewOvenMode, func(p any) modebase.ModeChanger {
-			d, _ := p.(ovenmdef.Declare)
-			return modeChangerOf[ovenmdef.ModeChangeStatus](d.ModeChanger)
-		}),
-		rtccdef.ClusterID: modeServer(modebase.NewRefrigeratorAndTemperatureControlledCabinetMode,
-			func(p any) modebase.ModeChanger {
-				d, _ := p.(rtccdef.Declare)
-				return modeChangerOf[rtccdef.ModeChangeStatus](d.ModeChanger)
-			}),
-		evsemdef.ClusterID: modeServer(modebase.NewEnergyEvseMode, func(p any) modebase.ModeChanger {
-			d, _ := p.(evsemdef.Declare)
-			return modeChangerOf[evsemdef.ModeChangeStatus](d.ModeChanger)
-		}),
-		whmdef.ClusterID: modeServer(modebase.NewWaterHeaterMode, func(p any) modebase.ModeChanger {
-			d, _ := p.(whmdef.Declare)
-			return modeChangerOf[whmdef.ModeChangeStatus](d.ModeChanger)
-		}),
-		demmdef.ClusterID: modeServer(modebase.NewDeviceEnergyManagementMode, func(p any) modebase.ModeChanger {
-			d, _ := p.(demmdef.Declare)
-			return modeChangerOf[demmdef.ModeChangeStatus](d.ModeChanger)
-		}),
-	} {
-		selfHeldDefaults[id] = f
-	}
+	evsemdef.ClusterID: modeServer(modebase.NewEnergyEvseMode, func(p any) modebase.ModeChanger {
+		d, _ := p.(evsemdef.Declare)
+		return modeChangerOf[evsemdef.ModeChangeStatus](d.ModeChanger)
+	}),
+	whmdef.ClusterID: modeServer(modebase.NewWaterHeaterMode, func(p any) modebase.ModeChanger {
+		d, _ := p.(whmdef.Declare)
+		return modeChangerOf[whmdef.ModeChangeStatus](d.ModeChanger)
+	}),
+	demmdef.ClusterID: modeServer(modebase.NewDeviceEnergyManagementMode, func(p any) modebase.ModeChanger {
+		d, _ := p.(demmdef.Declare)
+		return modeChangerOf[demmdef.ModeChangeStatus](d.ModeChanger)
+	}),
 }
 
 // newFanControlServer is the module's FanControl server ([fan.New])
@@ -121,6 +119,7 @@ func newFanControlServer(b defaultBuild) (contract.ClusterServer, error) {
 // and the colour temperature follows the level (CoupleColorTempToLevel).
 func newLevelControlPortServer(b defaultBuild, d lvldef.Declare) (contract.ClusterServer, error) {
 	cfg := levelcontrol.PortConfig{Source: d.LevelSource, Features: lvldef.Feature(b.opts.Features)}
+	cfg.OnOffTransitionTime, cfg.DefaultMoveRate = optionalLevelAttributes(b)
 	if d.Transitions {
 		t := &levelcontrol.Transitions{Clock: b.clock}
 		// The gate and the "with On/Off" coupling follow the OnOff
@@ -136,12 +135,26 @@ func newLevelControlPortServer(b defaultBuild, d lvldef.Declare) (contract.Clust
 	}
 	// A selection the server refuses fails as the held server's does
 	// (newLevelControlServer): with [ErrSelectionNotServed], the identity
-	// the kit documents for it (review PR 2, C-5).
+	// the kit documents for it.
 	srv, err := levelcontrol.New(cfg)
 	if errors.Is(err, levelcontrol.ErrFeatures) {
 		return nil, notServed(err)
 	}
 	return srv, err
+}
+
+// optionalLevelAttributes are OnOffTransitionTime and DefaultMoveRate for a
+// LevelControl server: served when the selection has the attribute, which the
+// device type or the declaration's Initial puts there, starting at 0 and null;
+// applyInitial sets the Initial's value. Nil leaves the attribute out.
+func optionalLevelAttributes(b defaultBuild) (transitionTime *uint16, moveRate *spec.Nullable[uint8]) {
+	if slices.Contains(b.opts.Attributes, lvldef.AttrOnOffTransitionTime) {
+		transitionTime = new(uint16)
+	}
+	if slices.Contains(b.opts.Attributes, lvldef.AttrDefaultMoveRate) {
+		moveRate = new(spec.NullOf[uint8]())
+	}
+	return transitionTime, moveRate
 }
 
 // nativeSource is the kit's [levelcontrol.NativeSource] on a declared
@@ -152,7 +165,7 @@ func newLevelControlPortServer(b defaultBuild, d lvldef.Declare) (contract.Clust
 // cluster's presence alone (#couplesOnOff `withOnOff &&
 // this.agent.has(OnOffServer)`, LevelControlServer.ts:833-835;
 // #optionsAllowExecution `!this.agent.has(OnOffServer) || …onOff`,
-// :861-863 at effbe2151); without an OnOff server the source gets nil, so
+// :861-863 at 2fc8945be); without an OnOff server the source gets nil, so
 // every command passes the gate and none couples — with MinLevel by the Lighting
 // feature, Options and OnLevel from the declaration's Initial, and the
 // ramp's [lvldef.NativePersister], when it has one, as Persist.
@@ -177,7 +190,7 @@ func nativeSource(b defaultBuild, ramp lvldef.NativeRamp) *levelcontrol.NativeSo
 }
 
 // modePort is a ModeBase derivation's declared ModeChanger, answering
-// with the derivation's own generated ModeChangeStatus S (#47).
+// with the derivation's own generated ModeChangeStatus S.
 type modePort[S ~uint8] interface {
 	ChangeToMode(ctx context.Context, newMode uint8) (status S, text string, err error)
 }
@@ -272,7 +285,7 @@ func consume(initial map[datatype.AttributeID]any, attrID datatype.AttributeID) 
 // consumeMax is [consume] for a value at most limit. A value it does not
 // take — another kind, a negative one, one above limit — stays in initial,
 // so the definition's check (applyInitial, spec SetAttributes) refuses it
-// rather than the device dropping it unseen (R2-P6-err-2506).
+// rather than the device dropping it unseen.
 func consumeMax(initial map[datatype.AttributeID]any, attrID datatype.AttributeID, limit uint64) (uint64, bool) {
 	v, ok := initial[attrID]
 	if !ok {

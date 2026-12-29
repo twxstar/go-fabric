@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package paritytest
 
@@ -39,6 +39,19 @@ func TestConformance(t *testing.T) {
 		if r, a := Conformance(t, tc.expr, names); r != tc.required || a != tc.allowed {
 			t.Errorf("Conformance(%q) = (%v, %v), want (%v, %v)", tc.expr, r, a, tc.required, tc.allowed)
 		}
+	}
+}
+
+// TestCustomSnapshots: the clusters outside the Matter model and what is added
+// to the standard ones are read from the snapshot a host names.
+func TestCustomSnapshots(t *testing.T) {
+	t.Parallel()
+	const path = "../../script/clustergen/testdata/host/custom.json"
+	if c := CustomClusterSnapshot(t, path, 0xFFF1_FC20); c.Name != "AcmeLampCluster" || len(c.Attributes) != 3 {
+		t.Errorf("0xFFF1FC20 = %+v", c)
+	}
+	if c := CustomExtensionSnapshot(t, path, 0x0006); c.Name != "OnOff" || c.Revision != 0 || len(c.Attributes) != 1 {
+		t.Errorf("the extension of 0x0006 = %+v", c)
 	}
 }
 
@@ -89,8 +102,7 @@ func TestLookupsFailOnUnknownNames(t *testing.T) {
 }
 
 // TestConformanceFailsOnUnmodelledForms: a negation, a conjunction, a group
-// or a comparison fails the caller instead of reading as "not allowed"
-// (W6-test-16).
+// or a comparison fails the caller instead of reading as "not allowed".
 func TestConformanceFailsOnUnmodelledForms(t *testing.T) {
 	t.Parallel()
 	for _, expr := range []string{"!OFFONLY", "[MS & !AS]", "(LT | DF)", "O, MaxPresets > 0", "[!LT]"} {
@@ -102,10 +114,10 @@ func TestConformanceFailsOnUnmodelledForms(t *testing.T) {
 	}
 }
 
-// TestConformanceChoiceAndRevisionForms (R2-P6-test-2512): a bracketed
-// term with a choice suffix is the optional term it brackets; a revision
-// term is held to the "Rev >= vN" form — inside a conjunction or as
-// another comparison it is an unmodelled form, not "allowed".
+// TestConformanceChoiceAndRevisionForms: a bracketed term with a choice
+// suffix is the optional term it brackets; a revision term is held to
+// the "Rev >= vN" form — inside a conjunction or as another comparison
+// it is an unmodelled form, not "allowed".
 func TestConformanceChoiceAndRevisionForms(t *testing.T) {
 	t.Parallel()
 	if req, allowed := Conformance(t, "[ICTL].b+", map[string]bool{"ICTL": true}); req || !allowed {

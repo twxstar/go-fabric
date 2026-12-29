@@ -28,8 +28,8 @@ the reference controller's `openStack` builds them:
 
 `Controller.Close` tears the stack down in reverse; the database stays
 the host's. Once `Close` has begun, the controller's methods answer
-closed: `Pair`, `PairDiscovered`, `Discover`, `VendorInfo` and `SetGroupKey` return an
-error wrapping `ErrConfiguration`, the accessors (`Registry`, `Nodes`,
+closed: `Pair`, `Discover` and `VendorInfo` return an error wrapping
+`ErrClosed`, the accessors (`Registry`, `Nodes`,
 `Peers`, `Commissioner`, …) their zero result; `Fabric`, `Clock`, `TCP`,
 `Addr` and `TCPAddr` keep their values, and a second `Close` waits for
 the first. `Config` takes:
@@ -41,13 +41,15 @@ the first. `Config` takes:
 - `Attestation` (required): the PAA trust store. There is no default, so
   a controller never trusts the test PAAs by accident.
   `attestation.TestStore()` is for development devices;
-  `controller.ProductionTrust()` is the production set of the DCL snapshot
+  `controller.ProductionTrust(opts)` is the production set of the DCL snapshot
   embedded in the module, without the test roots and without a network;
-  `controller.Trust(mode)` builds the store of any `attestation.TrustMode`
+  `controller.Trust(mode, opts)` builds the store of any `attestation.TrustMode`
   in one call (`Development` adds the CSA test PAAs to the snapshot) and
   returns an error for the zero value or an unknown mode, so a mode left
-  unset never becomes a store; `attestation.None` gives
-  `attestation.Unchecked()`, the named store that checks no chain. A host
+  unset never becomes a store; `attestation.None` gives a store that
+  checks no chain, as `attestation.Unchecked()` does. The store is a
+  `controller.TrustStore`, to which the host adds
+  [revocations and roots of its own](#a-hosts-own-revocations-and-roots). A host
   with a trust flag hands `attestation.ParseTrustMode`'s result to it;
   a controller that also asks the online ledger layers a
   `dcl.CertificateStore` over it with `attestation.Trust`.
@@ -56,6 +58,8 @@ the first. `Config` takes:
 - `ManualStart`: false starts the commissioned nodes, as matter.js's
   controller connects them on start. A program that only pairs or reads
   once sets it.
+- `Interfaces`: the host interfaces the controller is held to, by name; empty
+  is every interface ([network interfaces](#network-interfaces)).
 - `Clock` and `Listener`: the stack's time source (nil is the system
   clock) and a UDP socket to serve on in place of opening `Listen`. A test
   passes both (on a loopback site `Listen` in place of the socket):
@@ -88,7 +92,7 @@ in v0.18.0.
 <!-- program: examples/quickstart-controller/main.go -->
 ```go
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Command quickstart-controller is the smallest Matter controller on
 // go-fabric: it keeps one fabric in a SQLite file, pairs a node by its QR or
@@ -146,8 +150,8 @@ func run(ctx context.Context, dbPath, code string, edit func(*controller.Config)
 	}
 	defer func() { _ = c.Close(context.WithoutCancel(ctx)) }()
 	if code != "" {
-		noSubscribe := false // this program exits; a resident host keeps the default subscription
-		paired, err := c.Pair(ctx, code, controller.PairOptions{AutoSubscribe: &noSubscribe})
+		// This program exits; a resident host keeps the default subscription.
+		paired, err := c.Pair(ctx, controller.ByCode(code), controller.PairOptions{AutoSubscribe: client.AutoSubscribeOff})
 		if err != nil {
 			return err
 		}
@@ -281,12 +285,24 @@ file controls every node paired to it.
 
 ## Pairing
 
-`Controller.Pair(ctx, code, controller.PairOptions{})` runs the four steps
-below. Its `OnAttestationFailure` defaults to `attestation.Reject()`, and
-`AutoSubscribe` overrides the registry's default subscription. With a
-context without a deadline the search for the device ends after
+`Controller.Pair(ctx, target, controller.PairOptions{})` commissions the
+device `target` names:
+
+| Target | The device |
+| --- | --- |
+| `controller.ByCode(code)` | the one a QR code (`MT:…`) or a manual pairing code names |
+| `controller.ByPasscode(id, passcode)` | the one a discovery identifier selects and that takes the setup passcode, for a host without an onboarding code |
+| `controller.Discovered(dev, passcode)` | one that `Controller.Discover` found, dialled at its addresses without a search |
+
+What follows is the same for all three: the attestation policy, the
+options, the progress reports, the diagnostic trace and the errors. With
+`ByCode` it runs the four steps below. Its `OnAttestationFailure` rejects unless you set it, and
+`AutoSubscribe: client.AutoSubscribeOff` leaves the node without the
+default subscription. The
+search for the device ends after
 `controller.DefaultPairTimeout` (three minutes, matter.js's discovery
-default) with `ErrNoDevice`; the
+default) with `ErrNoDevice`, unless `PairOptions.SearchTimeout` sets
+another bound or the context ends first; the
 commissioning of a device that was found is not bounded by it, only by
 the commissioner's own budgets and the context — and by
 `PairOptions.CommissionTimeout` when set, which bounds the commissioning
@@ -311,23 +327,48 @@ after the search on its own (its end is an error that is
    CommissioningComplete was sent: the node's start that follows runs
    under the context alone.
 
-`Controller.PairDiscovered(ctx, dev, passcode, controller.PairOptions{})`
-commissions a device a discovery found (`Controller.Discover`, a
-`client.Device`) with its setup passcode, for a host that has the device
-and the passcode but no onboarding code. It runs `Pair`'s pipeline from
-step 3: the same attestation policy (`OnAttestationFailure`, the zero value
-rejects), the same progress reports with `Discovery` 2.1 skipped, the same
-diagnostic trace and `pair.failures`. The device names how it is reached,
-so `PairOptions.BLE` and `PairOptions.Address` are `ErrConfiguration`, as
-is a device without an address. An invalid passcode is `ErrConfiguration`
-too; `controller.ValidatePasscode(passcode)` gives the same error up front,
-so a host can refuse the passcode before it searches for the device.
+Several devices can have the same discriminator. Steps 2 to 4 therefore
+run for every device the search finds, at once, and the first to accept
+the passcode is commissioned. A device that refuses it does not end the
+search, which goes on until `PairOptions.SearchTimeout`; when no device
+took the passcode by then, the error wraps each device's own
+(`handshake.ErrPasscodeMismatch`), and it is `ErrNoDevice` only when none
+answered. A device is tried at each address it announces, for as long as
+the search may run; `PairOptions.PASETimeout` sets a shorter bound for one
+device.
+
+`controller.ByPasscode(id, passcode)` runs the same search with an
+identifier in the code's place: `discovery.ByLongDiscriminator`,
+`ByShortDiscriminator`, `ByInstanceID`, `ByVendor`, `ByVendorProduct`,
+`ByDeviceType`, `ByProduct` or `AnyCommissionable`, as
+`Controller.Discover` takes them.
+
+```go
+_, err := c.Pair(ctx, controller.ByPasscode(discovery.ByLongDiscriminator(3840), passcode), controller.PairOptions{})
+```
+
+Each device the identifier selects gets the passcode tried on it. One that
+refuses it has counted one of the 20 failed attempts after which it closes
+its commissioning window, so use the narrowest identifier you have. The
+search uses DNS-SD, and BLE with `PairOptions.BLE`; a BLE advertisement
+carries no instance id and no device type, so these two are found over
+DNS-SD only.
+
+`controller.Discovered(dev, passcode)` takes a device a discovery found (a
+`client.Device`) and runs from step 3, with `Discovery` 2.1 reported as
+skipped. It tries this one device: when the passcode may belong to another
+one with the same discriminator, use `ByPasscode`. The device names how it
+is reached, so `PairOptions.BLE` and `PairOptions.Address` are
+`ErrConfiguration`, as is a device without an address.
+
+An invalid passcode is `ErrConfiguration` with both;
+`controller.ValidatePasscode(passcode)` gives the same error up front.
 
 `CommissionOptions` decides the rest:
 
 - `NodeID`: 0 draws a random operational node id that no peer of the
   fabric has.
-- `AutoSubscribe`: nil or true keeps the node live through one sustained
+- `AutoSubscribe`: unless it is `AutoSubscribeOff` the node is kept live through one sustained
   wildcard subscription. The quickstart turns it off because it exits.
   It is the default subscription, narrowed by `DefaultSubscription`
   (`client.SubscribeOptions`); `Node.Subscribe` is a custom one beside it
@@ -346,7 +387,7 @@ The steps carry matter.js's numbers and names
 (`ControllerCommissioningFlow.ts`): `GetInitialData` 0.1,
 `GeneralCommissioning.ArmFailsafe` 7.1,
 `GeneralCommissioning.ConfigureRegulatoryInformation` 8.1,
-`TimeSynchronization.SynchronizeTime` 8.2,
+`TimeSynchronization.SynchronizeTime` 8.2 (skipped without `Config.Time`),
 `OperationalCredentials.DeviceAttestation` 10.1,
 `OperationalCredentials.Certificates` 11.1, `AccessControl` 15.1,
 `NetworkCommissioning.Validate`, `.Wifi` and `.Thread` 16.1 to 16.3 (BLE
@@ -354,7 +395,7 @@ or a given network only), `Reconnect` 18.1 (the operational CASE
 connection), `GeneralCommissioning.Complete` 20.1 and
 `OperationalCredentials.UpdateFabricLabel` 98.1. matter.js names no step
 for what comes before its flow; `Discovery` 2.1 (DNS-SD or BLE, skipped
-with `PairOptions.Address` and by `PairDiscovered`) and `PASE` 2.2 are this module's names, and
+with `PairOptions.Address` and a `Discovered` target) and `PASE` 2.2 are this module's names, and
 they are reported first. `Subscribe` 21.1, also this module's, is
 reported last: the node's start, its initial read and default
 subscription. A failed step is the last report. The callback runs on `Pair`'s goroutine and must
@@ -362,7 +403,7 @@ not block. `commissioner.Options.Progress` is the same hook one layer
 down.
 
 ```go
-_, err := c.Pair(ctx, code, controller.PairOptions{
+_, err := c.Pair(ctx, controller.ByCode(code), controller.PairOptions{
 	Progress: func(s controller.PairingStep) {
 		log.Printf("%d.%d %s %s %v", s.Number, s.Sub, s.Name, s.Phase, s.Err)
 	},
@@ -372,8 +413,8 @@ _, err := c.Pair(ctx, code, controller.PairOptions{
 A `Pair` or `Commission` whose context ends — cancelled, or past its
 deadline — after the PASE session was established does not leave the
 device armed, and follows matter.js's cancel (`abort` option,
-`ControllerCommissioningFlow`): the device arms its fail-safe when the
-PASE session is established, and the commissioner sends ArmFailSafe
+`ControllerCommissioningFlow`): the device armed its fail-safe with the
+PASE session, and the commissioner sends ArmFailSafe
 with expiry 0 over the session the commissioning still has (PASE, or
 CASE after `Reconnect`), on a context of its own, and waits for the
 device's answer at most 2 s after the cancel. It then returns the
@@ -431,8 +472,20 @@ to the node and then deletes it. If the node refused the removal, or the
 removal was not confirmed, `Decommission` returns that error and keeps the
 node.
 
-`Registry.UpdateOperationalCertificate` replaces a commissioned node's
-operational certificate (NOC) with one for a new key pair, as matter.js's
+The removal is noted in the store before the node is told. When the store
+refuses the note, `Decommission` returns `client.ErrNotPersisted` and the
+node is not told. A host that stops before the outcome is stored finds the
+node again at its next start with `Node.DecommissionUnfinished()`: still
+commissioned, with its address, but not started. Ask for such nodes once
+after start with `Controller.UnfinishedDecommissions()` (`Inventory` marks
+them too) and decide, with the methods of `Controller.Registry()`:
+
+- `Registry.Decommission` asks the node again,
+- `Registry.Forget` drops a node you know to be off the fabric,
+- `Registry.KeepCommissioned` takes the removal back; then start the node.
+
+`Registry.UpdateOperationalCertificate` gives a commissioned node a new
+operational key pair and the certificate (NOC) for it, as matter.js's
 `ClientNode.updateOperationalCertificate`: under a fail-safe
 (`CertificateUpdateOptions.Failsafe`, 30 s to 0xFFFF s, one minute by
 default) the controller verifies the NOC the node reports, has it generate
@@ -446,8 +499,8 @@ kept its previous certificate, reverted to it, has the new one in place,
 or whether that is unknown (the node then reverts when its fail-safe
 expires, unless the fail-safe was completed), and `FabricIndexOnPeer` the
 fabric index the node reported; `errors.Is` matches
-`ErrCertificateUpdateBusy` (the node's fail-safe may be in use: retry
-later) and `ErrCertificateUpdateRefused`. `ctx` bounds the waits for a
+`ErrCertificateUpdateBusy` (another commissioner may hold the node's
+fail-safe) and `ErrCertificateUpdateRefused`. `ctx` bounds the waits for a
 CASE session and the decision to recover; the commands themselves run to
 their response timeouts.
 
@@ -514,13 +567,78 @@ The commissioner checks the device's attestation against a trust store:
   test PAAs and accepts test certificates, which trusts the Matter test
   CD signer. It accepts the test devices that the reference bridge and
   chip-tool present.
-- **A nil store** checks without one, as matter.js does without its DCL
-  service.
+- **`controller.Trust(mode, opts)`** holds the roots of the snapshot embedded in
+  the module and takes what the host adds (below).
+- **`attestation.Unchecked()`** checks no chain, as matter.js does without
+  its DCL service. A nil store is refused.
 - **`dcl.OpenCertificateStore`** is the opt-in trust store from the CSA
   Distributed Compliance Ledger. Nothing in `controller/dcl` reaches the
   network unless you construct a `dcl.Client` (package `dcl`) and hand it over. The ledger
   then learns the key identifiers of the PAAs, PAIs and CD signers of the
   devices you attest; no device identity, passcode or fabric key is sent.
+  `CertificateOptions.Store` keeps its certificates between runs,
+  `CertificateOptions.CRLStore` the revocation lists it accepted (in a
+  directory with `dcl.DirectoryCRLStore`, or a store of your own behind
+  `dcl.CRLStore`). With the lists kept, a revocation survives a restart while
+  its list cannot be downloaded or an older one is served. A `Client` without
+  a `CRLStore` is refused with `controller/dcl.ErrCRLStoreRequired`; a host that keeps
+  nothing between runs passes a `dcl.MemoryCRLStore` and has this for the life
+  of the process only.
+
+### A host's own revocations and roots
+
+A host that knows more than the snapshot adds it to the
+`controller.TrustStore` that `controller.Trust` returned. That works before
+the controller is built and while it runs; the next pairing sees it.
+
+```go
+trust, err := controller.Trust(attestation.Production, controller.TrustOptions{Logger: logger})
+// …
+report, err := trust.InstallRevocationSet(data) // the script's JSON
+outcome, err := trust.AddPAA(ctx, der, false)   // false: a root for tests
+// …
+c, err := controller.New(ctx, controller.Config{DB: db, Attestation: trust})
+```
+
+- **`InstallRevocationSet`** takes the JSON that connectedhomeip's
+  `credentials/generate_revocation_set.py` writes. A device whose DAC or PAI
+  the set lists is refused (`attestation.CertificateRevoked`), with or without
+  the online ledger. A set can only add revocations. One that does not read is
+  an error that wraps `attestation.ErrInvalidRevocationSet` and names the entry,
+  and none of it is installed. The report counts the entries, their serial
+  numbers and how many of those were new.
+- **`AddPAA`** takes one Product Attestation Authority certificate in DER. The
+  last argument says what the host vouches for and has no default. `false` is a
+  root for tests: trusted in `Development`, the error finding
+  `TrustedAsTestCertificate` in `Production`, which a policy that rejects
+  refuses. `true` is a root of production: every device it attests is genuine
+  to this controller in both modes. Pass `true` only for an authority whose
+  devices you would accept without the CSA's ledger. Each such root is logged
+  as the warning `attestation.paa.production` on `TrustOptions.Logger`
+  (`slog.Default()` when nil), which names
+  a CSA test PAA as one: its private key is public. A certificate with the key
+  identifier of a root the store has and another key is refused with
+  `attestation.ErrPAAKeyMismatch`; when the store's own root does not parse, the
+  error says that instead.
+
+| Outcome of `AddPAA` | Meaning |
+| --- | --- |
+| `attestation.PAAAdded` | the store did not know the root |
+| `attestation.PAAUpgraded` | a test root, the host's or one of the CSA test PAAs, is one of production now |
+| `attestation.PAAKnown` | nothing changed: the store, its snapshot or the online ledger has the root, which keeps its certificate and its mark |
+
+Neither changes whether the store accepts test certificates; the mode decides
+that. Both live in memory, so the host adds them again at each start and
+keeps its files: removing a file removes the trust at the next start. In
+`attestation.None` both are refused with `attestation.ErrUnchecked`, as nothing
+would be checked against them. Certification Declaration signers cannot be
+added here.
+
+To test that a root of yours lets a device in, take the material of
+`fabrictest`: `Site.NewAttestationAuthority` makes a root (`PAA`), a device's
+chain and declaration under it (`Material`), and a store that also takes the
+declaration's signer (`TrustSigner`). The CSA's test material cannot show it in
+`Production`, where the test signer is a finding of its own.
 
 The snapshot also names the vendors offline: `snapshot.Vendors()` and
 `snapshot.Vendor(id)` are the ledger's vendor records it was built with, as
@@ -555,19 +673,19 @@ neither attribute is present). A violation is
 `PaiFormatInvalid` or `DacFormatInvalid`. The Certification Declaration
 must meet its CMS envelope, `format_version` 1 and a defined
 certification type (`CertificationDeclarationFormatInvalid`), and its
-signer must be a CD signer: the CSA signing keys 001–005 and the Matter
-test CD signer are built in (`attestation.KnownCDSigner`); a
+signer must be a CD signer: the CSA's five, 001–005, and the one for tests
+are built in (`attestation.KnownCDSigner`); a
 `dcl.CertificateStore` answers for a further signer only with a certificate
-the CSA "Matter Certification and Testing CA" issued, which it fetches and
+the CSA's own CA for them issued, which it fetches and
 checks (`attestation.VerifyCDSignerCertificate`), while an
 `attestation.StaticStore` answers with the CD signer keys its host put
 there, unverified. A signer neither built in nor known to the store is
-`CdSignerUnknown`. A CD signed by the test
-signer under a store that refuses test certificates is a
+`CdSignerUnknown`. The test signer's CD under a store that
+refuses test certificates is a
 `TrustedAsTestCertificate` finding, and an official CD signed by it is
 `OfficialCdSignedByTestSigner`.
 
-PQC Phase 1 — ML-DSA-44 and ML-DSA-65 keys in a PAA and a PAI, ML-DSA
+PQC — ML-DSA keys (44 or 65) in a PAA and a PAI, ML-DSA
 signatures on any attestation certificate, the DAC key on EC P-256 — is
 implemented in `controller/attestation` over the standard library's
 `crypto/mldsa`, but off, as in matter.js: an ML-DSA attestation
@@ -579,20 +697,20 @@ The policy decides what a finding does:
 
 | Policy | Effect on a finding |
 | --- | --- |
-| `attestation.Accept()` | proceeds; each finding is logged |
-| `attestation.Reject()` | rejects the commissioning |
+| `attestation.Policy{}`, the same as `Policy{On: attestation.Reject}` | rejects the commissioning |
+| `Policy{On: attestation.Accept}` | proceeds; each finding is logged |
+| `Policy{On: attestation.AcceptUnjudged}` | proceeds, with a warning per finding: matter.js's behaviour without a policy |
 | `Policy{Decide: …}` | your function decides alone |
-| zero value `Policy{}` | **proceeds**, with a warning per finding |
 
-The zero value proceeds because matter.js does the same for backward
-compatibility. Set the policy explicitly. (`controller.Pair` sets
-`attestation.Reject()` when its options leave the policy unset.)
+The zero value rejects in `controller.PairOptions` and in
+`commissioner.Options` alike. A device with a test certificate has findings, so
+a development setup states its policy.
 
 A rejection matches `commissioner.ErrAttestationRejected` through
 `errors.Is`, besides `commissioner.ErrCommissioning`, so a host tells a
 refused device from a network failure.
 
-*Source: `controller/attestation/doc.go` (package doc), `controller/attestation/store.go` (`TestStore`), `controller/attestation/profile.go`, `controller/attestation/cdsigners.go`, `controller/attestation/validate.go`, `controller/attestation/policy.go` (`Policy`), `controller/commissioner/commissioner.go` (`Context.Attestation`), `controller/dcl/doc.go` (package doc), `examples/reference-controller/cli/stack.go` (`openSnapshot`, `openTrust`, `attestationPolicy`).*
+*Source: `controller/attestation/doc.go` (package doc), `controller/attestation/store.go` (`TestStore`), `controller/attestation/truststore.go` (`TrustStore`), `controller/open.go` (`Trust`), `internal/attestcert/profile.go`, `controller/attestation/cdsigners.go`, `controller/attestation/validate.go`, `controller/attestation/policy.go` (`Policy`), `controller/commissioner/commissioner.go` (`Context.Attestation`), `controller/dcl/doc.go` (package doc), `examples/reference-controller/cli/stack.go` (`openSnapshot`, `openTrust`, `attestationPolicy`).*
 
 ## The registry and the device view
 
@@ -626,10 +744,20 @@ through the same generated code, so a value has its attribute's own type.
 It takes any `spec.Values`: a cluster of the image, or one cluster of a
 report (`Report.Values(endpoint, cluster)`).
 
+What a device sends is decoded as it is, as in matter.js: a response, an
+attribute or an event out of the model's range, or longer or shorter than the
+model allows, reaches the program. A value of another TLV type, a number
+wider than its Go field and a structure without a mandatory field do not
+decode; the raw node is there all the same. **Check a bound before you rely on
+it**, before an index or the size of a key. The nodes of `Cluster.Value`, of a
+report and of a response's `Fields` carry this with them (`spec.Received`); a
+node a program reads from bytes itself is held to the model unless it reads it
+as received (`spec.InReport.ReadElement`) or marks it the same way.
+
 The image is persisted with `controller/client/sqlstore`, so a later run
 starts from what the last one saw.
 
-*Source: `controller/client/doc.go` (package doc, The data model), `controller/client/registry.go` (`RegistryConfig`, `NewRegistry`, `Registry.Start`), `controller/client/endpoint.go` (`Endpoint`), `controller/client/cluster.go` (`Cluster`, `Cluster.Decoded`, `Cluster.Value`), `examples/reference-controller/cli/pair.go` (`printDevice`).*
+*Source: `controller/client/doc.go` (package doc, The data model), `controller/client/registry.go` (`RegistryConfig`, `NewRegistry`, `Registry.Start`), `controller/client/endpoint.go` (`Endpoint`), `controller/client/cluster.go` (`Cluster`, `Cluster.Decoded`, `Cluster.Value`), `cluster/spec/received.go` (`Received`), `examples/reference-controller/cli/pair.go` (`printDevice`).*
 
 ## Read, write, invoke, subscribe
 
@@ -644,7 +772,10 @@ doc comment names the fields a host sets.
 - **Read.** `Node.Read` applies the report to the image and returns it.
   Its paths are promoted fields (`req.Attributes = …`). Unless
   `IncludeKnownVersions` is set, the cached data versions go along
-  as filters, so the peer sends only clusters that changed.
+  as filters, so the peer sends only clusters that changed. When a
+  subscription reports an attribute while the read is under way, the image
+  keeps the reported value; the returned report has the answer as the device
+  sent it.
 - **Write.** `Node.Write` takes `client.WriteRequest`s, each a path and a
   value. The value is a generated struct or request, a `spec.List`, or a
   scalar `spec.Value` (`spec.Int16(2250)`, `spec.Uint8(20)`,
@@ -652,13 +783,15 @@ doc comment names the fields a host sets.
   attribute, `spec.NullOf[uint16]()`.
   `DataVersion` makes a write conditional. The write goes to the peer
   only, and the image follows when the peer reports the new value. A write
-  that does not fit one message goes in chunks, each answered by its own
+  too long for one message goes in chunks, each answered by its own
   WriteResponse, the statuses concatenated; a timed write must fit one.
+  An entry of a fabric-scoped list goes without its `FabricIndex`, whatever
+  the value holds: the device puts it on the fabric of the session.
   A fabric-scoped list (ACL, Binding, GroupKeyMap) is changed with
   `client.UpdateFabricScopedList(ctx, n, path, update)`: it reads the
   fabric's entries in their generated type, hands them to `update` and
-  writes the result back without any `FabricIndex`, which the device
-  fills in. The device replaces only this fabric's entries, so the list
+  writes the result back. An entry the device reports without its
+  `FabricIndex` ends the call with nothing written. The device replaces only this fabric's entries, so the list
   `update` returns is the fabric's whole list — for the ACL it keeps the
   administrator's entry. Read and write are two interactions, not one.
 - **Invoke.** `Node.Invoke` takes the endpoint and the request: the
@@ -675,7 +808,8 @@ doc comment names the fields a host sets.
   `Updated` sees it. `Updated` runs on the goroutine that reads the report,
   inside the report's exchange, so keep it short. The reference controller
   hands each report to a channel. `Sustain` re-establishes a subscription
-  that was lost. `Subscription.Close` ends it, and so do the node's
+  that was lost (`&client.SustainOptions{}`; its fields set the retries and
+  hooks). `Subscription.Close` ends it, and so do the node's
   `Close` and `Disable`; `Done` is closed then. A subscription given up
   while the peer primes it is answered `INVALID_SUBSCRIPTION`, so the
   device keeps none for it.
@@ -758,7 +892,26 @@ that does not fit is `client.ErrJSONValue`. Every cluster of the Matter
 1.6.1 model has a definition, AccessControl, OperationalCredentials and
 GroupKeyManagement included (their servers are hand-written; their
 packages carry the definition and the typed state only), so an ACL entry
-or a fabric list reads and writes typed. The JSON is written as
+or a fabric list reads and writes typed. A cluster outside the model is
+untyped until the program registers a definition, a `*spec.Cluster`. That is
+one call before `controller.New`:
+
+```go
+import "thingfabric.dev/go-fabric/cluster/custom/unittesting"
+
+spec.Register(unittesting.Definition) // chip's cluster for tests, 0xFFF1FC05
+```
+
+The module has no definition of a vendor's cluster. A program brings those its
+devices need, and `spec.RegisterExtension` takes what a vendor adds to a
+standard cluster. [Custom clusters](../reference/custom-clusters.md) says how
+to generate them from a snapshot, and where to find some that exist.
+
+Importing the package registers nothing, since the registry is the
+process's: a server of that id in the same program is decoded by the
+definition too, and a second definition of one id panics.
+
+The JSON is written as
 JavaScript's `JSON.stringify` writes it: `<`, `>` and `&` are not escaped,
 and there is no trailing newline.
 
@@ -829,11 +982,11 @@ terms the host shows. A host shows the terms and pairs again
 with the acknowledgement:
 
 ```go
-_, err := c.Pair(ctx, code, controller.PairOptions{})
+_, err := c.Pair(ctx, controller.ByCode(code), controller.PairOptions{})
 var terms *commissioner.TermsRequiredError
 if errors.As(err, &terms) {
 	// show the vendor's terms of version terms.Version, then
-	_, err = c.Pair(ctx, code, controller.PairOptions{
+	_, err = c.Pair(ctx, controller.ByCode(code), controller.PairOptions{
 		TermsAndConditions: &commissioner.TermsAndConditionsAcknowledgement{Version: terms.Version, Acknowledgements: accepted},
 	})
 }
@@ -992,6 +1145,18 @@ as `UpdateConsentChanged`. `Controller.Erase` removes them with the rest
 of the database. A node commissioned again is a new peer and gets no
 consent of the old one.
 
+The stored consents count once the controller has read them and written them
+back: a database that takes no write could not take a withdrawal either. When
+the database fails, observers get `UpdateConsentStoreFailed` once, and
+`UpdateConsentStoreWorks` when it took everything again. The manager tries with
+its next change, by itself after a minute and then less and less often, and a last
+time when the controller closes. `RemoveConsent` returns an error that wraps
+`softwareupdate.ErrConsentNotStored` when the consent is removed but the
+database may still hold it. One case is left to the host: if the controller ends
+before `UpdateConsentStoreWorks` and its database works again at the next start,
+the withdrawn consent is given again. Remove it again then, or call
+`Controller.Erase`.
+
 `AvailableUpdates` lists, per node, the update a check found
 (`softwareupdate.AvailableUpdate`): its details, the version the node ran
 when it was found, `CheckedAt`, and the last failed check of the node's
@@ -1032,7 +1197,9 @@ found an update for), `UpdateQueued` (an update entered the queue),
 not again for a retry), `UpdateStatus` (each status the provider
 reports, with the attempt's version), `UpdateTransferProgress` (the
 download moved) and `UpdateWithdrawn` (an update `AvailableUpdates` listed
-is no longer available) are this module's own. `UpdateTransferProgress` carries
+is no longer available) `UpdateConsentStoreFailed` and
+`UpdateConsentStoreWorks` (the consents could not be read or stored, and can be
+again) are this module's own. `UpdateTransferProgress` carries
 `Transferred` and `Length` (nil while unknown), the values `QueuedUpdates`
 reports as `BDXTransferred` and `BDXDataLength`, so a progress bar needs no
 polling. It is throttled to one event a second per update on the
@@ -1051,8 +1218,8 @@ idempotent. The controller's diagnostic trace observes first.
 The queue follows matter.js's phases: an update is queued, announcing,
 announced or in progress; a failed update stays queued. An announcement the node does not answer is aborted
 after 15 minutes, and a failed one is retried by the queue run every five
-minutes. A failed update keeps its consent and its queue entry for 24
-hours and is not announced again; `QueuedUpdates` does not list it, and
+minutes. For 24 hours after a failure the consent and the
+queue entry stay, without another announcement; `QueuedUpdates` does not list it, and
 `UpdateFailed` is reported once per consent. After the 24 hours, or when
 the node is deleted, the update ends without an event. `AddUpdateConsent`
 and `ForceUpdate` answer `ErrNoNode` (an `ErrNotApplicable`) for an
@@ -1144,6 +1311,51 @@ record — may come over `http:` from any address and needs no checksum.
 
 *Source: `dcl/ota.go` (`OTAVersions.Download`, `OTAVersions.DownloadHostURL`), `dcl/client.go` (`Client.AllowPrivateDestinations`, `newGuardedClient`), `controller/softwareupdate/images.go` (`Images.DownloadUpdate`, `Images.UpdateInfoFromURL`, `ImagesConfig.AllowUnverifiedLedgerImages`).*
 
+### Time
+
+`Config.Time` lets the controller give its nodes the host's time:
+
+```go
+berlin, err := time.LoadLocation("Europe/Berlin")
+// …
+cfg.Time = &controller.TimeConfig{
+	Source:  controller.TimeSource{Location: berlin, Floor: buildTime},
+	Service: true,
+}
+```
+
+- **At commissioning**, step 8.2: a device with the TimeSynchronization
+  cluster gets SetUTCTime and, when it takes a time zone, SetTimeZone and
+  SetDSTOffset, before it has to check a certificate. Whatever it makes
+  of them, the commissioning goes on; the step takes ten seconds at the
+  most.
+- **On request**: `Controller.Time().Sync(ctx, node)`. A node that keeps a
+  time of its own answers with `Declined`, which is no error. Call it for
+  every node after the host's clock was set anew: the service does not
+  notice the step.
+- **As a service**, with `Service`: a first round a few minutes after the
+  start, then daily and a minute after the zone changes its offset; a node
+  that connects, at most once a day; a node that reports a time failure,
+  at most once a minute. It serves the nodes with an automatic
+  subscription. A long-idle-time node gets the time when it wakes. Nodes
+  that connect at the same time are served at the same time; only a round
+  spaces them.
+
+**The host vouches for its clock.** A node takes the time as given and
+judges certificates, schedules and time-bound access by it. The controller
+sends nothing while the clock reads a time before `Floor` or before the
+start of the fabric's root certificate, but it cannot notice a clock that
+runs ahead. Set `Config.Time` where a time service sets the clock.
+
+**`Location` replaces the zone the node has**, another administrator's
+too, and an unattested device learns its name at commissioning. Without one
+no zone is sent.
+
+Without `Config.Time` the controller sends no time, but for the one a
+camera needs before a session ([Camera](../guides/camera.md)).
+
+*Source: `controller/time.go`, `controller/timesync`, `controller/commissioner/synctime.go`.*
+
 ### TCP
 
 `controller.Config.TCP` turns the TCP initiator on (`Outgoing`) and a TCP
@@ -1158,6 +1370,37 @@ listener holds in all (zero is 256; a negative value is
 `ErrConfiguration`): at the bound a new connection takes the place of the
 held one idle longest past the 5-minute grace, or is closed
 ([Limits](../guides/limits.md#transport-and-reliability)).
+
+### Network interfaces
+
+`Config.Interfaces: []string{"eth0"}` holds a controller on a host with
+several networks to the named ones. What is held:
+
+- the DNS-SD questions, which go out on each named interface; an answer that
+  arrived on another one is dropped,
+- group messages, sent on each named interface,
+- the controller's own DNS-SD announcements,
+- IPv6 link-local addresses: one of another interface is not dialled, whether
+  it was discovered, stored from an earlier session, or reported by the
+  device. `Pair` and `PingAddress` refuse such an address when it is all they
+  are given.
+
+What is not: any other address (IPv4, global and unique local IPv6) is reached
+over whichever interface the host's routing table chooses, and a device that
+opens a session itself is answered where it came from. `Listen` takes a host
+address for the socket. A `Names`, `Listener`, `Advertiser` or `GroupTransport`
+the host passes in is the host's to hold: `discovery.OpenOn(names, log)` and
+`udp.Config.Interfaces` do it for the first two.
+
+`New` fails with `ErrConfiguration` when the host has no interface of a name,
+before a socket is opened. An interface that exists but is down, or has no
+address yet, is accepted and joined within a minute of coming up. This is
+stricter than a node's `MDNSResponder.Interfaces`, which waits for an unknown
+name: there nothing is announced until the interface appears, here a misspelt
+name would look like a home without devices. A container bridge is used when it
+is named; no default filter applies.
+
+*Source: `controller/controller.go` (`Config.Interfaces`), `mdns/query_conn_named.go`, `client/peer/candidates.go` (`Dialable`), `transport/udp/multicast.go`.*
 
 ### Network profiles
 
@@ -1242,13 +1485,14 @@ line. The commissioner provisions the dataset as bytes
 
 `Controller.Links()` is the link operation (`controller/link`): a unicast
 Binding on a source endpoint together with the Operate grant on the target
-node it needs. `Read` reads the source's Binding lists and the targets'
-ACLs with their limits, `link.PlanLinks` and `link.PlanRemoval` plan without
-touching the network, `link.Evaluate` reports each link covered, missing or
-orphaned, and `Apply` and `Remove` write the grants before the Binding (the
-reverse on removal), rolling back a failed Binding write. The
-[linking guide](../guides/linking.md) describes the rules; `bind` in the
-reference controller uses it.
+node it needs. `Read` reads the nodes' Binding lists and ACLs with their
+limits, `Image` takes them from the controller's images without a request;
+`link.PlanLinks` and `link.PlanRemoval` plan without touching the network,
+`link.Evaluate` reports each link and each grant nothing needs, and `Apply`
+and `Remove` write the grants before the Binding (the reverse on removal),
+rolling back a failed Binding write. The
+[linking guide](../guides/linking.md) describes the rules; `bind`, `unbind`
+and `links` in the reference controller use it.
 
 ### Diagnostics
 
@@ -1266,11 +1510,49 @@ describes each.
 
 *Source: `controller/controller.go`, `controller/code.go`, `controller/client/window.go`, `controller/client/interact.go`, `controller/client/label.go`, `controller/commissioner/fabric.go`, `client/interaction/invoke_batch.go`, `controller/facade_test.go`, `controller/links.go`, `controller/diagnostics.go`, `controller/metrics.go`.*
 
+### Groups
+
+The controller sends group messages under its own identity, the fabric's root
+node id. `Controller.Groups()` holds what it needs for that, per group:
+
+```go
+g := c.Groups()
+err := g.Set(ctx, controller.Group{
+	ID:            0x0101,
+	KeySet:        controller.GroupKeySet{GroupKeySetID: 5, EpochKey0: key, EpochStart0: start},
+	AddressPolicy: controller.GroupAddressIANA, // the zero value is the group's own address
+})
+// …
+err = g.Invoke(ctx, 0x0101, onoff.ToggleRequest{}, controller.GroupRequestOptions{})
+```
+
+- `Set` keeps the key set and the address policy in the controller's database,
+  in place of what the group had, and the next request uses both. It writes
+  nothing to a node: the caller writes the same key set to the members and joins
+  them to the group (GroupKeyManagement with Groups, or Groupcast).
+- `AddressPolicy` has to be the members': `GroupAddressIANA` (FF05::FA) for
+  those that joined through Groupcast with the IanaAddr policy,
+  `GroupAddressPerGroup` for all others. With the other one the message leaves
+  and nobody receives it, and no error says so.
+- `Remove` forgets a group, and its key set unless another group names it;
+  `List` is what the controller holds, keys included.
+- `Invoke` and `Write` send once. No member answers a group message, so a nil
+  error means that it left. `Groups().Set` refuses a key set its members would
+  refuse, with `ErrGroupKeySet`. `ErrGroupNoKey`, `ErrGroupKeyNotStarted`,
+  `ErrGroupInvalidOperation` and `ErrGroupNoInterface` say why it did not.
+- A request, and `List`, made while `Set` or `Remove` runs waits for it, and a
+  change waits for the requests in flight; each wait ends with the caller's
+  context. A change that has begun is finished, but the database has 10 seconds
+  for it and 10 for the clean-up after it. `Set` may
+  be called again after an error.
+- `Groups()` is never nil. Once the controller's `Close` has begun, its methods
+  answer `controller.ErrClosed`.
+
+*Source: `controller/groups.go`, `controller/groupgate.go`, `controller/groups_test.go`, `controller/groups_wait_test.go`, `controller/groups_closed_test.go`.*
+
 ## What is not here yet
 
 BLE on macOS and Windows (ADR 0024 decision 6) is outside the current
-stages. Group messages and OTA images come from the controller's own
-identity (`Controller.Groups`, `Controller.SetGroupKey`, `Config.OTA`); the
-reference controller's `group` and `ota` commands use them.
+stages.
 
 *Source: `controller/ota.go`, `controller/tcp.go`, `controller/advertise.go`, `controller/softwareupdate`, `controller/ota_provider.go`, `controller/groups.go`, `controller/serve.go`, `client/peer/network.go`, `controller/client/complete.go`, `examples/reference-controller/README.md` (The controller's own identity).*

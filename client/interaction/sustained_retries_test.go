@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/client/interaction"
+	"thingfabric.dev/go-fabric/clock"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/im"
 )
@@ -18,7 +19,7 @@ import (
 // request sets Retries retries on that schedule — the refused attempts of
 // an establishment (2 s, then 6 s with a backoff of 3) and the pause
 // before replacing a short-lived subscription (2 s) — not on
-// the default schedule (review II, R3-api-3580, owner decision 562).
+// the default schedule.
 func TestSustainedRetriesPerSubscription(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -27,10 +28,11 @@ func TestSustainedRetriesPerSubscription(t *testing.T) {
 		c := interaction.Bind(interaction.SessionProvider(s.mgr, s.session), interaction.Config{Subscriptions: reg, Clock: s.clock, Rand: func() float64 { return 0 }})
 		active := make(chan bool, 8)
 		sub, err := c.Subscribe(context.Background(), interaction.SubscribeRequest{
-			Attributes:    []im.ConcreteAttributePath{onOff},
-			Sustain:       true,
-			Retries:       interaction.RetrySchedule{InitialInterval: 2 * time.Second, BackoffFactor: 3},
-			ActiveChanged: func(_ context.Context, a bool) { active <- a },
+			Attributes: []im.ConcreteAttributePath{onOff},
+			Sustain: &interaction.SustainOptions{
+				Retries:       clock.RetrySchedule{InitialInterval: 2 * time.Second, BackoffFactor: 3},
+				ActiveChanged: func(_ context.Context, a bool) { active <- a },
+			},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -63,8 +65,7 @@ func TestSustainedRetriesPerSubscription(t *testing.T) {
 // TestSustainedRetriesMergeOverTheDefault: a request that sets only the
 // initial interval keeps the default schedule's quarter of jitter — the
 // first refused attempt waits 2 s + floor(0.25 × 2000 × 0.5) ms — as
-// matter.js merges RetrySchedule.Configuration field by field (review II,
-// R3-api-3580, owner decision 566).
+// matter.js merges RetrySchedule.Configuration field by field.
 func TestSustainedRetriesMergeOverTheDefault(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -73,8 +74,9 @@ func TestSustainedRetriesMergeOverTheDefault(t *testing.T) {
 		c := interaction.Bind(interaction.SessionProvider(s.mgr, s.session), interaction.Config{Subscriptions: reg, Clock: s.clock, Rand: func() float64 { return 0.5 }})
 		sub, err := c.Subscribe(context.Background(), interaction.SubscribeRequest{
 			Attributes: []im.ConcreteAttributePath{onOff},
-			Sustain:    true,
-			Retries:    interaction.RetrySchedule{InitialInterval: 2 * time.Second},
+			Sustain: &interaction.SustainOptions{
+				Retries: clock.RetrySchedule{InitialInterval: 2 * time.Second},
+			},
 		})
 		if err != nil {
 			t.Fatal(err)

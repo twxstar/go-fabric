@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagrecord
 
@@ -16,10 +16,9 @@ import (
 )
 
 // The probes both roles' reachability recorders run on demand
-// (notes/reads/2026-12-14-fact-reachability-report.md §4: the host's
-// IPv6 addresses, a route check per address and the clock are the
-// module's own — neither reference reads the routing table or the clock
-// for this). Each returns a [diagreport.Finding].
+// (the host's IPv6 addresses, a route check per address and the clock
+// are the module's own — neither reference reads the routing table or
+// the clock for this). Each returns a [diagreport.Finding].
 
 // finding is a failed probe's finding with code's diagnosis.
 func finding(probe string, code diagreport.Code, evidence ...string) diagreport.Finding {
@@ -67,7 +66,7 @@ var clockFloor = time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 // [diagreport.CodeClockImplausible]: a finding, not a diagnosis. A wrong
 // host clock never makes matter.js — or this module, mirrored — reject a
 // peer; a connectedhomeip peer rejects our NOC only when our CA issued it
-// with a notBefore in that peer's future (fact note §7.3).
+// with a notBefore in that peer's future.
 func ClockFinding(now time.Time) diagreport.Finding {
 	if now.Before(clockFloor) {
 		return finding(diagreport.ProbeClock, diagreport.CodeClockImplausible,
@@ -78,7 +77,7 @@ func ClockFinding(now time.Time) diagreport.Finding {
 
 // QueriesFinding is the device side's statement on DNS-SD queries: a
 // responder of the node's own sees them; a host's advertiser in front of
-// it does not, and the report says so (fact note §7.5).
+// it does not, and the report says so.
 func QueriesFinding(observable bool) diagreport.Finding {
 	if observable {
 		return diagreport.Finding{Probe: diagreport.ProbeQueries, OK: true}
@@ -93,7 +92,7 @@ const routeProbeTimeout = time.Second
 // RouteFinding checks that the host has a route to each address: a UDP
 // socket connected to it makes the kernel look the route up without a
 // packet sent. A refusal for no route ("network is unreachable", "no route
-// to host", matter.js PeerConnection.ts:767-771 at effbe2151 reads the same
+// to host", matter.js PeerConnection.ts:767-771 at 2fc8945be reads the same
 // kernel errors on a send) is [diagreport.CodeIPv6RouteMissing]; any
 // other error says nothing about routing and passes.
 func RouteFinding(ctx context.Context, addrs []netip.AddrPort) diagreport.Finding {

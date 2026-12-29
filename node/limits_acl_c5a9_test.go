@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -13,12 +13,12 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// TestAccessControlLimitsJudgedOnce (review II, R4-api-4157, #595 call
-// site): the node hands its access-control limits to the AccessControl
-// constructor, which judges them; Config.Validate judges them first with
-// the same bounds, so every limit Validate admits — the floors and the
-// ceiling — builds, and one outside them fails New with ErrInvalidConfig
-// naming the field before the constructor runs.
+// TestAccessControlLimitsJudgedOnce (#595 call site): the node hands its
+// access-control limits to the AccessControl constructor, which judges
+// them; Config.Validate judges them first with the same bounds, so every
+// limit Validate admits — the floors and the ceiling — builds, and one
+// outside them fails New with ErrInvalidConfig naming the field before
+// the constructor runs.
 func TestAccessControlLimitsJudgedOnce(t *testing.T) {
 	t.Parallel()
 	for _, l := range []node.Limits{

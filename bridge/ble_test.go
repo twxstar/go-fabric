@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -22,11 +22,11 @@ import (
 	"thingfabric.dev/go-fabric/transport/btp"
 )
 
-// bleAdvert is the harness's basic commissioning window.
+// bleWindow is the harness's basic commissioning window.
 var bleWindow = CommissioningAdvertisement{Discriminator: 3840, VendorID: 0xFFF1, ProductID: 0x8001, CommissioningMode: 1}
 
 // newBLEHarness is the connection harness with an in-memory BLE radio as
-// Config.BLE, on clk (nil: the system clock), on the radio for bleWindow.
+// Config.GATT, on clk (nil: the system clock), on the radio for bleWindow.
 func newBLEHarness(t *testing.T, clk clock.Clock) (*tcpHarness, *bletest.Peripheral) {
 	t.Helper()
 	p := &bletest.Peripheral{Address: "C0:FF:EE:00:00:01", Discriminator: 3840, VendorID: 0xFFF1, ProductID: 0x8001}
@@ -41,7 +41,7 @@ func newBLEHarness(t *testing.T, clk clock.Clock) (*tcpHarness, *bletest.Periphe
 // bleCentral is a central's BTP session to the harness's radio, driven by
 // hand: the handshake request on C1, the response as the first C2
 // indication (BtpSessionHandler.createAsCentral's side of
-// BlenoBleServer.ts:288-323).
+// BlenoBleServer.ts:301-347).
 type bleCentral struct {
 	conn    ble.Connection
 	s       *btp.Session
@@ -115,7 +115,7 @@ func (c *bleCentral) disconnected() bool {
 
 // TestBLERequestRepliedWithoutMRP: a request over the BTP session of the
 // bridge's radio is answered on it without MRP — the session is reliable
-// (matter.js Ble.ts:38, Session.ts:368-370) — and the session is bound
+// (matter.js Ble.ts:46, Session.ts:368-370) — and the session is bound
 // to the connection.
 func TestBLERequestRepliedWithoutMRP(t *testing.T) {
 	t.Parallel()
@@ -145,7 +145,8 @@ func TestBLERequestRepliedWithoutMRP(t *testing.T) {
 		}
 
 		// The last session's close leaves a BLE connection standing: matter.js
-		// closes only a TCP channel then (ExchangeManager.ts:770-775).
+		// closes only a TCP channel then (#closeTcpChannelIfLastSession behind
+		// the ChannelType.TCP check, ExchangeManager.ts:779-784 at 2fc8945be).
 		// The close of the last session's route is synchronous
 		// (unbindSessionRoute → closeConnRoute).
 		h.bridge.SessionClosed(harnessLocalSessionID)
@@ -156,8 +157,10 @@ func TestBLERequestRepliedWithoutMRP(t *testing.T) {
 }
 
 // TestBLEDisconnectEvictsSessions: a lost BLE connection closes every
-// session bound to it (matter.js Ble.ts:17-22, BleChannelClosedError), and
-// the next central is served.
+// session bound to it, and the next central is served. On the commissioner's
+// side matter.js force-closes the PASE session of a lost BLE channel
+// (initiateForceClose with BleChannelClosedError,
+// ControllerCommissioner.ts:554-559 at 2fc8945be).
 func TestBLEDisconnectEvictsSessions(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -185,8 +188,9 @@ func TestBLEDisconnectEvictsSessions(t *testing.T) {
 }
 
 // TestBLEOneCentralAtATime: a second central that connects while one is
-// served is disconnected (matter.js's peripheral serves a single
-// connection, BlenoBleServer.ts:129-133); the first stays.
+// served is disconnected; the first stays. matter.js's peripheral serves
+// one session as well ("Cannot handle two sessions!",
+// BlenoBleServer.ts:305-309 at 2fc8945be).
 func TestBLEOneCentralAtATime(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -211,6 +215,31 @@ func TestBLEOneCentralAtATime(t *testing.T) {
 			t.Fatal(err)
 		}
 		if proto := h.open(bleReply(t, first.replies)); proto.ExchangeID != 0x312 {
+			t.Fatalf("reply on exchange 0x%X", proto.ExchangeID)
+		}
+	})
+}
+
+// goneCentral is a central that disconnected.
+type goneCentral struct{ contract.BLEConnection }
+
+// TestBLECentralAfterOneThatLeft: a central that connects right after the
+// one before it disconnected is served, also before the bridge's watch of
+// that one has run.
+func TestBLECentralAfterOneThatLeft(t *testing.T) {
+	t.Parallel()
+	inBubble(t, func(t *testing.T) {
+		h, p := newBLEHarness(t, nil)
+		gone := make(chan struct{})
+		close(gone)
+		h.bridge.ble.mu.Lock()
+		h.bridge.ble.central, h.bridge.ble.centralGone = goneCentral{}, gone
+		h.bridge.ble.mu.Unlock()
+		c := dialRadio(t, p)
+		if err := c.s.Send(h.sealedInvoke(0x312)); err != nil {
+			t.Fatal(err)
+		}
+		if proto := h.open(bleReply(t, c.replies)); proto.ExchangeID != 0x312 {
 			t.Fatalf("reply on exchange 0x%X", proto.ExchangeID)
 		}
 	})
@@ -369,9 +398,10 @@ func TestStartBLENewWindowRestartsSchedule(t *testing.T) {
 	})
 }
 
-// TestWithdrawBLE: the window's end stops only the advertisement
-// (BleAdvertisement.ts:69-71); the service and the central stay, and the
-// next StartBLE advertises again on the same service.
+// TestWithdrawBLE: the window's end stops the advertisement, as matter.js's
+// run ends with stopAdvertising (BleAdvertisement.ts:69-71); the service and
+// a central with a secure session stay, and the next StartBLE advertises
+// again on the same service.
 func TestWithdrawBLE(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -571,8 +601,8 @@ func TestStopBLEWithIndicationPending(t *testing.T) {
 // connection — one that never completed PASE — so it does not hold the
 // bridge's one BLE slot into the next window. connectedhomeip closes
 // every BLE connection when the window closes while it still listens for
-// PASE (src/app/server/CommissioningWindowManager.cpp:431-438 at
-// 6170af84) (review II, R2-P3-ble-05).
+// PASE (src/app/server/CommissioningWindowManager.cpp:475-481 at
+// 043d5633).
 func TestWithdrawBLEDisconnectsCentralWithoutSecureSession(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -612,8 +642,7 @@ func TestWithdrawBLEDisconnectsCentralWithoutSecureSession(t *testing.T) {
 // completed the BTP handshake — whether or not a window is open — and has
 // neither a secure session nor a PASE handshake in flight on its
 // connection btp.ConnRspTimeout later is disconnected, so it does not hold
-// the one BLE place; one whose connection carries a secure session stays
-// (review II, R2-P3-dr-net-03).
+// the one BLE place; one whose connection carries a secure session stays.
 func TestBLECentralWithoutPASEIsDroppedAfterTheHandshakeBound(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -679,8 +708,7 @@ func advanceBy(clk *clocktest.Fake, d time.Duration) {
 
 // TestBLECentralKeepsItsPlaceWhilePASERuns: a PASE handshake in flight on
 // the central's connection keeps it connected past the bound; once the
-// handshake is gone without a secure session, the next bound drops it
-// (review II, R2-P3-dr-net-03).
+// handshake is gone without a secure session, the next bound drops it.
 func TestBLECentralKeepsItsPlaceWhilePASERuns(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -721,7 +749,7 @@ func TestBLECentralKeepsItsPlaceWhilePASERuns(t *testing.T) {
 // TestBLECentralWithAnAbandonedPASEGivesUpItsPlace: a PASE hold older than
 // pasePairingTimeout — the handshake begun and never continued — is no
 // handshake in flight: the central gives up the BLE place at the first
-// bound after it (review II, R2-P3-rr-dev-02).
+// bound after it.
 func TestBLECentralWithAnAbandonedPASEGivesUpItsPlace(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

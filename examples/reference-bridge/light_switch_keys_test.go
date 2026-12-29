@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
@@ -21,9 +21,9 @@ import (
 	"thingfabric.dev/go-fabric/im"
 )
 
-// TestLightSwitchEntryKeys: a binding entry's key names every field that
-// makes it a distinct target, an absent field as "" (entryKey,
-// LightSwitchTestInstance.ts:65-68 at effbe2151).
+// TestLightSwitchEntryKeys: all five fields of a binding entry are in its key,
+// a missing one as "" (entryKey, LightSwitchTestInstance.ts:65-68 at
+// 2fc8945be).
 func TestLightSwitchEntryKeys(t *testing.T) {
 	t.Parallel()
 	node, ep, cl := datatype.NodeID(5), datatype.EndpointNumber(0), datatype.ClusterID(6)
@@ -78,7 +78,7 @@ func TestLightSwitchSendRefusals(t *testing.T) {
 	if !ok {
 		t.Fatal("the switch serves no Binding")
 	}
-	b.SetFabricSource(endpointtest.EveryFabric) // the node hands the store's list (decision 158)
+	b.SetFabricSource(endpointtest.EveryFabric) // the node hands the store's list
 	fabricCtx := contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, FabricFiltered: true})
 	entry := bindingdef.TargetStruct{Node: new(datatype.NodeID(0x99)), Endpoint: new(datatype.EndpointNumber(1)), FabricIndex: 1}
 	if _, err := b.MatterWrite(im.WithListAppendWrite(fabricCtx), bindingdef.AttrBinding, []bindingdef.TargetStruct{entry}); err != nil {

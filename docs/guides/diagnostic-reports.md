@@ -11,15 +11,14 @@ its pairings, and a node those of being commissioned.
 
 ## What the controller records
 
-Every `Controller.Pair` and `Controller.PairDiscovered` that gets as far
-as its first step leaves one report of kind `pairing`. An entry that
+Every `Controller.Pair` that gets as far as its first step leaves one report of kind `pairing`. An entry that
 refuses its arguments before any step (a malformed code,
 `ErrConfiguration`) leaves none.
 
 | Section | Content |
 | --- | --- |
 | Head | id, kind, role (`controller`), start, end, outcome, module version, Go version, OS/arch |
-| `pairing.input` | the entry, the code's kind, discriminator, VID/PID and discovery capabilities, the transport, the network (Wi-Fi SSID, Thread channel and active timestamp), the bounds — never the passcode or the code itself |
+| `pairing.input` | the entry (`pair` by code, `pair-passcode` by identifier and passcode, `pair-discovered`), the code's kind, discriminator, VID/PID and discovery capabilities or the identifier's kind and value (an instance id is hashed in the public variant), the transport, the network (Wi-Fi SSID, Thread channel and active timestamp), the bounds — never the passcode or the code itself |
 | `environment` | the interfaces with their address classes, whether one carries IPv6 with multicast, the DNS-SD stack, BLE, the clock, the host name |
 | `pairing.discovery` | every candidate tried (transport, instance, host, addresses, CM, TXT), its result and error, the winner |
 | `steps` | the commissioning steps under matter.js's names plus Discovery 2.1, PASE 2.2 and Subscribe 21.1: start, duration, result, typed error (error classes, Secure Channel status, IM and cluster status, GeneralCommissioning code, terms version, attestation check) and the step's data (NetworkingStatus and error value, scan result and its comparison with the Thread dataset by Extended PAN ID and channel, NOC status, fabric counts, attestation verdict with DAC/PAI, the reconnect probe as a sentence and as data) |
@@ -35,7 +34,7 @@ newest 20 reports per kind in its store, so they survive a restart; a
 successful attempt is kept compact, without messages and log.
 
 ```go
-n, err := c.Pair(ctx, code, controller.PairOptions{})
+n, err := c.Pair(ctx, controller.ByCode(code), controller.PairOptions{})
 if id, ok := diagreport.ReportID(err); ok {
 	r, _ := c.DiagnosticReport(id)
 	fmt.Println(r.Diagnosis.Code, r.Diagnosis.Summary)
@@ -72,7 +71,7 @@ its own.
 
 | Section | Content |
 | --- | --- |
-| `commissionee.window` | basic or enhanced, opened and closed, **why it closed** (`timeout`, `commissioned`, `failed-attempts`, `revoked`, `replaced`, `host-closed`, `blocked`, `open-failed`, `shutdown`), the timeout, the transports (IP, BLE), the administrator that opened it, the failed attempts it counted; an enhanced window's discriminator — never its verifier, salt or iterations |
+| `commissionee.window` | basic or enhanced, opened and closed, **why it closed** (`timeout`, `commissioned`, `failed-attempts`, `revoked`, `replaced`, `host-closed`, `blocked`, `shutdown`), the timeout, the transports (IP, BLE), the administrator that opened it, the failed attempts it counted; an enhanced window's discriminator — never its verifier, salt or iterations |
 | `commissionee.advertisement` | the commissionable record (instance, CM, discriminator, VID/PID) and whether the window was on BLE; the public variant drops the discriminator |
 | `commissionee.attempts` | each PASE attempt: transport, peer, the last message each way, the result and its sub-signal (`peer-rejected-confirmation`, `confirmation-mismatch`, `peer-cancelled`, `timer`, `malformed`, `no-request`, a refusal's reason), the peer's StatusReport, and how a fail-safe it armed ended |
 | `commissionee.fail_safe` | every arm and extension (on PASE or by ArmFailSafe, the seconds) and the end **with its cause**: `timer-expired`, `max-cumulative`, `disarmed` (ArmFailSafe 0), `revoked`, `session-closed` (the peer closed the PASE session), `shutdown`, `restart`, `fabric-removed`, `commissioned`; at an end that was not a timer's, both timers' rest |
@@ -541,7 +540,7 @@ c.AddDiagnosticSection(diagreport.KindCamera, func(_ context.Context, r *diagrep
 | `camera-stream-unsupported` | the camera cannot serve the codec, bounds, feature or offer |
 | `camera-out-of-resources` | no capacity: exhausted, RESOURCE_EXHAUSTED, or an end with reason OutOfResources |
 | `camera-signalling-timeout` | the offer or answer did not come within 5 s |
-| `camera-signal-refused` | this controller refused a signal for a session it does not hold |
+| `camera-signal-refused` | this controller refused a signal, its session being unknown here |
 | `camera-ice-failed` | the camera ended with reason IceFailed or IceTimeout, or the host reports ICE failed |
 | `camera-no-media` | the host reports the connection up and no media |
 | `camera-session-dropped` | the session left the camera's CurrentSessions without an end |

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Package spectest holds the parity assertions every generated cluster
 // definition, and every server built on one, is checked with: the
@@ -62,11 +62,40 @@ var qualities = []struct {
 // CheckDefinition holds def against the snapshot entry of its cluster:
 // identity, revision and base, every feature's bit, title and conformance,
 // and every attribute's, command's and event's id, name, conformance,
-// access, quality, priority and response — and no element either side
+// access, quality, constraint, priority and response — and no element either side
 // lacks.
 func CheckDefinition(tb testing.TB, def *spec.Cluster) {
 	tb.Helper()
-	js := paritytest.ClusterSnapshot(tb, def.ID)
+	checkDefinition(tb, def, paritytest.ClusterSnapshot(tb, def.ID))
+}
+
+// CheckCustomDefinition is [CheckDefinition] for a cluster outside the Matter
+// model, against its entry in the snapshot file a host generated it from
+// (docs/reference/custom-clusters.md); the path is relative to the directory of
+// the test's package. A revision or a priority the entry does not state is to
+// be unstated in def as well.
+func CheckCustomDefinition(tb testing.TB, snapshot string, def *spec.Cluster) {
+	tb.Helper()
+	checkDefinition(tb, def, paritytest.CustomClusterSnapshot(tb, snapshot, def.ID))
+}
+
+// CheckCustomExtension is [CheckCustomDefinition] for what a vendor adds to a
+// standard cluster: the elements of ext against the entry of the snapshot's
+// "extensions", and none of them one of the standard cluster's in the matter.js
+// snapshot.
+func CheckCustomExtension(tb testing.TB, snapshot string, ext *spec.Extension) {
+	tb.Helper()
+	def := &spec.Cluster{ID: ext.Cluster, Name: ext.Name, Attributes: ext.Attributes, Commands: ext.Commands}
+	checkDefinition(tb, def, paritytest.CustomExtensionSnapshot(tb, snapshot, ext.Cluster))
+	for _, a := range paritytest.ClusterSnapshot(tb, ext.Cluster).Attributes {
+		if ext.Attribute(datatype.AttributeID(a.ID)) != nil {
+			tb.Errorf("%s: the standard cluster has the attribute 0x%04X", ext.Name, a.ID)
+		}
+	}
+}
+
+func checkDefinition(tb testing.TB, def *spec.Cluster, js *paritytest.Cluster) {
+	tb.Helper()
 	if def.Name != js.Name || def.Revision != js.Revision || def.Base != js.Base {
 		tb.Errorf("%s: identity %s rev %d base %q, snapshot %s rev %d base %q",
 			def.Name, def.Name, def.Revision, def.Base, js.Name, js.Revision, js.Base)
@@ -100,7 +129,7 @@ func checkAttributes(tb testing.TB, def *spec.Cluster, js *paritytest.Cluster) {
 	tb.Helper()
 	n := 0
 	for _, a := range js.Attributes {
-		if a.ID >= 0xFFF0 {
+		if a.ID >= 0xFFF0 && a.ID <= 0xFFFF {
 			continue
 		}
 		n++
@@ -115,6 +144,9 @@ func checkAttributes(tb testing.TB, def *spec.Cluster, js *paritytest.Cluster) {
 		}
 		if got.Type.Name != a.Effective.Type {
 			tb.Errorf("%s.%s: type %q, snapshot %q", def.Name, a.Name, got.Type.Name, a.Effective.Type)
+		}
+		if got.Constraint.Text != text(a.Effective.Constraint) {
+			tb.Errorf("%s.%s: constraint %q, snapshot %q", def.Name, a.Name, got.Constraint.Text, text(a.Effective.Constraint))
 		}
 		for _, q := range qualities {
 			if q.get(got.Quality) != a.Effective.Quality[q.key] {
@@ -152,7 +184,7 @@ func checkCommands(tb testing.TB, def *spec.Cluster, js *paritytest.Cluster) {
 	}
 }
 
-var priorities = map[string]spec.Priority{"debug": spec.PriorityDebug, "info": spec.PriorityInfo, "critical": spec.PriorityCritical}
+var priorities = map[string]spec.Priority{"debug": spec.PriorityDebug, "info": spec.PriorityInfo, "critical": spec.PriorityCritical, "": spec.PriorityUnstated}
 
 func checkEvents(tb testing.TB, def *spec.Cluster, js *paritytest.Cluster) {
 	tb.Helper()
@@ -179,7 +211,7 @@ func text(t *paritytest.Text) string {
 	return t.Text
 }
 
-func checkEffective(tb testing.TB, what string, eff *paritytest.Effective, c spec.Conformance, a spec.Access) {
+func checkEffective(tb testing.TB, what string, eff *paritytest.Effective, c schema.Conformance, a spec.Access) {
 	tb.Helper()
 	if eff == nil {
 		tb.Errorf("%s: the snapshot has no resolved layer", what)
@@ -296,7 +328,7 @@ func RoundTripCommand(tb testing.TB, def *spec.Cluster, cmdID datatype.CommandID
 }
 
 // RoundTripEvent round-trips an event payload through the definition's
-// decoder for the event.
+// decoder for the event, and holds the fabric it belongs to to its field.
 func RoundTripEvent(tb testing.TB, def *spec.Cluster, eventID datatype.EventID, v spec.Encodable) {
 	tb.Helper()
 	e := def.Event(eventID)
@@ -304,6 +336,29 @@ func RoundTripEvent(tb testing.TB, def *spec.Cluster, eventID datatype.EventID, 
 		tb.Fatalf("%s: no event 0x%02X", def.Name, eventID)
 	}
 	roundTripVia(tb, def.Name+"."+e.Name, e.Decode, v)
+	scope, _ := schema.EventReadScope(def.ID, eventID)
+	checkEventFabric(tb, def.Name+"."+e.Name, scope.Sensitive, v)
+}
+
+// checkEventFabric holds the payload of a fabric-sensitive event to
+// [contract.FabricEvent]: without it the event would have no owner and be
+// read by nobody. An event every fabric reads names a fabric as data only,
+// and one whose model has no fabric index (AccountLogin's LoggedOut) has no
+// owner to state.
+func checkEventFabric(tb testing.TB, name string, sensitive bool, v any) {
+	tb.Helper()
+	field := reflect.Indirect(reflect.ValueOf(v)).FieldByName("FabricIndex")
+	e, implemented := v.(contract.FabricEvent)
+	if implemented != (sensitive && field.IsValid()) {
+		tb.Errorf("%s: fabric-sensitive %v, implements contract.FabricEvent %v", name, sensitive, implemented)
+		return
+	}
+	if !implemented {
+		return
+	}
+	if want, _ := field.Interface().(datatype.FabricIndex); e.EventFabric() != want || want == datatype.NoFabric {
+		tb.Errorf("%s belongs to fabric %d, its field says %d", name, e.EventFabric(), want)
+	}
 }
 
 // RoundTripAttribute round-trips an attribute value through the
@@ -384,7 +439,7 @@ func checkServer(tb testing.TB, srv contract.ClusterServer, def *spec.Cluster, f
 		}
 		// An accepted command has an implementation: matter.js lists the
 		// implemented commands only (ValidatedElements.ts:341-343,
-		// ServerBehaviorBacking.ts:127-140 at db91886c). Checked where the
+		// ServerBehaviorBacking.ts:126-139 at 2fc8945be). Checked where the
 		// server can say so ([specserver.CommandImplementationReporter]).
 		if h, ok := srv.(specserver.CommandImplementationReporter); ok {
 			for _, id := range accepted {
@@ -424,7 +479,7 @@ func checkServer(tb testing.TB, srv contract.ClusterServer, def *spec.Cluster, f
 // checkAttributeList holds a server's AttributeList against def's
 // conformance: every mandatory attribute listed, none disallowed or
 // undefined (the globals admitted with globalsListed).
-func checkAttributeList(tb testing.TB, def *spec.Cluster, ctx spec.FeatureContext, attrs []datatype.AttributeID, globalsListed bool) {
+func checkAttributeList(tb testing.TB, def *spec.Cluster, ctx schema.FeatureContext, attrs []datatype.AttributeID, globalsListed bool) {
 	tb.Helper()
 	for ai := range def.Attributes {
 		a := &def.Attributes[ai]
@@ -440,12 +495,12 @@ func checkAttributeList(tb testing.TB, def *spec.Cluster, ctx spec.FeatureContex
 	}
 }
 
-func checkPresence(tb testing.TB, cluster, kind, name string, a spec.Applicability, has bool) {
+func checkPresence(tb testing.TB, cluster, kind, name string, a schema.Applicability, has bool) {
 	tb.Helper()
 	switch {
-	case a == spec.ApplicabilityMandatory && !has:
+	case a == schema.ApplicabilityMandatory && !has:
 		tb.Errorf("%s: mandatory %s %s missing", cluster, kind, name)
-	case a == spec.ApplicabilityNone && has:
+	case a == schema.ApplicabilityNone && has:
 		tb.Errorf("%s: %s %s listed but disallowed", cluster, kind, name)
 	}
 }
@@ -479,7 +534,7 @@ func checkWrites(tb testing.TB, srv contract.ClusterServer, def *spec.Cluster, a
 // the server through the dispatcher's schema gate
 // (schema.AttributeWritable, endpoint/dispatcher.go), which answers a
 // read-only attribute UNSUPPORTED_WRITE before the server sees it — as
-// matter.js's AttributeWriteResponse.ts:238-241 at db91886c answers it.
+// matter.js's AttributeWriteResponse.ts:238-241 at 2fc8945be answers it.
 func CheckHandWrittenServer(tb testing.TB, srv contract.ClusterServer, def *spec.Cluster) {
 	tb.Helper()
 	v, _ := srv.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), spec.AttrFeatureMap)

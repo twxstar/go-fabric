@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2023 Project CHIP Authors, Copyright 2019-2023 Google LLC, Apache-2.0.
 
 package tlv
 
@@ -10,11 +10,13 @@ import (
 )
 
 // TestTlvCodecTagsParityMatterJS mirrors
-// packages/types/test/tlv/TlvCodecTest.ts:23-75 at effbe2151: the tag
+// packages/types/test/tlv/TlvCodecTest.ts:23-75 at 2fc8945be: the tag
 // encodings of Core Appendix A.12 (vendor 0xFFF1, profile 0xDEED) read and
 // written, a structure member under a 4-octet fully qualified tag, and an
 // implicit-profile tag — 2 or 4 octets, alone or inside a structure —
-// refused as unexpected data (TlvCodec.ts:169-171 readTag).
+// refused as unexpected data (TlvCodec.ts:169-171 readTag). connectedhomeip
+// holds the encodings in encodeCommonProfileTag2 to encodeFullyQualifiedTag8,
+// src/controller/java/tests/matter/tlv/TlvReadWriteTest.kt:949-1008 at 043d5633.
 func TestTlvCodecTagsParityMatterJS(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -100,7 +102,7 @@ func TestTlvCodecTagsParityMatterJS(t *testing.T) {
 }
 
 // TestTlvStringByteSizeParityMatterJS mirrors
-// packages/types/test/tlv/TlvStringTest.ts:105-115 at effbe2151: "test"
+// packages/types/test/tlv/TlvStringTest.ts:105-115 at 2fc8945be: "test"
 // encodes in 6 bytes, "testè" (è is two UTF-8 bytes) in 8.
 func TestTlvStringByteSizeParityMatterJS(t *testing.T) {
 	t.Parallel()

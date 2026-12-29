@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -36,11 +36,11 @@ func (s sessionSeeingServer) MatterInvoke(ctx context.Context, _ datatype.Comman
 	return nil, nil
 }
 
-// TestCommissioningSessionOnlyForTheRootsOperationalCredentials (review of
-// PR A, R1): the session's owner reaches a command of OperationalCredentials
-// on endpoint 0 alone — GeneralCommissioning on the root, and
-// OperationalCredentials or any other cluster on another endpoint, run
-// without it, so no other server can move the PASE session onto a fabric.
+// TestCommissioningSessionOnlyForTheRootsOperationalCredentials: the
+// session's owner reaches a command of OperationalCredentials on endpoint 0
+// alone — GeneralCommissioning on the root, and OperationalCredentials or
+// any other cluster on another endpoint, run without it, so no other server
+// can move the PASE session onto a fabric.
 func TestCommissioningSessionOnlyForTheRootsOperationalCredentials(t *testing.T) {
 	t.Parallel()
 	b := newUnstartedBridge(t)
@@ -76,12 +76,11 @@ func TestCommissioningSessionOnlyForTheRootsOperationalCredentials(t *testing.T)
 	}
 }
 
-// TestCommissioningSessionForAWildcardAddNOCOnTheRoot (review of PR A, R8):
-// a wildcard-endpoint command of OperationalCredentials gets the session
-// where it resolves to endpoint 0 and nowhere else — the scope is the
-// resolved concrete path — and its results keep the order and the
-// authorizer's verdicts of one expansion. Another cluster's wildcard
-// command runs without the session.
+// TestCommissioningSessionForAWildcardAddNOCOnTheRoot: a wildcard-endpoint
+// command of OperationalCredentials gets the session where it resolves to
+// endpoint 0 and nowhere else — the scope is the resolved concrete path —
+// and its results keep the order and the authorizer's verdicts of one
+// expansion. Another cluster's wildcard command runs without the session.
 func TestCommissioningSessionForAWildcardAddNOCOnTheRoot(t *testing.T) {
 	t.Parallel()
 	b := newUnstartedBridge(t)
@@ -154,17 +153,17 @@ func (o fabricsOperationalCredentials) MatterRead(ctx context.Context, attr data
 	return out, true
 }
 
-// TestAdoptFabricRefusesAFabricTheNodeDoesNotHold (review of PR A, R1): the
-// session moves onto a fabric the root's OperationalCredentials lists in
-// its Fabrics attribute, and only onto such a fabric — an unknown index,
-// 0 among them, is an error and leaves the session where it was; without
-// a root OperationalCredentials no fabric is held.
+// TestAdoptFabricRefusesAFabricTheNodeDoesNotHold: the session moves onto a
+// fabric the root's OperationalCredentials lists in its Fabrics attribute,
+// and only onto such a fabric — an unknown index, 0 among them, is an error
+// and leaves the session where it was; without a root
+// OperationalCredentials no fabric is held.
 func TestAdoptFabricRefusesAFabricTheNodeDoesNotHold(t *testing.T) {
 	t.Parallel()
 	b := newUnstartedBridge(t)
 	reg := &adoptingRegistry{}
 	b.AttachSessionRegistry(reg)
-	b.AttachSessionLookup(mustSessionLookup(t, noSession, paseIs5, SessionResolvers{}))
+	b.AttachSessionLookup(mustSessionLookup(t, noSession, paseIs5))
 	sess := commissioningSession{b: b, sessionID: 5}
 	if err := sess.AdoptFabric(3); !errors.Is(err, errFabricNotHeld) {
 		t.Fatalf("adopt without a root OperationalCredentials: %v, want errFabricNotHeld", err)

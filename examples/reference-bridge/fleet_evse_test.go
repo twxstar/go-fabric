@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2023-2024 Project CHIP Authors, Apache-2.0.
 
 package main
 
@@ -92,10 +92,11 @@ func fire(t *testing.T, e *demoEvse, trigger uint64) {
 	}
 }
 
-// TestEvseTriggerSession replays TC_EEVSE_2_2.py's trigger and command
-// sequence (connectedhomeip at 6170af84) against the daemon's
-// charger: basic functionality, plug-in, enable charging, charge demand,
-// the user limit, demand clear, unplug, basic functionality clear.
+// TestEvseTriggerSession drives the daemon's charger through a session with
+// triggers and the command of TC_EEVSE_2_2.py (connectedhomeip at 043d5633):
+// basic functionality, plug-in, enable charging, charge demand, demand
+// clear, unplug, basic functionality clear. The other triggers are handled,
+// an unknown one is not.
 func TestEvseTriggerSession(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -139,11 +140,11 @@ func TestEvseTriggerSession(t *testing.T) {
 }
 
 // TestEvseChargingSchedule: with targets set, the EV plugged in and
-// charging enabled, ComputeChargingSchedule (EVSEManufacturerImpl.cpp:
-// 335-423) fills NextChargeTargetTime and NextChargeStartTime; a target of
-// TargetSoC 100 only leaves NextChargeRequiredEnergy null and
-// NextChargeTargetSoC 100 when the vehicle reports no SoC
-// (TC_EEVSE_2_3.py steps 11-12).
+// charging enabled, ComputeChargingSchedule
+// (EVSEManufacturerImpl.cpp:345-433) fills NextChargeTargetTime and
+// NextChargeStartTime; a target of TargetSoC 100 only leaves
+// NextChargeRequiredEnergy null and NextChargeTargetSoC 100 when the vehicle
+// reports no SoC (TC_EEVSE_2_3.py steps 11-11d).
 func TestEvseChargingSchedule(t *testing.T) {
 	t.Parallel()
 	e := newDemoEvse("test charger")

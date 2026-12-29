@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -60,11 +60,9 @@ func changingPath() im.ConcreteAttributePath {
 // data is collected reaches the subscriber in its first report after the
 // SubscribeResponse. matter.js attaches the subscription's change
 // handlers before it reads the initial report
-// (packages/node/src/node/server/ServerSubscription.ts:751-759 at
-// db91886c); a bridge that read first and admitted after lost the change
-// (the controller-side CI flake "flips requiresAwait when a registered
-// DSLS peer switches SIT→LIT at runtime": the device's OperatingMode
-// flipped inside the recreated subscription's priming read).
+// (`#changeHandlers.on`, ServerSubscription.ts:751-759 at
+// 2fc8945be); a bridge that read first and admitted afterwards would lose
+// the change.
 func TestHandleSubscribeRequest_ChangeDuringPrimingReadIsReported(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -83,7 +81,7 @@ func TestHandleSubscribeRequest_ChangeDuringPrimingReadIsReported(t *testing.T) 
 			reported <- paths
 		}, nil)
 		attachSpied(b, mgr)
-		attachPASETestPeer(t, b) // the PASE auth mode, not fabric 0, grants (W2-sec-03)
+		attachPASETestPeer(t, b) // the PASE auth mode, not fabric 0, grants
 
 		peerConn, peerAddr := newSubscribeTestPeer(t, nw)
 		hdr := &message.Header{SessionID: paseTestSessionID, MessageCounter: 103}
@@ -96,7 +94,9 @@ func TestHandleSubscribeRequest_ChangeDuringPrimingReadIsReported(t *testing.T) 
 
 		opcodes := answerReportChunks(b, peerConn)
 		done := make(chan error, 1)
-		go func() { done <- b.handleSubscribeRequest(context.Background(), peerAddr, hdr, proto, req) }()
+		go func() {
+			done <- b.handleSubscribeRequest(context.Background(), inbound{src: peerAddr, hdr: hdr, proto: proto}, req)
+		}()
 		if op := nextSubscribeOpcode(t, opcodes); op != im.OpcodeReportData {
 			t.Fatalf("first reply opcode = 0x%02X, want ReportData", op)
 		}
@@ -149,14 +149,14 @@ func (*panickingOnRead) MatterInvoke(context.Context, datatype.CommandID, any) (
 	return nil, nil
 }
 
-// TestHandleSubscribeRequest_PanicLeavesNoPrimingSubscription (review II,
-// R2-P1-dr-req-07): a Subscribe whose handler ends in a panic between the
-// admission and the SubscribeResponse — a cluster server's read in the
-// priming report, recovered by the transport above the handler — leaves
-// no subscription behind. A priming subscription is skipped by the
+// TestHandleSubscribeRequest_PanicLeavesNoPrimingSubscription: a
+// Subscribe whose handler ends in a panic between the admission and the
+// SubscribeResponse — a cluster server's read in the priming report,
+// recovered by the transport above the handler — leaves no subscription
+// behind. A priming subscription is skipped by the
 // KeepSubscriptions=false teardown and by the session replacement, so one
-// left there sent nothing and held its place in the fabric's quota until
-// its session closed.
+// left there would send nothing and hold its place in the fabric's quota
+// until its session closed.
 func TestHandleSubscribeRequest_PanicLeavesNoPrimingSubscription(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -180,7 +180,7 @@ func TestHandleSubscribeRequest_PanicLeavesNoPrimingSubscription(t *testing.T) {
 		}
 		recovered := func() (p any) {
 			defer func() { p = recover() }()
-			_ = b.handleSubscribeRequest(context.Background(), peerAddr, hdr, proto, req)
+			_ = b.handleSubscribeRequest(context.Background(), inbound{src: peerAddr, hdr: hdr, proto: proto}, req)
 			return nil
 		}()
 		if recovered == nil {

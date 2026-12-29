@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package dcl
 
@@ -143,8 +143,8 @@ func mint(t *testing.T, spec certSpec, parent *testCert) testCert {
 	return testCert{der: der, cert: c, key: key}
 }
 
-// fakeDCL is the ledger's REST API with DclRestApiTypes.ts's shapes, plus
-// the CRL distribution points and a GitHub tree.
+// fakeDCL is the ledger's REST API with DclRestApiTypes.ts's shapes: the
+// routes a test sets, and 404 for every other path.
 type fakeDCL struct {
 	t   *testing.T
 	srv *httptest.Server

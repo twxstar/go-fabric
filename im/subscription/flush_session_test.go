@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package subscription
 
@@ -17,14 +17,13 @@ import (
 // subscriptions selects them by their current session, so a subscription
 // moved onto a newer session is flushed with that one and not with the
 // one it left. matter.js hands every subscription of a closing session
-// that very session (packages/protocol/src/session/NodeSession.ts:383-395
-// at db91886c, closeSubscriptions, `flush ? this : undefined` at :386),
+// that very session (packages/protocol/src/session/NodeSession.ts:390-402
+// at 2fc8945be, closeSubscriptions, `flush ? this : undefined` at :393),
 // and a subscription is a member of the set of the session it currently
 // reports on: activation adds it there
-// (packages/node/src/node/server/ServerSubscription.ts:425 at db91886c),
+// (packages/node/src/node/server/ServerSubscription.ts:425 at 2fc8945be),
 // and #follow moves it into the newer session's set
-// (ServerSubscription.ts:820-834 at db91886c). Review II, pin lift
-// b25ed960, F-b25ed960-43 (P6-B).
+// (ServerSubscription.ts:820-834 at 2fc8945be).
 func TestFlushSessionFollowsAMovedSubscription(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

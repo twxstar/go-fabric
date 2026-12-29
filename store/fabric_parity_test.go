@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021 Project CHIP Authors, Apache-2.0.
 
-// Parity tests for fabric store operations against chip FabricTable HEAD.
+// Parity tests for fabric store operations against connectedhomeip's FabricTable.
 //
-// chip reference: src/credentials/tests/TestFabricTable.cpp
+// A port of connectedhomeip src/credentials/tests/TestFabricTable.cpp at 043d5633,
+// selected cases by meaning.
 //
 // go-fabric mapping:
 //   chip::FabricTable maps to [Store] + its AddFabric / RemoveFabric /
@@ -12,10 +13,8 @@
 //   chip::kUndefinedFabricIndex (0) maps to FabricIndex == 0 triggering
 //   auto-allocation in [Store.AddFabric].
 //
-//   Parity cases that require chip's certificate chain (RCAC/ICAC/NOC) are
-//   t.Skip-annotated: go-fabric's store layer stores raw blobs and does
-//   not perform chain validation; that is the OperationalCredentials cluster's
-//   responsibility.
+//   The store keeps certificates as raw blobs and validates no chain; that
+//   is the OperationalCredentials cluster's responsibility.
 
 package store_test
 
@@ -24,17 +23,20 @@ import (
 	"errors"
 	"testing"
 
-	store "thingfabric.dev/go-fabric/store"
+	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/store"
 )
 
 // ─── TestFabricLookup ─────────────────────────────────────────────────────────
 
-// TestParityChip_FabricLookup_ByExplicitIndex verifies that GetFabric returns
-// the correct record when addressed by its explicit fabric_index, and that
-// index 0 is never a valid lookup key (kUndefinedFabricIndex in chip).
+// TestParityChip_FabricLookup_ByExplicitIndex verifies that GetFabric finds
+// each of two fabrics by its fabric_index, and that index 0 is never a valid
+// lookup key (kUndefinedFabricIndex in chip).
 //
-// Mirrors chip src/credentials/tests/TestFabricTable.cpp:2533
-// (TEST_F "TestFabricLookup").
+// The index-0 case is the one of chip
+// src/credentials/tests/TestFabricTable.cpp:2537-2573 at 043d5633 (TEST_F
+// "TestFabricLookup"); chip finds its two fabrics by root public key and
+// fabric id, not by index.
 func TestParityChip_FabricLookup_ByExplicitIndex(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -50,7 +52,7 @@ func TestParityChip_FabricLookup_ByExplicitIndex(t *testing.T) {
 		t.Fatalf("AddFabric 2: %v", err)
 	}
 
-	// Lookup by index 1 must succeed and return the correct FabricID.
+	// Lookup by index 1 must succeed and return the record of that index.
 	got1, err := s.GetFabric(ctx, idx1)
 	if err != nil {
 		t.Fatalf("GetFabric(idx1): %v", err)
@@ -59,7 +61,7 @@ func TestParityChip_FabricLookup_ByExplicitIndex(t *testing.T) {
 		t.Errorf("FabricIndex=%d want %d", got1.FabricIndex, idx1)
 	}
 
-	// Lookup by index 2 must succeed and return the correct FabricID.
+	// Lookup by index 2 must succeed and return the record of that index.
 	got2, err := s.GetFabric(ctx, idx2)
 	if err != nil {
 		t.Fatalf("GetFabric(idx2): %v", err)
@@ -77,13 +79,13 @@ func TestParityChip_FabricLookup_ByExplicitIndex(t *testing.T) {
 // ─── ShouldFailSetFabricIndexWithInvalidIndex ────────────────────────────────
 
 // TestParityChip_AddFabric_IndexZeroAutoAssigns verifies that passing
-// FabricIndex==0 to AddFabric triggers auto-allocation.
-// In chip, SetFabricIndexForNextAddition(kUndefinedFabricIndex) returns
-// CHIP_ERROR_INVALID_FABRIC_INDEX; in go-fabric, FabricIndex==0 is the
-// caller's signal for "assign me the next free slot".
+// FabricIndex==0 to AddFabric triggers auto-allocation: 0 is the caller's
+// signal for "assign me the next free slot".
 //
-// Mirrors chip src/credentials/tests/TestFabricTable.cpp:2571
-// (TEST_F "ShouldFailSetFabricIndexWithInvalidIndex").
+// chip has no such signal: SetFabricIndexForNextAddition refuses
+// kUndefinedFabricIndex with CHIP_ERROR_INVALID_FABRIC_INDEX
+// (src/credentials/tests/TestFabricTable.cpp:2575-2583 at 043d5633, TEST_F
+// "ShouldFailSetFabricIndexWithInvalidIndex").
 func TestParityChip_AddFabric_IndexZeroAutoAssigns(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -103,7 +105,7 @@ func TestParityChip_AddFabric_IndexZeroAutoAssigns(t *testing.T) {
 // TestParityChip_AddFabric_AtRequestedIndex verifies that when an explicit
 // non-zero FabricIndex is supplied the record is stored at exactly that slot.
 //
-// Mirrors chip src/credentials/tests/TestFabricTable.cpp:2604
+// Mirrors chip src/credentials/tests/TestFabricTable.cpp:2608
 // (TEST_F "ShouldAddFabricAtRequestedIndex").
 func TestParityChip_AddFabric_AtRequestedIndex(t *testing.T) {
 	t.Parallel()
@@ -143,7 +145,7 @@ func TestParityChip_AddFabric_AtRequestedIndex(t *testing.T) {
 // TestParityChip_AddFabric_SameIndexTwiceFails verifies that inserting a
 // second fabric at the same explicit index fails (chip CHIP_ERROR_FABRIC_EXISTS).
 //
-// Mirrors chip src/credentials/tests/TestFabricTable.cpp:2593
+// Mirrors chip src/credentials/tests/TestFabricTable.cpp:2597
 // (TEST_F "ShouldFailSetFabricIndexWhenInUse").
 func TestParityChip_AddFabric_SameIndexTwiceFails(t *testing.T) {
 	t.Parallel()
@@ -163,9 +165,9 @@ func TestParityChip_AddFabric_SameIndexTwiceFails(t *testing.T) {
 // TestParityChip_FabricLabel_SetAndGet verifies that SetFabricLabel (mapped to
 // UpdateFabricLabel) persists the new label and GetFabric returns it.
 //
-// Mirrors chip src/credentials/tests/TestFabricTable.cpp:2399
-// (TEST_F "TestFabricLabelChange") – first scope: initial label is empty
-// after AddFabric; second scope: label updated correctly.
+// Mirrors chip src/credentials/tests/TestFabricTable.cpp:2403
+// (TEST_F "TestFabricLabelChange") – second scope: label updated correctly.
+// The fabric starts without a label, which the test does not read back.
 func TestParityChip_FabricLabel_SetAndGet(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -192,27 +194,25 @@ func TestParityChip_FabricLabel_SetAndGet(t *testing.T) {
 	}
 }
 
-// TestParityChip_FabricLabel_TooLongFails verifies that a label > 32 bytes
-// is rejected. In chip, SetFabricLabel returns CHIP_ERROR_INVALID_ARGUMENT
-// for labels longer than kFabricLabelMaxLengthInBytes (32).
-//
-// Mirrors chip src/credentials/tests/TestFabricTable.cpp:2470
-// (part of TEST_F "TestFabricLabelChange").
-//
-// go-fabric gap: label-length enforcement lives in the
-// OperationalCredentials cluster handler (handleUpdateFabricLabel), not in
-// the store layer. The store itself stores any-length strings.
+// TestParityChip_FabricLabel_TooLongFails is skipped: the store takes a label
+// of any length; the limit of 32 bytes is held by the OperationalCredentials
+// cluster handler (handleUpdateFabricLabel). chip's SetFabricLabel returns
+// CHIP_ERROR_INVALID_ARGUMENT for a label longer than
+// kFabricLabelMaxLengthInBytes (32)
+// (src/credentials/tests/TestFabricTable.cpp:2474-2478 at 043d5633, part of
+// TEST_F "TestFabricLabelChange").
 func TestParityChip_FabricLabel_TooLongFails(t *testing.T) {
 	t.Skip("FixMe: go-fabric gap — label-length enforcement is in OperationalCredentials cluster, not store layer")
 }
 
 // ─── TestPersistence ─────────────────────────────────────────────────────────
 
-// TestParityChip_Persistence_RoundTrip verifies that all fabric fields survive
-// a store write/read cycle without corruption — analogous to chip's
-// TestPersistence which validates serialisation across FabricTable restarts.
+// TestParityChip_Persistence_RoundTrip verifies that FabricID, NodeID,
+// VendorID, Label and CompressedID survive a store write/read cycle —
+// analogous to chip's TestPersistence, which reads a FabricTable back after
+// a restart.
 //
-// Mirrors chip src/credentials/tests/TestFabricTable.cpp:1490
+// Mirrors chip src/credentials/tests/TestFabricTable.cpp:1494
 // (TEST_F "TestPersistence") — key fields verified.
 func TestParityChip_Persistence_RoundTrip(t *testing.T) {
 	t.Parallel()
@@ -260,12 +260,11 @@ func TestParityChip_Persistence_RoundTrip(t *testing.T) {
 // ─── DeleteFabricCallsDelegate ────────────────────────────────────────────────
 
 // TestParityChip_DeleteFabricCallsDelegate verifies that RemoveFabric removes
-// the row and the fabric is no longer retrievable (the "delegate" in chip
-// is the callback; go-fabric's equivalent is verified in the cluster layer
-// tests — here we verify only the store-level deletion contract).
-//
-// Mirrors chip src/credentials/tests/TestFabricTable.cpp:3209
-// (TEST_F "DeleteFabricCallsDelegate").
+// a stored fabric, which is then no longer retrievable. chip's case of that
+// name (src/credentials/tests/TestFabricTable.cpp:3213-3254 at 043d5633)
+// deletes a fabric that was never committed and checks the delegate's
+// callbacks; the store has no callback, the cluster's OnFabricRemoved hook is
+// tested in cluster/core.
 func TestParityChip_DeleteFabricCallsDelegate(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -290,7 +289,7 @@ func TestParityChip_DeleteFabricCallsDelegate(t *testing.T) {
 // non-existent fabric returns an appropriate error (chip returns
 // CHIP_ERROR_NOT_FOUND).
 //
-// Mirrors chip src/credentials/tests/TestFabricTable.cpp:3244-3246
+// Mirrors chip src/credentials/tests/TestFabricTable.cpp:3249 at 043d5633
 // (TEST_F "DeleteFabricCallsDelegate" — Delete on uncommitted fabric).
 func TestParityChip_DeleteNonExistentFabric(t *testing.T) {
 	t.Parallel()
@@ -302,19 +301,70 @@ func TestParityChip_DeleteNonExistentFabric(t *testing.T) {
 	}
 }
 
-// ─── TestAddNocFailSafe (structural only) ────────────────────────────────────
+// ─── TestAddNocFailSafe ──────────────────────────────────────────────────────
 
-// TestParityChip_AddFabric_ImmediatelyDurable verifies that AddFabric commits
-// immediately (go-fabric has no staged-commit model like chip; every write
-// is immediately durable).
-//
-// Mirrors chip src/credentials/tests/TestFabricTable.cpp:1800
-// (TEST_F "TestAddNocFailSafe") — by-design divergence: chip uses pending→
-// commit/rollback; go-fabric uses transactional immediate writes.
-// t.Skip documents the staged-commit gap; the immediate-write invariant is
-// verified by TestParityChip_Persistence_RoundTrip above.
-func TestParityChip_AddFabric_ChipStagedCommit_NotApplicable(t *testing.T) {
-	t.Skip("FixMe: go-fabric gap — chip staged-commit (pending→commit/rollback) has no equivalent; go-fabric writes are immediately durable per-transaction")
+// TestParityChip_AddNocFailSafe ports chip
+// src/credentials/tests/TestFabricTable.cpp:1804 at 043d5633 (TEST_F
+// "TestAddNocFailSafe"): an added fabric is listed while it is pending and
+// gone after the revert, and a revert after the next one's commit changes
+// nothing. chip gives the next one the reverted fabric's index; the counter
+// here moves with each allocation and does not go back, as matter.js's
+// #nextFabricIndex (packages/protocol/src/fabric/FabricManager.ts:207-208 at
+// 2fc8945be). chip counts the storage keys to
+// show that nothing is stored before the commit; this store writes the row at
+// once and marks it ([store.FabricRecord].Pending), so the marks are compared
+// instead. The certificates and the operational key are other tables' tests.
+func TestParityChip_AddNocFailSafe(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s := store.New(openTestDB(t))
+	want := func(when string, fabrics ...store.FabricRecord) {
+		t.Helper()
+		got, err := s.ListFabrics(ctx)
+		if err != nil || len(got) != len(fabrics) {
+			t.Fatalf("%s: %d fabrics (%v), want %d", when, len(got), err, len(fabrics))
+		}
+		for i, f := range fabrics {
+			if g := got[i]; g.FabricIndex != f.FabricIndex || g.FabricID != f.FabricID || g.NodeID != f.NodeID || g.Pending != f.Pending {
+				t.Errorf("%s: fabric %+v, want %+v", when, g, f)
+			}
+		}
+	}
+	add := func(seed byte, fabricID datatype.FabricID, nodeID datatype.NodeID) store.FabricRecord {
+		t.Helper()
+		rec := newFabricRecord(0, seed)
+		rec.FabricID, rec.NodeID, rec.Pending = fabricID, nodeID, store.FabricPendingAdd
+		index, err := s.AddFabric(ctx, rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec.FabricIndex = index
+		return rec
+	}
+	want("at the start")
+
+	reverted := add(11, 11, 55)
+	want("fabric 11 pending", reverted)
+	if kind, err := s.RollbackFabric(ctx, reverted.FabricIndex); err != nil || kind != store.FabricPendingAdd {
+		t.Fatalf("the revert ended state %v (%v), want a pending add", kind, err)
+	}
+	want("fabric 11 reverted")
+
+	kept := add(44, 44, 999)
+	if kept.FabricIndex != reverted.FabricIndex+1 {
+		t.Errorf("fabric 44 got index %d, want the one after the reverted %d", kept.FabricIndex, reverted.FabricIndex)
+	}
+	want("fabric 44 pending", kept)
+	if err := s.CommitFabric(ctx, kept.FabricIndex); err != nil {
+		t.Fatal(err)
+	}
+	kept.Pending = store.FabricCommitted
+	want("fabric 44 committed", kept)
+
+	if _, err := s.RollbackFabric(ctx, kept.FabricIndex); err != nil {
+		t.Fatal(err)
+	}
+	want("a revert after the commit", kept)
 }
 
 // ─── TrustedRootCertificates RCAC TLV round-trip ─────────────────────────────
@@ -324,18 +374,14 @@ func TestParityChip_AddFabric_ChipStagedCommit_NotApplicable(t *testing.T) {
 // AddTrustedRootCertificate) is stored and retrieved byte-for-byte without
 // truncation or corruption.
 //
-// This is the regression guard for the TrustedRootCertificates attribute
-// (OperationalCredentials 0x0004): Apple Home validates every entry as a
-// Matter Certificate TLV and silently drops the entire ReportData stream on
-// schema mismatch (verified empirically during pair attempts v5). Storing
-// the bare EC public key instead of the full TLV envelope triggers this path.
-//
-// Source-Origin: derived from chip src/credentials/tests/TestFabricTable.cpp
-// TestPersistence (line 1490) which verifies full serialisation of the root
-// certificate field alongside other fabric fields. The RCAC-blob invariant
-// maps directly to matter.js Fabric.ts:70 `rootCert` field and
-// OperationalCredentialsServer.ts:471-473 verbatim-serve requirement at
-// db91886c.
+// It guards the source of the TrustedRootCertificates attribute
+// (OperationalCredentials 0x0004), which serves the whole certificate
+// (`fabric.rootCert`, matter.js OperationalCredentialsServer.ts:472-475 at
+// 2fc8945be; `rootCert`, Fabric.ts:70): a store that kept the bare EC public
+// key instead of the full TLV envelope could not serve it. chip's
+// TestPersistence (src/credentials/tests/TestFabricTable.cpp:1494) loads
+// the stored certificate after a restart and compares its public key; that
+// every byte is kept is this module's own check.
 func TestParityChip_TrustedRootCerts_FullRCACTLV_RoundTrip(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -348,7 +394,7 @@ func TestParityChip_TrustedRootCerts_FullRCACTLV_RoundTrip(t *testing.T) {
 	// stripping, no re-encoding as bare public key.
 	rcacTLV := make([]byte, 65)
 	rcacTLV[0] = 0x15 // TLV structure control byte (Matter Certificate TLV)
-	rcacTLV[1] = 0x30 // context tag 0 (SerialNumber field in Matter cert)
+	rcacTLV[1] = 0x30 // octet string with a context tag (its control byte)
 	for i := 2; i < 65; i++ {
 		rcacTLV[i] = byte(i) // deterministic fill, detects byte-reorder bugs
 	}
@@ -381,10 +427,9 @@ func TestParityChip_TrustedRootCerts_FullRCACTLV_RoundTrip(t *testing.T) {
 	}
 
 	// RootCert must not be nil — a nil blob means TrustedRootCertificates
-	// would omit this fabric's entry, breaking Apple Home's per-fabric
-	// cache validation on the next subscribe.
+	// would omit this fabric's entry.
 	if got.RootCert == nil {
-		t.Fatal("RootCert is nil after reload — TrustedRootCertificates would serve empty entries (Apple pair-abort)")
+		t.Fatal("RootCert is nil after reload — TrustedRootCertificates would serve empty entries")
 	}
 
 	// The blob must be byte-for-byte identical — no truncation, no rewrite.

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
-// Kill tests for the C4 survivors in the gates of subscribe.go's
+// Cases the other tests leave unchecked in the gates of subscribe.go's
 // subscribeWith / handleSubscribeRequest / rejectSubscribeStatus
-// (phase 8 wave 2b, #602, decision 692). Every reply is captured on a
-// recording connection route, so each assertion is synchronous: no
-// socket read deadline, no wait.
+// (#602). Every reply is captured on a recording connection route, so
+// each assertion is synchronous: no socket read deadline, no wait.
 
 package bridge
 
@@ -36,7 +35,7 @@ func subscribeOnConnW2B2b(t *testing.T, b *Bridge, exchange datatype.ExchangeID,
 	c := &fakeConn{}
 	hdr := &message.Header{SessionID: 0, MessageCounter: datatype.MessageCounter(exchange), HasSourceNodeID: true, SourceNodeID: 0x5A5A}
 	proto := message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeSubscribeRequest, ExchangeID: exchange, Initiator: true}
-	err := b.handleSubscribeRequest(context.Background(), &connRoute{conn: c}, hdr, proto, req)
+	err := b.handleSubscribeRequest(context.Background(), inbound{src: &connRoute{conn: c}, hdr: hdr, proto: proto}, req)
 	return c, err
 }
 
@@ -78,7 +77,6 @@ func senderlessBridgeW2B2b(t *testing.T) (*Bridge, *subscription.Manager) {
 // TestSubscribeGatesAnswerBeforeTheRegistrationW2B2b: the path-count, the
 // empty-request and the illegal-path gates answer before the manager is
 // asked, and a refusal of the manager is answered with its own status.
-// Kills subscribe.go:2150 (> → >=), :2170, :2180 and :2236 (guard off).
 func TestSubscribeGatesAnswerBeforeTheRegistrationW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -123,7 +121,7 @@ func TestSubscribeGatesAnswerBeforeTheRegistrationW2B2b(t *testing.T) {
 
 // TestSubscribeBeyondTheChunkWaitBoundIsBusyW2B2b: a session already
 // holding maxChunkWaitsPerSession chunk waits is answered Busy before any
-// other gate. Kills subscribe.go:2160 (guard off).
+// other gate.
 func TestSubscribeBeyondTheChunkWaitBoundIsBusyW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -145,10 +143,9 @@ func TestSubscribeBeyondTheChunkWaitBoundIsBusyW2B2b(t *testing.T) {
 	})
 }
 
-// TestSubscribeWithoutDispatcherSendsNothingW2B2b: a bridge whose topology
-// is not assembled drops a Subscribe without an answer (the controller
-// retries over MRP). Kills subscribe.go:2125 (guard off), which would
-// answer the empty request InvalidAction.
+// TestSubscribeWithoutDispatcherSendsNothingW2B2b: a bridge whose
+// topology is not assembled drops a Subscribe without an answer (the
+// controller retries over MRP).
 func TestSubscribeWithoutDispatcherSendsNothingW2B2b(t *testing.T) {
 	t.Parallel()
 	b, err := New(wbEmptySnapshotter, mdns.NewNoop(), Config{Listen: "127.0.0.1:0"}, nil)
@@ -172,8 +169,7 @@ func TestSubscribeWithoutDispatcherSendsNothingW2B2b(t *testing.T) {
 // TestRejectSubscribeStatusDischargesTheOwedAckW2B2b: a refusal that went
 // out discharges the acknowledgement owed for the request's exchange —
 // the peer-initiated one — and one that could not be sent returns the
-// error. Kills subscribe.go:2338 (guard off (err), != → ==) and :2342
-// (drop !).
+// error.
 func TestRejectSubscribeStatusDischargesTheOwedAckW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -187,7 +183,7 @@ func TestRejectSubscribeStatusDischargesTheOwedAckW2B2b(t *testing.T) {
 		proto := message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeSubscribeRequest, ExchangeID: exchange, Initiator: true}
 
 		tracker.Owe(mrp.ExchangeKey{SessionID: 0, ExchangeID: exchange, Initiator: false}, 7, time.Now())
-		if err := b.rejectSubscribeStatus(context.Background(), &connRoute{conn: &fakeConn{}}, hdr, proto, "test", contract.StatusInvalidAction); err != nil {
+		if err := b.rejectSubscribeStatus(context.Background(), inbound{src: &connRoute{conn: &fakeConn{}}, hdr: hdr, proto: proto}, "test", contract.StatusInvalidAction); err != nil {
 			t.Fatalf("rejectSubscribeStatus: %v", err)
 		}
 		if tracker.Owes(mrp.ExchangeKey{SessionID: 0, ExchangeID: exchange, Initiator: false}) {
@@ -198,7 +194,7 @@ func TestRejectSubscribeStatusDischargesTheOwedAckW2B2b(t *testing.T) {
 		// acknowledgement stays owed.
 		tracker.Owe(mrp.ExchangeKey{SessionID: 0, ExchangeID: exchange + 1, Initiator: false}, 8, time.Now())
 		proto.ExchangeID = exchange + 1
-		if err := b.rejectSubscribeStatus(context.Background(), &connRoute{}, hdr, proto, "test", contract.StatusInvalidAction); err == nil {
+		if err := b.rejectSubscribeStatus(context.Background(), inbound{src: nil, hdr: hdr, proto: proto}, "test", contract.StatusInvalidAction); err == nil {
 			t.Error("a refusal with no route to the peer returned no error")
 		}
 		if !tracker.Owes(mrp.ExchangeKey{SessionID: 0, ExchangeID: exchange + 1, Initiator: false}) {
@@ -208,8 +204,7 @@ func TestRejectSubscribeStatusDischargesTheOwedAckW2B2b(t *testing.T) {
 }
 
 // TestAbandonPrimingSubscriptionWithoutManagerW2B2b: abandoning a priming
-// subscription after the manager was detached does nothing. Kills
-// subscribe.go:2112 (&& → ||), which calls Release on the nil manager.
+// subscription after the manager was detached does nothing.
 func TestAbandonPrimingSubscriptionWithoutManagerW2B2b(t *testing.T) {
 	t.Parallel()
 	b, err := New(wbEmptySnapshotter, mdns.NewNoop(), Config{Listen: "127.0.0.1:0"}, nil)
@@ -220,17 +215,16 @@ func TestAbandonPrimingSubscriptionWithoutManagerW2B2b(t *testing.T) {
 }
 
 // TestCurrentPeerAddrSkipsANilRouteW2B2b: a session whose recorded route
-// names no peer falls back as one with none recorded. Kills
-// subscribe.go:2082 (&& → ||).
+// names no peer falls back as one with none recorded.
 func TestCurrentPeerAddrSkipsANilRouteW2B2b(t *testing.T) {
 	t.Parallel()
 	b, err := New(wbEmptySnapshotter, mdns.NewNoop(), Config{Listen: "127.0.0.1:0"}, nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	fallback := &net.UDPAddr{IP: net.IPv6loopback, Port: 5540}
-	b.routes.storePeer(datatype.SessionID(9), net.Addr(&connRoute{}))
-	if got := b.currentPeerAddr(9, fallback); got != net.Addr(fallback) {
+	fallback := udpRoute{&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}}
+	b.routes.storePeer(datatype.SessionID(9), nil)
+	if got := b.currentPeerAddr(9, fallback); got != fallback {
 		t.Fatalf("currentPeerAddr = %v, want the fallback for a route without a connection", got)
 	}
 }
@@ -238,7 +232,7 @@ func TestCurrentPeerAddrSkipsANilRouteW2B2b(t *testing.T) {
 // TestSubscribeAtQuotaMatchingNothingEvictsNobodyW2B2b: at its fabric's
 // quota a Subscribe whose paths match nothing is refused InvalidAction
 // before the eviction that would make room, so the fabric's oldest
-// subscription survives. Kills subscribe.go:2230 (guard off).
+// subscription survives.
 func TestSubscribeAtQuotaMatchingNothingEvictsNobodyW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -282,13 +276,13 @@ func (c *failingSecondSendConnW2B2b) Send(msg []byte) error {
 		return errNoRoute
 	}
 	_ = c.fakeConn.Send(msg)
-	c.b.signalStatusResponseRX(paseTestSessionID, c.exchange, false, contract.StatusSuccess)
+	c.b.signalStatusResponseRX(mrp.ExchangeKey{SessionID: paseTestSessionID, ExchangeID: c.exchange}, contract.StatusSuccess)
 	return nil
 }
 
-// TestSubscribeResponseNotSentAbandonsTheSubscriptionW2B2b: a subscription
-// whose SubscribeResponse could not be sent is abandoned, not left active.
-// Kills subscribe.go:2300 (guard off (err)).
+// TestSubscribeResponseNotSentAbandonsTheSubscriptionW2B2b: a
+// subscription whose SubscribeResponse could not be sent is abandoned,
+// not left active.
 func TestSubscribeResponseNotSentAbandonsTheSubscriptionW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -301,7 +295,7 @@ func TestSubscribeResponseNotSentAbandonsTheSubscriptionW2B2b(t *testing.T) {
 		hdr := &message.Header{SessionID: paseTestSessionID, MessageCounter: 103}
 		proto := message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeSubscribeRequest, ExchangeID: exchange, Initiator: true}
 		req := im.SubscribeRequest{AttributeRequests: []im.ConcreteAttributePath{accessControlACLPath()}, MaxIntervalCeiling: 60}
-		if err := b.handleSubscribeRequest(context.Background(), &connRoute{conn: c}, hdr, proto, req); err == nil {
+		if err := b.handleSubscribeRequest(context.Background(), inbound{src: &connRoute{conn: c}, hdr: hdr, proto: proto}, req); err == nil {
 			t.Fatal("handleSubscribeRequest returned no error for an unsent SubscribeResponse")
 		}
 		c.mu.Lock()

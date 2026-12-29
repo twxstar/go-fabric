@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package lock_test
 
@@ -52,7 +52,7 @@ func TestServerWithEveryFeatureMatchesTheDefinition(t *testing.T) {
 }
 
 // TestNewRefusesAFeatureItDoesNotServe: ALIRO and ALBU stay out (FACE is
-// served since phase 36, as matter.js's base server serves it).
+// served, as matter.js's base server serves it).
 func TestNewRefusesAFeatureItDoesNotServe(t *testing.T) {
 	t.Parallel()
 	for name, f := range map[string]lockdef.Feature{
@@ -136,8 +136,7 @@ func TestRecordsPersistEncrypted(t *testing.T) {
 
 // TestEmptySelectionIsNone: a configuration that names no feature serves
 // none — matter.js's DoorLockServer without features — and accepts
-// UnlockWithTimeout, as every selection does (brief BU; before v0.10.0 it
-// served Unbolting without UnlockWithTimeout).
+// UnlockWithTimeout, as every selection does.
 func TestEmptySelectionIsNone(t *testing.T) {
 	t.Parallel()
 	srv := mustServer(lock.New(context.Background(), lock.Config{Source: &stubSourceFull{}}))
@@ -163,10 +162,10 @@ func (r stubSourceFull) LockInvoke(context.Context, datatype.CommandID) error { 
 // command is authorized whatever the features: on a USR|PIN lock without
 // COTA a wrong PIN is refused and counted, a right one names its user.
 // Mirrors matter.js packages/node/src/behaviors/door-lock/DoorLockServer.ts
-// at effbe2151: unlockDoor passes request.pinCode to #actuate (:198-201),
+// at 2fc8945be: unlockDoor passes request.pinCode to #actuate (:198-201),
 // #authorize identifies it without a feature test (:1049-1080), an unknown
 // PIN is #refuseWrongCode (:1175-1190), a known one runs #authorizeUser.
-// matter.js's base fixture carries no COTA either (DoorLockServerTest.ts:62).
+// matter.js's base fixture carries no COTA either (DoorLockServerTest.ts:66).
 func TestLockCommandPinIsCheckedWithoutCOTA(t *testing.T) {
 	t.Parallel()
 	f := setUpScheduledLock(t, func(c *lock.Config) { c.Features &^= lockdef.FeatureCredentialOverTheAirAccess },

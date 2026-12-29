@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
 import (
 	"context"
 	"testing"
+
+	opcredsdef "thingfabric.dev/go-fabric/cluster/spec/operationalcredentials"
 
 	"thingfabric.dev/go-fabric/contract"
 
@@ -21,7 +23,7 @@ import (
 // when the fabric list cannot be read — rather than SUCCESS with a list
 // that lacks the requester's own NOC. matter.js derives every fabric's
 // NOCStruct from the fabric it holds (OperationalCredentialsServer.ts
-// #updateFabrics, :541-546 at effbe2151), so its list always carries the
+// #updateFabrics, :541-546 at 2fc8945be), so its list always carries the
 // requester's entry.
 func TestFabricFilteredNOCsReadFailsWithoutTheFabricsIdentity(t *testing.T) {
 	t.Parallel()
@@ -42,16 +44,16 @@ func TestFabricFilteredNOCsReadFailsWithoutTheFabricsIdentity(t *testing.T) {
 	}
 	v, ok := oc.MatterRead(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx, FabricFiltered: true}), 0x0000 /* NOCs */)
 	if ok {
-		t.Fatalf("MatterReadFiltered(NOCs) with the fabric's identity unreadable: ok=true, value %#v; want (nil, false)", v)
+		t.Fatalf("MatterRead(NOCs) with the fabric's identity unreadable: ok=true, value %#v; want (nil, false)", v)
 	}
 }
 
 // TestNOCsReadSkipsAFabricWhoseIdentityIsNotStoredYet: an unfiltered read
 // of NOCs leaves out a fabric the store holds no identity for — the state
 // of a fabric between handleAddNOC's AddFabric and its UpsertIdentity — and
-// answers the others, the list as it was before that AddNOC (review II,
-// R2-P4-fr-sec-04). A store error other than "not found" fails the read:
-// endpoint's TestFabricScopedReadFailureAnswersFailure.
+// answers the others, the list as it was before that AddNOC. A store error
+// other than "not found" fails the read: endpoint's
+// TestFabricScopedReadFailureAnswersFailure.
 func TestNOCsReadSkipsAFabricWhoseIdentityIsNotStoredYet(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -82,7 +84,7 @@ func TestNOCsReadSkipsAFabricWhoseIdentityIsNotStoredYet(t *testing.T) {
 	if !ok {
 		t.Fatal("MatterRead(NOCs) with one fabric's identity not stored yet: ok=false, want the list without it")
 	}
-	nocs, _ := v.([]core.NOCStruct)
+	nocs, _ := v.([]opcredsdef.NOCStruct)
 	if len(nocs) != 1 || nocs[0].FabricIndex != datatype.FabricIndex(stored) {
 		t.Fatalf("MatterRead(NOCs) = %#v, want the one entry of fabric %d", v, stored)
 	}

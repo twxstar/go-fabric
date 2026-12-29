@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package netinfra_test
 
@@ -11,10 +11,9 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 )
 
-// TestCredentialChangeCallbackReadsTheServer (R2-P6-conc-1118 a): a
-// change callback that reads the credentials back does not deadlock
-// SetNetworkCredentials or ClearNetworkCredentials, and sees the new
-// credentials.
+// TestCredentialChangeCallbackReadsTheServer: a change callback that
+// reads the credentials back does not deadlock SetNetworkCredentials or
+// ClearNetworkCredentials, and sees the new credentials.
 func TestCredentialChangeCallbackReadsTheServer(t *testing.T) {
 	s := newWiFi(t)
 	var seen [][]byte

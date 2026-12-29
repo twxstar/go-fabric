@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package chiptool
 
@@ -47,8 +47,8 @@ type docGolden struct {
 	Failed map[string]caseCounts `json:"failed"`
 }
 
-// docGoCert is a case of the Go-TH leg (gocert_test.go): its counts and the
-// matter.js case file it mirrors.
+// docGoCert is a case of the Go-TH leg (gocert_test.go): its counts and its
+// source, the matter.js case file it mirrors or goCertCase.origin.
 type docGoCert struct {
 	Steps        int      `json:"steps"`
 	StepsSkipped int      `json:"stepsSkipped"`
@@ -58,14 +58,14 @@ type docGoCert struct {
 	Role string `json:"role"`
 }
 
-// dut reports a case the Go controller runs as the DUT (phase 29b).
+// dut reports a case the Go controller runs as the DUT.
 func (c docGoCert) dut() bool { return c.Role == "dut" }
 
 // measured reports whether the Go-TH run passed at least one step of the
 // case. Steps counts the passed steps and those that fail with a recorded
 // finding (gocert_test.go), StepsSkipped the skipped ones; a port none of
 // whose steps passed measured nothing, so it never counts as passed: it is
-// a case not run, with its reason (coordinator decision D28).
+// a case not run, with its reason.
 func (c docGoCert) measured() bool { return c.Steps-len(c.Findings) > 0 }
 
 // notRunReason is the page's reason for a port that measured nothing.
@@ -92,6 +92,7 @@ func TestCertifiabilityDocument(t *testing.T) {
 	ts := loadMatterJSCertCases(t)
 	ports := registeredGoCertPorts()
 	checkMatterJSCertCases(t, g, ts, ports)
+	checkChipCasesNotRun(t, g)
 	checkNotPortedYet(t, g, ts, ports, currentStatusTables(), filepath.Join("..", ".."))
 
 	var unclassified []string
@@ -104,12 +105,12 @@ func TestCertifiabilityDocument(t *testing.T) {
 		// `APPLAUNCHER/3.7`). Such a case counts in no family: a DUT case is
 		// listed under the controller role, a TH case in the page's table of
 		// Go-TH cases no family lists (goCertOutsideFamilies), and no
-		// correspondence to a family case is asserted. What the family
-		// membership check held is held elsewhere: a case a family lists
+		// correspondence to a family case is asserted. Two other checks
+		// bound it: a case a family lists
 		// passed or is a classified gap (the loop below, which a Go-TH case
 		// passes only under the family's own id), and every golden entry is
-		// a registered port of a matter.js case at the pin
-		// (checkMatterJSCertCases).
+		// a registered port with its source (checkMatterJSCertCases, in a
+		// build with the chiptool tag).
 		if _, hs := g.HostSkipped[id]; hs {
 			t.Errorf("Go-TH case %s also has a host-skipped row: a case the leg runs is not one nobody automates", id)
 		}
@@ -285,9 +286,8 @@ func renderCertifiability(g docGolden, ts matterJSCertCases) string {
 		var r row
 		for _, n := range names {
 			id := fam.name + "/" + n
-			// A pass of the family run ranks first (coordinator decision
-			// D28): the case is passed from its own measurement, whatever a
-			// Go-TH port of it shows.
+			// A pass of the family run ranks first: the case is passed from its own
+			// measurement, whatever a Go-TH port of it shows.
 			_, failed := g.Failed[id]
 			if !failed && familyRunPassed(g, id) {
 				passed++
@@ -321,12 +321,16 @@ func renderCertifiability(g docGolden, ts matterJSCertCases) string {
 			}
 			if expr, na := g.NotApplicable[id]; na {
 				if _, ex := fam.gapFor(n); !ex {
-					counts[classNotSupported]++
-					why := ""
-					if g, ok := controllerRoleCases[id]; ok {
-						why = "; " + g.reason
+					class, why := classNotSupported, ""
+					if gp, ok := controllerRoleCases[id]; ok {
+						why = "; " + gp.reason
+					} else if gp, ok := matterJSCasesNotRun[id]; ok {
+						class, why = gp.class, "; "+gp.reason
+					} else if gp, ok := chipCasesNotRun[id]; ok {
+						class, why = gp.class, "; "+gp.reason
 					}
-					r.gaps = append(r.gaps, fmt.Sprintf("| %s | %s | not applicable: the case's PICS %s%s%s is false for the reference DUT%s |", id, classNotSupported, "`", mdCell(expr), "`", mdCell(why)))
+					counts[class]++
+					r.gaps = append(r.gaps, fmt.Sprintf("| %s | %s | not applicable: the case's PICS %s%s%s is false for the reference DUT%s |", id, class, "`", mdCell(expr), "`", mdCell(why)))
 					continue
 				}
 			}
@@ -337,6 +341,8 @@ func renderCertifiability(g docGolden, ts matterJSCertCases) string {
 					// image calls it.
 					class := classHarness
 					if gp, ok := matterJSCasesNotRun[id]; ok {
+						class, why = gp.class, gp.reason
+					} else if gp, ok := chipCasesNotRun[id]; ok {
 						class, why = gp.class, gp.reason
 					}
 					counts[class]++
@@ -544,7 +550,7 @@ func renderMatterJSNotRun(b *strings.Builder, g docGolden, ts matterJSCertCases)
 		}
 	}
 	fmt.Fprintf(b, "and %d are not run yet: the module is unmeasured against them, and each names what a port needs. %d of them\n", len(matterJSCasesNotRun), notPorted)
-	b.WriteString("are not ported yet: the module could run them now. The others wait for what their row names. Those a family\n")
+	b.WriteString("are not ported yet: the module could run them now, or has a port whose first run is pending. The others wait for what their row names. Those a family\n")
 	b.WriteString("lists carry the same row under \"Cases not run\"; this table lists the others.\n\n")
 	b.WriteString("| Case | Class | Reason |\n| --- | --- | --- |\n")
 	ids := make([]string, 0, len(matterJSCasesNotRun))
@@ -560,8 +566,6 @@ func renderMatterJSNotRun(b *strings.Builder, g docGolden, ts matterJSCertCases)
 	}
 }
 
-// inFamilies reports whether a case id is in the case list of a family
-// of the last run.
 // goCertOutsideFamilies are the Go-TH cases with the Go controller as TH
 // whose id no declared family's case list holds, sorted.
 func goCertOutsideFamilies(g docGolden) []string {
@@ -585,6 +589,8 @@ func inDeclaredFamilies(g docGolden, id string) bool {
 	return false
 }
 
+// inFamilies reports whether a case id is in the case list of a family
+// of the last run.
 func inFamilies(g docGolden, id string) bool {
 	fam, name, _ := strings.Cut(id, "/")
 	return slices.Contains(g.Families[fam], name)
@@ -605,8 +611,8 @@ func mdCell(s string) string { return strings.ReplaceAll(s, "|", "\\|") }
 
 // longRunningBudget is the case budget from which a family belongs in the
 // workflow's `long` group: a case that waits for hours by design
-// (TC-DGGEN-2.1, 3 h 10 min of literal waits) runs nightly and on
-// dispatch, never on a pull request.
+// (TC-DGGEN-2.1, 3 h 10 min of literal waits) runs nightly, on dispatch and
+// on a release pull request that changes code, on no other pull request.
 const longRunningBudget = time.Hour
 
 // TestWorkflowRunsEveryFamily holds the family groups of
@@ -621,7 +627,7 @@ func TestWorkflowRunsEveryFamily(t *testing.T) {
 	}
 	// The groups are the `"<group>=<FAMILY,FAMILY,…>"` entries of the
 	// `groups` step in the workflow's `code touched` job.
-	entry := regexp.MustCompile(`^"([a-z-]+)=([A-Za-z0-9,]+)"$`)
+	entry := regexp.MustCompile(`^"([a-z-]+)=([A-Za-z0-9_,]+)"$`)
 	seen := map[string]int{}
 	long := map[string]bool{}
 	groups := 0
@@ -665,14 +671,13 @@ func TestWorkflowRunsEveryFamily(t *testing.T) {
 
 // threadGroupFamilies are the families of the `thread` group: they need
 // the virtual OTBR agent and run in .github/workflows/otbr-virtual.yml's
-// thread-families job (dispatch and weekly, armed by the owner), never in
-// chiptool.yml's matrix, so never on a pull request (phase 34, owner
-// decision 2026-11-04).
+// thread-families job (dispatch and weekly), never in chiptool.yml's
+// matrix, so never on a pull request.
 const threadGroupFamilies = "TBRM,DGTHREAD,THNETDIR"
 
 // checkThreadGroup holds the dispatch-only rule: chiptool.yml's groups name
-// the thread group and its `groups` step skips it, and otbr-virtual.yml runs
-// exactly its families.
+// the thread group and its `groups` step skips it, and otbr-virtual.yml
+// names its families.
 func checkThreadGroup(t *testing.T, chiptool string) {
 	t.Helper()
 	if !strings.Contains(chiptool, `"thread=`+threadGroupFamilies+`"`) {
@@ -698,8 +703,9 @@ func checkThreadGroup(t *testing.T, chiptool string) {
 // TestFamilyDeviceTypesResolve holds every endpoint the family table names
 // — a row's deviceType and each per-case endpoints entry — to the device
 // types the harness resolves (endpointDeviceTypes, pseudoEndpoints): an
-// unresolved one fails every case it names with "no endpoint advertises
-// device type", and only in the Linux CI run. A per-case entry must also
+// unresolved one fails every case it names with "no endpoint of the
+// reference daemon advertises device type", and only in the harness run. A
+// per-case entry must also
 // name a case the family has in the last run's descriptor (the golden
 // file), when the family has run.
 func TestFamilyDeviceTypesResolve(t *testing.T) {
@@ -735,11 +741,11 @@ func TestFamilyDeviceTypesResolve(t *testing.T) {
 	}
 }
 
-// TestUnmeasuredGoCertPortDoesNotPass holds coordinator decision D28: a
-// Go-TH port that passed none of its steps measured nothing, so its case
-// is not passed — neither in the ADR 0011 check (passedIn) nor on the page,
-// which lists it as not run with its reason — while a port that passed one
-// step does pass, and a family run's pass counts first.
+// TestUnmeasuredGoCertPortDoesNotPass: a Go-TH port that passed none of its
+// steps measured nothing, so its case is not passed — neither in the ADR
+// 0011 check (passedIn) nor on the page, which lists it as not run with its
+// reason — while a port that passed one step does pass, and a family run's
+// pass counts first.
 func TestUnmeasuredGoCertPortDoesNotPass(t *testing.T) {
 	golden := func(gc docGoCert, familyRun bool) docGolden {
 		g := docGolden{

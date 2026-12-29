@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package energy_test
 
@@ -70,8 +70,8 @@ func TestParityMatterJS_EnergyEvseServer(t *testing.T) {
 // TestParityMatterJS_EvseDemSnapshot pins the snapshot facts the servers
 // rest on: revisions, the commands' responses, the events' priorities,
 // the enum values chip's rules name, and the device types: EnergyEvse
-// 0x050C mandates EnergyEvse and EnergyEvseMode and a DeviceEnergyManagement
-// part with PFR; DeviceEnergyManagement 0x050D offers DeviceEnergyManagement.
+// 0x050C mandates EnergyEvse and EnergyEvseMode, DeviceEnergyManagement
+// 0x050D mandates DeviceEnergyManagement.
 func TestParityMatterJS_EvseDemSnapshot(t *testing.T) {
 	t.Parallel()
 	d := paritytest.ClusterSnapshot(t, dem.ClusterID)

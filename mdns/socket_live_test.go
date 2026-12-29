@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Live tests of the responder's sockets: they bind UDP/5353, join the mDNS
 // groups and exchange packets over the host's multicast interfaces. They
@@ -135,7 +135,7 @@ func livePublish(t *testing.T, instance string) *Responder {
 		HostName:           liveHost,
 	})
 	svc.InstanceName = instance
-	if err := r.Publish(context.Background(), svc); err != nil {
+	if err := r.Publish(context.Background(), svc, EventStartup); err != nil {
 		t.Skipf("the responder could not publish on this host's multicast interfaces: %v", err)
 	}
 	return r

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -48,9 +48,9 @@ func TestStorePathOpensAndCloses(t *testing.T) {
 	}
 }
 
-// The Store variants exclude each other by type (#126); Validate checks
-// what the types do not: a variant at all, its required field, a sealer
-// beside a credential override, and a variant of the three, not a pointer.
+// The Store variants exclude each other by type; Validate checks what the
+// types do not: a variant at all, its required field, a sealer beside a
+// credential override, and a variant of the three, not a pointer.
 func TestStoreVariantsValidate(t *testing.T) {
 	db := openDB(t, filepath.Join(t.TempDir(), "db.db"))
 	sealer, err := node.NewAESGCMSealer(bytes.Repeat([]byte{3}, 32))

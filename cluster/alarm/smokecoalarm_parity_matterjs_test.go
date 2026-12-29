@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package alarm_test
 
@@ -222,8 +222,8 @@ func TestParityMatterJS_SmokeCoAlarmDeviceType(t *testing.T) {
 }
 
 // TestParityMatterJS_SmokeCoAlarmEnumValues pins the enum values
-// against smoke-co-alarm-cluster.element.ts:75-120 (the snapshot does
-// not carry datatypes).
+// against smoke-co-alarm-cluster.element.ts:75-120 (paritytest.Cluster
+// does not read the snapshot's datatypes).
 func TestParityMatterJS_SmokeCoAlarmEnumValues(t *testing.T) {
 	t.Parallel()
 	got := []uint8{

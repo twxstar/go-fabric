@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package subscription_test
 
@@ -18,8 +18,8 @@ import (
 // second engine goroutine, which would double every report tick and
 // heartbeat for the Manager's lifetime. The count is taken once every
 // goroutine of the bubble is blocked, so a second engine scheduled late
-// is counted too (review II, R2-P5-tassert-12: the poll before returned
-// at the first count of one). Not parallel: the count is the process's.
+// is counted too (the poll before returned at the first count of one).
+// Not parallel: the count is the process's.
 func TestStart_SecondCallStartsNoSecondEngine(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := newManager(subscription.Config{TickInterval: time.Hour}, nil)

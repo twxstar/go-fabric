@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package esphome
 
@@ -33,9 +33,9 @@ const (
 	// maxSightings bounds the peripherals the central remembers, as
 	// controller/ble's scanner bounds its records (maxScannerRecords): a
 	// peripheral in a proxy's range advertises from as many addresses as
-	// it likes, and a proxy reports what it wants (R2-P6-bound-2003). At
-	// the bound the reports older than sightingFreshness go, then the
-	// oldest down to three quarters of it.
+	// it likes, and a proxy reports what it wants. At the bound the reports
+	// older than sightingFreshness go, then the oldest down to three
+	// quarters of it.
 	maxSightings = 8192
 )
 
@@ -117,7 +117,7 @@ type Central struct {
 	// aliases are the discovered names whose connection stated the MAC of
 	// a device the set holds, by instance name: not dialled again, and
 	// taking no room, while that device stays in the set at an unchanged
-	// config_hash (review II, R3-bound-3302).
+	// config_hash.
 	aliases map[string]alias
 	// capped are the names left out at the bound, logged once each.
 	capped map[string]bool
@@ -130,7 +130,7 @@ type Central struct {
 	// holds are the addresses a Connect reserved, through whichever
 	// proxy: reserved before the proxy is chosen, so a second Connect
 	// for the address through another proxy is refused while the first
-	// is in progress or up (decision 675).
+	// is in progress or up.
 	holds map[uint64]*addrHold
 }
 
@@ -296,8 +296,8 @@ func (c *Central) proxyList() []*proxy {
 
 // Close disconnects from every proxy; the connections through them are
 // gone. It returns once no discovery callback and no C2 handler runs, and
-// none starts after it (R2-P6-conc-2011) — so neither may call Close: it
-// would wait for itself.
+// none starts after it — so neither may call Close: it would wait for
+// itself.
 func (c *Central) Close() error {
 	c.cancel()
 	c.wg.Wait()
@@ -415,7 +415,7 @@ func (c *Central) shedSightingsLocked() {
 	for _, x := range all[:len(all)-keep] {
 		delete(c.sightings, x.addr)
 	}
-	c.log.Debug("ble.esphome.sightings_shed", slog.Int("count", keep), slog.Int("max", maxSightings))
+	c.log.Debug("ble.esphome.sightings_shed", slog.Int("count", len(all)-keep), slog.Int("max", maxSightings))
 }
 
 // forgetProxy drops a proxy's reports when its connection ends: a
@@ -432,7 +432,7 @@ func (c *Central) forgetProxy(p *proxy) {
 }
 
 // IsPeripheralReachable implements ble.Reachability — matter.js's
-// isPeripheralReachable for "a transport that routes through remote proxies"
+// isPeripheralReachable, which is there for transports that go through proxies
 // (packages/protocol/src/common/BleScanner.ts:46-52): a connected proxy that
 // is not busy reported the peripheral and has a connection slot for it
 // (BluetoothConnectionsFreeResponse, api.proto:2089-2100).
@@ -508,21 +508,24 @@ func (c *Central) choose(addr uint64) (*proxy, sighting, error) {
 func (c *Central) Connect(ctx context.Context, p ble.Peripheral) (ble.Connection, error) {
 	addr, err := parseMAC(p.Address)
 	if err != nil {
-		return nil, err
+		return nil, ble.NotRetried(err)
 	}
 	h, err := c.reserve(addr)
 	if err != nil {
-		return nil, fmt.Errorf("esphome: connect %s: %w", p.Address, err)
+		return nil, ble.NotRetried(fmt.Errorf("esphome: connect %s: %w", p.Address, err))
 	}
 	px, s, err := c.choose(addr)
 	if err != nil {
 		c.release(addr, h)
-		return nil, fmt.Errorf("esphome: connect %s: %w", p.Address, err)
+		return nil, ble.NotRetried(fmt.Errorf("esphome: connect %s: %w", p.Address, err))
 	}
 	c.log.Debug("ble.esphome.connect", slog.String("address", p.Address), slog.String("proxy", px.name), slog.Int("rssi", int(s.rssi)))
 	k, err := px.connect(ctx, addr, s.addrType)
 	if err != nil {
 		c.release(addr, h)
+		if errors.Is(err, ErrTimeout) || errors.Is(err, ErrNoMatterService) {
+			return nil, ble.NotRetried(err)
+		}
 		return nil, err
 	}
 	c.mu.Lock()
@@ -541,7 +544,7 @@ func (c *Central) Connect(ctx context.Context, p ble.Peripheral) (ble.Connection
 // reserve reserves addr for one Connect, through whichever proxy: refused
 // while another Connect holds it, up or still connecting.
 // Mirrors matter.js packages/nodejs-ble/src/NobleBleChannel.ts:166-179 at
-// db91886c: #openChannels → "already connected", #connectionsInProgress
+// 2fc8945be: #openChannels → "already connected", #connectionsInProgress
 // → "already in progress", the slot reserved before the connect.
 func (c *Central) reserve(addr uint64) (*addrHold, error) {
 	c.mu.Lock()

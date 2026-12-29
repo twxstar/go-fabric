@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -27,10 +27,10 @@ import (
 // ("masks another fabric's sensitive field in the entries a sort
 // comparator receives") by meaning onto the servers whose fabric-scoped
 // list holds fabric-sensitive fields: on a read that is not
-// fabric-filtered, the list holds the entries of fabrics 2 and 1, the
-// accessing fabric 1's entry is whole and fabric 2's carries no
+// fabric-filtered, the list holds the entries of fabrics 1 and 2, the
+// accessing fabric's entry is whole and the other's carries no
 // fabric-sensitive field — and for a session without a fabric no entry
-// does (AccessControl.ts:347-349 at effbe2151). The assertions are on the
+// does (AccessControl.ts:347-349 at 2fc8945be). The assertions are on the
 // wire bytes of the dispatcher's read: each server returns every entry
 // whole, the dispatcher scopes it ([readWire]).
 
@@ -60,7 +60,7 @@ func wantWire(t *testing.T, what string, got []byte, want ...spec.Encodable) {
 
 // TestParityMatterJS_MessagesEntryOfAnotherFabricWithoutSensitiveFields:
 // every field of MessageStruct but FabricIndex is "S"
-// (messages.element.ts:121-133), so another fabric's message reads as its
+// (messages.element.ts:121-134), so another fabric's message reads as its
 // FabricIndex alone.
 func TestParityMatterJS_MessagesEntryOfAnotherFabricWithoutSensitiveFields(t *testing.T) {
 	t.Parallel()
@@ -84,7 +84,7 @@ func TestParityMatterJS_MessagesEntryOfAnotherFabricWithoutSensitiveFields(t *te
 // out the "S" fields CurrentScene, CurrentGroup and SceneValid
 // (scenes-management.element.ts:179-186).
 type sceneInfoWire struct {
-	info     core.SceneInfoStruct
+	info     scenesdef.SceneInfoStruct
 	redacted bool
 }
 
@@ -104,7 +104,7 @@ func (s sceneInfoWire) EncodeTLV(enc *tlv.Encoder, tag tlv.Tag) {
 // TestParityMatterJS_FabricSceneInfoOfAnotherFabricWithoutSensitiveFields:
 // fabric 1 adds and recalls a scene; another fabric's entry reads with
 // SceneCount, RemainingCapacity and FabricIndex only, and a read without a
-// request sees both entries whole.
+// request sees both entries, fabric 1's whole.
 func TestParityMatterJS_FabricSceneInfoOfAnotherFabricWithoutSensitiveFields(t *testing.T) {
 	t.Parallel()
 	s, _ := newScenes(t, &sceneOnOff{}, nil)
@@ -114,7 +114,7 @@ func TestParityMatterJS_FabricSceneInfoOfAnotherFabricWithoutSensitiveFields(t *
 	})
 	invoke(t, s, 0x05, scenesdef.RecallSceneRequest{GroupId: 0x0101, SceneId: 7})
 	local, _ := s.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x0002)
-	whole := local.([]core.SceneInfoStruct)
+	whole := local.([]scenesdef.SceneInfoStruct)
 	if len(whole) != 2 || whole[0].FabricIndex != 1 || whole[0].CurrentScene != 7 || whole[0].CurrentGroup != 0x0101 || !whole[0].SceneValid {
 		t.Fatalf("local read %+v", whole)
 	}
@@ -126,7 +126,7 @@ func TestParityMatterJS_FabricSceneInfoOfAnotherFabricWithoutSensitiveFields(t *
 
 // TestParityMatterJS_RegisteredClientOfAnotherFabricWithoutSensitiveFields:
 // CheckInNodeId, MonitoredSubject and ClientType are "S" and the entry
-// holds no Key (icd-management.element.ts:145-152,
+// holds no Key (icd-management.element.ts:143-156,
 // IcdManagementServer.ts:572-577), so another fabric's registration reads
 // as its FabricIndex alone — not as a registration of node 0.
 func TestParityMatterJS_RegisteredClientOfAnotherFabricWithoutSensitiveFields(t *testing.T) {

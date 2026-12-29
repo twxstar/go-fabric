@@ -1,10 +1,10 @@
-// Walks @matter/model's MatterDefinition tree and emits a parity-friendly
-// snapshot for this module's matter-side code: device types with revisions
-// and their cluster requirements (server/client + conformance),
-// clusters with revisions + featureMap + per-attribute IDs/types/conformance/
-// constraints + commands + events. Output is JSON on stdout — pipe to
-// parity/schema.json, the embed every parity test and the schema generator
-// read.
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+//
+// Emits @matter/model's MatterDefinition tree as JSON on stdout for
+// parity/schema.json: device types with their cluster requirements, clusters
+// with attributes, commands and events. It ports parts of matter.js: the
+// member identity of packages/model/src/models/Model.ts and its siblings below.
 //
 // Two layers, kept apart on purpose. The raw layer (every key the extract
 // carried before the "effective" additions) is the element files' own text,
@@ -23,6 +23,9 @@
 // docs/adr/0016-device-type-validation.md. An order layer gives each
 // cluster its "attributeOrder" and the snapshot "globalAttributeOrder":
 // attribute ids in the order matter.js serves them — see "Order layer".
+//
+// With the arguments "--with <module> …" it emits what a host's module reads
+// from the model instead — see "A host's reader".
 import {
     ClusterModel,
     ConditionModel,
@@ -38,9 +41,9 @@ import {
     ValueModel,
 } from "@matter/model";
 import { execSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, realpathSync } from "node:fs";
+import { relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 // ReqOut is one cluster requirement of a device type: which cluster the
 // Device Library specifies for the type, on which side (server/client), and
@@ -99,6 +102,11 @@ interface ClusterOut {
     features?: { name: string; conformance?: string; description?: string; bit?: number }[];
 }
 
+// host is the module a host reads the model with, undefined in a run for
+// parity/schema.json, and hostFiles are the files its arguments name.
+const host = process.argv[2] === "--with" ? resolve(process.argv[3]) : undefined;
+const hostFiles = host === undefined ? [] : process.argv.slice(3).map(a => resolve(a)).filter(a => existsSync(a));
+
 const out = {
     matter: {
         revision: undefined as string | undefined,
@@ -129,10 +137,10 @@ out.matter.sourceCommit = sourceCommit();
 // snapshot with no sourceCommit has no pin, and one extracted from a tree
 // with local changes names a commit it does not describe. The one expected
 // difference is this script's own copy in the tree (and the form esbuild
-// transpiles it to, beside it). What git ignores — the build output the
+// transpiles it to, beside it; with a host's reader also the files it is given). What git ignores — the build output the
 // model is imported from — is not seen here: make generate-matter-schema
-// builds packages/model at the checkout's HEAD before it runs this script
-// (review II S-12); a run by hand builds it first as the usage block at the
+// builds packages/model at the checkout's HEAD before it runs this script;
+// a run by hand builds it first as the usage block at the
 // end says.
 function sourceCommit(): string {
     const git = (args: string) => execSync(`git ${args}`, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -150,7 +158,9 @@ function sourceCommit(): string {
         console.error("source commit: no matter.js commit to record —", (e as Error).message.trim());
         process.exit(1);
     }
-    const self = relative(realpathSync(top), realpathSync(fileURLToPath(import.meta.url))).replace(/\.m[tj]s$/, "");
+    const inTree = (path: string) => relative(realpathSync(top), realpathSync(path));
+    const self = inTree(fileURLToPath(import.meta.url)).replace(/\.m[tj]s$/, "");
+    const given = new Set(hostFiles.map(inTree));
     const changed: string[] = [];
     const records = status.split("\0");
     for (let i = 0; i < records.length; i++) {
@@ -159,7 +169,7 @@ function sourceCommit(): string {
         const xy = rec.slice(0, 2);
         const path = rec.slice(3);
         if (xy[0] === "R" || xy[0] === "C") i++; // the source path of a rename or copy
-        if (xy === "??" && (path === self + ".mts" || path === self + ".mjs")) continue;
+        if (xy === "??" && (path === self + ".mts" || path === self + ".mjs" || given.has(path))) continue;
         changed.push(`${xy} ${path}`);
     }
     if (changed.length) {
@@ -336,7 +346,15 @@ function declaredType(m: any): string | undefined {
         seen.add(x);
         x = x.shadow;
     }
-    return x?.type;
+    if (x?.type !== undefined || host === undefined) return x?.type;
+    // An element made by a decorator states no type: a datatype it is based on
+    // names it, read through operationalBase as matterjs-server's python
+    // generator does (typeNameOf,
+    // python_client/scripts/generate-python-clusters.ts:361-376 at 9df552b),
+    // here for every base; a list's base is a nameless model of its own.
+    const base = m.operationalBase;
+    if (base instanceof DatatypeModel) return base.name;
+    return m.effectiveMetatype === "array" ? m.primitiveBase?.name : undefined;
 }
 
 // effectiveDefault is the default the shadow chain states, as jsonable.
@@ -407,7 +425,9 @@ function typeOut(m: any): any {
     const base = m.base;
     if (base instanceof DatatypeModel) {
         const owner: any = base.parent;
-        if (owner instanceof ClusterModel) o.scope = "cluster";
+        // A struct class or an enumeration() of a cluster made by decorators has no
+        // parent; it belongs to the cluster that names it.
+        if (owner instanceof ClusterModel || (host !== undefined && owner === undefined)) o.scope = "cluster";
         else if (owner !== undefined && owner.tag === "matter" && base.children.length) o.scope = "global";
     }
     const entry = m.listEntry;
@@ -439,7 +459,13 @@ function valueOut(m: any, role: "element" | "member" = "element"): any {
     // the base chain SecretRedaction reads, and carried only when true, so
     // the snapshot grows only where matter.js marks a secret.
     if (m.effectiveIsSecret === true) o.isSecret = true;
-    const constraint = constraintOut(m.effectiveConstraint);
+    // The effective constraint puts a sibling's own bound in the place of a
+    // bound that names it (packages/model/src/logic/ModelTraversal.ts:394-441
+    // at 2fc8945be, findConstraint), where the name is the sibling's exactly.
+    // It is in a cluster made by decorators, whose members have property names; the
+    // element files' ("MinMeasuredValue") never match, and keep the name. What
+    // the source states wins here too: "minBrightness to 100", not "1 to 100".
+    const constraint = constraintOut(host !== undefined ? m.effectiveConstraint.extend(m.constraint) : m.effectiveConstraint);
     if (constraint !== undefined) o.constraint = constraint;
     const def = effectiveDefault(m);
     if (def !== undefined) o.default = def;
@@ -448,13 +474,14 @@ function valueOut(m: any, role: "element" | "member" = "element"): any {
 
 // enumeratedOut describes one value of an enum or one bit (range) of a
 // bitmap: its id or bits, its name, and the conformance that gates it on a
-// feature ("Warning" of ChangeIndicationEnum needs WRN).
+// feature ("Warning" of ChangeIndicationEnum needs WRN). Its title is left
+// out: the name says it, and nothing reads it. A feature's title stays, which
+// the generated definitions carry.
 function enumeratedOut(f: any): any {
     const o: any = {};
     const id = f.effectiveId;
     if (id !== undefined) o.id = id;
     o.name = f.name;
-    if (f.title !== undefined) o.title = f.title;
     const conformance = conformanceOut(f.effectiveConformance);
     if (conformance !== undefined) o.conformance = conformance;
     const constraint = constraintOut(f.effectiveConstraint);
@@ -515,6 +542,35 @@ function eventPriority(e: any): string | undefined {
         x = x.shadow;
     }
     return undefined;
+}
+
+// ---------------------------------------------------------------------------
+// A host's reader.
+//
+// A host brings the definitions of clusters outside the Matter model itself
+// (docs/reference/custom-clusters.md). One whose source defines them with
+// matter.js's decorators reads them from the model, and this lends its module
+// the functions above, so that an entry of its snapshot has the form
+// script/clustergen reads. The module's default export is called with them,
+// and what it answers is the output. Loading the definitions changes Matter,
+// so this is a run of its own and ends the process before anything of
+// parity/schema.json is written. What the source does not state is the
+// module's to leave out: an effective revision, access or priority can come from
+// matter.js's fallbacks.
+if (host !== undefined) {
+    const read = (await import(pathToFileURL(host).href)).default;
+    const reader = {
+        sourceCommit: out.matter.sourceCommit,
+        accessOut,
+        conformanceOut,
+        datatypeOut,
+        eventPriority,
+        fieldsOut,
+        qualityOut,
+        valueOut,
+    };
+    console.log(JSON.stringify(await read(reader, process.argv.slice(4)), null, 2));
+    process.exit(0);
 }
 
 const unmatched: string[] = [];
@@ -839,7 +895,7 @@ for (const raw of out.deviceTypes as any[]) {
 }
 
 // The Base device type has no id, so the loop above never emits it; its
-// requirements apply to every endpoint that lists a device type
+// requirements hold for an endpoint whatever device type it has
 // (DeviceTypeConformance.check, lookupsFor(model).baseDeviceTypes).
 const baseDeviceTypes: any[] = [];
 for (const m of (Matter as any).deviceTypes as any[]) {
@@ -905,7 +961,7 @@ console.log(JSON.stringify(out, null, 2));
 //
 // Then regenerate everything that reads it — the schema tables, the cluster
 // definitions and the device types (go generate ./schema/... runs only the
-// first, and cluster/spec and device/ would stay stale, R2-P6-doc-2718):
+// first, and cluster/spec and device/ would stay stale):
 //
 //   cd <go-fabric> && go run ./script/generate_matter_schema.go && \
 //       gofumpt -w schema/ && go run ./script/clustergen && go run ./script/devicegen

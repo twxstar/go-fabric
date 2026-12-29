@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package valueenc_test
 
@@ -20,9 +20,9 @@ type (
 	namedString string
 )
 
-// TestPutScalarKind (A5): a named scalar is written as the value of its
-// kind, byte for byte as the plain value; a struct, a map, a pointer and
-// nil are not written.
+// TestPutScalarKind: a named scalar is written as the value of its kind,
+// byte for byte as the plain value; a struct, a map, a pointer and nil
+// are not written.
 func TestPutScalarKind(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

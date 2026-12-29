@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2024 Project CHIP Authors, Apache-2.0.
 
 package light_test
 
@@ -124,12 +124,12 @@ func stepCT(mode, size, tenths, minimum, maximum uint64) map[uint8]any {
 	return map[uint8]any{0: mode, 1: size, 2: tenths, 3: minimum, 4: maximum, 5: uint64(0), 6: uint64(0)}
 }
 
-// TestMoveColorTemperatureReadsPartWay is TC-CC-6.2 (Test_TC_CC_6_2.yaml)
-// on a 153-370 light: MoveColorTemperature up at a rate that spans the
-// range in 20 s reads between the bounds after 10 and 20 s and the maximum
-// after 25 s; down likewise to the minimum. matter.js
-// ColorControlServer.moveColorTemperatureLogic: target the bound, rate
-// Rate per second.
+// TestMoveColorTemperatureReadsPartWay is taken from connectedhomeip's
+// TC-CC-6.2 (Test_TC_CC_6_2.yaml), on a 153-370 light: MoveColorTemperature
+// up at a rate that spans the range in 21.7 s reads between the bounds
+// after 10 s and the maximum after 25 s; down likewise to the minimum.
+// matter.js ColorControlServer.moveColorTemperatureLogic: target the bound,
+// rate Rate per second.
 func TestMoveColorTemperatureReadsPartWay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv, _, _ := managedCT(true)
@@ -174,7 +174,7 @@ func TestMoveColorTemperatureReadsPartWay(t *testing.T) {
 // Down at Rate 0 is INVALID_COMMAND, Stop at Rate 0 is not) and the Stop
 // branch, which ends the colour temperature move and the transition of the
 // colour temperature mode with RemainingTime 0 (ColorControlServer.ts
-// :1353-1370 at effbe2151).
+// :1353-1370 at 2fc8945be).
 func TestMoveColorTemperatureRateAndStop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv, _, _ := managedCT(true)
@@ -203,7 +203,8 @@ func TestMoveColorTemperatureRateAndStop(t *testing.T) {
 	})
 }
 
-// TestStepColorTemperatureReadsPartWay is TC-CC-6.3 (Test_TC_CC_6_3.yaml):
+// TestStepColorTemperatureReadsPartWay is connectedhomeip's TC-CC-6.3
+// (Test_TC_CC_6_3.yaml):
 // a step over 20 s reads between the bounds after 10 s and at the target
 // after 25 s; StepSize 0 is INVALID_COMMAND (matter.js #assertStepSize);
 // the target is cropped to the bounds the command names.
@@ -238,8 +239,8 @@ func TestStepColorTemperatureReadsPartWay(t *testing.T) {
 	})
 }
 
-// TestColorTemperatureReportsQuietly is TC-CC-2.2 (src/python_testing/
-// TC_CC_2_2.py): a 10 s MoveToColorTemperature reports
+// TestColorTemperatureReportsQuietly is connectedhomeip's TC-CC-2.2
+// (TC_CC_2_2.py): a 10 s MoveToColorTemperature reports
 // ColorTemperatureMireds at most twelve times, ending on the target; two
 // commands 5 s apart report RemainingTime 100, 150 and 0. A move at the
 // maximum rate that lands within a step reports no RemainingTime at all

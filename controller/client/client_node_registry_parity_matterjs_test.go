@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -28,12 +28,11 @@ import (
 )
 
 // A port of matter.js packages/node/test/node/ClientNodeTest.ts at
-// db91886c, the registry cases phase 32 built the features for: a
-// commission with an explicit local id (:511-541), the scanners told to
-// forget a commissioned device (:783-944), the fabricIndexOnPeer backfill
-// on reload (:3048-3065) and the version filters of a peer with a
-// PowerSource on its root (:3373-3404). matter.js's ScannerSet is the commissioner's
-// Scanners (fabrictest.ControllerOptions.Scanners), its
+// 2fc8945be, the registry cases: a commission with an explicit local id (:511-541),
+// the scanners told to forget a commissioned device (:783-944), the
+// fabricIndexOnPeer backfill on reload (:3048-3065) and the version filters of a
+// peer with a PowerSource on its root (:3373-3404). matter.js's ScannerSet is the
+// commissioner's Scanners (fabrictest.ControllerOptions.Scanners), its
 // peers.commission({ id }) the registry's ForDevice with an id.
 
 // forgetRecorder is ForgetRecordingScanner: it records what it is told
@@ -80,7 +79,7 @@ func commissionAs(t *testing.T, site *fabrictest.Site, pair *fabrictest.Pair, id
 	if o.Passcode == 0 {
 		o.Passcode = pair.Device.Passcode()
 	}
-	o.AutoSubscribe = boolPtr(false)
+	o.AutoSubscribe, o.OnAttestationFailure = client.AutoSubscribeOff, unjudged
 	return n, site.Run(parityCtx(t), func(ctx context.Context) error { return reg.Commission(ctx, n, o) })
 }
 
@@ -198,7 +197,7 @@ func TestClientNodeRegistryParity(t *testing.T) {
 
 	t.Run("backfills fabricIndexOnPeer from operational credentials on reload when state was cleared", func(t *testing.T) {
 		t.Parallel()
-		cp := newClientPair(t, clientPairOptions{commission: client.CommissionOptions{AutoSubscribe: boolPtr(false)}})
+		cp := newClientPair(t, clientPairOptions{commission: client.CommissionOptions{AutoSubscribe: client.AutoSubscribeOff}})
 		captured := cp.node.Record().FabricIndexOnPeer
 		if captured == 0 {
 			t.Fatal("no fabric index captured at commissioning")

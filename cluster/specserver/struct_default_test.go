@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package specserver_test
 
@@ -13,9 +13,10 @@ import (
 	"thingfabric.dev/go-fabric/cluster/specserver"
 )
 
-// TestStructDefaultIsServed: the generated server starts a struct
-// attribute at the default its fields state — OperationalError at
-// {ErrorStateId: 0} (operational-state.element.ts:110-111 at effbe2151).
+// TestStructDefaultIsServed: a server of a generated definition starts a
+// struct attribute at the default its fields state — OperationalError at
+// {ErrorStateId: 0} (ErrorStateStruct, operational-state.element.ts:110-111
+// at 2fc8945be).
 func TestStructDefaultIsServed(t *testing.T) {
 	t.Parallel()
 	srv, err := specserver.New(opdef.Definition, specserver.Selection{}, specserver.Config{Unimplemented: true})

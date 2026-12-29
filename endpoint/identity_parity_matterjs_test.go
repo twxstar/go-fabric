@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint_test
 
@@ -15,7 +15,7 @@ import (
 )
 
 // TestEndpointNumberWrapParityMatterJS ports matter.js
-// packages/node/test/node/ServerNodeTest.ts:1153-1176 at effbe2151 ("wraps
+// packages/node/test/node/ServerNodeTest.ts:1153-1176 at 2fc8945be ("wraps
 // new endpoint numbers to the lowest free number"): with the persisted next
 // number at 0xFFFE, the next endpoint takes 0xFFFE, the one after it wraps
 // to the lowest number no endpoint holds — matter.js
@@ -67,9 +67,9 @@ func TestEndpointNumberWrapParityMatterJS(t *testing.T) {
 	}
 }
 
-// TestEndpointNumberAfterPresetParityMatterJS ports ServerNodeTest.ts:
-// 1144-1151 at effbe2151 ("continues new endpoint numbers after the highest
-// preset number"): a number placed by hand (matter.js's preset, a Go
+// TestEndpointNumberAfterPresetParityMatterJS ports
+// ServerNodeTest.ts:1144-1151 at 2fc8945be ("continues new endpoint numbers
+// after the highest preset number"): a number placed by hand (matter.js's preset, a Go
 // record with its EndpointID set) lifts the counter, and the next automatic
 // number follows it (ServerEndpointStores.ts:156-158).
 func TestEndpointNumberAfterPresetParityMatterJS(t *testing.T) {

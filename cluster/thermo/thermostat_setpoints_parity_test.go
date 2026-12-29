@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package thermo_test
 
@@ -107,7 +107,7 @@ func TestParityMatterJS_Thermostat_SetpointLimitWrites(t *testing.T) {
 			t.Errorf("OccupiedCoolingSetpoint = %d, want 2700 (2500 + deadband)", got)
 		}
 		// One change from the write: the written OccupiedHeatingSetpoint
-		// and the pushed OccupiedCoolingSetpoint (gate-2 consumer, defect 3).
+		// and the pushed OccupiedCoolingSetpoint.
 		if len(reported) != 1 || !slices.Equal(reported[0], []datatype.AttributeID{attrOccupiedCooling, attrOccupiedHeating}) {
 			t.Errorf("reported %v, want the written OccupiedHeatingSetpoint and the pushed OccupiedCoolingSetpoint once", reported)
 		}
@@ -271,13 +271,17 @@ func TestParityMatterJS_Thermostat_IgnoredWrites(t *testing.T) {
 }
 
 // TestParityMatterJS_Thermostat_StartupReconciliation mirrors matter.js
-// db91886c packages/node/test/behaviors/thermostat/ThermostatBehaviorTest.ts
-// "startup reconciliation" (:84-200) over ThermostatServer.ts:1482-1509
+// 2fc8945be packages/node/test/behaviors/thermostat/ThermostatBehaviorTest.ts
+// "startup reconciliation" (:84-169) over ThermostatServer.ts:1474-1501
 // (#reconcileInitialSetpoints): New repairs a configuration that violates
 // the setpoint rules, preferring the heating side, and refuses one it
-// cannot repair. The server's user limits start at the absolute ones and
-// the deadband is the default 2.0 °C, so the cases that set user limits or
-// another deadband are run on the absolute limits instead.
+// cannot repair. The configuration here sets no user limits, which then start
+// at the absolute ones, and keeps the default deadband of 2.0 °C: the cases
+// that set user limits or another deadband are run on the absolute limits
+// instead. "clears the active preset when it adjusts a setpoint" (:152-168)
+// is not here but in thermostat_behavior_parity_matterjs_test.go. The
+// unordered absolute limits are from "startup limit validation" (:191-200);
+// the heating-only case is this module's.
 func TestParityMatterJS_Thermostat_StartupReconciliation(t *testing.T) {
 	t.Parallel()
 	read := func(t *testing.T, s *thermo.ThermostatServer, attrID datatype.AttributeID) int16 {
@@ -294,25 +298,23 @@ func TestParityMatterJS_Thermostat_StartupReconciliation(t *testing.T) {
 		want map[uint32]int16
 	}{
 		{
-			// :83-93
 			name: "moves the cooling setpoint when the setpoints violate the deadband",
 			edit: func(c *thermo.ThermostatConfig) { c.InitialHeatingSetpoint, c.InitialCoolingSetpoint = 2100, 2200 },
 			want: map[uint32]int16{uint32(attrOccupiedHeating): 2100, uint32(attrOccupiedCooling): 2300},
 		},
 		{
-			// :95-102
 			name: "clamps a setpoint outside its limits and moves the cooling setpoint to keep the deadband",
 			edit: func(c *thermo.ThermostatConfig) { c.InitialHeatingSetpoint = 3100 },
 			want: map[uint32]int16{uint32(attrOccupiedHeating): 3000, uint32(attrOccupiedCooling): 3200},
 		},
 		{
-			// :74-81, on the absolute limit: the cool limit moves up.
+			// At the absolute limit: the cool limit moves up.
 			name: "raises the cool limit when it can keep the deadband within its absolute limits",
 			edit: func(c *thermo.ThermostatConfig) { c.AbsMinHeatSetpointLimit = 1500 },
 			want: map[uint32]int16{uint32(attrMinHeatLimit): 1500, uint32(attrMinCoolLimit): 1700},
 		},
 		{
-			// :58-72, at the default deadband: the heat limit is pulled back.
+			// At the default deadband: the heat limit is pulled back.
 			name: "pulls a heat limit back when the cool limit cannot keep the deadband",
 			edit: func(c *thermo.ThermostatConfig) { c.AbsMaxHeatSetpointLimit = 3500 },
 			want: map[uint32]int16{uint32(attrMaxCoolLimit): 3200, uint32(attrMaxHeatLimit): 3000},
@@ -354,7 +356,6 @@ func TestParityMatterJS_Thermostat_StartupReconciliation(t *testing.T) {
 
 	t.Run("fails with the violated condition when the absolute limits leave no room for the deadband", func(t *testing.T) {
 		t.Parallel()
-		// :104-123
 		cfg := thermo.DefaultThermostatConfig()
 		cfg.AbsMinHeatSetpointLimit, cfg.AbsMaxCoolSetpointLimit = 2900, 3000
 		cfg.InitialHeatingSetpoint, cfg.InitialCoolingSetpoint = 2900, 3000
@@ -370,7 +371,6 @@ func TestParityMatterJS_Thermostat_StartupReconciliation(t *testing.T) {
 
 	t.Run("fails for unordered absolute limits", func(t *testing.T) {
 		t.Parallel()
-		// :164-173
 		cfg := thermo.DefaultThermostatConfig()
 		cfg.AbsMinHeatSetpointLimit, cfg.AbsMaxHeatSetpointLimit = 2500, 2000
 		_, err := thermo.NewThermostat(cfg)

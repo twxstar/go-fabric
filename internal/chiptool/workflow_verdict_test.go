@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package chiptool
 
@@ -17,7 +17,7 @@ import (
 
 // The verdict scripts of chiptool.yml, run here against sample inputs. A
 // test that only finds a string in the workflow holds its shape; these
-// hold what the script decides (review II, DR5a-ci-03 and DR5a-ci-09).
+// hold what the script decides.
 
 // chiptoolWorkflow returns .github/workflows/chiptool.yml.
 func chiptoolWorkflow(t *testing.T) string {
@@ -104,15 +104,14 @@ func runStepScript(t *testing.T, script string, env []string) int {
 }
 
 // TestWorkflowGoCertStepVerdict runs the gocert job's "Go-TH cases" step
-// with the make call replaced by a sample log. A Go-TH group was green
-// with two multicast cases skipped: the step matched only the leg's own
-// skip line (DR5a-ci-03). The samples are `go test -v` output as Go
-// prints it (a case's SKIP line is indented under the leg's PASS line;
-// a -run that matches nothing prints no PASS line for the leg). make's
-// exit status is kept: the stand-in prints the sample and exits with the
-// row's status inside the step's own pipeline, so a go test that fails
-// after the leg's PASS line (a panic in a goroutine the leg left, TestMain)
-// fails the step through `set -o pipefail` (RR5a-02).
+// with the make call replaced by a sample log: a skipped case fails the
+// step like a skipped leg. The samples are `go test -v` output (a case's
+// SKIP line is indented under the leg's PASS line; a -run that matches
+// nothing prints no PASS line for the leg). make's exit status is kept: the
+// stand-in prints the sample and exits with the row's status inside the
+// step's own pipeline, so a go test that fails after the leg's PASS line (a
+// panic in a goroutine the leg left, TestMain) fails the step through `set
+// -o pipefail`.
 func TestWorkflowGoCertStepVerdict(t *testing.T) {
 	const makeLine = "make chiptool-gocert CHIPTOOL_TIMEOUT=40m 2>&1 | tee /tmp/gocert.log"
 	script := runBlockAfter(t, chiptoolWorkflow(t), "- name: Go-TH cases")
@@ -162,9 +161,8 @@ func TestWorkflowGoCertStepVerdict(t *testing.T) {
 }
 
 // TestWorkflowGateVerdict runs the required gate's script (job
-// chip-families-gate) over its inputs. The structural guard only asked
-// that some job needs gocert; deleting $GOCERT from the accepted pattern
-// passed it (DR5a-ci-09).
+// chip-families-gate) over its inputs, so a result dropped from the
+// accepted pattern, $GOCERT say, fails here.
 func TestWorkflowGateVerdict(t *testing.T) {
 	script := runBlockAfter(t, chiptoolWorkflow(t), "  chip-families-gate:")
 	if !strings.Contains(script, `"$CHANGES/$FAMILIES/$GOCERT"`) {
@@ -286,8 +284,8 @@ func TestWorkflowGateVerdict(t *testing.T) {
 // the events it distinguishes: `long` runs on the nightly run, a dispatch
 // and a release pull request that changes code, never on a release pull
 // request that changes documentation only (long-on-base reads it on the
-// base commit, owner 2026-11-24); both commissioning groups run on every
-// pull request.
+// base commit); commissioning-cadmin runs on every event, app-lights-cc on
+// every event but an unlabelled pull request.
 func TestWorkflowGroupsSelection(t *testing.T) {
 	script := runBlockAfter(t, chiptoolWorkflow(t), "- id: groups")
 	for _, tc := range []struct {
@@ -324,16 +322,17 @@ func TestWorkflowGroupsSelection(t *testing.T) {
 
 // TestWorkflowLongOnBaseVerdict runs the long-on-base job's step with a
 // stand-in gh that applies the step's own --jq filters (with jq) to
-// sample API answers: green only when one nightly or dispatched run on the
-// base commit passed every job the pull request takes from there —
-// `certification families (long)` for a documentation-only release pull
-// request, every chip-tool leg, Go-TH group and family group of the
-// release matrix for one in release shape (issue 632). A dispatched run
+// sample API answers. The verdict is `passed` only when nightly or
+// dispatched runs on the base commit passed the jobs the pull request takes
+// from there: `certification families (long)`, judged on its own, and in
+// release shape (issue 632) also every chip-tool leg, Go-TH group and other
+// family group of the release matrix, all in one run. While such a run is in
+// progress the step exits 0 with `pending`. A dispatched run
 // with update_fixtures relaxes the family groups' drift checks and is no
-// such verdict (P10-sup-7001): the event `workflow_dispatch+update` stands
-// for it, its family jobs named as chip-families' name renders them in
-// such a run. A dispatch that names families runs them as one group under
-// its own name, and is no such verdict either.
+// such verdict: the event `workflow_dispatch+update` stands for it, its
+// family jobs named as chip-families' name renders them in such a run. A
+// dispatch that names families runs them as one group under its own name,
+// and is no such verdict either.
 func TestWorkflowLongOnBaseVerdict(t *testing.T) {
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Fatalf("jq, which gh's --jq and the step run, is not on PATH: %v", err)
@@ -355,6 +354,7 @@ func TestWorkflowLongOnBaseVerdict(t *testing.T) {
 		"Go-TH certification cases (gocert-cadmin)",
 		"Go-TH certification cases (gocert-dd)",
 		"Go-TH certification cases (gocert-rest)",
+		"Go-TH certification cases (gocert-image)",
 		coreSU,
 		longJob,
 	}
@@ -413,9 +413,9 @@ func TestWorkflowLongOnBaseVerdict(t *testing.T) {
 		{"release shape, a fixture update, then a full dispatch", "true", []run{{"11", "workflow_dispatch+update", legs, nil}, {"12", "workflow_dispatch", legs, nil}}, 0, ""},
 		{"docs only, a dispatch that names families", "false", []run{{"11", "workflow_dispatch", narrowed, nil}}, 1, ""},
 		{"release shape, a dispatch that names families", "true", []run{{"11", "workflow_dispatch", narrowed, nil}}, 1, ""},
-		// L1: a run cancelled before it ended (the next merge's dispatch)
-		// is no verdict: waited past when another run is going, and
-		// without one the step says main moved on — never a failure.
+		// A run cancelled before it ended (the next merge's dispatch)
+		// is no verdict: waited past when another run is going; without
+		// one the step exits 1, says main has moved on and names no failed job.
 		{"docs only, base run cancelled", "false", []run{{"11", "workflow_dispatch+cancelled", nil, long}}, 1, "main has moved on"},
 		{"release shape, base run cancelled", "true", []run{{"11", "workflow_dispatch+cancelled", legs[:3], legs[3:]}}, 1, "Update this release pull request onto main"},
 		{"docs only, cancelled run, then one in progress", "false", []run{{"12", "workflow_dispatch+running", nil, nil}, {"11", "workflow_dispatch+cancelled", nil, long}}, 0, "pending, not failed"},
@@ -571,7 +571,9 @@ func outputValue(out, key string) string {
 // documentation only from it — a release pull request's merge commit
 // changes the CHANGELOG and notes, and the nested release pull request
 // built on it need not pay the full run again — and stops at the first
-// ancestor the base commit changes code from, and at its bound.
+// ancestor the base commit changes code from, and at its bound. The list
+// internal/chiptool/long-exercised-paths.txt, which lets `long` go past code
+// it does not name, is absent here.
 func TestWorkflowLongOnBaseAncestor(t *testing.T) {
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Fatalf("jq, which gh's --jq and the step run, is not on PATH: %v", err)
@@ -663,8 +665,7 @@ func TestWorkflowLongOnBaseAncestor(t *testing.T) {
 // familiesJobName renders chip-families' name for group, in a run with
 // update_fixtures set or not: the name its check reports under. The name
 // must carry a suffix that only update_fixtures adds, so a fixture
-// update's family jobs never report under a name long-on-base reads
-// (P10-sup-7001).
+// update's family jobs never report under a name long-on-base reads.
 func familiesJobName(t *testing.T, wf, group string, update bool) string {
 	t.Helper()
 	m := regexp.MustCompile(`(?m)^ {2}chip-families:\n(?: {4}#.*\n)* {4}name: (.+)$`).FindStringSubmatch(wf)
@@ -673,7 +674,7 @@ func familiesJobName(t *testing.T, wf, group string, update bool) string {
 	}
 	f := regexp.MustCompile(`^(.*)\$\{\{ matrix\.group \}\}(.*)\$\{\{ github\.event\.inputs\.update_fixtures == 'true' && '([^']+)' \|\| '' \}\}$`).FindStringSubmatch(m[1])
 	if f == nil {
-		t.Fatalf("chip-families' name %q carries no suffix for update_fixtures: a fixture update's family jobs report under the names long-on-base reads (P10-sup-7001)", m[1])
+		t.Fatalf("chip-families' name %q carries no suffix for update_fixtures: a fixture update's family jobs report under the names long-on-base reads", m[1])
 	}
 	if update {
 		return f[1] + group + f[2] + f[3]
@@ -682,8 +683,8 @@ func familiesJobName(t *testing.T, wf, group string, update bool) string {
 }
 
 // TestWorkflowLongOnBaseNamesEveryLeg holds the release-shape path to the
-// gate: every job the gate reads on a release pull request but the nested
-// modules' and long-on-base itself steps aside in release shape, and
+// gate: every job the gate reads on a release pull request but `changes`, the
+// nested modules' and long-on-base itself steps aside in release shape, and
 // long-on-base names it by the name it reports under on the base commit —
 // a leg added to the gate without both would be neither run nor read.
 func TestWorkflowLongOnBaseNamesEveryLeg(t *testing.T) {
@@ -741,16 +742,17 @@ func TestWorkflowLongOnBaseNamesEveryLeg(t *testing.T) {
 
 // TestWorkflowFilterVerdict runs the `changes` job's filter step against a
 // scratch repository. git diff reports a rename by its new path alone, so
-// a Go file moved to a Markdown name counted as documentation only and
-// the suites stayed off (DR5a-ci-10). The step also decides the release
-// shape (issue 632): a release pull request whose only paths that are not
-// documentation are go.mod files below the root, each changed only in
-// require lines of thingfabric.dev/go-fabric… modules it replaces with a
-// local path. Its boundaries are code: a go.sum, a replace, a require of
-// another module, any other go.mod line, the root go.mod, a go.mod that
-// does not replace the module it raises (a versioned replace applies to
-// its version alone, P10-sup-7004), any other file — and a pull request
-// that is not a release one.
+// a Go file moved to a Markdown name must still count as code, or the
+// suites stay off. The step also decides the release shape (issue
+// 632): a release pull request whose only paths that are not documentation
+// are go.mod files below the root, each changed only in require lines of
+// thingfabric.dev/go-fabric… modules it replaces with a local path. Its
+// boundaries are code: a go.sum, a replace, a require of another module,
+// any other go.mod line, the root go.mod, a go.mod that does not replace
+// the module it raises (a versioned replace applies to its version alone),
+// any other file — and a pull request that is not a release one. The two
+// lists of the specification check move with every changelog line and count
+// as documentation in both classes.
 func TestWorkflowFilterVerdict(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Fatalf("git, which the filter step runs, is not on PATH: %v", err)
@@ -859,6 +861,14 @@ func TestWorkflowFilterVerdict(t *testing.T) {
 	docsOnly := branch("docs only", map[string]string{"docs/index.md": "# docs, edited\n"})
 	shape := branch("release shape", release)
 	requiresOnly := branch("require lines alone", map[string]string{"ble/bluez/go.mod": nested("v0.27.0", "v5.2.4", "../..")})
+	lists := map[string]string{"script/headercheck/spectext.tsv": "CHANGELOG.md\tabc\t0\n", "script/headercheck/specread.tsv": "CHANGELOG.md\tabc\n"}
+	docsAndLists := branch("docs and the check lists", map[string]string{
+		"CHANGELOG.md":                    "# Changelog\n\n- v0.27.0\n",
+		"script/headercheck/spectext.tsv": lists["script/headercheck/spectext.tsv"],
+		"script/headercheck/specread.tsv": lists["script/headercheck/specread.tsv"],
+	})
+	shapeAndLists := branch("release shape and the check lists", with(lists))
+	otherList := branch("and another list", with(map[string]string{"script/headercheck/carried.tsv": "x\n"}))
 	goSum := branch("and a go.sum", with(map[string]string{"ble/bluez/go.sum": "github.com/godbus/dbus/v5 v5.2.4 h1:y=\n"}))
 	replace := branch("and a replace", with(map[string]string{"ble/bluez/go.mod": nested("v0.27.0", "v5.2.4", "../../")}))
 	otherRequire := branch("and another module's require", with(map[string]string{"ble/bluez/go.mod": nested("v0.27.0", "v5.2.5", "../..")}))
@@ -885,6 +895,9 @@ func TestWorkflowFilterVerdict(t *testing.T) {
 		{"release shape", base, shape, "true", "code=true\nrelease_shape=true"},
 		{"release shape, require lines alone", base, requiresOnly, "true", "code=true\nrelease_shape=true"},
 		{"release shape, not a release pull request", base, shape, "false", "code=true\nrelease_shape=false"},
+		{"documentation and the check lists", base, docsAndLists, "true", "code=false\nrelease_shape=false"},
+		{"release shape and the check lists", base, shapeAndLists, "true", "code=true\nrelease_shape=true"},
+		{"another list of the header check", base, otherList, "true", "code=true\nrelease_shape=false"},
 		{"a go.sum changed", base, goSum, "true", "code=true\nrelease_shape=false"},
 		{"a replace changed", base, replace, "true", "code=true\nrelease_shape=false"},
 		{"a require of another module", base, otherRequire, "true", "code=true\nrelease_shape=false"},
@@ -929,7 +942,7 @@ func TestWorkflowFilterVerdict(t *testing.T) {
 // TestMutateWorkflowWideInput runs mutate.yml's input checks (the plan
 // step up to the shards check) on -wide values: script/mutate hands each
 // element to go test as an argument, so an element that opens with `-`
-// is a flag and an empty one is the module root (P10-sup-7003).
+// is a flag and an empty one is the module root.
 func TestMutateWorkflowWideInput(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "mutate.yml"))
 	if err != nil {
@@ -970,8 +983,8 @@ func TestMutateWorkflowWideInput(t *testing.T) {
 // that checks out a ref of its own at the workspace root (not the
 // event's tree) builds and tests that ref there, so its setup-go steps
 // set `cache: false` — the post step would otherwise save the caches
-// that ref's run left (P10-sup-7002, mutate.yml's shard job). A ref
-// checked out under a `path:` is not built at the root and is not held.
+// that ref's run left. A ref checked out under a `path:` is not built
+// at the root and is not held.
 func TestWorkflowNoGoCacheOverACheckedOutRef(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*.yml"))
 	if err != nil {

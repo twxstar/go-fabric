@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// Structure: parallel to packages/protocol/src/action/client/InputChunk.ts (matter.js) — pin lifts are followed function by function.
 
 package interaction
 
@@ -24,9 +26,13 @@ type AttributeData struct {
 	// Path is the attribute's concrete path (node, endpoint, cluster,
 	// attribute; no list index).
 	Path im.ConcreteAttributePath
-	// DataVersion is the cluster's data version, 0 when the report carried
-	// none (InputChunk.ts:309-310).
-	DataVersion datatype.DataVersion
+	// DataVersion is the cluster's data version the report stated for the
+	// value, nil when it stated none; 0 is a version like any other. A
+	// conforming node always states one (Core §8.9.2.8). A value without one
+	// can back neither a conditional write nor a DataVersionFilter. Each
+	// AttributeData has its own. matter.js reads an absent version as 0
+	// (dataVersion, InputChunk.ts:318-319 at 2fc8945be).
+	DataVersion *datatype.DataVersion
 	// Value is the value as a node tree; a list reassembled from its chunks.
 	Value spec.Node
 }
@@ -39,23 +45,22 @@ type AttributeStatus struct {
 }
 
 // EventData is one event of a report — matter.js ReadResult.EventValue as
-// InputChunk.ts:356-413 builds it.
+// InputChunk.ts:417-478 builds it.
 type EventData struct {
 	Path     im.ConcreteEventPath
 	Number   datatype.EventNumber
 	Priority im.EventPriority
-	// Timestamp is the lossy convenience of InputChunk.ts:388-389: the
+	// Timestamp is the lossy convenience of InputChunk.ts:452-453: the
 	// epoch timestamp, else the system one, else the delta epoch one, else
 	// the delta system one, else 0.
 	Timestamp uint64
-	// ResolvedTimestamp is the absolute time in milliseconds on the clock
-	// of whichever variant the event carried: the absolute variant itself,
-	// or for a delta the absolute time of the event directly before it in
-	// the same ReportData message plus the delta. Nil when the event
-	// carried no timestamp, or carried a delta and the event before it has
-	// no absolute time on the same clock. Mirrors matter.js
+	// ResolvedTimestamp is when the event happened, in milliseconds of the
+	// clock its timestamp names, the epoch's or the peer's since boot. A
+	// delta is added to the ResolvedTimestamp of its predecessor in the
+	// message. Nil says the time is not known: the event has no timestamp, or
+	// a delta whose predecessor has none on that clock. Mirrors matter.js
 	// ReadResult.EventValue.resolvedTimestamp (ReadResult.ts:78-88 at
-	// db91886c).
+	// 2fc8945be).
 	ResolvedTimestamp *uint64
 	// The four timestamps as the event carried them, nil when absent.
 	EpochTimestamp       *uint64
@@ -79,13 +84,13 @@ type EventStatus struct {
 type Report struct {
 	// SubscriptionID is the report's subscription id, 0 for a read's
 	// report: the first chunk's — matter.js hands each chunk's DataReport,
-	// subscriptionId included, to InputChunk (action/client/InputChunk.ts:166-169)
+	// subscriptionId included, to InputChunk (action/client/InputChunk.ts:169-172)
 	// and the handler reads the id off the initial report
-	// (ClientSubscriptionHandler.ts:77) at db91886c.
+	// (ClientSubscriptionHandler.ts:77) at 2fc8945be.
 	SubscriptionID uint32
 	// Session is the session the report arrived over — the exchange's
 	// session matter.js takes the peer from and hands to reportStarted
-	// (ClientSubscriptionHandler.ts:89, :108-112).
+	// (ClientSubscriptionHandler.ts:89, :112-114).
 	Session *exchange.Session
 	// Attributes are the attribute values, in report order; [Report.Values]
 	// collects one cluster's for the generated <cluster>def.StateFrom.
@@ -132,7 +137,7 @@ func (r *Report) Empty() bool {
 }
 
 // errMalformedEntry is an entry InputChunk skips (UnexpectedDataError,
-// InputChunk.ts:227-230, :312-320, :349-352).
+// InputChunk.ts:236-239, :321-329, :361-364).
 var errMalformedEntry = errors.New("interaction: malformed report entry")
 
 // resolvedPath is InputChunk's ResolvedAttributePath (InputChunk.ts:144-150).
@@ -142,9 +147,9 @@ type resolvedPath struct {
 	hasVersion bool
 }
 
-// assembler is InputChunk (action/client/InputChunk.ts:166-489 at
-// db91886c) with the leftover list one read or report keeps across its
-// chunks (ClientInteraction.ts:349-355, :1412-1418;
+// assembler is InputChunk (action/client/InputChunk.ts:169-498 at
+// 2fc8945be) with the leftover list one read or report keeps across its
+// chunks (ClientInteraction.ts:349-355, :1413-1419;
 // ClientSubscriptionHandler.ts:175-202).
 type assembler struct {
 	report   *Report
@@ -157,7 +162,7 @@ func newAssembler(log *slog.Logger) *assembler {
 	return &assembler{report: &Report{}, log: log}
 }
 
-// add takes one DataReport chunk — InputChunk (:166-172): the attributes,
+// add takes one DataReport chunk — InputChunk (InputChunk.ts:169-175 at 2fc8945be): the attributes,
 // then the events.
 func (a *assembler) add(rd *im.ReportData) {
 	if a.chunks == 0 && rd.HasSubscription {
@@ -168,7 +173,7 @@ func (a *assembler) add(rd *im.ReportData) {
 	a.emitEvents(rd)
 }
 
-// group is AttributeDataGroup (:152-156).
+// group is AttributeDataGroup (InputChunk.ts:152-156 at 2fc8945be).
 type group struct {
 	path       resolvedPath
 	hasVersion bool
@@ -176,7 +181,7 @@ type group struct {
 	entries    []*im.AttributeReport
 }
 
-// emitAttributes is InputChunk.ts:174-245: the leftover of the previous
+// emitAttributes is InputChunk.ts:177-254: the leftover of the previous
 // chunk first; adjacent data entries of one path form a group; tag
 // compression resolves against the last complete path; a malformed entry
 // is skipped; a group at the end of a chunk with more to come that may
@@ -199,7 +204,7 @@ func (a *assembler) emitAttributes(rd *im.ReportData) {
 				a.log.Warn("matter.controller.interaction.malformed_attribute_entry", slog.Any("err", err))
 				continue
 			}
-			// :196-201: a compressed entry without a version takes the
+			// InputChunk.ts:198-204: a compressed entry without a version takes the
 			// last path's.
 			if entry.TagCompression && !entry.HasDataVersion && last != nil && last.hasVersion {
 				entry.DataVersion, entry.HasDataVersion = last.version, true
@@ -236,7 +241,7 @@ func (a *assembler) emitAttributes(rd *im.ReportData) {
 		// group is flushed, so it neither reaches the report nor splits a
 		// chunked list. Mirrors matter.js
 		// packages/protocol/src/action/client/InputChunk.ts:224-229 (at
-		// effbe2151).
+		// 2fc8945be).
 		if entry.Status.Status == contract.StatusSuccess {
 			a.log.Debug("matter.controller.interaction.success_status_ignored",
 				slog.Uint64("endpoint", uint64(resolved.path.Endpoint)),
@@ -255,7 +260,7 @@ func (a *assembler) emitAttributes(rd *im.ReportData) {
 		}
 		a.report.Statuses = append(a.report.Statuses, s)
 	}
-	// :233-241: a group that may continue waits for the next chunk.
+	// InputChunk.ts:242-250: a group that may continue waits for the next chunk.
 	if g != nil && rd.MoreChunkedMessages && mayContinueInNextReport(g.entries[len(g.entries)-1]) {
 		for _, e := range g.entries {
 			a.leftover = append(a.leftover, *e)
@@ -267,7 +272,7 @@ func (a *assembler) emitAttributes(rd *im.ReportData) {
 	}
 }
 
-// resolvePath is InputChunk.ts:252-273: a compressed path takes the
+// resolvePath is InputChunk.ts:261-282: a compressed path takes the
 // missing fields of the last one (an error without one); an uncompressed
 // path must name endpoint, cluster and attribute. The entry's path is
 // completed in place, as matter.js mutates it.
@@ -275,7 +280,7 @@ func resolvePath(entry *im.AttributeReport, last *resolvedPath) (resolvedPath, e
 	p := &entry.Path
 	if entry.TagCompression {
 		if last == nil {
-			return resolvedPath{}, fmt.Errorf("%w: tag compression enabled, but no previous path", errMalformedEntry)
+			return resolvedPath{}, fmt.Errorf("%w: a compressed path follows none it could complete", errMalformedEntry)
 		}
 		if !p.HasNode && last.path.HasNode {
 			p.Node, p.HasNode = last.path.Node, true
@@ -290,7 +295,7 @@ func resolvePath(entry *im.AttributeReport, last *resolvedPath) (resolvedPath, e
 			p.Attribute, p.HasAttribute = last.path.Attribute, true
 		}
 	} else if !p.HasEndpoint || !p.HasCluster || !p.HasAttribute {
-		return resolvedPath{}, fmt.Errorf("%w: tag compression disabled, but path is incomplete", errMalformedEntry)
+		return resolvedPath{}, fmt.Errorf("%w: an uncompressed path lacks its endpoint, cluster or attribute", errMalformedEntry)
 	}
 	out := im.ConcreteAttributePath{
 		Node: p.Node, HasNode: p.HasNode,
@@ -300,12 +305,12 @@ func resolvePath(entry *im.AttributeReport, last *resolvedPath) (resolvedPath, e
 	return resolvedPath{path: out}, nil
 }
 
-// samePath is InputChunk.ts:275-282.
+// samePath is InputChunk.ts:284-291.
 func samePath(a, b im.ConcreteAttributePath) bool {
 	return a.HasNode == b.HasNode && a.Node == b.Node && a.Endpoint == b.Endpoint && a.Cluster == b.Cluster && a.Attribute == b.Attribute
 }
 
-// mayContinueInNextReport is InputChunk.ts:284-289: a list action (a list
+// mayContinueInNextReport is InputChunk.ts:293-298: a list action (a list
 // index) or a value that is an array.
 func mayContinueInNextReport(entry *im.AttributeReport) bool {
 	if entry.Path.HasListIndex {
@@ -315,11 +320,11 @@ func mayContinueInNextReport(entry *im.AttributeReport) bool {
 	return ok && n.El.Type == tlv.TypeArray
 }
 
-// flush is flushDataGroup / decodeAttributeGroup (InputChunk.ts:247-250,
-// :291-321) without a schema — decodeUnknownAttributeValue
+// flush is flushDataGroup / decodeAttributeGroup (InputChunk.ts:256-259,
+// :300-330) without a schema — decodeUnknownAttributeValue
 // (interaction/AttributeDataDecoder.ts:347-365): one entry without a list
 // index is the value; otherwise the chunks build an array
-// (ArraySchema.decodeFromChunkedArray, types/src/tlv/TlvArray.ts:130-154).
+// (ArraySchema.decodeFromChunkedArray, types/src/tlv/TlvArray.ts:137-161).
 // A group that cannot be decoded is skipped.
 func (a *assembler) flush(g *group) {
 	value, err := decodeGroup(g.entries)
@@ -329,7 +334,15 @@ func (a *assembler) flush(g *group) {
 			slog.Uint64("attribute", uint64(g.path.path.Attribute)), slog.Any("err", err))
 		return
 	}
-	a.report.Attributes = append(a.report.Attributes, AttributeData{Path: g.path.path, DataVersion: g.version, Value: value})
+	version, hasVersion := g.version, g.hasVersion
+	if best, ok := bestDuplicate(g.entries); ok {
+		version, hasVersion = best.DataVersion, best.HasDataVersion
+	}
+	data := AttributeData{Path: g.path.path, Value: value}
+	if hasVersion {
+		data.DataVersion = new(version)
+	}
+	a.report.Attributes = append(a.report.Attributes, data)
 }
 
 func decodeGroup(entries []*im.AttributeReport) (spec.Node, error) {
@@ -363,7 +376,7 @@ func decodeGroup(entries []*im.AttributeReport) (spec.Node, error) {
 		case n.El.Type == tlv.TypeNull || n.El.IsNull:
 			// A null element removes the entry at the index; past the end
 			// it removes nothing. Mirrors matter.js
-			// packages/types/src/tlv/TlvArray.ts:146-147 (splice).
+			// packages/types/src/tlv/TlvArray.ts:153-154 (splice).
 			if idx < len(list.Children) {
 				list.Children = append(list.Children[:idx], list.Children[idx+1:]...)
 			}
@@ -371,7 +384,7 @@ func decodeGroup(entries []*im.AttributeReport) (spec.Node, error) {
 			list.Children[idx] = n
 		case idx == len(list.Children):
 			// Setting the index at the list's length grows the list by one.
-			// Mirrors matter.js packages/types/src/tlv/TlvArray.ts:149-150
+			// Mirrors matter.js packages/types/src/tlv/TlvArray.ts:156-157
 			// (currentValue[listIndex] = …); an index past the length would
 			// leave a hole, which a node list has no form for.
 			list.Children = append(list.Children, n)
@@ -387,7 +400,9 @@ func decodeGroup(entries []*im.AttributeReport) (spec.Node, error) {
 // the first of them on a tie. Mirrors matter.js
 // packages/protocol/src/interaction/AttributeDataDecoder.ts:310-344
 // (decodeAttributeValueWithSchema for an attribute that is no list); the
-// schema-blind assembler takes "no list" from the values' TLV type.
+// schema-blind assembler takes "no list" from the values' TLV type. An entry
+// without a version comes after every one that states it, 0 included; matter.js
+// ranks it as 0 (BD-Matter-Client-ReportVersionPresence).
 func bestDuplicate(entries []*im.AttributeReport) (*im.AttributeReport, bool) {
 	var best *im.AttributeReport
 	for _, e := range entries {
@@ -397,17 +412,17 @@ func bestDuplicate(entries []*im.AttributeReport) (*im.AttributeReport, bool) {
 		if n, _ := e.Value.Value.(spec.Node); n.El.Type == tlv.TypeArray {
 			return nil, false
 		}
-		if best == nil || e.DataVersion > best.DataVersion {
+		if best == nil || e.HasDataVersion && (!best.HasDataVersion || e.DataVersion > best.DataVersion) {
 			best = e
 		}
 	}
 	return best, true
 }
 
-// emitEvents is InputChunk.ts:337-356 with decodeEventValue (:408-469)
-// and buildEventStatus (:471) at db91886c: an entry without a complete path is
+// emitEvents is InputChunk.ts:346-365 with decodeEventValue (:417-478)
+// and buildEventStatus (:480) at 2fc8945be: an entry without a complete path is
 // skipped. The timestamps of one ReportData message form one chain
-// (:341, :345): an event's timestamps are resolved before its path is
+// (:350, :354): an event's timestamps are resolved before its path is
 // checked, so an entry with an invalid path keeps the chain as matter.js's
 // does, and a status entry does not touch it.
 func (a *assembler) emitEvents(rd *im.ReportData) {
@@ -416,7 +431,7 @@ func (a *assembler) emitEvents(rd *im.ReportData) {
 		ev := &rd.EventReports[i]
 		// An entry with neither data nor a status (Received nil) is
 		// skipped without touching the chain, as matter.js yields nothing
-		// for it (InputChunk.ts:341-351 at db91886c); its missing path
+		// for it (InputChunk.ts:350-360 at 2fc8945be); its missing path
 		// drops it below.
 		var resolved *uint64
 		if !ev.IsStatus && ev.Received != nil {
@@ -474,23 +489,22 @@ const (
 	clockSystem
 )
 
-// eventTimestampChain reconstructs absolute event timestamps within one
-// ReportData message: a delta resolves against the event directly before
-// it when that event has an absolute time on the same clock; an event
-// without a timestamp, or with a delta that does not resolve, breaks the
-// chain. "Per Matter Core §10.7.3.1 a delta timestamp is relative to the
-// prior event. The CHIP SDK encodes each delta against the event directly
-// before it in the same message and starts each message with an absolute
-// timestamp, so a chain never spans messages." Mirrors matter.js
-// EventTimestampChain (packages/protocol/src/action/client/InputChunk.ts:360-405
-// at db91886c, matter.js #4832); the sum wraps where matter.js's Number
-// arithmetic loses precision, both far beyond any real clock.
+// eventTimestampChain gives the events of one ReportData message their
+// [EventData].ResolvedTimestamp, in order. It keeps the last one resolved
+// and its clock, and a delta on that clock is added to it (Matter Core
+// §10.7.3.1). An event without a timestamp empties the chain, as does a
+// delta that finds it empty or on the other clock. connectedhomeip opens
+// every message with an absolute time, so a message starts with an empty
+// chain. Mirrors matter.js EventTimestampChain
+// (packages/protocol/src/action/client/InputChunk.ts:368-415 at 2fc8945be,
+// matter.js #4832); the sum wraps where matter.js's Number arithmetic loses
+// precision, both far beyond any real clock.
 type eventTimestampChain struct {
 	clock eventClock // 0: no prior absolute time
 	value uint64
 }
 
-// resolve is EventTimestampChain.resolve (InputChunk.ts:373-392): the
+// resolve is EventTimestampChain.resolve (InputChunk.ts:382-401): the
 // epoch timestamp, else the system one, else the epoch delta, else the
 // system delta. ev carries what the decoder read (Received non-nil).
 func (c *eventTimestampChain) resolve(ev *im.EventReport) *uint64 {
@@ -509,13 +523,13 @@ func (c *eventTimestampChain) resolve(ev *im.EventReport) *uint64 {
 	return nil
 }
 
-// advance is InputChunk.ts:394-397.
+// advance is InputChunk.ts:403-406.
 func (c *eventTimestampChain) advance(clock eventClock, v uint64) *uint64 {
 	c.clock, c.value = clock, v
 	return ptr(v)
 }
 
-// advanceBy is InputChunk.ts:399-405: a delta on the other clock than the
+// advanceBy is InputChunk.ts:408-414: a delta on the other clock than the
 // prior event's resolves to nothing and breaks the chain.
 func (c *eventTimestampChain) advanceBy(clock eventClock, delta uint64) *uint64 {
 	if c.clock != clock {
@@ -535,12 +549,14 @@ func readEventValue(_ im.ConcreteEventPath, el tlv.Element, dec *tlv.Decoder) (i
 	return readNode(el, dec)
 }
 
+// readNode reads a reported value and marks it as one ([spec.InReport]), so that
+// a decoder does not hold it to the model.
 func readNode(el tlv.Element, dec *tlv.Decoder) (im.AttributeValue, error) {
-	if el.IsContainer {
-		n, err := spec.ReadContainer(dec, el)
-		return im.AttributeValue{Value: n}, err
+	if !el.IsContainer {
+		return im.AttributeValue{Value: spec.Received(spec.Node{El: el}, spec.InReport)}, nil
 	}
-	return im.AttributeValue{Value: spec.Node{El: el}}, nil
+	n, err := spec.InReport.ReadContainer(dec, el)
+	return im.AttributeValue{Value: n}, err
 }
 
 // decodeReport decodes one ReportData message.
@@ -570,39 +586,36 @@ var ErrReportTooLarge = errors.New("interaction: report too large")
 // charged what it holds — its message payload, the struct of each entry
 // (an attribute report, an event report, an invoke response entry) and
 // [decodedNodeBytes] for every decoded element of its values; on a 64-bit
-// platform 96, 48 and 112 bytes (review II, R2-P6-bound-2102, Fable F4) —
-// so the bound is one on memory: the heap the kept entries hold stays
-// within twice the charge for the shapes TestReportChargeBoundsTheHeap
-// measures (values of one-byte elements, scalar values, attribute and
-// command statuses). The charge follows the decode: while one chunk is
-// decoded its nodes are held uncharged — bounded by the message, about
-// 112 bytes a one-byte element, so roughly 7 MiB for a 64 000-byte TCP
-// message (arithmetic, not measured), per exchange decoding at that
-// moment (Fable F5). The chunk that would pass the bound ends its
-// interaction with a StatusResponse ResourceExhausted and
-// [ErrReportTooLarge]; the bytes are released when an interaction ends. A
-// peer reaches it only with its own interactions: an attribute of a
-// scalar value is charged at most 240 bytes, so a wildcard read of some
-// 70 000 such attributes stays below it. 16 MiB
-// since the charge counts memory (owner decision 220; it was 2 MiB of
-// payload, decision 48), half of what a node's image may hold
-// (controller/client.DefaultMaxImageBytesPerNode), which charges the same
-// spec.Node. This module's own rule (review II, R2-P2-alloc-05;
-// owner decision 45). matter.js's messenger does not collect a read's
-// chunks — it hands each report on as it arrives
-// (packages/protocol/src/interaction/InteractionMessenger.ts:1025-1062 at
-// db91886c) — and accumulates only the chunks of an invoke response,
-// without a bound (:1281-1304). connectedhomeip's ReadClient does not
-// collect a read's chunks either: each ReportData is processed as it
-// arrives and each AttributeReportIB handed to the callback
-// (src/app/ReadClient.cpp:632, :840, :896 at 6170af84), the end reported
-// when no chunk is pending (:714-717); only BufferedReadCallback collects,
-// the items of one chunked list, one packet buffer each
-// (src/app/BufferedReadCallback.cpp:120-134), with no count or byte limit
-// in that file (review II, R2-P6-doc-2908). The bound
-// is configurable ([Config].MaxReportBytesPerSession,
-// [SubscriptionsConfig].MaxReportBytesPerSession; owner decision 48),
-// this its default.
+// platform 96, 48 and 120 bytes — so the bound is one on memory: the heap
+// the kept entries hold stays within twice the charge for the shapes
+// TestReportChargeBoundsTheHeap measures (values of one-byte elements,
+// scalar values, attribute and command statuses). The charge follows the
+// decode: while one chunk is decoded its nodes are held uncharged — bounded
+// by the message: one of 64 000 bytes, the most a TCP peer sends, that is a list
+// of one-byte elements holds about 9 MiB once it is read
+// (TestDecodedReportIsOneTree), and while a list grows the slice it grows out of
+// as well, per exchange decoding at that moment. The chunk that would pass the
+// bound ends its interaction with a StatusResponse ResourceExhausted and
+// [ErrReportTooLarge]; the bytes are released when an interaction ends. A peer reaches it only with its own
+// interactions: an attribute of a scalar value is charged at most 248 bytes,
+// so a wildcard read of some 67 000 such attributes stays below it. 16 MiB
+// since the charge counts memory (it was 2 MiB of payload), half of what a
+// node's image may hold (controller/client.DefaultMaxImageBytesPerNode),
+// which charges the same spec.Node. This module's own rule. matter.js's
+// messenger does not collect a read's chunks — it hands each report on as it
+// arrives
+// (packages/protocol/src/interaction/InteractionMessenger.ts:1038-1075 at
+// 2fc8945be) — and accumulates only the chunks of an invoke response,
+// without a bound (InteractionMessenger.ts:1294-1317). connectedhomeip's
+// ReadClient does not collect a read's chunks either: each ReportData is
+// processed as it arrives and each AttributeReportIB handed to the callback
+// (src/app/ReadClient.cpp:665, ReadClient.cpp:890, ReadClient.cpp:946 at
+// 043d5633), the end reported when no chunk is pending
+// (ReadClient.cpp:753-756); only BufferedReadCallback collects, the items of
+// one chunked list, one packet buffer each
+// (src/app/BufferedReadCallback.cpp:120-134), with no count or byte limit in
+// that file. The bound is configurable ([Config].MaxReportBytesPerSession,
+// [SubscriptionsConfig].MaxReportBytesPerSession), this its default.
 const DefaultMaxReportBytesPerSession = 16 << 20
 
 // assemblies is the report bytes each session's interactions hold.
@@ -642,14 +655,13 @@ func releaseAssembly(s *exchange.Session, n int) {
 }
 
 // decodedNodeBytes is what one decoded TLV element of a value costs while
-// an interaction holds it: one spec.Node (unsafe.Sizeof, 112 bytes on a
+// an interaction holds it: one spec.Node (unsafe.Sizeof, 120 bytes on a
 // 64-bit platform, less on a 32-bit one), the form every attribute value, event datum and
 // command field is kept in until the last chunk. A chunk is charged its
 // payload and this for every element of its values, so the bound counts
 // what is held, not what arrived: a value of one-byte elements holds some
-// hundred times its payload (review II, R2-P6-bound-2102, R2-P6-bound-2150;
-// owner decision 45). TestReportChargeBoundsTheHeap holds the charge to the
-// heap within a factor of two.
+// hundred times its payload. TestReportChargeBoundsTheHeap holds the charge to the heap
+// within a factor of two.
 const decodedNodeBytes = int(unsafe.Sizeof(spec.Node{}))
 
 // nodeCount is the number of elements in v when it is a decoded value
@@ -671,10 +683,10 @@ func countNodes(n spec.Node) int {
 }
 
 // The struct sizes a chunk's entries are charged on top of their values'
-// elements (Fable F4): an entry the interaction keeps costs at least its
-// Go struct, and a status entry has no value to charge. unsafe.Sizeof, so
-// the 64-bit figures (96, 48 and that of im.EventReport) are smaller on a
-// 32-bit build.
+// elements: an entry the interaction keeps costs at least its Go struct,
+// and a status entry has no value to charge. unsafe.Sizeof, so the 64-bit
+// figures (96, 48 and that of im.EventReport) are smaller on a 32-bit
+// build.
 const (
 	attributeEntryBytes = int(unsafe.Sizeof(im.AttributeReport{}))
 	eventEntryBytes     = int(unsafe.Sizeof(im.EventReport{}))
@@ -725,19 +737,19 @@ func (m *messenger) holdChunk(ctx context.Context, held *int, charge int) error 
 
 // readDataReports reads the DataReport chunks of an exchange as matter.js
 // IncomingInteractionClientMessenger.readDataReports does
-// (interaction/InteractionMessenger.ts:1025-1062 at db91886c): the next
+// (interaction/InteractionMessenger.ts:1038-1075 at 2fc8945be): the next
 // message must be a ReportData (a StatusResponse error in its place is a
-// *StatusError, waitFor :998-1018); the consumer takes the chunk first; then a
+// *StatusError, waitFor :1011-1031); the consumer takes the chunk first; then a
 // chunk with more to come is answered with a StatusResponse Success and
 // the next one awaited, the last one with a Success unless it suppresses
 // the response — sent before the exchange closes, a failure only logged
-// (the tracked end message, :1043-1056). A status the peer never
-// acknowledged is recorded on m (#sendReportStatus, :1075-1087 at
-// db91886c), and so is a continuation chunk that never came: when the wait
+// (the tracked end message, :1056-1069). A status the peer never
+// acknowledged is recorded on m (#sendReportStatus, :1088-1100 at
+// 2fc8945be), and so is a continuation chunk that never came: when the wait
 // for a chunk after one was taken ends in a
 // [*exchange.PeerMessageMissingError], the interruption is chunk-missing
-// and the error is returned unchanged (#nextDataReport, :1064-1073; the
-// continuation flag, :1026-1029). first, when set, is the chunk
+// and the error is returned unchanged (#nextDataReport, :1077-1086; the
+// continuation flag, :1039-1042). first, when set, is the chunk
 // already received, firstPayload its bytes, held to the report bound as
 // every later chunk is — the wait after it is a continuation. A consumer
 // returning errStopReports ends the reading with nil and no answer.
@@ -769,7 +781,7 @@ func readDataReports(ctx context.Context, log *slog.Logger, m *messenger, first 
 			}
 		}
 		// A report read owes its status until it is consumed, unless it
-		// suppresses the response (InteractionMessenger.ts:1030-1036 at db91886c).
+		// suppresses the response (InteractionMessenger.ts:1043-1049 at 2fc8945be).
 		m.reportAwaitsStatus = !rd.SuppressResponse || rd.MoreChunkedMessages
 		m.reportSubscriptionID = rd.SubscriptionID
 		if err := consume(rd); err != nil {
@@ -780,7 +792,7 @@ func readDataReports(ctx context.Context, log *slog.Logger, m *messenger, first 
 			return err
 		}
 		// Aborted while the report was processed: its status stays owed,
-		// for an abandoned subscribe to answer (ClientSubscribeTest.ts:1244-1273).
+		// for an abandoned subscribe to answer (ClientSubscribeTest.ts:1245-1274).
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -806,8 +818,8 @@ func readDataReports(ctx context.Context, log *slog.Logger, m *messenger, first 
 // the wait ended in a [*exchange.PeerMessageMissingError], none otherwise —
 // no report at all, or another failure (a [*exchange.PeerUnresponsiveError]
 // included). Mirrors matter.js #nextDataReport
-// (packages/protocol/src/interaction/InteractionMessenger.ts:1064-1073 at
-// db91886c).
+// (packages/protocol/src/interaction/InteractionMessenger.ts:1077-1086 at
+// 2fc8945be).
 func waitInterruption(continuation bool, err error) reportInterruption {
 	if continuation && isMessageMissing(err) {
 		return reportChunkMissing
@@ -818,8 +830,8 @@ func waitInterruption(continuation bool, err error) reportInterruption {
 // nextReport is IncomingInteractionClientMessenger.waitFor("DataReport"):
 // a StatusResponse in place of the report is a *StatusError, Success
 // included, any other message an ErrUnexpectedMessage. Mirrors matter.js
-// packages/protocol/src/interaction/InteractionMessenger.ts:998-1018 at
-// db91886c.
+// packages/protocol/src/interaction/InteractionMessenger.ts:1011-1031 at
+// 2fc8945be.
 func (m *messenger) nextReport(ctx context.Context) (*exchange.Message, error) {
 	msg, err := m.x.Next(ctx, exchange.ReceiveOptions{})
 	if err != nil {
@@ -830,7 +842,7 @@ func (m *messenger) nextReport(ctx context.Context) (*exchange.Message, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: StatusResponse: %w", ErrUnexpectedMessage, err)
 		}
-		return nil, &StatusError{Status: sr.Status}
+		return nil, &StatusError{Status: sr.Status, Received: true}
 	}
 	if msg.ProtocolID != im.InteractionModelProtocolID {
 		return nil, fmt.Errorf("%w: protocol 0x%04X", ErrUnexpectedMessage, msg.ProtocolID)

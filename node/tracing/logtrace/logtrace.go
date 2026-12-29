@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package logtrace implements the node's tracing port ([contract.Tracer],
 // node.Config.Tracer) on the standard library's log/slog: each span ends
@@ -11,8 +11,8 @@
 //
 // The span rides on the context under this package's own key — a host
 // value, which the module passes on to every host callback of the work
-// (concept v16 rule T3) — so [SpanID] reads, in a host callback or a slog
-// handler, the span the work runs under.
+// — so [SpanID] reads, in a host callback or a slog handler, the span the
+// work runs under.
 package logtrace
 
 import (

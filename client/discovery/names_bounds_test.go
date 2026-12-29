@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package discovery
 
 import (
 	"fmt"
+	"maps"
+	"net/netip"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,7 +18,7 @@ import (
 )
 
 // TestNames_TTLHasACeiling: a record is cached for at most the ceiling,
-// whatever TTL its sender states (review II, R2-P2-alloc-03).
+// whatever TTL its sender states.
 func TestNames_TTLHasACeiling(t *testing.T) {
 	t.Parallel()
 	n, _, clk := testNames(t)
@@ -31,8 +35,7 @@ func TestNames_TTLHasACeiling(t *testing.T) {
 
 // TestNames_CachedRecordsAreBounded: the cache holds at most
 // maxCachedRecords records; past it the record installed or refreshed
-// longest ago goes, with its name once nothing keeps it (review II,
-// R2-P2-alloc-03).
+// longest ago goes, with its name once nothing keeps it.
 func TestNames_CachedRecordsAreBounded(t *testing.T) {
 	t.Parallel()
 	n, _, _ := testNames(t)
@@ -49,12 +52,12 @@ func TestNames_CachedRecordsAreBounded(t *testing.T) {
 		}
 		deliver(t, n, 0, answers, extra...)
 	}
-	var cached, names int
-	onLoop(t, n, func() { cached, names = len(n.expiring), n.names.len() })
-	if cached > maxCachedRecords {
-		t.Fatalf("%d records cached, want at most %d", cached, maxCachedRecords)
+	var cached int
+	inTurn(t, n, func() { cached = n.ages.len() })
+	if cached != maxCachedRecords {
+		t.Fatalf("%d records cached after a flood, want the bound %d", cached, maxCachedRecords)
 	}
-	if names > 2*maxCachedRecords {
+	if names := nameCount(t, n); names > 2*maxCachedRecords {
 		t.Fatalf("%d names cached", names)
 	}
 	if n.Has(inst(0)) || n.Has(host(0)) {
@@ -65,25 +68,17 @@ func TestNames_CachedRecordsAreBounded(t *testing.T) {
 	}
 }
 
-// stagedAddresses counts the addresses staged under every host and the
-// largest number staged under one.
-func stagedAddresses(t *testing.T, n *Names) (total, perHost int) {
+// stagedAddresses counts the addresses staged under every host.
+func stagedAddresses(t *testing.T, n *Names) (total int) {
 	t.Helper()
-	onLoop(t, n, func() {
-		for _, key := range n.stagedIPs.snapshotKeys() {
-			s, _ := n.stagedIPs.get(key)
-			total += len(s)
-			perHost = max(perHost, len(s))
-		}
-	})
-	return total, perHost
+	inTurn(t, n, func() { total = n.stagedCount })
+	return total
 }
 
 // TestNames_StagedAddressesAreWithinTheCacheBound: addresses staged for
 // hosts not in the cache count against maxCachedRecords together with the
 // cached records, and one host stages at most maxStagedAddressesPerHost —
-// whether a sender spreads them over one host or many (review II,
-// R2-P3-ctl-lan-01).
+// whether a sender spreads them over one host or many.
 func TestNames_StagedAddressesAreWithinTheCacheBound(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -109,15 +104,18 @@ func TestNames_StagedAddressesAreWithinTheCacheBound(t *testing.T) {
 				}
 				deliver(t, n, 0, answers, extra...)
 			}
-			staged, perHost := stagedAddresses(t, n)
+			staged := stagedAddresses(t, n)
 			var cached int
-			onLoop(t, n, func() { cached = len(n.expiring) })
+			inTurn(t, n, func() { cached = n.ages.len() })
 			if staged+cached > maxCachedRecords {
 				t.Fatalf("%d staged addresses beside %d cached records — %d in all, past the bound of %d",
 					staged, cached, staged+cached, maxCachedRecords)
 			}
-			if perHost > maxStagedAddressesPerHost {
-				t.Fatalf("one host stages %d addresses, want at most %d", perHost, maxStagedAddressesPerHost)
+			if tc.hosts > 1 && staged+cached != maxCachedRecords {
+				t.Fatalf("%d staged addresses and %d cached records, want the bound of %d used up", staged, cached, maxCachedRecords)
+			}
+			if tc.hosts == 1 && staged > maxStagedAddressesPerHost {
+				t.Fatalf("one host stages %d addresses, want at most %d", staged, maxStagedAddressesPerHost)
 			}
 		})
 	}
@@ -125,8 +123,7 @@ func TestNames_StagedAddressesAreWithinTheCacheBound(t *testing.T) {
 
 // TestNames_StagedHostReplaysAtMostItsBound: an SRV that names a host with
 // staged addresses brings at most maxStagedAddressesPerHost of them into
-// the cache, so the records discovered before stay discovered (review II,
-// R2-P3-ctl-lan-01).
+// the cache, so the records discovered before stay discovered.
 func TestNames_StagedHostReplaysAtMostItsBound(t *testing.T) {
 	t.Parallel()
 	n, _, _ := testNames(t)
@@ -156,25 +153,25 @@ func TestNames_StagedHostReplaysAtMostItsBound(t *testing.T) {
 }
 
 // TestNames_StagedAddressGoesWhenACachedRecordWould: a staged address is
-// dropped at its graced TTL, as a cached record is, not at the next prune
-// (review II, R2-P3-ctl-lan-01).
+// dropped at its graced TTL, as a cached record is, not at the next
+// prune.
 func TestNames_StagedAddressGoesWhenACachedRecordWould(t *testing.T) {
 	t.Parallel()
 	n, _, clk := testNames(t)
 	deliver(t, n, 0, []dns.RR{txtRR(instQ, 0xFFFFFFF0, true, "D=1")}, aRR("other.local", "192.0.2.4", 20, false))
-	if staged, _ := stagedAddresses(t, n); staged != 1 {
+	if staged := stagedAddresses(t, n); staged != 1 {
 		t.Fatalf("%d staged addresses, want 1", staged)
 	}
 	clk.advance(n, time.Duration(float64(20*time.Second)*DefaultTTLGraceFactor)+time.Millisecond)
-	if staged, _ := stagedAddresses(t, n); staged != 0 {
+	if staged := stagedAddresses(t, n); staged != 0 {
 		t.Fatalf("%d staged addresses past their graced TTL, before the prune interval %v", staged, stagedIPPruneInterval)
 	}
 }
 
 // TestNames_CachedAddressesPerHostAreBounded: a host in the cache holds at
 // most maxCachedAddressesPerHost A/AAAA records, whatever a sender
-// announces for it; past it the address installed longest ago goes, as the
-// staging drops its oldest (review II, R2-P6-bound-2101).
+// announces for it; of addresses of one kind the one installed longest ago
+// goes, as in the staging, and never one of the same packet.
 func TestNames_CachedAddressesPerHostAreBounded(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -207,8 +204,145 @@ func TestNames_CachedAddressesPerHostAreBounded(t *testing.T) {
 				newest = newest || r.IP.String() == last
 				first = first || r.IP.String() == "fd00::1"
 			}
-			if !newest || first {
-				t.Fatalf("records %v: want the newest %s kept and the first fd00::1 gone", recs, last)
+			if first || newest != (tc.perPacket == 1) { // of one packet the first stay
+				t.Fatalf("records %v: want the first fd00::1 gone and the newest %s kept if it came later than the others", recs, last)
+			}
+		})
+	}
+}
+
+// TestNames_AHostsAddressKindsShareItsBound (#883): a host with more addresses
+// than its bound keeps some of every kind, the same number whatever order they
+// arrive in, cached and staged, and a service on it has them all to connect to.
+func TestNames_AHostsAddressKindsShareItsBound(t *testing.T) {
+	t.Parallel()
+	const linkLocal, ula, ipv4 = 10, 2, 20
+	ipv6First := make([]string, 0, linkLocal+ula+ipv4)
+	for i := range linkLocal {
+		ipv6First = append(ipv6First, fmt.Sprintf("fe80::%x", i+1))
+	}
+	for i := range ula {
+		ipv6First = append(ipv6First, fmt.Sprintf("fd00::%x", i+1))
+	}
+	for i := range ipv4 {
+		ipv6First = append(ipv6First, fmt.Sprintf("192.0.2.%d", i+1))
+	}
+	ipv4First := slices.Clone(ipv6First)
+	slices.Reverse(ipv4First)
+	for _, order := range []struct {
+		name string
+		ips  []string
+	}{{"IPv6 first", ipv6First}, {"IPv4 first", ipv4First}} {
+		for _, staged := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, staged %t", order.name, staged), func(t *testing.T) {
+				t.Parallel()
+				n, _, clk := testNames(t)
+				s := n.Service(opCFID, datatype.NodeID(opNode))
+				defer s.Close()
+				srv := srvRR(opQ, "many.local", 5540, 120, true)
+				if !staged {
+					deliver(t, n, 1, []dns.RR{srv})
+				}
+				for _, ip := range order.ips {
+					clk.Advance(time.Millisecond)
+					rr := aRR("many.local", ip, 120, false)
+					if strings.Contains(ip, ":") {
+						rr = aaaaRR("many.local", ip, 120, false)
+					}
+					deliver(t, n, 1, []dns.RR{txtRR(instQ, 120, true, "D=1")}, rr)
+				}
+				if staged {
+					deliver(t, n, 1, []dns.RR{srv})
+				}
+				got := map[int]int{}
+				for _, a := range s.Addresses() {
+					got[SelectionPreference(a.IP)]++
+				}
+				want := map[int]int{PreferenceIPv6LinkLocal: 7, PreferenceIPv6ULA: ula, PreferenceIPv4: 7}
+				if !maps.Equal(got, want) {
+					t.Fatalf("the service has %v addresses by kind, want %v", got, want)
+				}
+			})
+		}
+	}
+}
+
+// TestCrowdedOut: the kind with the most addresses gives way, of two as large
+// the less preferred, and in it the address held longest, so a fresh one
+// replaces a stale one.
+func TestCrowdedOut(t *testing.T) {
+	t.Parallel()
+	address := func(ip string, s int64) heldAddress {
+		return heldAddress{ip: netip.MustParseAddr(ip), at: time.Unix(s, 0)}
+	}
+	held := []heldAddress{address("fe80::1", 1), address("fe80::2", 4), address("192.0.2.1", 3), address("192.0.2.2", 2)}
+	for _, tc := range []struct {
+		incoming heldAddress
+		want     int
+	}{
+		{address("fe80::3", 5), 0}, // three link-local with it: the older one
+		{address("192.0.2.3", 5), 3},
+		{address("fd00::1", 5), 3}, // two and two: IPv4 is the less preferred
+		{address("2001:db8::1", 5), 3},
+		{address("fe80::3", 1), -1}, // it came with the oldest of its kind
+		{address("fd00::1", 1), 3},  // a kind without a place gets one all the same
+	} {
+		if got := crowdedOut(held, tc.incoming); got != tc.want {
+			t.Errorf("crowdedOut for %s at %v = %d, want %d", tc.incoming.ip, tc.incoming.at.Unix(), got, tc.want)
+		}
+	}
+	held[1].retiring = true
+	if got := crowdedOut(held, address("192.0.2.3", 5)); got != 1 {
+		t.Errorf("crowdedOut = %d, want the retiring address 1", got)
+	}
+}
+
+// TestNames_ARepeatedAnnouncementKeepsTheSameAddresses: a host that announces
+// more addresses than its places keeps the same ones each time, cached and
+// staged, so a peer's connection targets do not change with every announcement.
+func TestNames_ARepeatedAnnouncementKeepsTheSameAddresses(t *testing.T) {
+	t.Parallel()
+	for _, staged := range []bool{false, true} {
+		t.Run(fmt.Sprintf("staged %t", staged), func(t *testing.T) {
+			t.Parallel()
+			n, _, clk := testNames(t)
+			if !staged {
+				deliver(t, n, 0, []dns.RR{srvRR(instQ, "many.local", 5540, 4500, true)})
+			}
+			kept := func() []string {
+				var out []string
+				inTurn(t, n, func() {
+					if nm := n.maybeGet("many.local"); nm != nil {
+						for _, r := range nm.records.values() {
+							out = append(out, r.IP.String())
+						}
+						return
+					}
+					list, _ := n.stagedIPs.get("many.local")
+					for _, s := range list {
+						out = append(out, s.record.IP.String())
+					}
+				})
+				slices.Sort(out)
+				return out
+			}
+			var first []string
+			for range 3 {
+				clk.Advance(10 * time.Second)
+				answers := append(make([]dns.RR, 0, 25), txtRR(instQ, 4500, true, "D=1"))
+				for i := range 12 {
+					answers = append(answers, aaaaRR("many.local", fmt.Sprintf("fe80::%x", i+1), 120, true), aRR("many.local", fmt.Sprintf("192.0.2.%d", i+1), 120, true))
+				}
+				deliver(t, n, 1, answers)
+				got := kept()
+				if len(got) != maxCachedAddressesPerHost {
+					t.Fatalf("%d addresses kept, want %d: %v", len(got), maxCachedAddressesPerHost, got)
+				}
+				if first == nil {
+					first = got
+				} else if !slices.Equal(got, first) {
+					t.Fatalf("kept %v, before %v", got, first)
+				}
 			}
 		})
 	}
@@ -218,7 +352,7 @@ func TestNames_CachedAddressesPerHostAreBounded(t *testing.T) {
 // cache evicts the records of names no resolution observes before those
 // of names one does: a resolving service keeps its service and host
 // records through an overflow of other names, and without the resolution
-// the same overflow evicts them (U3-ctl-lan-1, owner decision 240).
+// the same overflow evicts them.
 func TestNames_FloodEvictsUnresolvedNamesFirst(t *testing.T) {
 	t.Parallel()
 	for _, resolving := range []bool{true, false} {
@@ -242,7 +376,7 @@ func TestNames_FloodEvictsUnresolvedNamesFirst(t *testing.T) {
 				deliver(t, n, 0, answers, extra...)
 			}
 			var cached int
-			onLoop(t, n, func() { cached = len(n.expiring) })
+			inTurn(t, n, func() { cached = n.ages.len() })
 			if cached > maxCachedRecords {
 				t.Fatalf("%d records cached, want at most %d", cached, maxCachedRecords)
 			}

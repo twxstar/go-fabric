@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package chiptool
 
@@ -21,7 +21,7 @@ import (
 // a candidate; the exclusions are taken out of the candidates. selected
 // is sorted; unmatched lists, as written, every entry that names no id of
 // ids — an empty entry included — so a typo fails instead of running
-// nothing (review II, R2-P5-sup-10).
+// nothing.
 func selectGoCert(ids []string, spec string) (selected, unmatched []string) {
 	matches := func(entry, id string) bool {
 		fam, _, _ := strings.Cut(id, "/")
@@ -89,8 +89,9 @@ func TestSelectGoCert(t *testing.T) {
 var gocertGroup = regexp.MustCompile(`(?m)^ +- group: (gocert-[a-z-]+)\n +families: "([^"]+)"$`)
 
 // TestWorkflowGoCertGroups holds the Go-TH leg's split in chiptool.yml
-// (job gocert) to the golden file's Go-TH cases: every group's entries
-// name a family or case of the golden file, and the groups partition its
+// (job gocert) to the Go-TH cases, those of the golden file and those
+// waiting for their first run (portsAwaitingRun): every group's entries
+// name a family or case of them, and the groups partition the
 // cases — each case in exactly one group, so none runs twice and none is
 // left out. The suite's job leaves the leg to the gocert job, and the
 // required gate reads the gocert job's result.
@@ -112,6 +113,11 @@ func TestWorkflowGoCertGroups(t *testing.T) {
 	for id := range g.GoCert {
 		ids = append(ids, id)
 	}
+	for id := range portsAwaitingRun {
+		if _, ran := g.GoCert[id]; !ran {
+			ids = append(ids, id)
+		}
+	}
 	sort.Strings(ids)
 	if len(ids) == 0 {
 		t.Fatal("the golden file holds no Go-TH case")
@@ -124,7 +130,7 @@ func TestWorkflowGoCertGroups(t *testing.T) {
 	for _, m := range groups {
 		selected, unmatched := selectGoCert(ids, m[2])
 		if len(unmatched) > 0 {
-			t.Errorf("group %s: %s names no Go-TH case or family of the golden file", m[1], strings.Join(unmatched, ", "))
+			t.Errorf("group %s: %s names no Go-TH case or family", m[1], strings.Join(unmatched, ", "))
 		}
 		if len(selected) == 0 {
 			t.Errorf("group %s (%s) selects no case", m[1], m[2])
@@ -157,10 +163,10 @@ func TestWorkflowGoCertGroups(t *testing.T) {
 // (the harness image's digest, the timeouts, the skip lists) and every
 // file a package of the module embeds are inputs of the daemon or of the
 // harness, and a pull request that changes only one of them must run the
-// suites (review II, R2-P5-sup-03). A go.mod is code here; whether a
-// release pull request's go.mod changes are the release shape (issue 632)
-// is read from the diff line by line, and TestWorkflowFilterVerdict holds
-// that class and its boundaries.
+// suites. A go.mod is code here; whether a release pull request's go.mod
+// changes are the release shape (issue 632) is read from the diff line by
+// line, and TestWorkflowFilterVerdict holds that class and its
+// boundaries.
 func TestWorkflowCodeFilter(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "chiptool.yml"))
 	if err != nil {
@@ -174,7 +180,10 @@ func TestWorkflowCodeFilter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("docs_only is no pattern this test can read (%v); keep it to the ERE subset RE2 shares", err)
 	}
-	for _, p := range []string{"docs/index.md", "docs/requirements.txt", "notes/parity/by_design.md", "CHANGELOG.md", "README.md", "mkdocs.yml", ".github/dependabot.yml"} {
+	for _, p := range []string{
+		"docs/index.md", "docs/requirements.txt", "notes/parity/by_design.md", "CHANGELOG.md", "README.md", "mkdocs.yml", ".github/dependabot.yml",
+		"script/headercheck/spectext.tsv", "script/headercheck/specread.tsv",
+	} {
 		if !docsOnly.MatchString(p) {
 			t.Errorf("%s is documentation, but the filter would start the suites for it", p)
 		}
@@ -182,7 +191,8 @@ func TestWorkflowCodeFilter(t *testing.T) {
 	embedded := embeddedFiles(t)
 	code := make([]string, 0, 9+len(embedded))
 	code = append(code, "Makefile", "go.mod", "go.sum", "bridge/bridge.go", ".github/workflows/chiptool.yml", ".github/workflows/ci.yml",
-		"internal/chiptool/image/Dockerfile", "internal/chiptool/testdata/chip-cases.golden.json", "script/nested-release-check.sh")
+		"internal/chiptool/image/Dockerfile", "internal/chiptool/testdata/chip-cases.golden.json", "script/nested-release-check.sh",
+		"script/headercheck/carried.tsv", "script/headercheck/spectext.tsv.go", "bridge/script/headercheck/spectext.tsv")
 	code = append(code, embedded...)
 	for _, p := range code {
 		if docsOnly.MatchString(p) {

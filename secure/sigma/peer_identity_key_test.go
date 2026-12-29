@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package sigma
 
@@ -42,7 +42,7 @@ func badPeerKeys(t *testing.T) map[string]*ecdsa.PublicKey {
 // TestProcessSigma3_VerifierWithoutUsableKey_Rejected: a PeerVerifier
 // that returns no P-256 public key and no error fails the responder's
 // Sigma3 with ErrSignatureInvalid instead of panicking in ecdsa.Verify
-// on network input, and the responder takes no peer identity (L4).
+// on network input, and the responder takes no peer identity.
 func TestProcessSigma3_VerifierWithoutUsableKey_Rejected(t *testing.T) {
 	for name, key := range badPeerKeys(t) {
 		t.Run(name, func(t *testing.T) {
@@ -64,7 +64,7 @@ func TestProcessSigma3_VerifierWithoutUsableKey_Rejected(t *testing.T) {
 
 // TestProcessSigma2_VerifierWithoutUsableKey_Rejected: the same on the
 // initiator — Sigma2 fails with ErrSignatureInvalid before the transcript
-// signature is checked, and no Sigma3 is produced (L4).
+// signature is checked, and no Sigma3 is produced.
 func TestProcessSigma2_VerifierWithoutUsableKey_Rejected(t *testing.T) {
 	for name, key := range badPeerKeys(t) {
 		t.Run(name, func(t *testing.T) {
@@ -72,7 +72,7 @@ func TestProcessSigma2_VerifierWithoutUsableKey_Rejected(t *testing.T) {
 			initID := newTestIdentity(t, 0xAAAA, 0x2A, ipk)
 			respID := newTestIdentity(t, 0xBBBB, 0x2A, ipk)
 			initiator := newFixtureInitiator(t, initID, keyOverrideVerifier{key: key}, 0x1001)
-			responder := NewResponder(respID, testVerifier{}, 0x2001)
+			responder := NewResponder(ResponderConfig{Identity: respID, Verifier: testVerifier{}, SessionID: 0x2001})
 			sigma1, err := initiator.GenerateSigma1()
 			if err != nil {
 				t.Fatal(err)

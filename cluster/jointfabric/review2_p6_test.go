@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package jointfabric
 
@@ -40,15 +40,14 @@ func peerOf(fabric datatype.FabricIndex) context.Context {
 	return contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: fabric, NodeID: 0x77, FabricFiltered: true})
 }
 
-// TestDatastoreCommandsAreTheAnchorFabrics (R2-P6-sec-1103, owner
-// decision 129): every command of a request of a fabric other than the
-// anchor fabric, or of any fabric while none is recorded, answers
-// UNSUPPORTED_ACCESS before it runs; the anchor fabric's and the host's
-// calls run. The loop over the whole command table is the guard for a
-// command added later.
+// TestDatastoreCommandsAreTheAnchorFabrics: every
+// command of a request of a fabric other than the anchor fabric, or of
+// any fabric while none is recorded, answers UNSUPPORTED_ACCESS before
+// it runs; the anchor fabric's and the host's calls run. The loop over
+// the whole command table is the guard for a command added later.
 func TestDatastoreCommandsAreTheAnchorFabrics(t *testing.T) {
 	ctx := contract.WithSubject(t.Context(), contract.InternalSubject())
-	d := newStore(t, &refreshSync{trackingSync: *newTrackingSync()})
+	d := newStore(t, &refreshSync{trackingSync: newTrackingSync()})
 	for id := range d.commandTable() {
 		if _, err := d.MatterInvoke(peerOf(2), id, nil); statusOf(err) != contract.StatusUnsupportedAccess {
 			t.Errorf("command 0x%02X without an anchor: %v", id, err)
@@ -98,15 +97,15 @@ func (p *keySetSync) FetchEndpointList(ctx context.Context, n datatype.NodeID) (
 	return p.refreshSync.FetchEndpointList(ctx, n)
 }
 
-// TestRefreshKeepsTheDatastoresKeys (R2-P6-sec-1106, owner decision 129):
-// a refresh replaces none of the datastore's keys — a KeySetRead's null
-// keys erase nothing, a node's own key substitutes nothing — adopts no
-// key set the datastore does not hold, and enrols the node as no
-// recipient of a key set on its own say-so (NodeKeySetList unchanged).
+// TestRefreshKeepsTheDatastoresKeys: a refresh replaces none of the
+// datastore's keys — a KeySetRead's null keys erase nothing, a node's own
+// key substitutes nothing — adopts no key set the datastore does not
+// hold, and enrols the node as no recipient of a key set on its own
+// say-so (NodeKeySetList unchanged).
 func TestRefreshKeepsTheDatastoresKeys(t *testing.T) {
 	ctx := t.Context()
 	null := spec.Nullable[[]byte]{Null: true}
-	p := &keySetSync{refreshSync: &refreshSync{trackingSync: *newTrackingSync()}, ids: []uint16{5, 600}}
+	p := &keySetSync{refreshSync: &refreshSync{trackingSync: newTrackingSync()}, ids: []uint16{5, 600}}
 	p.keySet = func(id uint16) dsdef.DatastoreGroupKeySetStruct {
 		if id == 5 {
 			return dsdef.DatastoreGroupKeySetStruct{GroupKeySetId: 5, EpochKey0: null, EpochKey1: null, EpochKey2: null}
@@ -116,7 +115,7 @@ func TestRefreshKeepsTheDatastoresKeys(t *testing.T) {
 	d := newStore(t, p)
 	key := make([]byte, 16)
 	key[0] = 0xAA
-	mustOK(t, d.AddGroupKeySetEntry(ctx, dsdef.DatastoreGroupKeySetStruct{GroupKeySetId: 5, GroupKeySecurityPolicy: dsdef.DatastoreGroupKeySecurityPolicyTrustFirst, EpochKey0: spec.Nullable[[]byte]{Value: key}}))
+	mustOK(t, d.AddGroupKeySetEntry(ctx, dsdef.DatastoreGroupKeySetStruct{GroupKeySetId: 5, GroupKeySecurityPolicy: dsdef.DatastoreGroupKeySecurityPolicyTrustFirst, EpochKey0: spec.Nullable[[]byte]{Value: key}, EpochKey1: spec.Nullable[[]byte]{Null: true}, EpochKey2: spec.Nullable[[]byte]{Null: true}}))
 	mustOK(t, d.AddPendingNode(ctx, 7, "n"))
 	mustOK(t, d.RefreshNode(ctx, 7))
 	list := d.GroupKeySetList()
@@ -128,12 +127,11 @@ func TestRefreshKeepsTheDatastoresKeys(t *testing.T) {
 	}
 }
 
-// TestRefreshAfterTheWipe (R2-P6-conc-1107): the anchor fabric's removal
-// while a refresh runs ends the refresh; nothing it fetched lands in the
-// wiped tables.
+// TestRefreshAfterTheWipe: the anchor fabric's removal while a refresh
+// runs ends the refresh; nothing it fetched lands in the wiped tables.
 func TestRefreshAfterTheWipe(t *testing.T) {
 	ctx := t.Context()
-	p := &keySetSync{refreshSync: &refreshSync{trackingSync: *newTrackingSync()}, ids: []uint16{7}}
+	p := &keySetSync{refreshSync: &refreshSync{trackingSync: newTrackingSync()}, ids: []uint16{7}}
 	p.keySet = func(id uint16) dsdef.DatastoreGroupKeySetStruct {
 		return dsdef.DatastoreGroupKeySetStruct{GroupKeySetId: id, EpochKey0: spec.Nullable[[]byte]{Value: []byte("0123456789abcdef")}}
 	}
@@ -152,9 +150,9 @@ func TestRefreshAfterTheWipe(t *testing.T) {
 	}
 }
 
-// TestDatastoreIsFabricScopedState (R2-P6-store-1114): the datastore holds
-// the anchor fabric's state and drops it through the node's one removal
-// path, the reconcile's included.
+// TestDatastoreIsFabricScopedState: the datastore is the state of the
+// anchor fabric alone — it names that fabric as held, and only the removal of
+// that fabric wipes it.
 func TestDatastoreIsFabricScopedState(t *testing.T) {
 	ctx := t.Context()
 	d := newStore(t, nil)
@@ -177,9 +175,9 @@ func TestDatastoreIsFabricScopedState(t *testing.T) {
 	}
 }
 
-// TestAdministratorFabricIndexAfterRemoval (R2-P6-fsm-1104): the anchor
-// fabric's removal sets AdministratorFabricIndex null, and the next
-// anchor fabric is taken at its commissioning.
+// TestAdministratorFabricIndexAfterRemoval: the anchor fabric's removal
+// sets AdministratorFabricIndex null, and the next anchor fabric is
+// taken at its commissioning.
 func TestAdministratorFabricIndexAfterRemoval(t *testing.T) {
 	ctx := t.Context()
 	d := newStore(t, nil)
@@ -189,7 +187,7 @@ func TestAdministratorFabricIndexAfterRemoval(t *testing.T) {
 		fabrics: []store.FabricRecord{fx.f.record(), anchor.record()},
 		ids:     map[uint8]store.IdentityRecord{3: {NOC: fx.f.noc}, 4: {NOC: anchor.noc}},
 	}, fx.window)
-	fx.a.OnCommissioningComplete(ctx)
+	fx.a.OnCommissioningComplete(ctx, 3)
 	if got := fx.a.administratorFabricIndex(); got != 4 {
 		t.Fatalf("AdministratorFabricIndex %d", got)
 	}
@@ -205,7 +203,7 @@ func TestAdministratorFabricIndexAfterRemoval(t *testing.T) {
 		fabrics: []store.FabricRecord{fx.f.record(), next.record()},
 		ids:     map[uint8]store.IdentityRecord{3: {NOC: fx.f.noc}, 5: {NOC: next.noc}},
 	}, fx.window)
-	fx.a.OnCommissioningComplete(ctx)
+	fx.a.OnCommissioningComplete(ctx, 3)
 	if got := fx.a.administratorFabricIndex(); got != 5 || d.AnchorFabricIndex() != 5 {
 		t.Fatalf("after the next anchor: AdministratorFabricIndex %d, datastore anchor %d", got, d.AnchorFabricIndex())
 	}
@@ -218,10 +216,10 @@ func TestAdministratorFabricIndexAfterRemoval(t *testing.T) {
 	}
 }
 
-// TestAdministratorFabricIndexAfterRestart (R2-P6-store-1105): after a
-// restart the attribute is the datastore's persisted anchor once the node
-// is attached and its fabric table holds that fabric; null when it does
-// not; without a datastore, the fabric of the two CATs.
+// TestAdministratorFabricIndexAfterRestart: after a restart the attribute
+// is the datastore's persisted anchor once the node is attached and its
+// fabric table holds that fabric; null when it does not; without a
+// datastore, the fabric of the two CATs.
 func TestAdministratorFabricIndexAfterRestart(t *testing.T) {
 	ctx := t.Context()
 	st := &memStore{}
@@ -234,7 +232,7 @@ func TestAdministratorFabricIndexAfterRestart(t *testing.T) {
 		ids:     map[uint8]store.IdentityRecord{3: {NOC: fx.f.noc}, 4: {NOC: anchor.noc}},
 	}
 	fx.a.AttachNode(table, fx.window)
-	fx.a.OnCommissioningComplete(ctx)
+	fx.a.OnCommissioningComplete(ctx, 3)
 	if got := fx.a.administratorFabricIndex(); got != 4 {
 		t.Fatalf("before the restart: %d", got)
 	}
@@ -260,10 +258,10 @@ func TestAdministratorFabricIndexAfterRestart(t *testing.T) {
 	}
 }
 
-// TestRemovalReachesTheDatastoreIdempotently (R2-P6-err-1120 a): the
-// administrator hands the removal on (a host outside the node reaches the
-// datastore so), and the node's second call, as a FabricScopedState,
-// changes nothing: no error, no data version.
+// TestRemovalReachesTheDatastoreIdempotently: the administrator hands the
+// removal on (a host outside the node reaches the datastore so), and the
+// node's second call, as a FabricScopedState, changes nothing: no error,
+// no data version.
 func TestRemovalReachesTheDatastoreIdempotently(t *testing.T) {
 	ctx := t.Context()
 	st := &switchStore{}
@@ -305,12 +303,11 @@ func (f *switchStore) SetSetting(ctx context.Context, key store.SettingKey, valu
 	return f.memStore.SetSetting(ctx, key, value)
 }
 
-// TestRefreshEndsOnARefusedSave (R2-P6-err-1120 b): a store that refuses
-// a refresh step's save ends the refresh with ErrStore, not a silent
-// success.
+// TestRefreshEndsOnARefusedSave: a store that refuses a refresh step's
+// save ends the refresh with ErrStore, not a silent success.
 func TestRefreshEndsOnARefusedSave(t *testing.T) {
 	ctx := t.Context()
-	r := &refreshSync{trackingSync: *newTrackingSync()}
+	r := &refreshSync{trackingSync: newTrackingSync()}
 	r.endpointsToFetch = []dsdef.DatastoreEndpointEntryStruct{{EndpointId: 1}}
 	st := &switchStore{}
 	d, err := NewDatastore(ctx, DatastoreConfig{Sync: r, Store: st, Key: "dev"})
@@ -319,26 +316,28 @@ func TestRefreshEndsOnARefusedSave(t *testing.T) {
 	st.fmu.Lock()
 	st.fail = true
 	st.fmu.Unlock()
-	if err := d.runRefresh(ctx, 5); !errors.Is(err, ErrStore) {
+	if err := d.runRefresh(ctx, &refresh{node: 5, turn: &turn{queue: &nodeQueue{}}}); !errors.Is(err, ErrStore) {
 		t.Fatalf("refresh over a refusing store: %v", err)
 	}
 }
 
-// TestAddGroupAndMergesAreBounded (R2-P6-bound-1113): AddGroup holds
-// GroupList to MaxGroups; a refresh whose node lists more ACL entries
-// than MaxACLs ends with ErrNoMemory before it writes a list to the node;
-// a datastore whose ACL table is full of other nodes' entries still
-// refreshes a further node within its own list.
+// TestAddGroupAndMergesAreBounded: AddGroup holds GroupList to MaxGroups; a
+// refresh whose node lists more ACL entries than MaxACLs ends with
+// ErrNoMemory before it writes a list to the node; with NodeACLList full of
+// other nodes' entries a further node's refresh ends with
+// RESOURCE_EXHAUSTED before it writes the node a list without its own entry
+// (RefreshWithFullAclListDoesNotWriteNodeAcls,
+// TestJointFabricDatastore.cpp:2367 at 043d5633).
 func TestAddGroupAndMergesAreBounded(t *testing.T) {
 	ctx := t.Context()
 	d := newStore(t, nil)
 	for i := range MaxGroups {
-		mustOK(t, d.AddGroup(ctx, dsdef.AddGroupRequest{GroupId: datatype.GroupID(i + 1)}))
+		mustOK(t, d.AddGroup(ctx, addGroup(uint16(i+1), nullU16())))
 	}
-	if err := d.AddGroup(ctx, dsdef.AddGroupRequest{GroupId: MaxGroups + 1}); !errors.Is(err, ErrNoMemory) {
+	if err := d.AddGroup(ctx, addGroup(MaxGroups+1, nullU16())); !errors.Is(err, ErrNoMemory) {
 		t.Fatalf("AddGroup past MaxGroups: %v", err)
 	}
-	r := &refreshSync{trackingSync: *newTrackingSync()}
+	r := &refreshSync{trackingSync: newTrackingSync()}
 	for i := range MaxACLs + 1 {
 		r.acls = append(r.acls, dsdef.DatastoreACLEntryStruct{ListId: uint16(i), AclEntry: viewCASE})
 	}
@@ -350,27 +349,30 @@ func TestAddGroupAndMergesAreBounded(t *testing.T) {
 	if len(d2.NodeACLList()) != 0 || r.syncedACLs != nil {
 		t.Fatalf("ACLs %d, pushed %d", len(d2.NodeACLList()), len(r.syncedACLs))
 	}
-	r3 := &refreshSync{trackingSync: *newTrackingSync()}
+	r3 := &refreshSync{trackingSync: newTrackingSync()}
 	r3.acls = []dsdef.DatastoreACLEntryStruct{{ListId: 1000, AclEntry: viewCASE}}
 	d3 := newStore(t, r3)
 	for i := range MaxACLs {
 		d3.t.ACLs = append(d3.t.ACLs, aclEntry{NodeID: datatype.NodeID(100 + uint64(i)), ListID: uint16(i), StatusEntry: dsdef.DatastoreStatusEntryStruct{State: stateCommitted}})
 	}
 	mustOK(t, d3.AddPendingNode(ctx, 5, "n"))
-	mustOK(t, d3.RefreshNode(ctx, 5))
-	if n := len(d3.NodeACLList()); n != MaxACLs+1 {
-		t.Fatalf("%d ACL entries after the refresh of a further node", n)
+	if err := d3.RefreshNode(ctx, 5); statusOf(err) != contract.StatusResourceExhausted {
+		t.Fatalf("refresh of a further node: %v", err)
 	}
-	if nodes := d3.NodeList(); len(nodes) != 1 || nodes[0].CommissioningStatusEntry.State != stateCommitted {
+	if n := len(d3.NodeACLList()); n != MaxACLs || r3.syncedACLs != nil {
+		t.Fatalf("%d ACL entries, wrote %+v", n, r3.syncedACLs)
+	}
+	if nodes := d3.NodeList(); len(nodes) != 1 || nodes[0].CommissioningStatusEntry.State != statePending {
 		t.Fatalf("the further node: %+v", nodes)
 	}
 }
 
-// TestNextListIDAtTheTop (R2-P6-bound-1116): with an entry at 0xFFFF the
-// next list id is the lowest free one, never an id an entry holds.
+// TestNextListIDAtTheTop: with an entry at 0xFFFF the next list id is
+// the lowest free one, never an id an entry holds.
 func TestNextListIDAtTheTop(t *testing.T) {
 	d := newStore(t, nil)
-	d.t.Bindings = []dsdef.DatastoreEndpointBindingEntryStruct{{ListId: 0}, {ListId: 0xFFFF}}
+	d.t.Bindings = make([]bindingEntry, 2)
+	d.t.Bindings[1].ListId = 0xFFFF
 	if got := d.nextListIDLocked(); got != 1 {
 		t.Fatalf("next list id %d", got)
 	}
@@ -384,8 +386,8 @@ func TestNextListIDAtTheTop(t *testing.T) {
 	}
 }
 
-// TestAccessingIsCASE (R2-P6-sec-1111): a group message has a fabric and
-// is not PASE, and is not CASE either.
+// TestAccessingIsCASE: a group message has a fabric and is not PASE, and
+// is not CASE either.
 func TestAccessingIsCASE(t *testing.T) {
 	base := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 3, FabricFiltered: true})
 	for name, tc := range map[string]struct {
@@ -437,9 +439,9 @@ func (r *parkingReach) ReadAdministratorFabricIndex(ctx context.Context, p jfade
 	return r.fakeReach.ReadAdministratorFabricIndex(ctx, p, ep)
 }
 
-// TestAnnouncementClearsOnlyItsOwn (R2-P6-conc-1112 a): after the
-// fail-safe's expiry ended a first announcement and a second began, the
-// first one's end does not cancel the second.
+// TestAnnouncementClearsOnlyItsOwn: after the fail-safe's expiry ended
+// a first announcement and a second began, the first one's end does not
+// cancel the second.
 func TestAnnouncementClearsOnlyItsOwn(t *testing.T) {
 	fx := newAdminFixture(t, AdministratorConfig{})
 	r := &parkingReach{
@@ -454,7 +456,7 @@ func TestAnnouncementClearsOnlyItsOwn(t *testing.T) {
 		first <- err
 	}()
 	<-r.entered[0]
-	fx.a.OnFailSafeExpired(context.Background())
+	fx.a.OnFailSafeExpired(context.Background(), 3)
 	go func() {
 		_, err := fx.a.MatterInvoke(caseCtx(context.Background(), 3), AdministratorCmdAnnounce, announce(1))
 		second <- err
@@ -473,17 +475,16 @@ func TestAnnouncementClearsOnlyItsOwn(t *testing.T) {
 	}
 }
 
-// TestDatastoreReadsAreTheAnchorFabrics (R2-P6-sec-1103 reads, owner
-// decision 129, option (b)): a request of another fabric, or of any
-// fabric while no anchor is recorded, reads no epoch key — every list
-// empty, every other attribute zero; the anchor fabric and the host read
-// the tables.
+// TestDatastoreReadsAreTheAnchorFabrics: a request of another fabric, or of
+// any fabric while no anchor is recorded, reads no epoch key — GroupKeySetList
+// and AnchorRootCA empty, no attribute null; the anchor fabric and the host
+// read the tables.
 func TestDatastoreReadsAreTheAnchorFabrics(t *testing.T) {
 	ctx := contract.WithSubject(t.Context(), contract.InternalSubject())
 	d := newStore(t, nil)
 	key := make([]byte, 16)
 	key[0] = 0xAA
-	mustOK(t, d.AddGroupKeySetEntry(ctx, dsdef.DatastoreGroupKeySetStruct{GroupKeySetId: 5, GroupKeySecurityPolicy: dsdef.DatastoreGroupKeySecurityPolicyTrustFirst, EpochKey0: spec.Nullable[[]byte]{Value: key}}))
+	mustOK(t, d.AddGroupKeySetEntry(ctx, dsdef.DatastoreGroupKeySetStruct{GroupKeySetId: 5, GroupKeySecurityPolicy: dsdef.DatastoreGroupKeySecurityPolicyTrustFirst, EpochKey0: spec.Nullable[[]byte]{Value: key}, EpochKey1: spec.Nullable[[]byte]{Null: true}, EpochKey2: spec.Nullable[[]byte]{Null: true}}))
 	mustOK(t, d.SetAnchorRootCA(ctx, []byte{1, 2, 3}))
 	keySets := func(ctx context.Context) int {
 		v, ok := d.MatterRead(ctx, dsdef.AttrGroupKeySetList)
@@ -526,11 +527,10 @@ func attrIDs() map[datatype.AttributeID]bool {
 	}
 }
 
-// TestAnchorIsRecordedBeforeTheAttribute (administrator, round 2): with a
-// datastore that records no anchor, the fabric of the two CATs is recorded
-// in the datastore and then set as AdministratorFabricIndex — at
-// AttachNode too; a refused save leaves both unset, and the next
-// AttachNode records it.
+// TestAnchorIsRecordedBeforeTheAttribute (administrator): with a datastore
+// that records no anchor, the fabric of the two CATs is recorded in the
+// datastore and then set as AdministratorFabricIndex — at AttachNode too;
+// a refused save leaves both unset, and the next AttachNode records it.
 func TestAnchorIsRecordedBeforeTheAttribute(t *testing.T) {
 	ctx := t.Context()
 	st := &switchStore{}
@@ -546,7 +546,7 @@ func TestAnchorIsRecordedBeforeTheAttribute(t *testing.T) {
 	st.fail = true
 	st.fmu.Unlock()
 	fx.a.AttachNode(table, fx.window)
-	fx.a.OnCommissioningComplete(ctx)
+	fx.a.OnCommissioningComplete(ctx, 3)
 	if got := fx.a.administratorFabricIndex(); got != 0 || d.AnchorFabricIndex() != 0 {
 		t.Fatalf("a refused save: AdministratorFabricIndex %d, datastore anchor %d", got, d.AnchorFabricIndex())
 	}
@@ -559,10 +559,10 @@ func TestAnchorIsRecordedBeforeTheAttribute(t *testing.T) {
 	}
 }
 
-// TestAnchoredDatastoreIsNeverRepointed (administrator, round 2): a
-// datastore that records an anchor keeps it: AdministratorFabricIndex
-// follows it while the fabric table holds it, and stays null when it does
-// not — another fabric whose NOC carries the two CATs takes nothing.
+// TestAnchoredDatastoreIsNeverRepointed (administrator): a datastore that
+// records an anchor keeps it: AdministratorFabricIndex follows it while
+// the fabric table holds it, and stays null when it does not — another
+// fabric whose NOC carries the two CATs takes nothing.
 func TestAnchoredDatastoreIsNeverRepointed(t *testing.T) {
 	ctx := t.Context()
 	d := newStore(t, nil)
@@ -574,7 +574,7 @@ func TestAnchoredDatastoreIsNeverRepointed(t *testing.T) {
 		fabrics: []store.FabricRecord{fx.f.record(), other.record(), old.record()},
 		ids:     map[uint8]store.IdentityRecord{3: {NOC: fx.f.noc}, 4: {NOC: old.noc}, 5: {NOC: other.noc}},
 	}, fx.window)
-	fx.a.OnCommissioningComplete(ctx)
+	fx.a.OnCommissioningComplete(ctx, 3)
 	if got := fx.a.administratorFabricIndex(); got != 4 || d.AnchorFabricIndex() != 4 {
 		t.Fatalf("anchor held: AdministratorFabricIndex %d, datastore anchor %d", got, d.AnchorFabricIndex())
 	}
@@ -584,15 +584,14 @@ func TestAnchoredDatastoreIsNeverRepointed(t *testing.T) {
 		fabrics: []store.FabricRecord{fx.f.record(), other.record()},
 		ids:     map[uint8]store.IdentityRecord{3: {NOC: fx.f.noc}, 5: {NOC: other.noc}},
 	}, fx.window)
-	a2.OnCommissioningComplete(ctx)
+	a2.OnCommissioningComplete(ctx, 3)
 	if got := a2.administratorFabricIndex(); got != 0 || d.AnchorFabricIndex() != 4 {
 		t.Fatalf("anchor gone: AdministratorFabricIndex %d, datastore anchor %d", got, d.AnchorFabricIndex())
 	}
 }
 
-// TestFailedWipeStaysWiped (R2-P6-conc-1107 round 2): a wipe whose save
-// fails keeps the tables wiped in memory; the next change saves the empty
-// record.
+// TestFailedWipeStaysWiped: a wipe whose save fails keeps the tables
+// wiped in memory; the next change saves the empty record.
 func TestFailedWipeStaysWiped(t *testing.T) {
 	ctx := t.Context()
 	st := &switchStore{}
@@ -620,7 +619,7 @@ func TestFailedWipeStaysWiped(t *testing.T) {
 	}
 }
 
-// wipingSync wipes the datastore in its first SyncGroupKeySet and counts
+// wipingSync wipes the datastore in its first SyncEndpointGroupID and counts
 // the calls.
 type wipingSync struct {
 	*trackingSync
@@ -628,7 +627,7 @@ type wipingSync struct {
 	calls int
 }
 
-func (w *wipingSync) SyncGroupKeySet(ctx context.Context, _ datatype.NodeID, _ dsdef.DatastoreGroupKeySetStruct) error {
+func (w *wipingSync) SyncEndpointGroupID(ctx context.Context, _ datatype.NodeID, _ dsdef.DatastoreEndpointGroupIDEntryStruct) error {
 	w.calls++
 	if w.calls == 1 {
 		_ = w.d.MatterDropFabric(ctx, 1)
@@ -636,24 +635,29 @@ func (w *wipingSync) SyncGroupKeySet(ctx context.Context, _ datatype.NodeID, _ d
 	return nil
 }
 
-// TestPushAfterTheWipeCallsNoPort (R2-P6-conc-1107 round 2): a push
-// collected before a wipe carries the removed fabric's key set to no node.
+// TestPushAfterTheWipeCallsNoPort: a sync planned before a wipe carries the
+// removed fabric's entry to no node.
 func TestPushAfterTheWipeCallsNoPort(t *testing.T) {
 	ctx := t.Context()
 	w := &wipingSync{trackingSync: newTrackingSync()}
 	d := newStore(t, w)
 	w.d = d
 	mustOK(t, d.SetAnchorFabricIndex(ctx, 1))
-	key := make([]byte, 16)
-	mustOK(t, d.AddGroupKeySetEntry(ctx, dsdef.DatastoreGroupKeySetStruct{GroupKeySetId: 5, GroupKeySecurityPolicy: dsdef.DatastoreGroupKeySecurityPolicyTrustFirst, EpochKey0: spec.Nullable[[]byte]{Value: key}}))
+	mustOK(t, d.AddGroup(ctx, addGroup(5, nullU16())))
 	d.mu.Lock()
-	d.t.NodeKeySets = []dsdef.DatastoreNodeKeySetEntryStruct{{NodeId: 7, GroupKeySetId: 5}, {NodeId: 8, GroupKeySetId: 5}}
+	d.t.EndpointGroupIDs = make([]groupEntry, 2)
+	for i := range d.t.EndpointGroupIDs {
+		e := &d.t.EndpointGroupIDs[i]
+		e.NodeId, e.EndpointId, e.GroupId, e.StatusEntry.State = 7, datatype.EndpointNumber(i), 5, stateCommitted
+	}
 	d.mu.Unlock()
-	key2 := make([]byte, 16)
-	key2[0] = 1
-	_ = d.UpdateGroupKeySetEntry(ctx, dsdef.DatastoreGroupKeySetStruct{GroupKeySetId: 5, GroupKeySecurityPolicy: dsdef.DatastoreGroupKeySecurityPolicyTrustFirst, EpochKey0: spec.Nullable[[]byte]{Value: key2}})
+	req := catUpdate(nullU16(), nullU16(), nil)
+	req.GroupId, req.FriendlyName = 5, spec.Nullable[string]{Value: "renamed"}
+	if err := d.UpdateGroup(ctx, req); !errors.Is(err, ErrNotFound) {
+		t.Errorf("UpdateGroup across the wipe = %v", err)
+	}
 	if w.calls != 1 {
-		t.Fatalf("%d SyncGroupKeySet calls; the push after the wipe reached the port", w.calls)
+		t.Fatalf("%d SyncEndpointGroupID calls; the sync after the wipe reached the port", w.calls)
 	}
 }
 
@@ -676,10 +680,10 @@ func refusingWipe(t *testing.T) (*Datastore, *switchStore) {
 	return d, st
 }
 
-// TestRefusedWipeSurvivesLaterRefusedSaves (Fable REWORK-6): after a
-// wipe whose save was refused, a later change whose save is refused too —
-// the administrator's forward of the same removal, the host's
-// SetFriendlyName — restores the wiped tables, not the stale record.
+// TestRefusedWipeSurvivesLaterRefusedSaves: after a wipe whose save was
+// refused, a later change whose save is refused too — the administrator's
+// forward of the same removal, the host's SetFriendlyName — restores the
+// wiped tables, not the stale record.
 func TestRefusedWipeSurvivesLaterRefusedSaves(t *testing.T) {
 	ctx := t.Context()
 	wiped := func(t *testing.T, d *Datastore, after string) {
@@ -719,10 +723,10 @@ func TestRefusedWipeSurvivesLaterRefusedSaves(t *testing.T) {
 	})
 }
 
-// TestEveryAttributeIsWithheld (Fable RECORD-11): a request the datastore
-// does not admit reads no attribute of the generated definition as the
-// server holds it — deny by default, an attribute a later schema adds
-// included — while the universal globals pass.
+// TestEveryAttributeIsWithheld: a request the datastore does not admit
+// reads no attribute of the generated definition as the server holds it —
+// deny by default, an attribute a later schema adds included — while the
+// universal globals pass.
 func TestEveryAttributeIsWithheld(t *testing.T) {
 	ctx := t.Context()
 	d := newStore(t, nil)
@@ -747,9 +751,9 @@ func TestEveryAttributeIsWithheld(t *testing.T) {
 	}
 }
 
-// TestAnchorChangeReportsEveryAttribute (Fable RECORD-12): recording the
-// anchor changes who may read every attribute, so it advances the data
-// version; recording the same anchor again changes nothing.
+// TestAnchorChangeReportsEveryAttribute: recording the anchor changes
+// who may read every attribute, so it advances the data version;
+// recording the same anchor again changes nothing.
 func TestAnchorChangeReportsEveryAttribute(t *testing.T) {
 	ctx := t.Context()
 	d := newStore(t, nil)
@@ -765,13 +769,13 @@ func TestAnchorChangeReportsEveryAttribute(t *testing.T) {
 	}
 }
 
-// TestAReusedIndexIsNotTheAnchor (R2-P6 RECORD-13, round 4): the anchor is
-// its fabric index and that fabric's identity. A datastore that never
-// heard of the anchor fabric's removal — its endpoint absent at the
-// removal and at the index's reuse — finds the index held by a fabric of
-// another root when the node attaches it: the stale registry is wiped and
-// the new fabric is no anchor. A table that changes under an attached
-// datastore is held against the recorded identity at the next request.
+// TestAReusedIndexIsNotTheAnchor: the anchor is its fabric index and that
+// fabric's identity. A datastore that never heard of the anchor fabric's
+// removal — its endpoint absent at the removal and at the index's reuse —
+// finds the index held by a fabric of another root when the node attaches
+// it: the stale registry is wiped and the new fabric is no anchor. A table
+// that changes under an attached datastore is held against the recorded
+// identity at the next request.
 func TestAReusedIndexIsNotTheAnchor(t *testing.T) {
 	ctx := t.Context()
 	st := &memStore{}
@@ -811,10 +815,10 @@ func TestAReusedIndexIsNotTheAnchor(t *testing.T) {
 	}
 }
 
-// TestAnAnchorWithoutIdentityAdoptsTheTables (round 4): a record of an
-// earlier build carries the anchor's index alone; at AttachNode it takes
-// the identity of the fabric the table holds at that index (re-derived,
-// not treated as unanchored, so the registry keeps its anchor), and the
+// TestAnAnchorWithoutIdentityAdoptsTheTables: a record of an earlier
+// build carries the anchor's index alone; at AttachNode it takes the
+// identity of the fabric the table holds at that index (re-derived, not
+// treated as unanchored, so the registry keeps its anchor), and the
 // anchor fabric is admitted. Without a table no peer is.
 func TestAnAnchorWithoutIdentityAdoptsTheTables(t *testing.T) {
 	ctx := t.Context()
@@ -850,8 +854,8 @@ func (sliceTable) GetIdentity(context.Context, datatype.FabricIndex) (store.Iden
 	return store.IdentityRecord{}, store.ErrIdentityNotFound
 }
 
-// TestAnUncomparableTableIsAdmitted (round 4): the admission cache does
-// not compare the table (an uncomparable host type panicked there).
+// TestAnUncomparableTableIsAdmitted: the admission cache does not
+// compare the table (comparing an uncomparable host type panics).
 func TestAnUncomparableTableIsAdmitted(t *testing.T) {
 	d := newStore(t, nil)
 	d.AttachNode(sliceTable(tableOf(4, 0xA).fabrics), nil)
@@ -863,7 +867,7 @@ func TestAnUncomparableTableIsAdmitted(t *testing.T) {
 	}
 }
 
-// flakyTable answers its first GetFabric with an error.
+// flakyTable answers its next fails GetFabric calls with an error.
 type flakyTable struct {
 	*fakeFabrics
 	mu    sync.Mutex
@@ -883,9 +887,9 @@ func (f *flakyTable) GetFabric(ctx context.Context, idx datatype.FabricIndex) (s
 	return f.fakeFabrics.GetFabric(ctx, idx)
 }
 
-// TestATableErrorDoesNotLockTheAnchorOut (Fable REWORK-7): one GetFabric
-// error refuses that request only; the next request of the anchor fabric
-// is admitted, with no update between.
+// TestATableErrorDoesNotLockTheAnchorOut: one GetFabric error refuses
+// that request only; the next request of the anchor fabric is admitted,
+// with no update between.
 func TestATableErrorDoesNotLockTheAnchorOut(t *testing.T) {
 	d := newStore(t, nil)
 	table := &flakyTable{fakeFabrics: tableOf(4, 0xA)}
@@ -902,10 +906,10 @@ func TestATableErrorDoesNotLockTheAnchorOut(t *testing.T) {
 	}
 }
 
-// TestIdentityAdoptionReports (Fable REWORK-8): adopting the anchor's
-// identity changes who may read every attribute, so the data version
-// moves; with a refusing store the adoption is rolled back and the
-// anchor is not confirmed.
+// TestIdentityAdoptionReports: adopting the anchor's identity changes
+// who may read every attribute, so the data version moves; with a
+// refusing store the adoption is rolled back and the anchor is not
+// confirmed.
 func TestIdentityAdoptionReports(t *testing.T) {
 	ctx := t.Context()
 	d := newStore(t, nil)

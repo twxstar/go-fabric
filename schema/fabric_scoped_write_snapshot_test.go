@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package schema_test
 
@@ -17,7 +17,7 @@ import (
 // the attributes whose effective access in parity/schema.json is writable
 // (an rw other than "R", matter.js Access.writable) and fabric-scoped or
 // fabric-sensitive (matter.js limits.fabricScoped,
-// packages/protocol/src/action/server/AccessControl.ts:524 at effbe2151),
+// packages/protocol/src/action/server/AccessControl.ts:524 at 2fc8945be),
 // across every cluster of the snapshot. A stale attribute_access_gen.go
 // fails here.
 func TestFabricScopedWriteMatchesSnapshot(t *testing.T) {
@@ -72,7 +72,7 @@ func TestFabricScopedWriteMatchesSnapshot(t *testing.T) {
 // exactly the attributes whose effective access in parity/schema.json is
 // readable (an rw other than "W", matter.js Access.readable) and
 // fabric-scoped or fabric-sensitive (matter.js limits.fabricScoped,
-// packages/protocol/src/action/server/AccessControl.ts:524 at effbe2151),
+// packages/protocol/src/action/server/AccessControl.ts:524 at 2fc8945be),
 // across every cluster of the snapshot. A stale attribute_access_gen.go
 // fails here.
 func TestFabricScopedReadMatchesSnapshot(t *testing.T) {

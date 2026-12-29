@@ -10,11 +10,10 @@
 - **Date**: 2026-06-15
 - **Related**:
   `secure/sigma/protocol.go`
-  (`ProcessSigma1`, `tryResume`, `processSigma1Locked`; the entry point
-  was named ProcessSigma1WithResume until review finding #73),
+  (`ProcessSigma1`, `tryResume`, `processSigma1Locked`; the entry point was once named ProcessSigma1WithResume),
   `secure/sigma/resume_test.go`,
   the analysis items Area 7 [W6]/[P3] in
-  [`notes/audits/architecture-analysis-2026-06-15.md`](https://github.com/SukramJ/openccu-loom/blob/main/notes/audits/architecture-analysis-2026-06-15.md) (OpenCCU-Loom)
+  [`notes/audits/architecture-analysis-2026-06-15.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/audits/architecture-analysis-2026-06-15.md) (OpenCCU-Loom)
 
 ## Context
 
@@ -49,7 +48,7 @@ that matter for security:
 
 - `TestSigma_Resume_RoundTrip` — success.
 - `TestSigma_Resume_BadMIC_FallsBackToFullSigma` — forged/stale
-  `InitiatorResumeMIC` → full Sigma (spec §4.13.2.4).
+  `InitiatorResumeMIC` → full Sigma (spec §4.14.2.3).
 - `TestSigma_Resume_UnknownResumptionID_FallsBackToFullSigma` — unknown
   id → full Sigma.
 - `TestSigma_Resume_NoStore_FallsBackToFullSigma` — no store wired →

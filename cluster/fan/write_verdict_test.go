@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package fan_test
 
@@ -43,9 +43,9 @@ func (l *laterFan) ApplyFanSettings(context.Context, fandef.Patch) error {
 // setter and answers unchanged, a different one reaches the setter and
 // answers changed — whatever the host's state reads when the setter
 // returns. matter.js notes a change, and runs a reactor, only for a value
-// that differs from the held one (packages/node/src/behavior/state/
-// managed/Datasource.ts:1692-1708 at db91886c, #noteIfChanged), and its
-// FanControlServer adds no behaviour to a write
+// that differs from the held one (#noteIfChanged,
+// Datasource.ts:1692-1711 at 2fc8945be), and its FanControlServer adds no
+// behaviour to a write
 // (packages/node/src/behaviors/fan-control/FanControlServer.ts:13-19).
 func TestFanWriteVerdictIsTheWrittenValueAgainstTheHeldOne(t *testing.T) {
 	t.Parallel()
@@ -89,12 +89,12 @@ func TestFanWriteVerdictIsTheWrittenValueAgainstTheHeldOne(t *testing.T) {
 	}
 }
 
-// TestFanWriteCommitNamesTheSiblings (F-db021da0-57): a write names the
-// attributes it changed — the written one, and each sibling the coupling
-// rules hand the host whose value differs from the held one — and advances
-// the version once; the held value names nothing. Mirrors matter.js: a
-// commit names a property only when its value differs and advances once
-// (Datasource.ts:1692-1697, :1672-1673, :1527 at db91886c).
+// TestFanWriteCommitNamesTheSiblings: a write names the attributes it
+// changed — the written one, and each sibling the coupling rules hand the
+// host whose value differs from the held one — and advances the version
+// once; the held value names nothing. Mirrors matter.js: a commit names a
+// property only when its value differs and advances once
+// (Datasource.ts:1692-1697, :1672-1673, :1527 at 2fc8945be).
 func TestFanWriteCommitNamesTheSiblings(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())

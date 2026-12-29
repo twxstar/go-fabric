@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package schema_test
 
@@ -13,7 +13,7 @@ import (
 )
 
 // TestCommandLargeMessage pins representative request commands that carry
-// the matter.js "L" quality at 862ad75f (camera-av-stream-management,
+// the matter.js "L" quality at 2fc8945be (camera-av-stream-management,
 // commodity-price, push-av-stream-transport and tls-certificate-management
 // elements) and commands that do not.
 func TestCommandLargeMessage(t *testing.T) {
@@ -74,7 +74,7 @@ func TestCommandLargeMessageMatchesSnapshot(t *testing.T) {
 		for _, m := range c.Commands {
 			// The effective direction, as the generator selects request
 			// commands (commandDirection): a derived cluster's override
-			// states none of its own (R2-P6-sec-2701).
+			// states none of its own.
 			dir := m.Direction
 			if m.Effective != nil && m.Effective.Direction != "" {
 				dir = m.Effective.Direction

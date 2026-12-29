@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
 // Ports matter.js packages/node/test/node/ServerSubscriptionTest.ts
-// describe("keep-alive status") at db91886c by meaning: a keep-alive — an
+// describe("keep-alive status") at 2fc8945be by meaning: a keep-alive — an
 // ongoing report without data — asks the peer for its status
 // (suppressResponse false, ServerSubscription.ts:947-958, :951-952), and
 // the peer's INVALID_SUBSCRIPTION answer ends the subscription
-// (:976-988), while a SUCCESS answer keeps it.
+// (:976-988), while a SUCCESS answer keeps it. Both run on an MRP session
+// here. Not ported: "ends the subscription when the peer answers
+// INVALID_SUBSCRIPTION on a session without MRP"
+// (ServerSubscriptionTest.ts:424-437).
 
 import (
 	"context"
@@ -24,11 +27,11 @@ import (
 )
 
 // TestKeepAliveStatusParity: "requests a status on an MRP session and ends
-// the subscription on INVALID_SUBSCRIPTION", and "waits for the status and
-// keeps the subscription when the peer answers SUCCESS" — the keep-alive's
-// reporter returns only once the peer answered it
-// ([Bridge.deliverOngoingReport]; F-db021da0-36), and the subscription
-// stays.
+// the subscription on INVALID_SUBSCRIPTION", and, on the same MRP session,
+// "waits for the status and keeps the subscription when the peer answers
+// SUCCESS on a session without MRP" — the keep-alive's reporter returns
+// only once the peer answered it ([Bridge.deliverOngoingReport]), and the
+// subscription stays.
 func TestKeepAliveStatusParity(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -47,13 +50,11 @@ func TestKeepAliveStatusParity(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Subscribe: %v", err)
 		}
-		b.reports.targetMap().Store(sub.ID, subTarget{
+		b.plantTarget(sub.ID, subTarget{
 			src:                 peerAddr,
 			hasPeerSourceNodeID: true,
 			peerSourceNodeID:    0xBBBB4444,
-			exchangeID:          21,
 			sessionID:           sessionID,
-			peerInitiator:       true,
 		})
 
 		keepAliveAnswered := func(status contract.Status) {
@@ -106,7 +107,7 @@ func TestKeepAliveStatusParity(t *testing.T) {
 		if mgr.Active() != 0 {
 			t.Errorf("subscriptions after an INVALID_SUBSCRIPTION answer to the keep-alive: %d, want 0", mgr.Active())
 		}
-		if _, ok := b.reports.targetMap().Load(sub.ID); ok {
+		if _, ok := b.plantedTarget(sub.ID); ok {
 			t.Error("the subscription is still routed after the peer answered its keep-alive INVALID_SUBSCRIPTION")
 		}
 	})

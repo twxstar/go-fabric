@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package esphometest
 
@@ -15,15 +15,15 @@ import (
 )
 
 // serviceType is the API's DNS-SD service type
-// (esphome/components/mdns/mdns_component.cpp:140, :146-150).
+// (esphome/components/mdns/mdns_component.cpp:140 and
+// mdns_component.cpp:146-150).
 const serviceType = "_esphomelib._tcp.local."
 
 // Network is an in-memory DNS-SD network on which fake proxies advertise
 // their API as an ESPHome device does: an `_esphomelib._tcp` instance named
 // after the device on its API port, the host `<name>.local` at 127.0.0.1,
-// and the TXT keys of the firmware's mdns component — version, mac,
-// config_hash, platform, board, network, and api_encryption with a key or
-// api_encryption_supported without (mdns_component.cpp:133-242).
+// and a TXT record of what the discovery reads: the build, the MAC, and for
+// a proxy with a key the encryption.
 // [Network.Conn] is an mdns.QueryConn on it: a client/discovery cache
 // built on one (discovery.NewNames) browses the advertised proxies.
 type Network struct {
@@ -47,17 +47,11 @@ func NewNetwork() *Network { return &Network{} }
 // advertised again replaces its earlier entry.
 func (n *Network) Advertise(p *Proxy, extra ...string) {
 	txt := append(slices.Clone(extra),
-		"version=2026.10.0",
-		"mac="+strings.ToLower(strings.ReplaceAll(p.opts.MAC, ":", "")),
 		"config_hash=0a1b2c3d",
-		"platform=ESP32",
-		"board=esp32dev",
-		"network=wifi",
+		"mac="+strings.ToLower(strings.ReplaceAll(p.opts.MAC, ":", "")),
 	)
 	if p.psk != nil {
 		txt = append(txt, "api_encryption=Noise_NNpsk0_25519_ChaChaPoly_SHA256")
-	} else {
-		txt = append(txt, "api_encryption_supported=Noise_NNpsk0_25519_ChaChaPoly_SHA256")
 	}
 	n.mu.Lock()
 	n.ads = slices.DeleteFunc(n.ads, func(a *advert) bool { return a.proxy == p })

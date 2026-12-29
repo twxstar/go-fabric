@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package store_test
 
@@ -70,10 +70,10 @@ func TestDoorLockAuthRoundTrip(t *testing.T) {
 	}
 }
 
-// TestMigrationV10DoorLockRecordsKeepTheirSource (R2-P5-port-08): a user
-// and a credential a v9 store saved read back after Apply as made through
-// Matter — the answer a v9 node gave for every record — while a record
-// saved with the flags false keeps them false.
+// TestMigrationV10DoorLockRecordsKeepTheirSource: a user and a credential
+// a v9 store saved read back after Apply as made through Matter — the
+// answer a v9 node gave for every record — while a record saved with the
+// flags false keeps them false.
 func TestMigrationV10DoorLockRecordsKeepTheirSource(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

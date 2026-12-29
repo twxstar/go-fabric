@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -53,10 +53,10 @@ func TestPairCommissionsWhenTheNodeRecordWasNotSaved(t *testing.T) {
 		options func(dev *fabrictest.Device) controller.PairOptions
 	}{
 		{"over discovery", func(*fabrictest.Device) controller.PairOptions {
-			return controller.PairOptions{OnAttestationFailure: attestation.Accept()}
+			return controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}}
 		}},
 		{"at a known address", func(dev *fabrictest.Device) controller.PairOptions {
-			return controller.PairOptions{OnAttestationFailure: attestation.Accept(), Address: dev.Addr()}
+			return controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Address: dev.Addr()}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,7 +74,7 @@ func TestPairCommissionsWhenTheNodeRecordWasNotSaved(t *testing.T) {
 			var n *client.Node
 			st.armed.Store(2)
 			err := site.Run(ctx, func(ctx context.Context) (err error) {
-				n, err = c.Pair(ctx, manualCode(t, dev), tc.options(dev))
+				n, err = c.Pair(ctx, controller.ByCode(manualCode(t, dev)), tc.options(dev))
 				return err
 			})
 			if st.failed.Load() != 2 {

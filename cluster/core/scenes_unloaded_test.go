@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -96,11 +96,11 @@ func storedGlobalScene(t *testing.T) []byte {
 	return out
 }
 
-// TestScenesStoreGlobalSceneLoadsFirst (review II, R2-P6-store-1202): on a
-// persisted table nothing has loaded yet, OffWithEffect's global scene
-// replaces the stored one instead of appending a second (fabric, 0, 0)
-// entry; while the load fails, repeated OffWithEffects leave one entry
-// once it succeeds, and the pending changes do not grow with them.
+// TestScenesStoreGlobalSceneLoadsFirst: on a persisted table nothing has
+// loaded yet, OffWithEffect's global scene replaces the stored one instead
+// of appending a second (fabric, 0, 0) entry; while the load fails,
+// repeated OffWithEffects leave one entry once it succeeds, and the
+// pending changes do not grow with them.
 func TestScenesStoreGlobalSceneLoadsFirst(t *testing.T) {
 	t.Parallel()
 	store := &sceneStore{data: storedGlobalScene(t)}
@@ -109,9 +109,9 @@ func TestScenesStoreGlobalSceneLoadsFirst(t *testing.T) {
 	if n := globalScenes(store.table(t), 1); n != 1 {
 		t.Fatalf("global scenes of fabric 1 after StoreGlobalScene on an unloaded table: %d, want 1", n)
 	}
-	m := invoke(t, s, 0x06, scenesdef.GetSceneMembershipRequest{GroupId: 0}).(core.GetSceneMembershipResponse)
-	if !slices.Equal(m.SceneList, []uint8{0}) {
-		t.Errorf("GetSceneMembership(0) %v, want [0]", m.SceneList)
+	m := invoke(t, s, 0x06, scenesdef.GetSceneMembershipRequest{GroupId: 0}).(scenesdef.GetSceneMembershipResponse)
+	if !slices.Equal(*m.SceneList, []uint8{0}) {
+		t.Errorf("GetSceneMembership(0) %v, want [0]", *m.SceneList)
 	}
 
 	failing := &sceneStore{data: storedGlobalScene(t), refuse: true}
@@ -125,8 +125,8 @@ func TestScenesStoreGlobalSceneLoadsFirst(t *testing.T) {
 	failing.mu.Lock()
 	failing.refuse = false
 	failing.mu.Unlock()
-	// The read does no store I/O (review #116): the table loads when the
-	// server starts — the bridge starts it at every reassembly.
+	// The read does no store I/O: the table loads when the server starts —
+	// the bridge starts it at every reassembly.
 	if err := s2.MatterStart(context.Background()); err != nil {
 		t.Fatalf("MatterStart once the store loads: %v", err)
 	}
@@ -138,9 +138,9 @@ func TestScenesStoreGlobalSceneLoadsFirst(t *testing.T) {
 	}
 }
 
-// TestScenesRecallGlobalSceneLoadsFirst (review II, R2-P6-store-1203): on a
-// persisted table nothing has loaded yet, OnWithRecallGlobalScene applies
-// the stored global scene and makes it current.
+// TestScenesRecallGlobalSceneLoadsFirst: on a persisted table nothing has
+// loaded yet, OnWithRecallGlobalScene applies the stored global scene and
+// makes it current.
 func TestScenesRecallGlobalSceneLoadsFirst(t *testing.T) {
 	t.Parallel()
 	store := &sceneStore{data: storedGlobalScene(t)}
@@ -151,17 +151,17 @@ func TestScenesRecallGlobalSceneLoadsFirst(t *testing.T) {
 		t.Fatal("RecallGlobalScene on an unloaded table applied nothing")
 	}
 	v, _ := s.MatterRead(fabric1, 0x0002)
-	si := v.([]core.SceneInfoStruct)
+	si := v.([]scenesdef.SceneInfoStruct)
 	if len(si) != 1 || si[0].CurrentScene != 0 || si[0].CurrentGroup != 0 || !si[0].SceneValid {
 		t.Errorf("FabricSceneInfo after the recall: %+v", si)
 	}
 }
 
-// TestScenesLoadedTableIsValidated (review II, R2-P6-store-1212): a stored
-// table is held to the server's rules when it loads — a duplicate key is
-// dropped, the entries beyond SceneTableSize too, and an over-long name is
-// cut — and MatterHeldFabrics names the stored fabrics before any dispatch
-// loaded the table, so the node's reconcile can drop a removed one.
+// TestScenesLoadedTableIsValidated: a stored table is held to the server's
+// rules when it loads — a duplicate key is dropped, the entries beyond
+// SceneTableSize too, and an over-long name is cut — and MatterHeldFabrics
+// names the stored fabrics before any dispatch loaded the table, so the
+// node's reconcile can drop a removed one.
 func TestScenesLoadedTableIsValidated(t *testing.T) {
 	t.Parallel()
 	var b strings.Builder

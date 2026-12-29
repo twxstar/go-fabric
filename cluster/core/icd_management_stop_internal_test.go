@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/clock/clocktest"
+	icddef "thingfabric.dev/go-fabric/cluster/spec/icdmanagement"
 	"thingfabric.dev/go-fabric/icd"
 	"thingfabric.dev/go-fabric/store"
 	"thingfabric.dev/go-fabric/store/memstore"
@@ -32,11 +33,10 @@ func (s *counterWatchStore) SaveICDCounter(ctx context.Context, v uint32) error 
 	return s.Store.SaveICDCounter(ctx, v)
 }
 
-// TestICDManagementNoCheckInPassAfterStop (R2-C2-conc-1005): a wake that
-// decided before Stop and reaches the Check-In start after it — the mode
-// machine calls OnActiveEntered after releasing its lock — starts no pass:
-// nothing is sent and the counter is not written to the store after Stop
-// returned.
+// TestICDManagementNoCheckInPassAfterStop: a wake that decided before Stop
+// and reaches the Check-In start after it — the mode machine calls
+// OnActiveEntered after releasing its lock — starts no pass: nothing is
+// sent and the counter is not written to the store after Stop returned.
 func TestICDManagementNoCheckInPassAfterStop(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestICDManagementNoCheckInPassAfterStop(t *testing.T) {
 		// A Permanent client a pass would serve, and a stored counter far
 		// enough behind that the pass would write the counter first.
 		s.mu.Lock()
-		s.fabricLocked(1).Set(icd.Registration{CheckInNodeID: 0x10, MonitoredSubject: 0x10, Key: bytes.Repeat([]byte{1}, 16), ClientType: icd.ClientPermanent})
+		s.clients = []icdClient{{fabricIndex: 1, checkInNodeID: 0x10, monitoredSubject: 0x10, key: bytes.Repeat([]byte{1}, 16), clientType: icddef.ClientTypePermanent}}
 		s.counterSaved = s.counter.Value() - icd.BootBump
 		s.mu.Unlock()
 		st.watch.Store(true)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device
 
@@ -113,9 +113,9 @@ func (fakeBoost) CancelBoost(context.Context) error                             
 
 func (fakeSmoke) SmokeCOState(context.Context) smokedef.State { return smokedef.State{} }
 
-// declaredCases are TestSelfHeldDefaults' cases of the servers brief BU-b
-// put on the declaration: the declaration with its port (or, for a server
-// that needs none, its Initial) mounts the module's server.
+// declaredCases are TestSelfHeldDefaults' cases of the servers whose
+// ports are on the declaration: the declaration with its port (or, for a
+// server that needs none, its Initial) mounts the module's server.
 func declaredCases() []struct {
 	cluster datatype.ClusterID
 	build   func() (*Device, error)

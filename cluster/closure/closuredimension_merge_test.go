@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package closure_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"thingfabric.dev/go-fabric/contract"
@@ -36,10 +37,10 @@ func (p *latchingPanel) Step(ctx context.Context, d cd.StepDirectionEnum, n uint
 	return p.panel.Step(ctx, d, n, speed)
 }
 
-// TestACommandKeepsATargetFieldTheHostSetMeanwhile (R2-P6-conc-1585):
-// SetTarget and Step store the fields they set into TargetState as it is
-// after the handler, so a field the host set meanwhile and the command
-// did not name survives.
+// TestACommandKeepsATargetFieldTheHostSetMeanwhile: SetTarget and Step
+// store the fields they set into TargetState as it is after the handler,
+// so a field the host set meanwhile and the command did not name
+// survives.
 func TestACommandKeepsATargetFieldTheHostSetMeanwhile(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -72,8 +73,29 @@ func TestACommandKeepsATargetFieldTheHostSetMeanwhile(t *testing.T) {
 	}
 }
 
-// TestDimensionStateIsCopiedDeep (decision 142): a state handed in or out
-// shares no field with the one the server holds.
+// TestDimensionTellsTheHostsChangeFromTheCommands: while SetTarget is with
+// the device, a state set without the command's context is the host's; the
+// command's own target is the command's.
+func TestDimensionTellsTheHostsChangeFromTheCommands(t *testing.T) {
+	t.Parallel()
+	p := &latchingPanel{}
+	cfg := chipPanel(&p.panel)
+	cfg.Handler = p
+	cfg.CurrentState = &cd.DimensionStateStruct{Position: pos(4000), Latch: latch(false)}
+	srv := newDimension(t, cfg)
+	p.srv = srv
+	var got []contract.Origin
+	srv.OnAttributeChange(func(_ context.Context, c contract.Change) { got = append(got, c.Origin) })
+	if _, err := srv.MatterInvoke(contract.WithSubject(t.Context(), contract.InternalSubject()), cd.CmdSetTarget, cd.SetTargetRequest{Position: ptrTo(uint16(5000))}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []contract.Origin{contract.OriginHostSet, contract.OriginCommand}; !slices.Equal(got, want) {
+		t.Errorf("origins %v, want %v", got, want)
+	}
+}
+
+// TestDimensionStateIsCopiedDeep: a state handed in or out shares no
+// field with the one the server holds.
 func TestDimensionStateIsCopiedDeep(t *testing.T) {
 	t.Parallel()
 	srv := newDimension(t, chipPanel(&panel{}))

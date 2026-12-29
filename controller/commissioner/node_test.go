@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package commissioner
 
@@ -31,6 +31,7 @@ import (
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/secure/sessionparams"
 	"thingfabric.dev/go-fabric/store"
+	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/route"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
@@ -146,7 +147,7 @@ func newControllerWith(t *testing.T, names *discovery.Names, listen string, auth
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = l.Serve(ctx, func(buf []byte, src *net.UDPAddr) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
+		_ = l.ServeOrdered(ctx, message.SessionOrderKey, func(buf []byte, src *net.UDPAddr, _ func()) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
 	}()
 	fabric, err := NewFabric(context.Background(), authority, fcfg)
 	if err != nil {
@@ -224,8 +225,8 @@ func udpAddrs(d discovery.Device) []*net.UDPAddr {
 // CommissioningComplete closed the failsafe, a Read over CASE works; a
 // second commissioning into the same fabric is refused by AddNOC
 // (FabricConflict) and disarms the failsafe; a wrong passcode drops the
-// device; FinalizeCommissioning stops the flow before
-// CommissioningComplete.
+// device; a node id that is a peer already is refused (ErrNodeIDConflict).
+// FinalizeCommissioning is TestFinalizeCommissioning's.
 func TestCommissionTheNode(t *testing.T) {
 	t.Parallel()
 	n, addr := startNode(t, nil, "127.0.0.1:0")
@@ -240,12 +241,12 @@ func TestCommissionTheNode(t *testing.T) {
 	defer cancel()
 
 	// A wrong passcode: the device is dropped; the error is the passcode's.
-	_, err := c.com.Commission(ctx, Options{Fabric: c.fabric, Passcode: 11111111, NodeID: datatype.NodeID(commissionedNode), Addresses: udpAddrs(dev), DiscoveryData: &dev})
+	_, err := c.com.Commission(ctx, Options{OnAttestationFailure: unjudged, Fabric: c.fabric, Passcode: 11111111, NodeID: datatype.NodeID(commissionedNode), Addresses: udpAddrs(dev), DiscoveryData: &dev})
 	if !errors.Is(err, handshake.ErrPasscodeMismatch) {
 		t.Fatalf("wrong passcode: %v", err)
 	}
 
-	res, err := c.com.Commission(ctx, Options{Fabric: c.fabric, Passcode: nodePasscode, NodeID: datatype.NodeID(commissionedNode), Addresses: udpAddrs(dev), DiscoveryData: &dev})
+	res, err := c.com.Commission(ctx, Options{OnAttestationFailure: unjudged, Fabric: c.fabric, Passcode: nodePasscode, NodeID: datatype.NodeID(commissionedNode), Addresses: udpAddrs(dev), DiscoveryData: &dev})
 	if err != nil {
 		t.Fatalf("Commission: %v", err)
 	}
@@ -282,7 +283,7 @@ func TestCommissionTheNode(t *testing.T) {
 	if err := n.OpenBasicWindow(ctx, node.WindowCredentials{Discriminator: nodeDiscriminator, Passcode: nodePasscode, PBKDFIterations: 1000, Salt: []byte("SPAKE2P Key Salt")}); err != nil {
 		t.Fatalf("OpenBasicWindow: %v", err)
 	}
-	_, err = c.com.Commission(ctx, Options{Fabric: c.fabric, Passcode: nodePasscode, Addresses: []*net.UDPAddr{addr}})
+	_, err = c.com.Commission(ctx, Options{OnAttestationFailure: unjudged, Fabric: c.fabric, Passcode: nodePasscode, Addresses: []*net.UDPAddr{addr}})
 	if !errors.Is(err, ErrDeviceAlreadyCommissionedToThisFabric) {
 		t.Fatalf("second commissioning: %v", err)
 	}
@@ -293,13 +294,14 @@ func TestCommissionTheNode(t *testing.T) {
 		t.Fatalf("%d peers after the refused commissioning, want 1", c.set.Size())
 	}
 	// The requested node id is a peer now.
-	if _, err := c.com.Commission(ctx, Options{Fabric: c.fabric, Passcode: nodePasscode, NodeID: datatype.NodeID(commissionedNode), Addresses: []*net.UDPAddr{addr}}); !errors.Is(err, ErrNodeIDConflict) {
+	if _, err := c.com.Commission(ctx, Options{OnAttestationFailure: unjudged, Fabric: c.fabric, Passcode: nodePasscode, NodeID: datatype.NodeID(commissionedNode), Addresses: []*net.UDPAddr{addr}}); !errors.Is(err, ErrNodeIDConflict) {
 		t.Fatalf("node id conflict: %v", err)
 	}
 }
 
 // TestFinalizeCommissioning: FinalizeCommissioning replaces the CASE
-// connection and the flow stops there (CC:687-690, CF:2035-2041): no
+// connection and the flow stops there (ControllerCommissioner.ts:747-751,
+// ControllerCommissioningFlow.ts:2149-2155 at 2fc8945be): no
 // CommissioningComplete, so the failsafe stays armed; the parameters the
 // PASE session reported are handed over.
 func TestFinalizeCommissioning(t *testing.T) {
@@ -312,7 +314,7 @@ func TestFinalizeCommissioning(t *testing.T) {
 	var params *sessionparams.Parameters
 	res, err := c.com.Commission(ctx, Options{
 		Fabric: c.fabric, Passcode: nodePasscode, Addresses: []*net.UDPAddr{addr},
-		OnAttestationFailure: attestation.Accept(),
+		OnAttestationFailure: attestation.Policy{On: attestation.Accept},
 		FinalizeCommissioning: func(_ context.Context, a exchange.PeerAddress, _ *discovery.Device, p *sessionparams.Parameters) error {
 			finalized, params = a, p
 			return nil
@@ -340,14 +342,15 @@ func TestRejectedAttestation(t *testing.T) {
 	c := newController(t, discovery.NewNames(newFakeMDNS(), discard()), "127.0.0.1:0")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	_, err := c.com.Commission(ctx, Options{Fabric: c.fabric, Passcode: nodePasscode, Addresses: []*net.UDPAddr{addr}, OnAttestationFailure: attestation.Reject()})
-	if !errors.Is(err, ErrCommissioning) || err.Error() != "commissioner: Device attestation produced 1 finding(s) and was rejected by policy" {
+	_, err := c.com.Commission(ctx, Options{Fabric: c.fabric, Passcode: nodePasscode, Addresses: []*net.UDPAddr{addr}, OnAttestationFailure: attestation.Policy{On: attestation.Reject}})
+	if !errors.Is(err, ErrCommissioning) || err.Error() != "commissioner: The attestation policy refused the device, findings: 1" {
 		t.Fatalf("rejected attestation: %v", err)
 	}
 	if n.Root().GeneralCommissioning.FailSafeArmed() {
 		t.Fatal("the failsafe was not disarmed")
 	}
-	// matter.js closes the PASE session without CloseSession (CC:313-319),
+	// matter.js closes the PASE session without CloseSession
+	// (ControllerCommissioner.ts:327-330, :336-342 at 2fc8945be),
 	// so the next case runs against a node of its own.
 	_, other := startNode(t, nil, "127.0.0.1:0")
 	_, err = c.com.Commission(ctx, Options{Fabric: c.fabric, Passcode: nodePasscode, Addresses: []*net.UDPAddr{other}, OnAttestationFailure: attestation.Policy{
@@ -355,7 +358,7 @@ func TestRejectedAttestation(t *testing.T) {
 			return false, "not this one", nil
 		},
 	}})
-	if !errors.Is(err, ErrCommissioning) || err.Error() != "commissioner: not this one: commissioner: Device attestation produced 1 finding(s) and was rejected by policy" {
+	if !errors.Is(err, ErrCommissioning) || err.Error() != "commissioner: not this one: commissioner: The attestation policy refused the device, findings: 1" {
 		t.Fatalf("rejected with a reason: %v", err)
 	}
 }
@@ -381,7 +384,8 @@ func TestEstablishPASE(t *testing.T) {
 	if !errors.Is(err, ErrCommissioning) {
 		t.Fatalf("ContinueAfterPASE false: %v (%v)", err, errors.Unwrap(err))
 	}
-	// Nothing answers here: PeerCommunicationError (CC:402-407).
+	// Nothing answers here: PeerCommunicationError
+	// (ControllerCommissioner.ts:424-432 at 2fc8945be).
 	dead := &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 9}
 	_, _, err = c.com.EstablishPASE(ctx, PASEOptions{Addresses: []*net.UDPAddr{dead}, Passcode: nodePasscode, Timeout: 2 * time.Second})
 	var pce *PeerCommunicationError
@@ -391,13 +395,14 @@ func TestEstablishPASE(t *testing.T) {
 }
 
 // TestAcceptedFailedAttestation: a hard attestation failure the policy
-// accepts goes on with the DAC key read from the DAC itself (CF:1321-1331);
+// accepts goes on with the DAC key read from the DAC itself
+// (ControllerCommissioningFlow.ts:1438-1451 at 2fc8945be);
 // the CSR signature is still checked against it.
 func TestAcceptedFailedAttestation(t *testing.T) {
 	t.Parallel()
 	_, addr := startNode(t, nil, "127.0.0.1:0")
 	c := newController(t, discovery.NewNames(newFakeMDNS(), discard()), "127.0.0.1:0")
-	c.com.ctx.Attestation = &attestation.StaticStore{AcceptTest: true} // no PAA: PaaNotTrusted
+	c.com.cfg.Attestation = &attestation.StaticStore{} // no PAA: PaaNotTrusted
 	var seen []attestation.Finding
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -439,20 +444,20 @@ func (r *forgetRecorder) ForgetCommissioned(addresses []string, identity *discov
 // TestCommissionForgetsTheDevice: once commissioned, every scanner forgets
 // the device by its identity — D and VP of its discovery data — and no
 // BLE address, the device having been reached over UDP; a failed
-// commissioning forgets nothing (ControllerCommissioner.ts:339-359,
-// :778-780 at db91886c).
+// commissioning forgets nothing (ControllerCommissioner.ts:344-364,
+// :783-785 at 2fc8945be).
 func TestCommissionForgetsTheDevice(t *testing.T) {
 	t.Parallel()
 	_, addr := startNode(t, nil, "127.0.0.1:0")
 	conn := newFakeMDNS()
 	c := newController(t, discovery.NewNames(conn, discard()), "127.0.0.1:0")
 	rec := &forgetRecorder{}
-	c.com.ctx.Scanners = []CommissionedScanner{rec}
+	c.com.cfg.Scanners = []CommissionedScanner{rec}
 	c.announceNode(t, conn, addr.Port, datatype.NodeID(commissionedNode))
 	dev := c.find(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	if _, err := c.com.Commission(ctx, Options{Fabric: c.fabric, Passcode: 11111111, NodeID: datatype.NodeID(commissionedNode), Addresses: udpAddrs(dev), DiscoveryData: &dev}); err == nil {
+	if _, err := c.com.Commission(ctx, Options{OnAttestationFailure: unjudged, Fabric: c.fabric, Passcode: 11111111, NodeID: datatype.NodeID(commissionedNode), Addresses: udpAddrs(dev), DiscoveryData: &dev}); err == nil {
 		t.Fatal("a wrong passcode commissioned")
 	}
 	rec.mu.Lock()
@@ -460,7 +465,7 @@ func TestCommissionForgetsTheDevice(t *testing.T) {
 		t.Errorf("a failed commissioning forgot the device: %+v", rec.calls)
 	}
 	rec.mu.Unlock()
-	if _, err := c.com.Commission(ctx, Options{Fabric: c.fabric, Passcode: nodePasscode, NodeID: datatype.NodeID(commissionedNode), Addresses: udpAddrs(dev), DiscoveryData: &dev}); err != nil {
+	if _, err := c.com.Commission(ctx, Options{OnAttestationFailure: unjudged, Fabric: c.fabric, Passcode: nodePasscode, NodeID: datatype.NodeID(commissionedNode), Addresses: udpAddrs(dev), DiscoveryData: &dev}); err != nil {
 		t.Fatal(err)
 	}
 	rec.mu.Lock()
@@ -488,10 +493,10 @@ type addressedChannel struct {
 
 func (c *addressedChannel) PeripheralAddress() string { return c.address }
 
-// TestForgetCommissionedByPeripheralAddress (review decision E21): the
-// scanners forget a device reached over a channel by the address the
-// channel names — a method of [Channel], not a probe a wrapper loses — and
-// a channel that names none adds no address.
+// TestForgetCommissionedByPeripheralAddress: the scanners forget a device
+// reached over a channel by the address the channel names — a method of
+// [Channel], not a probe a wrapper loses — and a channel that names none
+// adds no address.
 func TestForgetCommissionedByPeripheralAddress(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -506,7 +511,7 @@ func TestForgetCommissionedByPeripheralAddress(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			rec := &forgetRecorder{}
-			c := &Commissioner{ctx: Context{Scanners: []CommissionedScanner{rec}}}
+			c := &Commissioner{cfg: Context{Scanners: []CommissionedScanner{rec}}}
 			c.forgetCommissioned(Options{Channel: tc.ch})
 			rec.mu.Lock()
 			defer rec.mu.Unlock()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -56,11 +56,11 @@ func (s *heldReadServer) MatterDescribe() contract.ClusterDescription {
 	return d
 }
 
-// TestPathValuesKeepTheLatestReading (review II, R2-P1-req2-10): two
-// notifications that overlap around a change false → true leave the
-// value read last remembered. Read outside the lock, the older reading
-// could be stored last: the bridge then remembered false for a device
-// that is true, and the next real change to false went unreported.
+// TestPathValuesKeepTheLatestReading: two notifications that overlap
+// around a change false → true leave the value read last remembered.
+// Read outside the lock, the older reading could be stored last: the
+// bridge then remembered false for a device that is true, and the next
+// real change to false went unreported.
 func TestPathValuesKeepTheLatestReading(t *testing.T) {
 	t.Parallel()
 	srv := &heldReadServer{entered: make(chan struct{}), release: make(chan struct{})}
@@ -99,7 +99,7 @@ func TestPathValuesKeepTheLatestReading(t *testing.T) {
 	v.mem.mu.Lock()
 	got := v.mem.last[path]
 	v.mem.mu.Unlock()
-	if !got.equal(readingOf(im.AttributeValue{Value: true})) {
+	if !got.answered || !got.value.equal(readingOf(im.AttributeValue{Value: true})) {
 		t.Fatalf("the remembered value is %+v after the device moved to true; the older reading was stored last", got)
 	}
 }

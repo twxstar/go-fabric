@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera
 
@@ -42,7 +42,7 @@ func heldFabrics[T any](entries []T, fabric func(T) datatype.FabricIndex) []data
 // as a requestor's EndSession command ends it — and leaves
 // CurrentSessions whatever the port answers; the error is the port's.
 // matter.js strips the fabric's CurrentSessions entries on its deletion
-// (FabricScopedDataHandler.ts:41-73 at db91886c); the camera's stack is
+// (FabricScopedDataHandler.ts:41-73 at 2fc8945be); the camera's stack is
 // told, so it stops streaming to the removed fabric's peer. The fabric's
 // Ends still queued for its refused SolicitOffers and evicted sessions
 // are dropped and their share of the End queue given back; an End in
@@ -53,7 +53,7 @@ func (p *Provider) MatterDropFabric(ctx context.Context, fabricIndex datatype.Fa
 	p.op.Lock()
 	defer p.op.Unlock()
 	p.mu.Lock()
-	delete(p.spent, fabricIndex) // a spent claim goes with its fabric (decision 713)
+	delete(p.spent, fabricIndex) // a spent claim goes with its fabric
 	var ids []uint16
 	for _, s := range p.sessions {
 		if s.FabricIndex == fabricIndex {
@@ -61,7 +61,7 @@ func (p *Provider) MatterDropFabric(ctx context.Context, fabricIndex datatype.Fa
 		}
 	}
 	p.mu.Unlock()
-	p.ends.dropFabric(fabricIndex) // the fabric's queued Ends go with it (P10S-bound-7405 (e))
+	p.ends.dropFabric(fabricIndex) // the fabric's queued Ends go with it
 	var errs []error
 	for _, id := range ids {
 		// UnknownReason: no other value of the enum names the fabric's
@@ -87,19 +87,19 @@ func (p *Provider) MatterHeldFabrics() []datatype.FabricIndex {
 // MatterDropFabric implements [contract.FabricScopedState]: the removed
 // fabric's sessions leave CurrentSessions, as matter.js strips them
 // (FabricScopedDataHandler.ts:41-73, on fabrics.events.deleting at
-// node/server/ServerEnvironment.ts:188-196, db91886c), and the port's End
+// node/server/ServerEnvironment.ts:188-196, 2fc8945be), and the port's End
 // is told of each with UnknownReason, after it left, as of a peer's End,
 // so the host tears the stream down. A fabric that holds neither a
 // session nor a [Requestor.HoldUnknownSignals] hold has nothing to strip
 // and returns at once, without waiting for the signals at the port — the
-// node calls it at every fabric's addition too (P10S-conc-7401).
+// node calls it at every fabric's addition too.
 func (r *Requestor) MatterDropFabric(ctx context.Context, fabricIndex datatype.FabricIndex) error {
 	if !r.holdsFabric(fabricIndex) {
 		return nil
 	}
 	var gone []wrdef.WebRTCSessionStruct
 	ctx, tell := holdOp(ctx) // the removal is told after deliver's release
-	r.deliver.Lock()         // after the fabric's signals at the port, as End (P10-conc-6601)
+	r.deliver.Lock()         // after the fabric's signals at the port, as End
 	err := r.change(ctx, contract.OriginUnknown, func(sessions []wrdef.WebRTCSessionStruct) ([]wrdef.WebRTCSessionStruct, bool) {
 		kept := slices.DeleteFunc(slices.Clone(sessions), func(s wrdef.WebRTCSessionStruct) bool {
 			if s.FabricIndex == fabricIndex {
@@ -152,7 +152,7 @@ func (r *Requestor) MatterHeldFabrics() []datatype.FabricIndex {
 // leaves CurrentConnections whatever the port answers, its expiry timer
 // with it; the error is the port's. matter.js strips the fabric's
 // CurrentConnections entries on its deletion
-// (FabricScopedDataHandler.ts:41-73 at db91886c); the port is told, so
+// (FabricScopedDataHandler.ts:41-73 at 2fc8945be); the port is told, so
 // the camera stops uploading for the removed fabric.
 func (p *PushTransport) MatterDropFabric(ctx context.Context, fabricIndex datatype.FabricIndex) error {
 	ctx, tell := holdOp(ctx)
@@ -168,11 +168,19 @@ func (p *PushTransport) MatterDropFabric(ctx context.Context, fabricIndex dataty
 	}
 	p.mu.Unlock()
 	var errs []error
+	if len(ids) > 0 {
+		// A camera refuses to deallocate a transport that uploads; an
+		// inactive one ends its upload (OnFabricRemoved,
+		// PushAVStreamTransportLogic.cpp:213-246 at 043d5633).
+		if err := p.port.SetTransportStatus(ctx, slices.Clone(ids), padef.TransportStatusInactive); err != nil {
+			errs = append(errs, fmt.Errorf("camera: SetTransportStatus of removed fabric %d: %w", fabricIndex, err))
+		}
+	}
 	for _, id := range ids {
 		if err := p.port.DeallocatePushTransport(ctx, id); err != nil {
 			errs = append(errs, fmt.Errorf("camera: DeallocatePushTransport %d of removed fabric %d: %w", id, fabricIndex, err))
 		}
-		if err := p.remove(ctx, id); err != nil {
+		if err := p.remove(ctx, id, false); err != nil {
 			errs = append(errs, err)
 		}
 	}

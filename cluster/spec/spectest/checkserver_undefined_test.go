@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package spectest
 
@@ -42,7 +42,7 @@ func (r *recordingTB) Errorf(format string, args ...any) {
 // doc: an accepted command the definition does not define as a request
 // and a listed event it does not define are reported. Before, only
 // attributes were held to the definition, so a server listing either
-// passed (review II, R2-P6-test-1363).
+// passed.
 func TestCheckServerFlagsUndefinedCommandsAndEvents(t *testing.T) {
 	t.Parallel()
 	srv, err := specserver.New(onoffdef.Definition, specserver.Selection{}, specserver.Config{Unimplemented: true})

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -18,18 +18,17 @@ import (
 	"thingfabric.dev/go-fabric/im"
 )
 
-// TestSubscribeToEventsOfAClusterWithoutEventsIsRefused (review II,
-// R2-P4-nw-05): a subscription whose only path is an event path on a
-// cluster whose server lists no event — GeneralCommissioning's on the root
-// endpoint, which implements no contract.ClusterDescription — selects
-// nothing, whether the path names an event or not, and is refused with
-// INVALID_ACTION; the same path on BasicInformation, which has events,
-// establishes. Mirrors matter.js
-// packages/protocol/src/action/server/EventReadResponse.ts at effbe2151: a
+// TestSubscribeToEventsOfAClusterWithoutEventsIsRefused: a subscription
+// whose only path is an event path on a cluster whose server lists no
+// event — GeneralCommissioning's on the root endpoint, whose
+// contract.ClusterDescription has no Events — selects nothing, whether the
+// path names an event or not, and is refused with INVALID_ACTION; the same path on
+// BasicInformation, which has events, establishes. Mirrors matter.js
+// packages/protocol/src/action/server/EventReadResponse.ts at 2fc8945be: a
 // wildcard event registers one path per event of the cluster type
 // (:277-284), a named event the cluster type lacks is UnsupportedEvent
 // (:216-218), only a registered path counts (:104-110), and
-// packages/node/src/node/server/ServerSubscription.ts:726-731 refuses a
+// packages/node/src/node/server/ServerSubscription.ts:727-731 refuses a
 // subscription with no existent attribute or event path.
 func TestSubscribeToEventsOfAClusterWithoutEventsIsRefused(t *testing.T) {
 	t.Parallel()

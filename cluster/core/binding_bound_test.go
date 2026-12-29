@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2025 Project CHIP Authors, Copyright 2019 Google LLC, Copyright 2013-2018 Nest Labs, Inc, Apache-2.0.
 
 package core_test
 
@@ -18,8 +18,8 @@ import (
 
 // bindingTableSize is connectedhomeip's Binding::Table::kMaxBindingEntries:
 // CHIP_CONFIG_MAX_BINDING_ENTRIES_PER_FABRIC (4) times CHIP_CONFIG_MAX_FABRICS
-// (16) (src/app/clusters/bindings/binding-table.h:134-135,
-// src/lib/core/CHIPConfig.h:1149 and :799 at 6170af84).
+// (16) (src/app/clusters/bindings/binding-table.h:135-136,
+// src/lib/core/CHIPConfig.h:1149 and CHIPConfig.h:799 at 043d5633).
 const bindingTableSize = 4 * 16
 
 // groupTargets is n group entries, groups first to first+n-1.
@@ -47,14 +47,13 @@ func bindingWriteStatus(err error) contract.Status {
 // (bindingMaxEntriesPerFabric): a quarter.
 const bindingFabricShare = bindingTableSize / 4
 
-// TestBinding_ListIsBounded is R2-P3-admin-04: the Binding list takes at
-// most the table size of entries, every fabric's together, and a write
-// that would pass it is answered RESOURCE_EXHAUSTED and changes nothing —
-// connectedhomeip's check of a write (src/app/clusters/bindings/BindingCluster.cpp:79-80
-// at 6170af84: the table's size, less the accessing fabric's entries on the
-// endpoint, plus the written ones, within kMaxBindingEntries). A write that
-// does not grow the list is taken. Four fabrics at their full share fill
-// the table (R2-P6-bound-1008).
+// TestBinding_ListIsBounded: the Binding list takes at most the table size of entries,
+// every fabric's together, and a write that would pass it is answered RESOURCE_EXHAUSTED
+// and changes nothing — connectedhomeip's check of a write
+// (src/app/clusters/bindings/BindingCluster.cpp:101-102 at 043d5633: the table's size,
+// less the accessing fabric's entries on the endpoint, plus the written ones, within
+// kMaxBindingEntries). A write that does not grow the list is taken. Four fabrics at their
+// full share fill the table.
 func TestBinding_ListIsBounded(t *testing.T) {
 	t.Parallel()
 	b := sourcedBinding()
@@ -92,7 +91,7 @@ func TestBinding_ListIsBounded(t *testing.T) {
 
 // One fabric cannot fill the table: its write past its share is
 // RESOURCE_EXHAUSTED, a list ADD past it too, and another fabric still
-// writes its own share (review II, R2-P6-bound-1008).
+// writes its own share.
 func TestBinding_AFabricIsHeldToItsShare(t *testing.T) {
 	t.Parallel()
 	b := sourcedBinding()

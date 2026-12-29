@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package servicearea_test
 
@@ -42,11 +42,11 @@ func (o *orderingSelector) SelectAreas(_ context.Context, areas []uint32) (statu
 	return sa.SelectAreasStatusSuccess, "", nil
 }
 
-// TestSelectAreasStoresTheSelectionTheDeviceAcceptedLast
-// (R2-C2-conc-1554): two concurrent SelectAreas are carried out one after
-// the other, so SelectedAreas is the selection the device accepted last.
-// Before the fix the second stored while the first was still with the
-// device, and the first then overwrote it.
+// TestSelectAreasStoresTheSelectionTheDeviceAcceptedLast: two concurrent
+// SelectAreas are carried out one after the other, so SelectedAreas is
+// the selection the device accepted last. Before the fix the second
+// stored while the first was still with the device, and the first then
+// overwrote it.
 func TestSelectAreasStoresTheSelectionTheDeviceAcceptedLast(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

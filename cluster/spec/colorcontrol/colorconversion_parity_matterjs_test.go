@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package colorcontrol_test
 
@@ -86,9 +86,10 @@ func TestColorConversionMiredsToXYAndBack(t *testing.T) {
 	}
 }
 
-// TestKelvinTableReach pins the transcription of matter.js kelvinToXy.ts:
-// 1000 K to 20000 K every 10 K, each entry shared by the nine Kelvin above
-// it (expandLookupTable), nothing outside.
+// TestKelvinTableReach samples the transcription of matter.js
+// kelvinToXy.ts, which holds 1000 K to 20000 K every 10 K, each entry
+// shared by the nine Kelvin above it (expandLookupTable): the first entry,
+// the last, one between, one shared, nothing outside.
 func TestKelvinTableReach(t *testing.T) {
 	t.Parallel()
 	for _, v := range []struct {

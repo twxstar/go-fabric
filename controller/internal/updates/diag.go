@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package updates
 
@@ -19,10 +19,9 @@ import (
 // reasons its log lines name (no candidate, a peer that does not match
 // its Basic Information, no consent, an announcement unanswered, a stall
 // reset, an apply that came back below its target, …) and each product
-// check, as structured signals beside them
-// (notes/reads/2026-12-14-fact-ota-camera-report.md §D.4). nil records
-// nothing. The sink is called under the manager's lock for the decisions
-// taken under it: it only appends and never calls the manager.
+// check, as structured signals beside them. nil records nothing. The
+// sink is called under the manager's lock for the decisions taken under
+// it: it only appends and never calls the manager.
 func (m *Manager) SetSignals(sink pairsignal.Sink) {
 	if sink == nil {
 		m.signals.Store(nil)

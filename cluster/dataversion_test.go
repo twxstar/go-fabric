@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package cluster_test
 
@@ -11,24 +11,22 @@ import (
 )
 
 // TestDataVersionTracker_StartNonZero verifies that a freshly-initialised
-// DataVersionTracker returns a non-zero value (Matter §10.6.5 reserves 0
-// as "absent or invalid") and that two fresh trackers carry *distinct*
-// initial values — mirroring matter.js's random per-cluster init that
-// Apple Home's MTRDevice cache treats as a legitimate version signal.
+// DataVersionTracker returns a non-zero value (Matter §7.10.3 has the
+// first version random; the module keeps 0 out of it). matter.js seeds the
+// version at random too (`options.entropy.randomUint32`, Datasource.ts:763).
 func TestDataVersionTracker_StartNonZero(t *testing.T) {
 	t.Parallel()
 
 	var dv contract.DataVersionTracker
 	got := dv.Current()
 	if got == 0 {
-		t.Errorf("DataVersionTracker.Current: initial = 0, want non-zero (Matter §10.6.5)")
+		t.Errorf("DataVersionTracker.Current: initial = 0, want the module's non-zero seed")
 	}
 }
 
 // TestDataVersionTracker_DistinctInitialAcrossInstances rolls 100 fresh
-// trackers and verifies the initial DataVersions are not all identical
-// (would indicate the random init regressed to a constant). Probability
-// of false positive < 2^-32 even with a uniform RNG.
+// trackers and verifies that at least 90 of the initial DataVersions are
+// distinct; fewer would mean the random init regressed.
 func TestDataVersionTracker_DistinctInitialAcrossInstances(t *testing.T) {
 	t.Parallel()
 

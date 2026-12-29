@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2021 Project CHIP Authors, Apache-2.0.
 
 package media_test
 
@@ -19,8 +19,11 @@ import (
 )
 
 // transport is a Playback port with every optional command: it records
-// the calls and the decoded requests, and moves the state as a player
-// would.
+// the calls and the decoded requests, and moves the state after
+// connectedhomeip's example player
+// (examples/chef/common/clusters/media-playback/MediaPlaybackManager.cpp:137-320),
+// simplified: Rewind and FastForward set one fixed speed, and StartOver,
+// Previous, Next and SkipBackward leave the position.
 type transport struct {
 	calls []string
 	reqs  []any

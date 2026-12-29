@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -11,23 +11,25 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/fabrictest"
 )
 
 // A port of matter.js packages/node/test/behavior/system/icd/IcdClientTest.ts
-// at effbe2151, the operation cases whose outcome a Go test observes
+// at 2fc8945be, the operation cases whose outcome a Go test observes
 // without matter.js's transaction model: a forget begun by a Check-In
 // listener (:1285-1304), unregister() over a key refresh waiting for its
 // response (:1404-1429), the registration operations joined, refused and
-// abandoned (:1433-1492), forget() over an unregister() past its local
-// clear (:1803-1818), the last Check-In time cleared with the
+// abandoned ("joins a registration in flight with the same options and
+// refuses other options" and the two after it, IcdClientTest.ts:1433-1492),
+// the last Check-In time cleared with the
 // registration (:1838-1854) and a registration after a forget() ended a
 // refresh (:1895-1917). The operations' takeover rules are
-// controller/client icd.go's icdTakesOver (IcdClient.ts:944-960).
+// controller/client icd.go's takesOver (`TAKES_OVER`, IcdClient.ts:947-952).
 
-// icdLog records the controller's log of an ICD pair.
+// icdLogPair is an ICD pair and the log of its controller.
 func icdLogPair(t *testing.T) (*icdPair, *levelLog) {
 	t.Helper()
 	log := &levelLog{}
@@ -47,8 +49,8 @@ func (h *levelLog) icdWarnings() []string {
 	return out
 }
 
-// started runs fn on its own goroutine; done reports its end and err its
-// error.
+// started is a call running on its own goroutine; done reports its end and
+// err its error.
 type started struct {
 	done atomic.Bool
 	err  atomic.Value
@@ -89,7 +91,7 @@ func TestIcdClientOperationsParity(t *testing.T) {
 		})
 		p.wakeDevice(t)
 		p.eventually(t, "the forget", func() bool { f := forgetting.Load(); return f != nil && f.done.Load() })
-		p.advance(t, advanceStep)
+		p.advance(t, 2*time.Second)
 		if p.icd().Registered() {
 			t.Fatal("still registered")
 		}
@@ -155,7 +157,7 @@ func TestIcdClientOperationsParity(t *testing.T) {
 		first := start(func() error { return p.icd().Register(parityCtx(t), uncovered) })
 		p.eventually(t, "the first RegisterClient on the wire", func() bool { return held.Load() > 0 })
 		joined := start(func() error { return p.icd().Register(parityCtx(t), uncovered) })
-		err := p.icd().Register(parityCtx(t), client.ICDRegisterOptions{MonitoredSubject: subject(0x1234)})
+		err := p.icd().Register(parityCtx(t), client.ICDRegisterOptions{MonitoredSubject: 0x1234})
 		if !errors.Is(err, client.ErrICDOperation) || !strings.Contains(err.Error(), "other options") {
 			t.Fatalf("register with other options: %v, want refused", err)
 		}
@@ -166,6 +168,16 @@ func TestIcdClientOperationsParity(t *testing.T) {
 		}
 		if !p.icd().Registered() || len(p.deviceServerRegistrations(t)) != 1 {
 			t.Fatal("not registered once")
+		}
+	})
+
+	t.Run("registers under our own node id without a monitored subject", func(t *testing.T) {
+		t.Parallel()
+		p, _ := icdLogPair(t)
+		p.register(t, client.ICDRegisterOptions{})
+		regs := p.deviceServerRegistrations(t)
+		if len(regs) != 1 || regs[0].CheckInNodeID == 0 || regs[0].MonitoredSubject != uint64(regs[0].CheckInNodeID) {
+			t.Fatalf("the device's registrations %+v, want one whose subject is our node id", regs)
 		}
 	})
 
@@ -193,7 +205,7 @@ func TestIcdClientOperationsParity(t *testing.T) {
 		p.icd().OnUnregistered(unregistered.inc)
 		hold := holdToDevice(p)
 		registering := start(func() error { return p.icd().Register(parityCtx(t), uncovered) })
-		p.advance(t, advanceStep)
+		p.advance(t, 2*time.Second)
 		if err := p.do(t, func(ctx context.Context) error { return p.icd().Forget(ctx) }); err != nil {
 			t.Fatal(err)
 		}

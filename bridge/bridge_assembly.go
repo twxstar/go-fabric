@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -25,12 +25,11 @@ import (
 // snapshot to the swap and the listener wiring that follows it
 // ([Bridge.assembly]): a Reassemble whose snapshot was taken first is
 // installed first, and a later one replaces it, never the other way
-// round (review II, R2-P6-conc-0603). What follows the wiring — the
-// superseded hooks drained, the quiescers reconciled, the PartsList
-// changes announced, the host's hook — runs outside it, so a host hook
-// that reassembles again does not wait for itself. run is the run a
-// Reassemble began in ([Bridge.runEndedLocked]); nil for Start's
-// assembly.
+// round. What follows the wiring — the superseded hooks drained, the
+// quiescers reconciled, the PartsList changes announced, the host's
+// hook — runs outside it, so a host hook that reassembles again does
+// not wait for itself. run is the run a Reassemble began in
+// ([Bridge.runEndedLocked]); nil for Start's assembly.
 func (b *Bridge) reassembleLocked(ctx context.Context, run *uint64) error { //nolint:gocognit,gocyclo,funlen // single-purpose bridge topology reassembly with many endpoint/cluster branches
 	releaseAssembly, err := b.enterAssembly(ctx)
 	if err != nil {
@@ -77,7 +76,7 @@ func (b *Bridge) reassembleLocked(ctx context.Context, run *uint64) error { //no
 	// fresh Aggregator so its reads (Descriptor) keep resolving after a
 	// Reassemble. Onto the endpoint with the Aggregator role only: a
 	// topology without one mounts nothing, and a host endpoint numbered 1
-	// keeps its own clusters (review 2026-11 W2-api-03).
+	// keeps its own clusters.
 	if agg := topology.Aggregator(); agg != nil && len(aggregatorClusters) > 0 {
 		agg.PublishClusterServers(aggregatorClusters)
 	}
@@ -96,8 +95,8 @@ func (b *Bridge) reassembleLocked(ctx context.Context, run *uint64) error { //no
 	}
 	// Every endpoint's servers — a host snapshotter's own topology, the
 	// root and Aggregator sets included — require only View, Operate,
-	// Manage or Administer of an element (F-db91886c-15); the topology is
-	// refused otherwise and the served one stays.
+	// Manage or Administer of an element; the topology is refused otherwise
+	// and the served one stays.
 	for _, ep := range topology.Endpoints {
 		if err := endpoint.CheckRequirementPrivileges(endpoint.ClusterServers(ep)); err != nil {
 			return fmt.Errorf("bridge: assemble: endpoint %d: %w", ep.ID, err)
@@ -107,7 +106,7 @@ func (b *Bridge) reassembleLocked(ctx context.Context, run *uint64) error { //no
 		return fmt.Errorf("bridge: assemble: %w", err)
 	}
 	dispatcher := endpoint.NewTopologyDispatcher(topology)
-	// Wire ACL enforcement onto the fresh dispatcher (Matter §9.10). A nil
+	// Wire ACL enforcement onto the fresh dispatcher (Matter §6.6). A nil
 	// lister leaves CheckACL denying every operational request — production
 	// daemons attach a store-backed lister via AttachACLLister.
 	b.mu.RLock()
@@ -118,7 +117,7 @@ func (b *Bridge) reassembleLocked(ctx context.Context, run *uint64) error { //no
 	dispatcher.SetAuxiliaryACL(auxACL)
 	// The response check after each server judges a cluster/core server's
 	// hand-written response as the InvokeResponse carries it: through the
-	// writer that encodes it (decision 343).
+	// writer that encodes it.
 	dispatcher.SetResponseWriter(defaultCommandFieldsWriter)
 
 	// Wire MatterEventReceiver-aware cluster servers so they can fire
@@ -190,8 +189,7 @@ func (b *Bridge) reassembleLocked(ctx context.Context, run *uint64) error { //no
 		// Stop ran while this was assembled: nothing is swapped into the
 		// stopped bridge, and the switch hooks wired for it go again. The
 		// SetEndpoint above re-armed a server a quiesce had stopped; the
-		// reconcile quiesces it again unless a later run serves it
-		// (review II, R2-P1-rw-04).
+		// reconcile quiesces it again unless a later run serves it.
 		b.mu.Unlock()
 		runUnsubscribers(switchUnsubs)
 		b.logLifecycle(b.reconcileQuiescers(ctx, topology))
@@ -221,15 +219,14 @@ func (b *Bridge) reassembleLocked(ctx context.Context, run *uint64) error { //no
 
 	// The value listeners follow the swap, outside the lock: the host's
 	// notifiers are called to unregister and to register, and their
-	// callbacks re-enter the bridge (review II, W2-conc-07).
+	// callbacks re-enter the bridge.
 	generation := b.rewireMeasurementListeners()
 	// A Stop that set in after the swap detaches what it finds; one that
 	// set in before this wiring was installed missed it, so the wiring
 	// goes again here — this wiring only: a Stop and the next Start that
-	// ran meanwhile wired the new run's listeners, which stay (review II,
-	// R2-P1-dr-req-05). The switch hooks need nothing here: the swap
-	// installed them under the lock, so a Stop after it finds them and one
-	// before it was refused above.
+	// ran meanwhile wired the new run's listeners, which stay. The switch
+	// hooks need nothing here: the swap installed them under the lock, so a
+	// Stop after it finds them and one before it was refused above.
 	b.mu.RLock()
 	ended := b.runEndedLocked(run)
 	b.mu.RUnlock()
@@ -254,40 +251,38 @@ func (b *Bridge) reassembleLocked(ctx context.Context, run *uint64) error { //no
 	// A server the new topology no longer carries stops whatever it runs
 	// on its own (a transition), as matter.js closes a removed endpoint's
 	// behaviors. Judged against the topology served when it runs, not this
-	// one: a concurrent Reassemble may have swapped in after this one
-	// (review II, R2-P1-rw-04).
+	// one: a concurrent Reassemble may have swapped in after this one.
 	b.logLifecycle(b.reconcileQuiescers(ctx, prevTopology, topology))
 
 	// A removed endpoint ends no subscription: the paths that name it
 	// select nothing from then on, and the subscription's other paths go
 	// on being reported. Mirrors matter.js
-	// packages/node/src/node/integration/ProtocolService.ts:225-229 at
-	// db91886c (deleteEndpoint drops the endpoint from the protocol
-	// collections and nothing else; called at :323).
+	// packages/node/src/node/integration/ProtocolService.ts:230-234 at
+	// 2fc8945be (deleteEndpoint drops the endpoint from the protocol
+	// collections and nothing else; called at :316).
 
 	// Notify active subscribers that Descriptor.PartsList has changed
 	// on the endpoints that list the parts that moved. Mirrors
-	// matter.js packages/node/src/behaviors/descriptor/
-	// DescriptorServer.ts:27 — `this.reactTo(this.agent.get(IndexBehavior)
+	// matter.js packages/node/src/behaviors/descriptor/DescriptorServer.ts:29
+	// at 2fc8945be — `this.reactTo(this.agent.get(IndexBehavior)
 	// .events.change, this.#updatePartsList)` which writes
-	// `this.state.partsList = numbers` on every topology mutation and
-	// the reactive state engine automatically marks the attribute dirty
-	// for all active subscriptions.
+	// `this.state.partsList = numbers` on every topology mutation and the
+	// reactive state engine automatically marks the attribute dirty for all
+	// active subscriptions.
 	//
 	// In go-fabric the state is not reactive (Go structs have no
 	// observable fields), so we call OnAttributeChanged explicitly after
 	// the topology swap. The manager propagates the dirty mark to every
-	// wildcard or concrete subscription that covers
-	// (endpoint, 0x001D, 0x0003); the next Tick flushes the report.
-	// Covers both the ADD case (new endpoint appeared) and the REMOVE case
-	// (endpoint vanished) — any topology change triggers the notification.
-	// chip equivalent: src/app/clusters/descriptor/descriptor.cpp +
-	// emberAfSetDynamicEndpoint which calls
-	// MatterReportingAttributeChangeCallback for Descriptor.PartsList.
+	// wildcard or concrete subscription that covers (endpoint, 0x001D,
+	// 0x0003); the next Tick flushes the report. Covers both the ADD case (new
+	// endpoint appeared) and the REMOVE case (endpoint vanished) — any
+	// topology change triggers the notification. chip equivalent:
+	// src/app/clusters/descriptor/DescriptorCluster.cpp:267-308 at 043d5633
+	// (OnEndpointChanged calls NotifyAttributeChanged for PartsList).
 	//
 	// The endpoints marked are the root, the Aggregator by its role — not
 	// endpoint 1 — and every endpoint whose own parts changed, with its
-	// ancestors (review II, R2-P1-req2-13).
+	// ancestors.
 	if m := b.subscriptionManagerLocked(); m != nil {
 		for _, epID := range partsListOwnersChanged(prevTopology, topology) {
 			m.OnAttributeChanged(im.ConcreteAttributePath{
@@ -306,13 +301,12 @@ func (b *Bridge) reassembleLocked(ctx context.Context, run *uint64) error { //no
 	// endpoint's data, not only the PartsList that names it — and so does
 	// an endpoint whose number stays but whose instance is new (a same-key
 	// Replace, a Remove and an Add of the key in one batch: its clusters
-	// are at new DataVersions, endpoint.Endpoint.SameInstance; issue #589,
-	// decisions 592, 595). Judged once per reassembly, against the topology
-	// this one replaces. Mirrors matter.js
+	// are at new DataVersions, endpoint.Endpoint.SameInstance; issue #589).
+	// Judged once per reassembly, against the topology this one replaces.
+	// Mirrors matter.js
 	// packages/node/src/node/integration/ProtocolService.ts:290-296 at
-	// db91886c (addCluster: "Cluster added, emit all attributes as
-	// changed", the readable attributes without changes-omitted ones —
-	// OnAttributeChanged drops those).
+	// 2fc8945be (addCluster: the readable attributes without changes-omitted
+	// ones — OnAttributeChanged drops those).
 	if prevTopology != nil {
 		b.announceNewEndpoints(ctx, prevTopology, topology, dispatcher)
 	}
@@ -409,7 +403,7 @@ func partsListOwnersChanged(prev, next *endpoint.Topology) []datatype.EndpointNu
 // reassembles from a command handler hands over the handler's ctx, whose
 // request — its access check, its fabric filter — must not decide what
 // every subscriber is told; each subscription's report is read under its
-// own identity (R5-par-5106).
+// own identity.
 func (b *Bridge) announceNewEndpoints(ctx context.Context, prev, next *endpoint.Topology, dispatcher im.Dispatcher) {
 	m := b.subscriptionManagerLocked()
 	if m == nil || dispatcher == nil {
@@ -429,7 +423,7 @@ func (b *Bridge) announceNewEndpoints(ctx context.Context, prev, next *endpoint.
 		if old, ok := known[ep.ID]; ok && ep.SameInstance(old) {
 			continue
 		}
-		for _, rr := range dispatcher.Read(ctx, contract.InternalSubject(), im.ConcreteAttributePath{Endpoint: ep.ID, HasEndpoint: true}) { //nolint:contextcheck // ctx is the caller's without its values (withoutValues): its deadline and cancellation are inherited, its request is not (R5-par-5106)
+		for _, rr := range dispatcher.Read(ctx, contract.InternalSubject(), im.ConcreteAttributePath{Endpoint: ep.ID, HasEndpoint: true}) { //nolint:contextcheck // ctx is the caller's without its values (withoutValues): its deadline and cancellation are inherited, its request is not
 			if rr.Status == contract.StatusSuccess {
 				m.OnAttributeChanged(rr.Path)
 			}
@@ -460,8 +454,7 @@ func (withoutValues) Value(any) any { return nil }
 // re-roll.
 //
 // The root's Descriptor among servers gets the bridge's live PartsList, as
-// [Bridge.Start] installs it — before Start and after it alike (review II,
-// R2-P6-api-0604).
+// [Bridge.Start] installs it — before Start and after it alike.
 //
 // A server of GeneralCommissioning among servers must implement
 // [contract.GeneralCommissioningServer]: the bridge attaches its
@@ -484,7 +477,7 @@ func (withoutValues) Value(any) any { return nil }
 // port is attached before anything else is wired. With several
 // GeneralCommissioning servers among servers the port is attached to each
 // in turn, so a refusal by a later one leaves the earlier ones holding
-// the port (Fable W6 R2).
+// the port.
 func (b *Bridge) AttachRootClusters(servers []contract.ClusterServer) error {
 	cp := append([]contract.ClusterServer(nil), servers...)
 	if err := endpoint.CheckRequirementPrivileges(cp); err != nil {
@@ -494,7 +487,7 @@ func (b *Bridge) AttachRootClusters(servers []contract.ClusterServer) error {
 	if err != nil {
 		return err
 	}
-	connectAdminEntry, err := rootAdminEntryLink(cp)
+	connectAdminEntry, err := rootAdminEntryLink(cp, b.eventLog)
 	if err != nil {
 		return err
 	}
@@ -600,13 +593,14 @@ func (b *Bridge) liveEndpointIDs(keep func(*endpoint.Endpoint) bool) []datatype.
 	return ids
 }
 
-// AttachAggregatorClusters wires the cluster servers the dispatcher
-// answers for endpoint 1 (Aggregator). Bug C topology fix: matter.js's
-// bridge pattern always lands the Aggregator on its own endpoint with
-// Descriptor (mandatory) + optionally Identify. Apple Home walks
-// RootNode.PartsList → Aggregator → Aggregator.PartsList → bridged
-// devices; without a dedicated Aggregator endpoint the HAP service
-// mapper renders the bridge as empty.
+// AttachAggregatorClusters wires the cluster servers the dispatcher answers for
+// endpoint 1 (Aggregator). matter.js's bridge pattern always lands the
+// Aggregator on its own endpoint with Descriptor (mandatory) + optionally
+// Identify, and its ECOSYSTEMS page has Alexa need an endpoint 1, the main
+// device or an aggregator (docs/ECOSYSTEMS.md:128 at 2fc8945be). A controller
+// walks RootNode.PartsList → Aggregator → Aggregator.PartsList → bridged
+// devices; that Apple Home shows a bridge without the Aggregator endpoint as
+// empty is assumed.
 //
 // Pass nil to clear. Calling this after [Bridge.Start] swaps in the
 // new servers on the next [Bridge.Reassemble] and on the live topology
@@ -619,7 +613,7 @@ func (b *Bridge) liveEndpointIDs(keep func(*endpoint.Endpoint) bool) []datatype.
 //
 // The Aggregator's Descriptor among servers gets the bridge's live
 // PartsList, as [Bridge.Start] installs it — before Start and after it
-// alike (review II, R2-P6-api-0604).
+// alike.
 func (b *Bridge) AttachAggregatorClusters(servers []contract.ClusterServer) error {
 	cp := append([]contract.ClusterServer(nil), servers...)
 	if err := endpoint.CheckRequirementPrivileges(cp); err != nil {
@@ -655,11 +649,11 @@ func (b *Bridge) AttachAggregatorClusters(servers []contract.ClusterServer) erro
 // Reassembles are not serialised and each SetEndpoints the servers of its
 // topology before it swaps it in, so a quiesce or a re-arm decided from
 // one Reassemble's own topology goes wrong when another swaps in after it
-// or a Stop ends the run meanwhile (review II, R2-P1-rw-04). This decides
-// from the topology served when it runs, acts without a lock — a server
-// may call back into the bridge — and decides again when the served
-// topology changed while it acted: whichever swap or Stop changed it last
-// leaves each server it touched as that topology serves it.
+// or a Stop ends the run meanwhile. This decides from the topology served
+// when it runs, acts without a lock — a server may call back into the
+// bridge — and decides again when the served topology changed while it
+// acted: whichever swap or Stop changed it last leaves each server it
+// touched as that topology serves it.
 func (b *Bridge) reconcileQuiescers(ctx context.Context, touched ...*endpoint.Topology) error {
 	return b.reconcileWith(ctx, nil, touched...)
 }
@@ -774,8 +768,7 @@ type reconciledServer struct {
 // [contract.Lifecycle] or [contract.EventReceiver] and can be told
 // apart: a value that can be compared — every pointer server. It judges
 // the value, not its type: a server of a comparable type whose interface
-// field holds a slice panics as a map key (review II, R4-api-4753,
-// decision 618).
+// field holds a slice panics as a map key.
 func reconciled(topo *endpoint.Topology) []reconciledServer {
 	if topo == nil {
 		return nil

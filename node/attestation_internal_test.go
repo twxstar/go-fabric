@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node
 
@@ -49,7 +49,7 @@ func writeChainFiles(t *testing.T) (files AttestationFiles, chain *attestation.C
 // AttestationFromFiles loads the chain and the CD into an
 // AttestationMaterial; files that name nothing keep the test chain; a
 // chain that does not load is an error, or with BlockCommissioningOnError
-// the error to block with. A pointer to a variant is refused (#126).
+// the error to block with. A pointer to a variant is refused.
 func TestAttestationFilesLoad(t *testing.T) {
 	files, chain, cd := writeChainFiles(t)
 	c := Config{Attestation: AttestationFromFiles{Files: files}}
@@ -107,7 +107,7 @@ func TestAttestationBlocksCommissioning(t *testing.T) {
 
 // AttestationFromFiles are judged against the product (matter.js
 // DeviceCertification.#validateCertification, DeviceCertification.ts:107-145
-// at effbe2151): a chain of another product id fails New, or blocks
+// at 2fc8945be): a chain of another product id fails New, or blocks
 // commissioning under BlockCommissioningOnError; a config without a
 // product (the zero description) does not judge.
 func TestAttestationFilesProduct(t *testing.T) {

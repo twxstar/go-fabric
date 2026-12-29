@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package dcl
 
@@ -17,9 +17,9 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestCertificateUpdateListsBounded (review II, R2-P6-bound-1911): of a
-// root list or a GitHub directory longer than the bound, an update fetches
-// the bound's number of entries and logs the cut.
+// TestCertificateUpdateListsBounded: of a root list or a GitHub directory
+// longer than the bound, an update fetches the bound's number of entries
+// and logs the cut.
 func TestCertificateUpdateListsBounded(t *testing.T) {
 	t.Parallel()
 	t.Run("ledger roots", func(t *testing.T) {
@@ -54,7 +54,7 @@ func TestCertificateUpdateListsBounded(t *testing.T) {
 		tree("/t/credentials", entry("development", "tree", "/t/dev"))
 		tree("/t/dev", entry("paa-root-certs", "tree", "/t/paa"), entry("cd-certs", "tree", "/t/cd"))
 		// Mirror files first: the loop skips them, and the cap does not
-		// count them (review II, R2-P6-bound-1911).
+		// count them.
 		files := make([]map[string]any, 0, 2*maxGitHubFilesPerUpdate+100)
 		for i := range maxGitHubFilesPerUpdate {
 			files = append(files, entry(fmt.Sprintf("dcld_mirror_%d.der", i), "blob", fmt.Sprintf("/m/%d", i)))
@@ -91,10 +91,9 @@ func (f *fakeDCL) hitsPrefix(prefix string) int {
 	return n
 }
 
-// TestCertificateWaitersHonourTheirContext (review II, R2-P6-bound-1911):
-// while an update holds the store, a GetOrFetchCertificate, a re-fetch and
-// a second Update whose context ends return then, not when the update
-// does.
+// TestCertificateWaitersHonourTheirContext: while an update holds the
+// store, a GetOrFetchCertificate, a re-fetch and a second Update whose
+// context ends return then, not when the update does.
 func TestCertificateWaitersHonourTheirContext(t *testing.T) {
 	t.Parallel()
 	f := newFakeDCL(t)
@@ -137,7 +136,7 @@ func TestCertificateWaitersHonourTheirContext(t *testing.T) {
 			t.Errorf("got %v, want the context's end", err)
 		}
 	})
-	wait("the re-fetch", func(ctx context.Context) { s.tryRefetchRootCertificate(ctx, "AB", true, true) })
+	wait("the re-fetch", func(ctx context.Context) { s.tryRefetchRootCertificate(ctx, "AB", true) })
 	wait("Update", func(ctx context.Context) {
 		if s.Update(ctx, false) == nil {
 			t.Error("an update that never ran reported success")
@@ -145,10 +144,10 @@ func TestCertificateWaitersHonourTheirContext(t *testing.T) {
 	})
 }
 
-// TestCertificatesPerRootAnswerBounded holds R2-C2-bound-1903: of one
-// root's answer that carries more certificates than
-// maxCertificatesPerRootAnswer, an update stores the bound's number — the
-// root the answer was asked for among them — and logs the cut.
+// TestCertificatesPerRootAnswerBounded: of one root's answer that carries
+// more certificates than maxCertificatesPerRootAnswer, an update stores
+// the bound's number — the root the answer was asked for among them — and
+// logs the cut.
 func TestCertificatesPerRootAnswerBounded(t *testing.T) {
 	t.Parallel()
 	f := newFakeDCL(t)

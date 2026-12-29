@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -19,13 +19,15 @@ const abandonedTerminated = "matter.controller.interaction.abandoned_terminated"
 
 // TestClientSubscribeCancelledParity ports ClientSubscribeTest's describe
 // "cancelled while being established" (packages/node/test/node/ClientSubscribeTest.ts:1116-1333
-// at db91886c): a subscription the caller gives up on while the peer
-// primes it is abandoned (ClientInteraction.ts:1099-1112) and its priming
-// report answered INVALID_SUBSCRIPTION (InteractionMessenger.ts:1158-1179),
+// at 2fc8945be): a subscription the caller gives up on while the peer
+// primes it is abandoned (ClientInteraction.ts:1100-1113) and its priming
+// report answered INVALID_SUBSCRIPTION (InteractionMessenger.ts:1171-1192),
 // so the device keeps no subscription for it. matter.js reads the device's
 // log for the refusal; here the controller logs the termination and the
 // device's count of subscriptions stays. The two cases whose updated
-// callback fails do not apply: a Go Updated returns no error.
+// callback fails are in TestClientSubscribeDefaultSubscriptionParity. "answers
+// the priming report with INVALID_SUBSCRIPTION when the session signal aborts"
+// is not ported: a Go interaction is cancelled by its context alone.
 func TestClientSubscribeCancelledParity(t *testing.T) {
 	t.Parallel()
 

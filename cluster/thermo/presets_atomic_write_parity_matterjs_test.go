@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/thermostat/PresetsAtomicWriteTest.ts
-// at 862ad75f: presets written through BeginWrite, the write and
+// at 2fc8945be: presets written between a BeginWrite and its
 // CommitWrite or RollbackWrite, and the writes the device declines.
 //
 // matter.js commissions a MockSite pair and drives a subscribedPeer
@@ -18,7 +18,10 @@
 // Not ported: "refuses a commit whose settled presets an observer stripped
 // the handle from" — an application observer on persistedPresets$Changing
 // that rewrites the value in flight; the Go server has no such observer
-// seam (the host's refusal is its PresetStore's error).
+// seam (the host's refusal is its PresetStore's error). Nor is "keeps a
+// built-in preset that a write sends with a null builtIn"
+// (PresetsAtomicWriteTest.ts:128-160); the local form of that rule is in
+// presets_local_write_parity_matterjs_test.go.
 package thermo_test
 
 import (
@@ -31,7 +34,7 @@ import (
 	"thingfabric.dev/go-fabric/fabrictest"
 )
 
-// presetsThermostat is PresetsAtomicWriteTest.ts:15-27 commissionedThermostat
+// presetsThermostat is PresetsAtomicWriteTest.ts:23-34 commissionedThermostat
 // on presetsEndpoint() (thermostatConfig with five presets, none stored).
 func presetsThermostat(t *testing.T) *thermostatPair {
 	t.Helper()
@@ -81,8 +84,8 @@ func TestParityMatterJS_PresetsAtomicWriteTest(t *testing.T) {
 		// matter.js checks the Write request it formulates; the port writes
 		// the same assignment and reads the paths of the device's answer,
 		// one per AttributeDataIB: the REPLACE-ALL without a list index, then
-		// the append with a null one (ListAppend). Outside an atomic write
-		// the device refuses both, which leaves the paths to compare.
+		// the append with a null one (ListAppend). With no BeginWrite
+		// before them the device refuses both, which leaves the paths to compare.
 		p := presetsThermostat(t)
 		statuses, err := p.writePresets(parityCtx(t), p.pair, []tdef.PresetStruct{newPreset()})
 		if err != nil {
@@ -102,8 +105,6 @@ func TestParityMatterJS_PresetsAtomicWriteTest(t *testing.T) {
 		begin(t, p)
 		statusesAre(t, write(t, p, []tdef.PresetStruct{newPreset()}), contract.StatusSuccess, contract.StatusSuccess)
 
-		// The write is staged only; the device's stored value stays empty
-		// until commit.
 		if got := p.srv.Presets(); len(got) != 0 {
 			t.Fatalf("persisted presets before commit %+v, want none", got)
 		}
@@ -128,8 +129,6 @@ func TestParityMatterJS_PresetsAtomicWriteTest(t *testing.T) {
 			t.Errorf("Presets announced %d times, want 1", n)
 		}
 
-		// The controller learns the handle the device generated, so it can
-		// address the preset in a later write.
 		if err := p.site.Eventually(ctx, "a Presets report with the issued handle", func() bool {
 			last, ok := clientReports.last()
 			return ok && len(last) == 1 && !last[0].PresetHandle.Null && len(last[0].PresetHandle.Value) == 16
@@ -170,8 +169,6 @@ func TestParityMatterJS_PresetsAtomicWriteTest(t *testing.T) {
 	t.Run("declines two presets that share a scenario and carry no name", func(t *testing.T) {
 		p := presetsThermostat(t)
 		begin(t, p)
-		// The specification counts "no name" as a value that may not repeat
-		// within a scenario.
 		statusesAre(t, write(t, p, []tdef.PresetStruct{newPreset(), newPreset()}), contract.StatusSuccess, contract.StatusSuccess, contract.StatusConstraintError)
 		if got := p.srv.Presets(); len(got) != 0 {
 			t.Errorf("persisted presets %+v, want none", got)

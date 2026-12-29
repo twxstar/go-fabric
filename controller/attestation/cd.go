@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// Structure: parallel to packages/protocol/src/certificate/kinds/CertificationDeclaration.ts (matter.js) — pin lifts are followed function by function.
 
 package attestation
 
 // The Certification Declaration as the validator reads it: the CMS
 // SignedData walk with its encoding rules of matter.js
 // packages/protocol/src/certificate/kinds/CertificationDeclaration.ts:
-// 58-206 (CertificationDeclaration.parse) at effbe2151 and the TLV content
+// 58-206 (CertificationDeclaration.parse) at 2fc8945be and the TLV content
 // of kinds/definitions/certification-declaration.ts:31-48 (TlvDc) at
-// db91886c. secure/attestation/cd.go:62-135 is the device's encoder of the
+// 2fc8945be. secure/attestation/cd.go:62-135 is the device's encoder of the
 // same structure.
 
 import (
@@ -20,6 +22,7 @@ import (
 
 	"thingfabric.dev/go-fabric/cluster/spec"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/internal/attestcert"
 	"thingfabric.dev/go-fabric/internal/der"
 	"thingfabric.dev/go-fabric/tlv"
 )
@@ -64,43 +67,24 @@ type declaration struct {
 // identifier octet (class | constructed | number).
 type derNode = der.Node
 
-// attestationDERMaxNodes bounds the nodes one decode builds: half the
-// largest input the package parses, an ML-DSA attestation certificate of
-// maxPQCDERCertificateSize bytes — every element spends at least two
-// bytes, so no input within that size reaches it.
-const attestationDERMaxNodes = maxPQCDERCertificateSize / 2
-
-// attestationDecoder is the one bounded DER decoder of the package
-// (internal/der, review C #87): DER as encoding/asn1 reads it (der.Strict,
-// the rules this package read with before), no deeper than
-// der.DefaultMaxDepth levels — a certificate or a Certification
-// Declaration nests far less — and at most attestationDERMaxNodes nodes.
-var attestationDecoder = der.Decoder{Rules: der.Strict, MaxDepth: der.DefaultMaxDepth, MaxNodes: attestationDERMaxNodes}
-
-// decodeDER decodes one DER element and, for a constructed one, its
-// children.
-func decodeDER(b []byte) (derNode, error) {
-	return attestationDecoder.Decode(b)
-}
-
-// cdFormatError is matter.js CertificationDeclarationFormatError
-// (CertificationDeclaration.ts:58-59 at effbe2151): the CD breaks an
-// encoding rule of Matter Core §6.3.1. The validator reports it as
-// CertificationDeclarationFormatInvalid, any other parse failure as
-// CertificationDeclarationUnparseable (DeviceAttestationValidator.ts:
-// 138-158 at db021da0).
+// cdFormatError keeps two failures of a CD apart: one that decodes and is not
+// as Matter Core §6.3.1 wants it, this error, and one that does not decode.
+// The validator reports the first as CertificationDeclarationFormatInvalid,
+// the second as CertificationDeclarationUnparseable. Mirrors matter.js
+// CertificationDeclarationFormatError (CertificationDeclaration.ts:58-59,
+// DeviceAttestationValidator.ts:153-173 at 2fc8945be).
 type cdFormatError struct{ msg string }
 
 func (e *cdFormatError) Error() string { return e.msg }
 
 // The CMS constants of a CD (CertificationDeclaration.ts:61-64 at
-// db91886c) and the algorithm OIDs it requires: sha256
+// 2fc8945be) and the algorithm OIDs it requires: sha256
 // (2.16.840.1.101.3.4.2.1) and ecdsa-with-SHA256 (1.2.840.10045.4.3.2).
 const (
 	cmsVersion        = 3
 	signerInfoVersion = 3
-	// signerSubjectKeyIDLength is SIGNER_SUBJECT_KEY_ID_LENGTH, a key
-	// identifier of 20 octets (:261-266 at db021da0).
+	// signerSubjectKeyIDLength is SIGNER_SUBJECT_KEY_ID_LENGTH
+	// (CertificationDeclaration.ts:261-266 at 2fc8945be).
 	signerSubjectKeyIDLength = 20
 )
 
@@ -113,12 +97,14 @@ var (
 
 // The DER identifier octets of the CMS walk.
 const (
-	derOIDTag      = 0x06
-	derSequenceTag = 0x30
-	derSetTag      = 0x31
+	derIntegerTag     = 0x02
+	derOctetStringTag = 0x04
+	derOIDTag         = 0x06
+	derSequenceTag    = 0x30
+	derSetTag         = 0x31
 )
 
-// requireOID is requireOid (CertificationDeclaration.ts:66-71 at effbe2151).
+// requireOID is requireOid (CertificationDeclaration.ts:66-71 at 2fc8945be).
 func requireOID(n *derNode, want []byte, rule string) error {
 	if n == nil || n.Tag != derOIDTag || !bytes.Equal(n.Bytes, want) {
 		found := "none"
@@ -130,9 +116,8 @@ func requireOID(n *derNode, want []byte, rule string) error {
 	return nil
 }
 
-// requireAlgorithm is requireAlgorithm (:73-76 at db021da0): an
-// AlgorithmIdentifier SEQUENCE by its OID; the parameters are not
-// inspected.
+// requireAlgorithm is CertificationDeclaration.ts:73-76 at 2fc8945be; what
+// follows the OID in the SEQUENCE makes no difference.
 func requireAlgorithm(n *derNode, want []byte, rule string) error {
 	var oid *derNode
 	if n != nil && n.Tag == derSequenceTag && len(n.Elements) > 0 {
@@ -141,7 +126,7 @@ func requireAlgorithm(n *derNode, want []byte, rule string) error {
 	return requireOID(oid, want, rule)
 }
 
-// requireVersion is requireVersion (:78-83 at db021da0): an INTEGER whose
+// requireVersion is requireVersion (CertificationDeclaration.ts:78-83 at 2fc8945be): an INTEGER whose
 // content is the one byte want.
 func requireVersion(n *derNode, want byte, rule string) error {
 	if n.Tag != derIntegerTag || !bytes.Equal(n.Bytes, []byte{want}) {
@@ -154,24 +139,25 @@ func requireVersion(n *derNode, want byte, rule string) error {
 	return nil
 }
 
-// parseDeclaration is CertificationDeclaration.parse (:108-206 at
-// db021da0): the ContentInfo, the [0] SignedData, its encapContentInfo's
-// [0] OCTET STRING eContent, the first SignerInfo's [0]
-// subjectKeyIdentifier and OCTET STRING signature, then the TLV content.
-// A broken CMS rule — contentType pkcs7-signedData, CMS version 3, at
-// least one digest algorithm and every one sha256, eContentType
-// pkcs7-data, SignerInfo version 3, a 20-byte subjectKeyIdentifier,
-// SignerInfo digest algorithm sha256, signature algorithm
-// ecdsa-with-SHA256 — is a [*cdFormatError].
+// parseDeclaration walks the CMS envelope down to the CD: ContentInfo, the [0]
+// SignedData, its encapContentInfo's [0] OCTET STRING eContent, and of the
+// first SignerInfo the [0] subjectKeyIdentifier and the OCTET STRING
+// signature. Then it decodes the TLV content. A CD's envelope has one form, so
+// every field that states a choice is compared: the content types, the
+// versions (3 and 3), the digests, of which there must be one and none but
+// sha256, the signature algorithm and the key identifier's 20 bytes. Another
+// value is a [*cdFormatError]. The signature is not verified here. Mirrors
+// CertificationDeclaration.parse (CertificationDeclaration.ts:108-206 at
+// 2fc8945be).
 func parseDeclaration(b []byte) (*declaration, error) {
-	contentInfo, err := decodeDER(b)
+	contentInfo, err := attestcert.DecodeDER(b)
 	if err != nil {
 		return nil, err
 	}
 	if len(contentInfo.Elements) < 2 {
 		return nil, errors.New("attestation: invalid CMS ContentInfo structure")
 	}
-	if err := requireOID(&contentInfo.Elements[0], oidPKCS7SignedData, "CMS contentType must be pkcs7-signedData"); err != nil {
+	if err := requireOID(&contentInfo.Elements[0], oidPKCS7SignedData, "the CMS content is no pkcs7-signedData"); err != nil {
 		return nil, err
 	}
 	wrapper := contentInfo.Elements[1]
@@ -187,7 +173,7 @@ func parseDeclaration(b []byte) (*declaration, error) {
 	}
 	digestAlgorithms := signedData[1]
 	if digestAlgorithms.Tag != derSetTag || len(digestAlgorithms.Elements) == 0 {
-		return nil, &cdFormatError{msg: "CMS digestAlgorithms must hold sha256, found none"}
+		return nil, &cdFormatError{msg: "the CMS envelope names no digest algorithm, want sha256"}
 	}
 	for i := range digestAlgorithms.Elements {
 		if err := requireAlgorithm(&digestAlgorithms.Elements[i], oidSHA256, "CMS digestAlgorithm must be sha256"); err != nil {
@@ -198,7 +184,7 @@ func parseDeclaration(b []byte) (*declaration, error) {
 	if len(encap) < 2 {
 		return nil, errors.New("attestation: invalid encapContentInfo structure")
 	}
-	if err := requireOID(&encap[0], oidPKCS7Data, "CMS eContentType must be pkcs7-data"); err != nil {
+	if err := requireOID(&encap[0], oidPKCS7Data, "the signed content is no pkcs7-data"); err != nil {
 		return nil, err
 	}
 	eContentWrapper := encap[1]
@@ -206,7 +192,7 @@ func parseDeclaration(b []byte) (*declaration, error) {
 		return nil, errors.New("attestation: invalid eContent wrapper in encapContentInfo")
 	}
 	if eContentWrapper.Elements[0].Tag != derOctetStringTag {
-		return nil, errors.New("attestation: expected OCTET STRING eContent in encapContentInfo")
+		return nil, errors.New("attestation: encapContentInfo without an eContent OCTET STRING")
 	}
 	eContent := eContentWrapper.Elements[0].Bytes
 	signerInfos := signedData[3].Elements
@@ -217,23 +203,23 @@ func parseDeclaration(b []byte) (*declaration, error) {
 	if len(signerInfo) < 5 {
 		return nil, errors.New("attestation: invalid SignerInfo structure")
 	}
-	if err := requireVersion(&signerInfo[0], signerInfoVersion, "CMS SignerInfo version must be 3"); err != nil {
+	if err := requireVersion(&signerInfo[0], signerInfoVersion, "want SignerInfo version 3"); err != nil {
 		return nil, err
 	}
 	if signerInfo[1].Tag != 0x80 {
-		return nil, errors.New("attestation: expected SubjectKeyIdentifier context tag [0] in SignerInfo")
+		return nil, errors.New("attestation: SignerInfo does not name its signer by key identifier ([0])")
 	}
 	if n := len(signerInfo[1].Bytes); n != signerSubjectKeyIDLength {
-		return nil, &cdFormatError{msg: fmt.Sprintf("CMS SignerInfo subjectKeyIdentifier must be %d bytes, found %d", signerSubjectKeyIDLength, n)}
+		return nil, &cdFormatError{msg: fmt.Sprintf("want a signer key identifier of %d bytes, got %d", signerSubjectKeyIDLength, n)}
 	}
-	if err := requireAlgorithm(&signerInfo[2], oidSHA256, "CMS SignerInfo digestAlgorithm must be sha256"); err != nil {
+	if err := requireAlgorithm(&signerInfo[2], oidSHA256, "want sha256 as the SignerInfo digest"); err != nil {
 		return nil, err
 	}
-	if err := requireAlgorithm(&signerInfo[3], oidECDSAWithSHA256, "CMS SignerInfo signatureAlgorithm must be ecdsa-with-SHA256"); err != nil {
+	if err := requireAlgorithm(&signerInfo[3], oidECDSAWithSHA256, "want ecdsa-with-SHA256 as the SignerInfo signature"); err != nil {
 		return nil, err
 	}
 	if signerInfo[4].Tag != derOctetStringTag {
-		return nil, errors.New("attestation: expected OCTET STRING signature in SignerInfo")
+		return nil, errors.New("attestation: SignerInfo without a signature OCTET STRING")
 	}
 	content, err := decodeCDContent(eContent)
 	if err != nil {

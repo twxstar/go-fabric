@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package boolcfg_test
 
@@ -47,9 +47,10 @@ func TestParityMatterJS_BooleanStateConfigurationServers(t *testing.T) {
 }
 
 // TestParityMatterJS_BooleanStateConfigurationSnapshot pins the snapshot
-// facts the server rests on: revision 2, the writable sensitivity level
-// and its bound, the two status-only commands and their conformance, and
-// the event conformance.
+// facts the server rests on: the revision, the conformance and bound of
+// the sensitivity level, the bound of the supported levels, and the two
+// status-only commands with their conformance. The two events survive a
+// round trip through the generated definition.
 func TestParityMatterJS_BooleanStateConfigurationSnapshot(t *testing.T) {
 	t.Parallel()
 	js := paritytest.ClusterSnapshot(t, def.ClusterID)

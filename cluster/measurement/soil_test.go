@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package measurement
 
@@ -33,8 +33,7 @@ func (s *soilStub) MatterSoilMoistureLimits() soildef.MeasurementAccuracyStruct 
 }
 
 // demoSoilLimits are the all-clusters app's limits
-// (examples/all-clusters-app/all-clusters-common/src/soil-measurement-stub.cpp
-// :30-41 at the harness pin), narrowed to 10..90 so a reading can fall
+// (soil-measurement-stub.cpp:30-41), narrowed to 10..90 so a reading can fall
 // outside them on both sides.
 func demoSoilLimits() soildef.MeasurementAccuracyStruct {
 	pm := uint16(10)
@@ -129,9 +128,6 @@ func TestSoilMeasurementIsReadOnlyAndHasNoCommands(t *testing.T) {
 	if got := srv.MatterDescribe().Attributes; len(got) != 2 {
 		t.Errorf("attributes = %v", got)
 	}
-	if srv.MatterDataVersion() != srv.dv.Current() {
-		t.Error("data version is not the tracker's")
-	}
 }
 
 // TestSoilMoistureMaterializes checks the registered kind: a source with
@@ -152,12 +148,11 @@ func TestSoilMoistureMaterializes(t *testing.T) {
 }
 
 // TestSoilMaterializedReadKeepsNoPreviousReading pins the materialiser's
-// half of the contract the server's doc states (R2-C2-store-1453): the
-// materialiser builds a new server per call, so a reading outside the
-// limits reads null through a fresh materialisation, while one kept
-// instance answers the previous reading inside them. Keeping the instance
-// is the endpoint's (endpoint TestSoilLastReadingSurvivesAMaterialisation,
-// decision 526); the server opts in.
+// half of the contract the server's doc states: the materialiser builds a
+// new server per call, so a reading outside the limits reads null through
+// a fresh materialisation, while one kept instance answers the previous
+// reading inside them. Keeping the instance is the endpoint's (endpoint
+// TestSoilLastReadingSurvivesAMaterialisation); the server opts in.
 func TestSoilMaterializedReadKeepsNoPreviousReading(t *testing.T) {
 	t.Parallel()
 	m := builtinMaterializers[contract.MeasurementSoilMoisture]

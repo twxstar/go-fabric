@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/endpoint/server/ProtocolServiceTest.ts
-// at 862ad75f: the node's protocol service as one unit — fabric-filtered
+// at 2fc8945be: the node's protocol service as one unit — fabric-filtered
 // reads and writes, subscribe and notify, the command lists and the
 // FeatureMap a server publishes, invoke, the deprecated EventList, every
 // attribute value encoding, and command payload validation.
@@ -10,12 +10,14 @@
 // matter.js drives a MockServerNode through its interaction helpers; the
 // port speaks over the wire from commissioned fabrictest pairs, a second
 // fabric commissioned by a second controller. The servers matter.js
-// declares as behaviors are generic spec.Servers here (a command handler
-// registered where matter.js overrides a method, the rest left
-// unimplemented); the synthetic TestCluster of the command-validation
+// declares as behaviors are generic specserver servers here (a command
+// handler registered where matter.js overrides a method, the rest left
+// unimplemented), except the FeatureMap case's OnOff server (onoff.New) and
+// the device-kit light of the Identify, EventList and encoding cases; the
+// synthetic TestCluster of the command-validation
 // cases is a definition registered for the test. What has no Go subject
 // is skipped with its reason: the protocol state read with and without a
-// transaction, and the request TLV schema's constraint.
+// transaction.
 package node_test
 
 import (
@@ -46,6 +48,7 @@ import (
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/internal/paritytest"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/tlv"
 )
@@ -62,7 +65,7 @@ const (
 	tagFabricIndex         = 0xFE
 )
 
-// adminEntry is AcesWithoutFabric (ProtocolServiceTest.ts:105-110 at db91886c) for an
+// adminEntry is AcesWithoutFabric (ProtocolServiceTest.ts:105-110 at 2fc8945be) for an
 // Administer CASE entry with no subjects and no targets: the ACL a fabric
 // writes, its fabric index the device's.
 type adminEntry struct{}
@@ -120,7 +123,7 @@ func readWith(t *testing.T, p *fabrictest.Pair, noFabricFilter bool, path im.Con
 }
 
 // The synthetic TestCluster of the command-validation cases
-// (ProtocolServiceTest.ts:693-727 at db91886c): TestRequest (Enable, Value max 10)
+// (ProtocolServiceTest.ts:693-727 at 2fc8945be): TestRequest (Enable, Value max 10)
 // answered by TestResponse, whose Result is mandatory when
 // TestRequest.Enable.
 const testClusterID = 0xFFF1FC01
@@ -148,15 +151,15 @@ var testClusterDef = &spec.Cluster{
 	ID: testClusterID, Name: "TestCluster", Revision: 1,
 	Commands: []spec.Command{
 		{
-			ID: 1, Name: "TestRequest", Direction: spec.Request, Response: "TestResponse", Conformance: spec.Conformance{Text: "M", Op: schema.ConfMandatory},
+			ID: 1, Name: "TestRequest", Direction: spec.Request, Response: "TestResponse", Conformance: schema.Conformance{Text: "M", Op: schema.ConfMandatory},
 			Fields: []spec.Field{
-				{ID: 0, Name: "Enable", Type: spec.Type{Kind: spec.KindBool}, Conformance: spec.Conformance{Text: "M", Op: schema.ConfMandatory}},
-				{ID: 1, Name: "Value", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: spec.Conformance{Text: "M", Op: schema.ConfMandatory}, Constraint: spec.Constraint{Text: "max 10", Max: &spec.Bound{Int: 10}}},
+				{ID: 0, Name: "Enable", Type: spec.Type{Kind: spec.KindBool}, Conformance: schema.Conformance{Text: "M", Op: schema.ConfMandatory}},
+				{ID: 1, Name: "Value", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: schema.Conformance{Text: "M", Op: schema.ConfMandatory}, Constraint: spec.Constraint{Text: "max 10", Max: &spec.Bound{Int: 10}}},
 			},
 			// The decoder clustergen emits for these fields: a Go
 			// definition holds a request field's bound in its decoder
 			// (spec.DecodeUintIn), where matter.js builds it into the
-			// request TLV schema of the model (review II, R2-P5-tassert-09).
+			// request TLV schema of the model.
 			Decode: func(n spec.Node) (any, error) {
 				var req testRequest
 				err := spec.DecodeFields(n, "TestRequest",
@@ -167,15 +170,14 @@ var testClusterDef = &spec.Cluster{
 			},
 		},
 		{
-			ID: 1, Name: "TestResponse", Direction: spec.Response, Conformance: spec.Conformance{Text: "M", Op: schema.ConfMandatory},
+			ID: 1, Name: "TestResponse", Direction: spec.Response, Conformance: schema.Conformance{Text: "M", Op: schema.ConfMandatory},
 			// The response's generated form is testResponse: the response
-			// check judges a payload of the definition's own type only
-			// (decision 339, A3).
+			// check judges a payload of the definition's own type only.
 			Decode: func(spec.Node) (any, error) { return testResponse{}, nil },
 			Fields: []spec.Field{
-				{ID: 0, Name: "Result", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: spec.Conformance{
+				{ID: 0, Name: "Result", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: schema.Conformance{
 					Text: "TestRequest.Enable", Op: schema.ConfDot,
-					Args: []spec.Conformance{{Op: schema.ConfName, Name: "TestRequest"}, {Op: schema.ConfName, Name: "Enable"}},
+					Args: []schema.Conformance{{Op: schema.ConfName, Name: "TestRequest"}, {Op: schema.ConfName, Name: "Enable"}},
 				}},
 			},
 		},
@@ -204,7 +206,7 @@ func testDevice(t *testing.T, handler func(req testRequest) testResponse) (p *fa
 	return p, ep
 }
 
-// testRequestFields is TlvTestRequest (ProtocolServiceTest.ts:693 at db91886c).
+// testRequestFields is TlvTestRequest (ProtocolServiceTest.ts:693 at 2fc8945be).
 type testRequestFields testRequest
 
 func (r testRequestFields) EncodeTLV(enc *tlv.Encoder, tag tlv.Tag) {
@@ -263,7 +265,7 @@ func TestProtocolServiceParityMatterJS(t *testing.T) {
 				Attributes:       []im.ConcreteAttributePath{fabrics, nocs, commissioned},
 				Events:           []im.ConcreteEventPath{client.EventAt(0, psClBasicInfo, psEvLeave)},
 				NoFabricFilter:   true,
-				MinIntervalFloor: &minFloor, MaxIntervalCeiling: &maxCeiling,
+				MinIntervalFloor: client.Interval(minFloor), MaxIntervalCeiling: client.Interval(maxCeiling),
 				Updated: func(_ context.Context, r *interaction.Report) error { reports <- r; return nil },
 			})
 			if err != nil {
@@ -299,7 +301,7 @@ func TestProtocolServiceParityMatterJS(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%v: seen %v", err, seen)
 			}
-			// NOCs carries the "changes omitted" quality, so its path stays silent.
+			// NOCs has the quality C: no report of a change names it.
 			if slices.Contains(seen, psAttrNOCs) {
 				t.Errorf("reported %v; NOCs reported", seen)
 			}
@@ -369,11 +371,11 @@ func TestProtocolServiceParityMatterJS(t *testing.T) {
 			}
 		})
 
-		// describe("invoke") (:317-540 at b25ed960): the request is held to
+		// describe("invoke") (ProtocolServiceTest.ts:317-540 at 2fc8945be): the request is held to
 		// the model before the handler, every error collected
-		// (ProtocolService.ts:671-705 at db91886c).
+		// (ProtocolService.ts:667-698).
 		t.Run("invoke", func(t *testing.T) {
-			// invokeOffWithEffect is :318-350: OnOff with Lighting, its
+			// invokeOffWithEffect is ProtocolServiceTest.ts:318-350: OnOff with Lighting, its
 			// OffWithEffect handler recording the request.
 			invokeOffWithEffect := func(t *testing.T, req onoffdef.OffWithEffectRequest) (*onoffdef.OffWithEffectRequest, error) {
 				t.Helper()
@@ -419,7 +421,8 @@ func TestProtocolServiceParityMatterJS(t *testing.T) {
 			})
 
 			t.Run("refuses an undefined enum value also when an earlier field has an error that only gets a warning", func(t *testing.T) {
-				// UpdateFlags carries a reserved bit, and Action is undefined.
+				// UpdateFlags 0x11 has a bit the bitmap does not define, which
+				// is only logged; Action 3 is none, which refuses the command.
 				var ran atomic.Bool
 				features := ccdef.FeatureHueSaturation | ccdef.FeatureEnhancedHue | ccdef.FeatureColorLoop
 				srv, err := specserver.New(ccdef.Definition, specserver.Selection{Features: uint32(features)}, specserver.Config{
@@ -465,7 +468,7 @@ func TestProtocolServiceParityMatterJS(t *testing.T) {
 			})
 
 			t.Run("with cluster-specific handling of invalid requests", func(t *testing.T) {
-				// invokeOnNode is :426-451, on the device's own servers.
+				// invokeOnNode is ProtocolServiceTest.ts:426-451, on the device's own servers.
 				root := func(t *testing.T) *fabrictest.Pair {
 					t.Helper()
 					return quietSite(t).CommissionedPair(fabrictest.PairOptions{})
@@ -568,33 +571,33 @@ func TestProtocolServiceParityMatterJS(t *testing.T) {
 		})
 
 		t.Run("tags manufacturer-specific attributes in a standard cluster with skipCustomElements", func(t *testing.T) {
-			// ProtocolServiceTest.ts:572-607 at db91886c: an attribute with an MEI prefix
+			// ProtocolServiceTest.ts:572-607 at 2fc8945be: an attribute with an MEI prefix
 			// in a standard-range cluster (0x1234) is skipped by
 			// skipCustomElements and not by skipGlobalAttributes — the
 			// per-attribute branch of im.ApplyWildcardPathFlags (matter.js
-			// ProtocolService.ts:491-493).
+			// ProtocolService.ts:492-494).
 			mei := im.ConcreteAttributePath{Endpoint: 1, Cluster: 0x1234, Attribute: 0xFFF1_0001, HasEndpoint: true, HasCluster: true, HasAttribute: true}
 			standard := mei
 			standard.Attribute = 0
-			wild := func(flags uint32) im.ConcreteAttributePath {
+			wild := func(flags im.WildcardPathFlags) im.ConcreteAttributePath {
 				return im.ConcreteAttributePath{Cluster: 0x1234, HasCluster: true, WildcardPathFlags: flags}
 			}
 			ctx := t.Context()
-			if !im.WildcardPathFlagsSkip(ctx, nil, contract.InternalSubject(), wild(im.WildcardSkipCustomElements), mei) {
+			if !im.WildcardPathFlagsSkip(ctx, paritytest.Dispatcher{}, contract.InternalSubject(), wild(im.WildcardSkipCustomElements), mei) {
 				t.Error("MEI attribute must be flagged skipCustomElements")
 			}
-			if im.WildcardPathFlagsSkip(ctx, nil, contract.InternalSubject(), wild(im.WildcardSkipGlobalAttributes), mei) {
+			if im.WildcardPathFlagsSkip(ctx, paritytest.Dispatcher{}, contract.InternalSubject(), wild(im.WildcardSkipGlobalAttributes), mei) {
 				t.Error("MEI attribute must not be flagged skipGlobalAttributes")
 			}
-			if im.WildcardPathFlagsSkip(ctx, nil, contract.InternalSubject(), wild(im.WildcardSkipCustomElements), standard) {
+			if im.WildcardPathFlagsSkip(ctx, paritytest.Dispatcher{}, contract.InternalSubject(), wild(im.WildcardSkipCustomElements), standard) {
 				t.Error("the standard attribute of the standard-range cluster is not custom")
 			}
 		})
 		t.Run("shares one state reference between local reads without a transaction", func(t *testing.T) {
-			t.Skip("ProtocolServiceTest.ts:609 at db91886c: the protocol state read with or without a transaction has no Go subject: a Go server answers each read from its own state, there is no transaction model")
+			t.Skip("ProtocolServiceTest.ts:609 at 2fc8945be: the protocol state read with or without a transaction has no Go subject: a Go server answers each read from its own state, there is no transaction model")
 		})
 		t.Run("requires a transaction to read cluster state for a remote subject", func(t *testing.T) {
-			t.Skip("ProtocolServiceTest.ts:630 at db91886c: the protocol state read with or without a transaction has no Go subject: a Go server answers each read from its own state, there is no transaction model")
+			t.Skip("ProtocolServiceTest.ts:630 at 2fc8945be: the protocol state read with or without a transaction has no Go subject: a Go server answers each read from its own state, there is no transaction model")
 		})
 
 		t.Run("all attribute TLV schemas can encode their values", func(t *testing.T) {
@@ -631,7 +634,7 @@ func TestProtocolServiceParityMatterJS(t *testing.T) {
 		})
 
 		t.Run("rejects request with constraint violation", func(t *testing.T) {
-			// ProtocolServiceTest.ts:767-800 at db91886c: value 99 against "max 10" is
+			// ProtocolServiceTest.ts:767-800 at 2fc8945be: value 99 against "max 10" is
 			// answered CONSTRAINT_ERROR, not with a command response; the
 			// handler never runs.
 			var ran atomic.Bool

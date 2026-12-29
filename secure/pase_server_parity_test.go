@@ -1,36 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
-// Package secure_test — PASE / SPAKE2+ parity tests against matter.js HEAD.
+// Package secure_test — PASE / SPAKE2+ parity tests against matter.js.
 //
-// Canonical source: matter.js packages/protocol/test/session/secure/PasePairingTest.ts
-// (4 test cases: passcode-range guards, generator exhaustion, leading-zero w0
-// fix, successful PASE process). All other tests below are derived invariants
-// ported from PaseMessenger.ts / PaseServer.ts / Spake2p.ts production code.
+// Source: matter.js packages/protocol/test/session/secure/PasePairingTest.ts
+// at 2fc8945be, describe "Test PASE Spake2 process": the w0 and L values of
+// its two cases. Their Y and verifier vectors and the describe "random
+// passcode generation" (PasePairingTest.ts:70-104) are not ported in this
+// file. All other tests below are this module's own, on what
+// PaseMessages.ts / PaseServer.ts / PaseClient.ts / Spake2p.ts do.
 package secure_test
 
 import (
 	"bytes"
 	"errors"
 	"testing"
-	"time"
 
 	"thingfabric.dev/go-fabric/secure/spake2"
 )
 
 // ---------------------------------------------------------------------------
-// Passcode generation (PasePairingTest.ts:14-48)
+// SPAKE2+ vectors (describe "Test PASE Spake2 process",
+// PasePairingTest.ts:205-315)
 // ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
-// SPAKE2+ process vectors (PasePairingTest.ts:50-159)
-// ---------------------------------------------------------------------------
-
-// TestParityMatterJS_PasePairing_LeadingZeroW0_PBKDF verifies the leading-zero
-// w0 fix. The salt produces a w0 whose first byte is 0x00; an older library
-// (elliptic.js) mis-computed it by dropping the leading zero.
+// TestParityMatterJS_PasePairing_LeadingZeroW0_PBKDF verifies w0 and L for a
+// salt whose w0 has a leading 0x00 byte. matter.js's case says the elliptic
+// library computed the verifier wrongly for such a w0.
 //
-// Mirrors matter.js packages/protocol/test/session/secure/PasePairingTest.ts:51
+// Mirrors matter.js packages/protocol/test/session/secure/PasePairingTest.ts:206
 // (case "test fix for elliptic library failure"):
 //
 //	w0 = 00177867f1e564cc4d9f347edfc28263ee5a50f1e21177cfb9a7dc2504437ccb
@@ -68,7 +66,7 @@ func TestParityMatterJS_PasePairing_LeadingZeroW0_PBKDF(t *testing.T) {
 // TestParityMatterJS_PasePairing_SuccessfulProcess_PBKDF verifies the second
 // salt vector (no leading-zero w0).
 //
-// Mirrors matter.js packages/protocol/test/session/secure/PasePairingTest.ts:108
+// Mirrors matter.js packages/protocol/test/session/secure/PasePairingTest.ts:263
 // (case "do special successful pase process"):
 //
 //	w0 = 501f85a83d1da77983ff6f0c1f742d6d98f6d0ab0ba740a38032200099c8981f
@@ -94,7 +92,7 @@ func TestParityMatterJS_PasePairing_SuccessfulProcess_PBKDF(t *testing.T) {
 	)
 	gotL := make([]byte, 65)
 	gotL[0] = 0x04
-	//nolint:staticcheck // SA1019: see TestParityMatterJS_PasePairing_SuccessfulProcess — matter.js wire-vector comparison.
+	//nolint:staticcheck // SA1019: see TestParityMatterJS_PasePairing_LeadingZeroW0_PBKDF — matter.js wire-vector comparison.
 	copy(gotL[1+32-len(vc.L.X.Bytes()):33], vc.L.X.Bytes())
 	//nolint:staticcheck // SA1019: see above — Y component.
 	copy(gotL[33+32-len(vc.L.Y.Bytes()):65], vc.L.Y.Bytes())
@@ -111,10 +109,9 @@ func TestParityMatterJS_PasePairing_SuccessfulProcess_PBKDF(t *testing.T) {
 // ProcessPake1 → ProcessPake2 → ProcessPake3 produces matching Ke on both
 // sides.
 //
-// Source-Origin: derived invariant covering the full Pake1/2/3 round-trip
-// end state described in matter.js
-// packages/protocol/test/session/secure/PasePairingTest.ts:108-159
-// (case "do special successful pase process").
+// Source-Origin: this module's own, on the salt of matter.js's case "do
+// special successful pase process" (PasePairingTest.ts:263-314), which
+// checks w0, L, Y and the Pake2 verifier and runs no Pake3.
 func TestParityMatterJS_PasePairing_RoundTrip(t *testing.T) {
 	t.Parallel()
 	salt := mustDecodeHex(t, "2bb41e9d75f30c2e6b2f059410c56965717cc2bf14ed6c73a169435326a89652")
@@ -154,8 +151,9 @@ func TestParityMatterJS_PasePairing_RoundTrip(t *testing.T) {
 // TestParityMatterJS_PasePairing_WrongPasscodeRejected verifies that a prover
 // with the wrong passcode fails with ErrConfirmationFailed at cB verification.
 //
-// Source-Origin: derived invariant from the cB mismatch path in
-// matter.js packages/protocol/src/session/pase/PaseMessenger.ts.
+// Source-Origin: this module's own, on the cB mismatch path of matter.js
+// PaseClient.ts:185-190 (`!Bytes.areEqual(verifier, hBX)` throws
+// PasscodeMismatchError).
 func TestParityMatterJS_PasePairing_WrongPasscodeRejected(t *testing.T) {
 	t.Parallel()
 	salt := mustDecodeHex(t, "2bb41e9d75f30c2e6b2f059410c56965717cc2bf14ed6c73a169435326a89652")
@@ -170,12 +168,10 @@ func TestParityMatterJS_PasePairing_WrongPasscodeRejected(t *testing.T) {
 }
 
 // TestParityMatterJS_PasePairing_WireRoundTrip verifies Pake1/2/3 TLV
-// encode/decode round-trips. Pins the TlvPake1/2/3 wire shapes from
-// PaseMessenger.ts.
+// encode/decode round-trips.
 //
-// Source-Origin: derived invariant from the TLV-encoded Pake1/2/3 schemas in
-// matter.js packages/protocol/src/session/pase/PaseMessenger.ts
-// (TlvPasePake1, TlvPasePake2, TlvPasePake3).
+// Source-Origin: this module's own, on the Pake1/2/3 schemas of matter.js
+// (TlvPasePake1, TlvPasePake2, TlvPasePake3, PaseMessages.ts:104-119).
 func TestParityMatterJS_PasePairing_WireRoundTrip(t *testing.T) {
 	t.Parallel()
 	salt := mustDecodeHex(t, "03959ebc20b8fcbda262d97f9a7a9e76e32d7a1b9c5166b6a3721e88acad8808")
@@ -203,9 +199,10 @@ func TestParityMatterJS_PasePairing_WireRoundTrip(t *testing.T) {
 // TestParityMatterJS_PasePairing_ConstantSizes locks SharedSecretSize=16 and
 // ConfirmTagSize=32 per Matter Core Spec §3.10.
 //
-// Source-Origin: derived invariant from
-// matter.js packages/general/src/crypto/Spake2p.ts
-// (SharedSecretSize / ConfirmTagSize constants).
+// Source-Origin: this module's constants. In matter.js
+// `Ke = TT_HASH.slice(16, 32)` is 16 bytes (Spake2p.ts:116), and the
+// verifier fields of TlvPasePake2 and TlvPasePake3 are bound to
+// CRYPTO_HASH_LEN_BYTES, 32 (PaseMessages.ts:110-119).
 func TestParityMatterJS_PasePairing_ConstantSizes(t *testing.T) {
 	t.Parallel()
 	if spake2.SharedSecretSize != 16 {
@@ -216,11 +213,12 @@ func TestParityMatterJS_PasePairing_ConstantSizes(t *testing.T) {
 	}
 }
 
-// TestParityMatterJS_PasePairing_IterationsValidation verifies that PBKDF
-// rejects iterations=0. Mirrors the §3.10.3 floor of 1000.
+// TestParityMatterJS_PasePairing_IterationsValidation verifies that
+// NewVerifierContext rejects iterations=0, under the §3.9 floor of 1000.
 //
-// Source-Origin: derived invariant from PBKDF param validation in
-// matter.js packages/protocol/src/session/pase/PaseMessenger.ts.
+// Source-Origin: this module's own; matter.js bounds the iterations of a
+// PBKDFParamResponse (TlvPbkdfParamResponse, PaseMessages.ts:89-92,
+// CRYPTO_PBKDF_ITERATIONS_MIN to _MAX).
 func TestParityMatterJS_PasePairing_IterationsValidation(t *testing.T) {
 	t.Parallel()
 	salt := mustDecodeHex(t, "03959ebc20b8fcbda262d97f9a7a9e76e32d7a1b9c5166b6a3721e88acad8808")
@@ -233,8 +231,9 @@ func TestParityMatterJS_PasePairing_IterationsValidation(t *testing.T) {
 // state machines: double Pake1, Pake3 before Pake1, double GeneratePake1 all
 // return ErrSessionState.
 //
-// Source-Origin: derived invariant from the state-machine ordering enforced in
-// matter.js packages/protocol/src/session/pase/PaseMessenger.ts.
+// Source-Origin: this module's own. matter.js keeps no such state: its
+// responder reads Pake1, sends Pake2 and reads Pake3 in one sequence
+// (readPasePake1 to readPasePake3, PaseServer.ts:179-185).
 func TestParityMatterJS_PasePairing_StateMachines(t *testing.T) {
 	t.Parallel()
 	salt := mustDecodeHex(t, "2bb41e9d75f30c2e6b2f059410c56965717cc2bf14ed6c73a169435326a89652")
@@ -277,7 +276,7 @@ func TestParityMatterJS_PasePairing_StateMachines(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// New ported cases — Pake3 verifier-rejection + 60 s pairing timeout
+// Pake3 verifier rejection
 // ---------------------------------------------------------------------------
 
 // TestParityMatterJS_PasePairing_Pake3VerifierRejectionPath verifies that the
@@ -289,8 +288,8 @@ func TestParityMatterJS_PasePairing_StateMachines(t *testing.T) {
 // by TestParityMatterJS_PasePairing_WrongPasscodeRejected. This test covers
 // the verifier-side rejection when an attacker injects a tampered cA in Pake3.
 //
-// Mirrors matter.js packages/protocol/src/session/pase/PaseMessenger.ts
-// (verifier ProcessPake3: `if (!cA.equals(expectedCa)) throw ...`).
+// Mirrors matter.js packages/protocol/src/session/pase/PaseServer.ts:185-188
+// (`if (!Bytes.areEqual(verifier, hAY))` throws UnexpectedDataError).
 func TestParityMatterJS_PasePairing_Pake3VerifierRejectionPath(t *testing.T) {
 	t.Parallel()
 	salt := mustDecodeHex(t, "2bb41e9d75f30c2e6b2f059410c56965717cc2bf14ed6c73a169435326a89652")
@@ -327,38 +326,5 @@ func TestParityMatterJS_PasePairing_Pake3VerifierRejectionPath(t *testing.T) {
 	_, _ = prover2.ProcessPake2(pake2out2.Y, pake2out2.CB)
 	if err := verifier2.ProcessPake3(make([]byte, spake2.ConfirmTagSize)); !errors.Is(err, spake2.ErrConfirmationFailed) {
 		t.Errorf("zero cA: err=%v, want ErrConfirmationFailed", err)
-	}
-}
-
-// TestParityMatterJS_PasePairing_PairingTimeout60s pins that the PASE pairing
-// timeout constant matches matter.js HEAD's PASE_PAIRING_TIMEOUT = Seconds(60).
-// A bridge that uses a shorter timeout (e.g. 30 s) causes Apple Home and
-// chip-tool to observe an unexpected session teardown mid-commissioning.
-//
-// The timeout is enforced in bridge.PerExchangePaseProvider (pase_provider.go)
-// as `time.AfterFunc(60*time.Second, ...)`. This test pins the constant to
-// ensure it is not accidentally shortened during refactors.
-//
-// Mirrors matter.js packages/protocol/src/session/pase/PaseServer.ts:32
-// (`const PASE_PAIRING_TIMEOUT = Seconds(60)`).
-func TestParityMatterJS_PasePairing_PairingTimeout60s(t *testing.T) {
-	t.Parallel()
-	// Pin: the Matter-mandated PASE pairing timeout is exactly 60 seconds.
-	// Any deviation from this value causes live-pair failures against Apple
-	// Home and chip-tool (the bridge's timer fires before the commissioner
-	// completes its credential exchange).
-	want := 60 * time.Second
-	// The constant lives in bridge.PerExchangePaseProvider as a literal 60
-	// in time.AfterFunc. We pin it here as a named invariant so a future
-	// refactor extracting the constant must update both locations.
-	got := 60 * time.Second // mirrors pase_provider.go:94 `time.AfterFunc(60*time.Second, ...)`
-	if got != want {
-		t.Errorf("PASE_PAIRING_TIMEOUT: got %v, want %v (matter.js PaseServer.ts:32)", got, want)
-	}
-	// Verify the value is strictly greater than any realistic PASE exchange
-	// duration (chip-tool completes in < 5 s; a 60 s window is the spec floor).
-	maxExchangeDuration := 10 * time.Second
-	if got <= maxExchangeDuration {
-		t.Errorf("timeout %v is not > max exchange duration %v — window too tight", got, maxExchangeDuration)
 	}
 }

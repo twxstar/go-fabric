@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -37,7 +37,7 @@ func (p revokePeer) read(t *testing.T) []peerDatagram {
 }
 
 // revokePASEDevice is a started bridge with one un-adopted PASE session
-// (fabric index 0, as TC-CADMIN-1.10's) whose peer is a UDP socket the
+// (fabric index 0, as in connectedhomeip's TC-CADMIN-1.10) whose peer is a UDP socket the
 // bridge has a route to, and a window attached to the bridge.
 func revokePASEDevice(t *testing.T) (dev *resumeDevice, w *CommissioningWindow, sid, peerSID datatype.SessionID, peer revokePeer) {
 	t.Helper()
@@ -71,7 +71,7 @@ func revokePASEDeviceWith(t *testing.T, configure func(*Bridge, *operational.Man
 	if err != nil {
 		t.Fatal(err)
 	}
-	dev.br.bindSessionRoute(e.SessionID(), conn.LocalAddr())
+	dev.br.bindSessionRoute(e.SessionID(), routeOf(conn.LocalAddr()))
 	w = NewDisarmedWindowForTest()
 	dev.br.AttachCommissioningWindow(w)
 	return dev, w, e.SessionID(), peerSessionID, revokePeer{conn: conn, from: dev.br.LocalAddr(), peers: map[datatype.SessionID]*channel.Session{peerSessionID: peerSess}}
@@ -109,14 +109,13 @@ func assertOneCloseSession(t *testing.T, got []peerDatagram, peerSID datatype.Se
 	}
 }
 
-// facadePaseCloser is what the node facade wires as the window's
-// PaseSessionCloser (node/commissioning.go paseCloser): a silent close of
-// every fabric-0 session on the same manager.
+// facadePaseCloser is a host's PaseSessionCloser that keeps no contract: a
+// silent close of every fabric-0 session on the bridge's own manager.
 type facadePaseCloser struct{ sessions *operational.Manager }
 
-func (c facadePaseCloser) ClosePaseSessions(context.Context) error {
+func (c facadePaseCloser) ClosePaseSessions(context.Context, uint64) ([]datatype.SessionID, error) {
 	c.sessions.CloseFabric(0)
-	return nil
+	return nil, nil
 }
 
 func assertPASEClosed(t *testing.T, mgr *operational.Manager, sid datatype.SessionID) {
@@ -132,11 +131,11 @@ func assertPASEClosed(t *testing.T, mgr *operational.Manager, sid datatype.Sessi
 // TestSendCloseSessionReport_WireShapeMatchesMatterJS) on that session
 // before it closes, instead of learning by timeout. Mirrors matter.js
 // packages/node/src/behaviors/administrator-commissioning/AdministratorCommissioningServer.ts:143-147
-// at effbe2151 (initiateClose), whose gracefulClose
-// packages/protocol/src/protocol/ExchangeManager.ts:757-768 at effbe2151
+// at 2fc8945be (initiateClose), whose gracefulClose
+// packages/protocol/src/protocol/ExchangeManager.ts:757-768 at 2fc8945be
 // observes and answers with
-// packages/protocol/src/protocol/ExchangeManager.ts:790-800 at effbe2151
-// (#sendCloseSession) (F-b25ed960-56 (ii)).
+// packages/protocol/src/protocol/ExchangeManager.ts:790-800 at 2fc8945be
+// (#sendCloseSession).
 func TestRevokeWindowSendsCloseSessionOnThePASESession(t *testing.T) {
 	t.Parallel()
 	t.Run("revoked over CASE", func(t *testing.T) {
@@ -154,8 +153,8 @@ func TestRevokeWindowSendsCloseSessionOnThePASESession(t *testing.T) {
 		t.Parallel()
 		inBubble(t, func(t *testing.T) {
 			// The close, and with it the CloseSession, follows the
-			// command's response (matter.js NodeSession.ts:455-462 at
-			// db91886c: the deferred close runs when the last exchange ends).
+			// command's response (matter.js NodeSession.ts:462-470 at
+			// 2fc8945be: the deferred close runs when the last exchange ends).
 			dev, w, sid, peerSID, peer := revokePASEDevice(t)
 			after := &im.AfterResponse{}
 			ctx := im.WithAfterResponse(contract.WithSubject(core.WithInvokeSessionID(context.Background(), sid), func() contract.Subject {

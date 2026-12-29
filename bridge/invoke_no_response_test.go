@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -41,8 +41,7 @@ func (wildcardNoResponseInvoker) InvokeAuthorized(_ context.Context, subject con
 	return out
 }
 
-// TestInvokeAnsweredWithNothingSendsNoResponse (review II,
-// R2-P6-fsm-1001, F-db021da0-10; decision 182): an InvokeRequest whose
+// TestInvokeAnsweredWithNothingSendsNoResponse: an InvokeRequest whose
 // every concrete command a handler answers with im.NoResponse gets no
 // InvokeResponse; a wildcard-endpoint command is always answered, every
 // target that returned im.NoResponse left out — an empty InvokeResponse
@@ -65,7 +64,7 @@ func TestInvokeAnsweredWithNothingSendsNoResponse(t *testing.T) {
 				req := im.InvokeRequest{Invokes: []im.CommandInvocation{{Path: path}}}
 				proto := message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeInvokeRequest, ExchangeID: 0x31, Initiator: true}
 				attachPASETestPeer(t, b)
-				if err := b.dispatchInvokeRequest(context.Background(), peerAddr, &message.Header{SessionID: paseTestSessionID, MessageCounter: 7, HasSourceNodeID: true, SourceNodeID: 0x1234}, proto, wildcardNoResponseInvoker{}, req); err != nil {
+				if err := b.dispatchInvokeRequest(context.Background(), inbound{src: peerAddr, hdr: &message.Header{SessionID: paseTestSessionID, MessageCounter: 7, HasSourceNodeID: true, SourceNodeID: 0x1234}, proto: proto}, wildcardNoResponseInvoker{}, req); err != nil {
 					t.Fatal(err)
 				}
 				buf := make([]byte, 1500)

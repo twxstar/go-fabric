@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -20,8 +20,8 @@ import (
 // GroupKeyMap before the key set it names. matter.js accepts that write —
 // GroupKeyManagementServer.ts #validateGroupKeyMap leaves the key-set check
 // commented out because certification tests write the map first — and the
-// entry authenticates nothing until the set arrives. Against the real store
-// the write used to fail with Failure on a foreign key.
+// entry authenticates nothing until the set arrives. The test writes
+// through the real store.
 func TestGroupKeyMapBeforeKeySetOverTheWire(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -76,7 +76,7 @@ func TestGroupKeyMapBeforeKeySetOverTheWire(t *testing.T) {
 		}
 
 		// KeySetRemove takes the entries naming the set with it
-		// (core§11.2.7.4.1; matter.js keySetRemove filters groupKeyMap).
+		// (core§11.2.7.4; matter.js keySetRemove filters groupKeyMap).
 		if _, _, status, _ := invokeResult(t, gh.invoke(0, gkmCluster, gkmCmdKeySetRemove, putUint16Field(keySetID))); status != 0 {
 			t.Fatalf("KeySetRemove: %v", status)
 		}

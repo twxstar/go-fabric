@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package dcl
 
@@ -234,11 +234,37 @@ func newFakeDCL(t *testing.T) *fakeDCL {
 	return f
 }
 
+// newMemoryDCL is newFakeDCL without a socket, for a synctest bubble: a request
+// is answered in the goroutine that makes it.
+func newMemoryDCL(t *testing.T) *fakeDCL {
+	t.Helper()
+	return &fakeDCL{t: t, hits: map[string]int{}, routes: map[string]func(http.ResponseWriter, *http.Request){}, failPath: map[string]int{}}
+}
+
+// RoundTrip implements http.RoundTripper for newMemoryDCL. A request whose
+// context ended has no answer.
+func (f *fakeDCL) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	f.serve(w, r)
+	if err := r.Context().Err(); err != nil {
+		return nil, err
+	}
+	return w.Result(), nil
+}
+
 func (f *fakeDCL) client() *dcl.Client {
+	if f.srv == nil {
+		return &dcl.Client{BaseURL: f.url(""), HTTPClient: &http.Client{Transport: f}}
+	}
 	return &dcl.Client{BaseURL: f.srv.URL, HTTPClient: f.srv.Client()}
 }
 
-func (f *fakeDCL) url(path string) string { return f.srv.URL + path }
+func (f *fakeDCL) url(path string) string {
+	if f.srv == nil {
+		return "https://ledger.test" + path
+	}
+	return f.srv.URL + path
+}
 
 func (f *fakeDCL) hit(path string) int {
 	f.mu.Lock()
@@ -382,11 +408,19 @@ func (c *manualClock) advance(d time.Duration) { c.Advance(d) }
 // pending is the number of armed timers.
 func (c *manualClock) pending() int { return c.Pending() }
 
-// logRecorder keeps the error attributes of the records it receives.
+// logLine is one record: its level, its name and its message attribute.
+type logLine struct {
+	level slog.Level
+	name  string
+	text  string
+}
+
+// logRecorder keeps the lines it receives and their error attributes.
 type logRecorder struct {
-	mu   sync.Mutex
-	errs []string
-	msgs []string
+	mu    sync.Mutex
+	errs  []string
+	msgs  []string
+	lines []logLine
 }
 
 func (l *logRecorder) Enabled(context.Context, slog.Level) bool { return true }
@@ -394,8 +428,15 @@ func (l *logRecorder) Enabled(context.Context, slog.Level) bool { return true }
 func (l *logRecorder) Handle(_ context.Context, r slog.Record) error {
 	l.mu.Lock()
 	l.msgs = append(l.msgs, r.Message)
+	i := len(l.lines)
+	l.lines = append(l.lines, logLine{level: r.Level, name: r.Message})
 	l.mu.Unlock()
 	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == "message" {
+			l.mu.Lock()
+			l.lines[i].text = a.Value.String()
+			l.mu.Unlock()
+		}
 		if a.Key == "err" {
 			l.mu.Lock()
 			l.errs = append(l.errs, r.Message+": "+a.Value.String())
@@ -428,6 +469,19 @@ func (l *logRecorder) hasMessage(msg string) bool {
 	return slices.Contains(l.msgs, msg)
 }
 
+// named are the lines of the name name, in order.
+func (l *logRecorder) named(name string) []logLine {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []logLine
+	for _, line := range l.lines {
+		if line.name == name {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
 func (l *logRecorder) all() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -442,13 +496,13 @@ type testPKI struct {
 func newTestPKI(t *testing.T) testPKI {
 	t.Helper()
 	paa := mint(t, certSpec{cn: "Test PAA", vid: new(datatype.VendorID(0xFFF1)), ca: true, noAKID: true}, nil)
-	pai := mint(t, certSpec{cn: "Test PAI", vid: new(datatype.VendorID(0xFFF1)), pid: u16(0x8000), ca: true, serial: 0x2002}, &paa)
+	pai := mint(t, certSpec{cn: "Test PAI", vid: new(datatype.VendorID(0xFFF1)), pid: u16(0x8000), ca: true, pathLen0: true, serial: 0x2002}, &paa)
 	dac := mint(t, certSpec{cn: "Test DAC", vid: new(datatype.VendorID(0xFFF1)), pid: u16(0x8000), usage: x509.KeyUsageDigitalSignature, serial: 0xC0FFEE}, &pai)
 	return testPKI{paa: paa, pai: pai, dac: dac}
 }
 
 // csaKey001 is the CSA "Certification Declaration Signing Key 001" of the
-// embedded snapshot data, a certificate the CSA CD root issued.
+// embedded snapshot data, one of those the CSA CD root signed.
 func csaKey001(t *testing.T) testCert {
 	t.Helper()
 	der, err := os.ReadFile(filepath.Join("snapshot", "data", "cd-signers", "FE343F959947763B61EE4539131338494FE67D8E.der"))
@@ -465,10 +519,10 @@ func csaKey001(t *testing.T) testCert {
 // futureSKID names the stand-in for a future CSA CD signing key.
 const futureSKID = "C0FFEE00C0FFEE00C0FFEE00C0FFEE00C0FFEE00"
 
-// csaFutureSigner is CSA signing key 001 with another subject key
-// identifier, a stand-in for a CSA key that is not built in
-// (DclCertificateServiceTest.ts:1758-1777 at effbe2151); the CSA root
-// cannot sign it here, so standInCSA accepts exactly its DER.
+// csaFutureSigner is a CD signer this build does not know
+// (DclCertificateServiceTest.ts:1744-1763 at 2fc8945be). It is made from
+// signing key 001 by changing the subject key identifier, which breaks the
+// root's signature; standInCSA lets exactly this DER pass.
 func csaFutureSigner(t *testing.T) testCert {
 	t.Helper()
 	k := csaKey001(t)
@@ -481,12 +535,12 @@ func csaFutureSigner(t *testing.T) testCert {
 	return testCert{der: der, cert: c}
 }
 
-// standInCSA lets the store take signer as CSA-issued, as the matter.js
+// standInCSA is a check that takes signer as CSA-issued, as the matter.js
 // test's crypto accepts the root's signature over its TBSCertificate; every
 // other certificate is checked as attestation.VerifyCDSignerCertificate
 // checks it.
-func standInCSA(s *CertificateStore, signer testCert) {
-	s.verifyCDSigner = func(der, skid []byte) (*ecdsa.PublicKey, error) {
+func standInCSA(signer testCert) cdSignerCheck {
+	return func(der, skid []byte) (*ecdsa.PublicKey, error) {
 		if bytes.Equal(der, signer.der) && bytes.Equal(skid, signer.cert.SubjectKeyId) {
 			return attestation.P256Key(signer.cert)
 		}
@@ -496,7 +550,7 @@ func standInCSA(s *CertificateStore, signer testCert) {
 
 // guardedClient is a ledger client whose ledger-named downloads go through
 // a destination guard built from cfg (dclseam.Client.SetTestGuard): the guard is
-// dcl's, reached through the seam (review II, decision 577).
+// dcl's, reached through the seam.
 func guardedClient(t *testing.T, cfg dclguard.GuardConfig) *dcl.Client {
 	t.Helper()
 	c := &dcl.Client{}

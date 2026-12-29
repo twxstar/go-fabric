@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
 // The commissioning window's limit of failed commissioning attempts, ported
 // by meaning from matter.js
-// packages/node/test/node/CommissioningAttemptLimitTest.ts at effbe2151
+// packages/node/test/node/CommissioningAttemptLimitTest.ts at 2fc8945be
 // (describe "Commissioning attempt limit", :52) and the case
 // AdministratorCommissioningServerTest.ts:523-536 of the same pin. A failed
 // attempt is a PASE pairing that failed before its session was established
 // or a fail-safe that ends without commissioning while the window it was
 // armed in is still open (matter.js
-// packages/protocol/src/protocol/DeviceCommissioner.ts:156-199 at effbe2151).
+// packages/protocol/src/protocol/DeviceCommissioner.ts:156-199 at 2fc8945be).
 //
 // The matter.js cases commission over a MockSite; here the root's
 // GeneralCommissioning, the commissioning window and the bridge are wired as
@@ -128,14 +128,14 @@ func (r *attemptRig) openEnhanced(t *testing.T) {
 }
 
 // TestCommissioningAttemptLimitParity ports CommissioningAttemptLimitTest.ts
-// at effbe2151. The node's own window reads WindowNotOpen on the
+// at 2fc8945be. The node's own window reads WindowNotOpen on the
 // AdministratorCommissioning cluster here (matter.js keeps the cluster's
 // status for administrator windows); matter.js's BasicWindowOpen of
 // DeviceCommissioner.windowStatus is the window's IsOpen.
 func TestCommissioningAttemptLimitParity(t *testing.T) {
 	t.Parallel()
 
-	// :82 — DeviceCommissioner.ts:191-198 (the cap closes the window).
+	// CommissioningAttemptLimitTest.ts:82 — DeviceCommissioner.ts:191-198 (the cap closes the window).
 	t.Run("closes the commissioning window after 20 abandoned commissioning attempts", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
@@ -164,7 +164,7 @@ func TestCommissioningAttemptLimitParity(t *testing.T) {
 		})
 	})
 
-	// :95 — DeviceCommissioner.ts:289-299 (every open is a new window with
+	// CommissioningAttemptLimitTest.ts:95 — DeviceCommissioner.ts:289-299 (every open is a new window with
 	// failedAttempts 0, the restart of the node's own window included).
 	t.Run("starts counting again in a window the node opens anew", func(t *testing.T) {
 		t.Parallel()
@@ -185,13 +185,13 @@ func TestCommissioningAttemptLimitParity(t *testing.T) {
 		})
 	})
 
-	// :119 — PaseServer.ts:39-44, :116-118: a pairing that established its
+	// CommissioningAttemptLimitTest.ts:119 — PaseServer.ts:39-44, :118-120: a pairing that established its
 	// session does not emit pairingFailed; its fail-safe decides the
 	// attempt. Ported as its outcome only: no pairing runs here, the
 	// session's own 60 s arm (GeneralCommissioningServer.ts:57-67) is made
 	// directly and runs out, and one attempt is counted. That the pairing
 	// itself counts no PASE failure is not driven through a pairing (the
-	// claim slot is released at Pake3 success, securechannel.go handlePase,
+	// claim slot is released at Pake3 success, securechannel.go dispatchPase,
 	// so a late failure of that handshake is not counted); the metric
 	// assertion below only holds that the fail-safe's end does not move
 	// MetricPASEFailures.
@@ -216,7 +216,7 @@ func TestCommissioningAttemptLimitParity(t *testing.T) {
 		})
 	})
 
-	// :142 — FailsafeContext.ts:152/:159: the window closes on
+	// CommissioningAttemptLimitTest.ts:142 — FailsafeContext.ts:152/:159: the window closes on
 	// commissioned before the context closes, so its end is not counted.
 	t.Run("does not count a successful commissioning as a failed attempt", func(t *testing.T) {
 		t.Parallel()
@@ -243,7 +243,7 @@ func TestCommissioningAttemptLimitParity(t *testing.T) {
 		})
 	})
 
-	// :153 — matter.js emits pairingFailed by hand on the window's
+	// CommissioningAttemptLimitTest.ts:153 — matter.js emits pairingFailed by hand on the window's
 	// PaseServer; the PASE entry of the counter is the Go equivalent.
 	t.Run("closes an enhanced commissioning window after 20 failed PASE pairings", func(t *testing.T) {
 		t.Parallel()
@@ -269,8 +269,7 @@ func TestCommissioningAttemptLimitParity(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			r := newAttemptRig(t, newUnstartedBridge(t))
-			// A standing acceptor answers PASE with no window open (owner
-			// decision O-5).
+			// A standing acceptor answers PASE with no window open.
 			if code := r.arm(paseCtx(), t, 60); code != gencommdef.CommissioningErrorOk {
 				t.Fatalf("ArmFailSafe(60) over PASE = %d", code)
 			}
@@ -336,7 +335,7 @@ func TestCommissioningAttemptLimitParity(t *testing.T) {
 				r.abandon(t)
 			}
 			if !r.b.paseLockedOut() {
-				t.Fatal("PASE not locked out after the twentieth failed attempt (owner decision O-4)")
+				t.Fatal("PASE not locked out after the twentieth failed attempt")
 			}
 		})
 	})
@@ -350,7 +349,7 @@ func TestCommissioningAttemptLimitParity(t *testing.T) {
 				t.Fatalf("ArmFailSafe(60) = %d", code)
 			}
 			// node.Node's stop: the server closes, then the fail-safe
-			// expires (DeviceCommissioner.ts:361-374 closes the window first).
+			// expires (DeviceCommissioner.ts:361-375 closes the window first).
 			if err := r.fs.Close(context.Background()); err != nil {
 				t.Fatal(err)
 			}
@@ -365,9 +364,10 @@ func TestCommissioningAttemptLimitParity(t *testing.T) {
 	})
 }
 
-// TestCommissioningAttemptLimitPASEFailureParity ports :108 over the
-// production router: a PBKDFParamRequest the acceptor rejects is one failed
-// attempt, and the window stays open.
+// TestCommissioningAttemptLimitPASEFailureParity ports
+// CommissioningAttemptLimitTest.ts:108 over the production router: a
+// PBKDFParamRequest the acceptor rejects is one failed attempt, and the window
+// stays open.
 func TestCommissioningAttemptLimitPASEFailureParity(t *testing.T) {
 	t.Parallel()
 	t.Run("counts a failed PASE pairing as a failed commissioning attempt", func(t *testing.T) {
@@ -375,11 +375,11 @@ func TestCommissioningAttemptLimitPASEFailureParity(t *testing.T) {
 		inBubble(t, func(t *testing.T) {
 			r := newAttemptRig(t, newStartedBridge(t))
 			r.openOwn(t)
-			a := NewPaseAdapterWithFactory(newVerifierFactory(t, nil))
-			a.SetPBKDFParams(failureCountTestIterations, failureCountTestSalt(), 1)
+			a := NewPaseAdapter(PaseConfig{Verifier: newVerifierFactory(t, nil)})
+			a.setPBKDFParams(failureCountTestIterations, failureCountTestSalt(), 1)
 			r.b.attachSharedPaseHandler(a)
 			reqBytes := buildTestPBKDFParamRequestPasscodeID(t, bytes.Repeat([]byte{0x22}, spake2.PBKDFRandomSize), 5)
-			_ = r.b.dispatchSecureChannel(loopbackSrc(), scHdr(), scProto(mrp.SCOpcodePBKDFParamRequest, 7, false, 0), reqBytes)
+			_ = r.b.dispatchSecureChannel(inbound{src: loopbackSrc(), hdr: scHdr(), proto: scProto(mrp.SCOpcodePBKDFParamRequest, 7, false, 0)}, reqBytes)
 			if got := r.attempts(); got != 1 {
 				t.Fatalf("failed attempts = %d, want 1", got)
 			}
@@ -394,7 +394,7 @@ func TestCommissioningAttemptLimitPASEFailureParity(t *testing.T) {
 }
 
 // TestAdministratorCommissioningAttemptLimitParity ports
-// AdministratorCommissioningServerTest.ts:523-536 at effbe2151
+// AdministratorCommissioningServerTest.ts:523-536 at 2fc8945be
 // (AdministratorCommissioningServer.ts:137-158: the window's state is read
 // before the revoke closes the PASE session and the fail-safe).
 func TestAdministratorCommissioningAttemptLimitParity(t *testing.T) {
@@ -426,7 +426,7 @@ func TestAdministratorCommissioningAttemptLimitParity(t *testing.T) {
 				t.Fatalf("the twentieth attempt was not counted (attempts %d, no lockout)", got)
 			}
 			if !r.b.paseLockedOut() {
-				t.Fatal("the revoke's twentieth attempt did not engage the lockout (owner decision O-4)")
+				t.Fatal("the revoke's twentieth attempt did not engage the lockout")
 			}
 		})
 	})

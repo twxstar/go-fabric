@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package clocktest_test
 
@@ -16,7 +16,7 @@ var stepStart = time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
 
 // StepWall moves Now alone: the monotonic reading and the armed timers
 // stay (MockTime.stepWallClock, packages/testing/src/mocks/time.ts:472-478
-// at effbe2151).
+// at 2fc8945be).
 func TestStepWallMovesNowAndNotTheMonotonicReading(t *testing.T) {
 	t.Parallel()
 	f := clocktest.New(stepStart)

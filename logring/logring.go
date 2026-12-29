@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package logring keeps the newest log records of a process in memory so a
 // host can show them, for example in a diagnostics page of its own UI.
@@ -228,7 +228,7 @@ func flatten(dst []slog.Attr, prefix string, a slog.Attr) []slog.Attr {
 func (c *core) append(ctx context.Context, rec Record) {
 	// The record is delivered later, on the observer's goroutine: its
 	// context keeps the logging call's host values, not the module's
-	// request values nor its cancellation (concept v15 §D, A15).
+	// request values nor its cancellation.
 	ctx = hostcall.Enter(ctx)
 	c.mu.Lock()
 	defer c.mu.Unlock()

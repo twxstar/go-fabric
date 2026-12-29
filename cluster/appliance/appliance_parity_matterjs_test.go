@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package appliance_test
 
@@ -59,8 +59,9 @@ func TestParityMatterJS_ApplianceServers(t *testing.T) {
 }
 
 // TestParityMatterJS_ApplianceSnapshot pins the snapshot facts the servers
-// rest on: the constraints chip's rules sit beside, the command fields and
-// their defaults, and the device types that carry each cluster.
+// rest on: the constraints chip's rules sit beside, the conformance and
+// response of the two microwave commands, the default of the CookTime
+// field, and the device types that carry each cluster.
 func TestParityMatterJS_ApplianceSnapshot(t *testing.T) {
 	t.Parallel()
 	js := paritytest.ClusterSnapshot(t, mwo.ClusterID)
@@ -111,7 +112,7 @@ func TestParityMatterJS_ApplianceSnapshot(t *testing.T) {
 	}
 	// The snapshot's CookTime field default agrees with chip's.
 	for _, f := range mwo.Definition.Command(mwo.CmdSetCookingParameters, spec.Request).Fields {
-		if f.Name == "CookTime" && f.Default != float64(appliance.DefaultCookTime) {
+		if f.Name == "CookTime" && f.Default != spec.NumberDefault(appliance.DefaultCookTime) {
 			t.Errorf("CookTime default %v", f.Default)
 		}
 	}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package colorcontrol_test
 
@@ -11,7 +11,7 @@ import (
 )
 
 // TestSaturationScalers holds the saturation scalers to matter.js
-// ColorControlServer.ts:198-200 (getter: saturation / 254) and :205-211
+// ColorControlServer.ts:247-249 (getter: saturation / 254) and :254-260
 // (setter: Math.round(v * 254) cropped to 0..0xFE), with percent / 100 as
 // the setter's input.
 func TestSaturationScalers(t *testing.T) {
@@ -41,7 +41,7 @@ func TestSaturationScalers(t *testing.T) {
 
 // TestCropMireds holds CropMireds to matter.js ColorControlServer.ts
 // :1930-1936 #cropColorTemperature, whose bounds fall back to 0 and 0xFEFF
-// when the physical ones are 0 (:288-302 at effbe2151).
+// when the physical ones are 0 (:288-302 at 2fc8945be).
 func TestCropMireds(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

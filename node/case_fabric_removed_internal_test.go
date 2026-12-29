@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node
 
@@ -95,11 +95,11 @@ func newCaseFabricFixture(t *testing.T) caseFabricFixture {
 // open a session on the removed fabric's index once Sigma3 arrives — the
 // removal swept the fabric's sessions before it existed. Ahead of
 // matter.js, whose CaseServer creates the session with the fabric it
-// resolved at Sigma1 (review II, R2-P2-sess-05, R2-P2-fabric-09).
+// resolved at Sigma1.
 func TestCASEResponderRefusesASessionOfARemovedFabric(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
-	sessions := operational.NewManager(testStore(t))
+	sessions := operational.NewManager()
 	adapter, err := buildCaseAdapter(context.Background(), sessions, fx.ids, nil, slog.New(slog.DiscardHandler), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -150,11 +150,10 @@ func TestCASEResponderRefusesASessionOfARemovedFabric(t *testing.T) {
 // TestCASEInitiatorRefusesASessionOfARemovedFabric: the same for a
 // handshake this node opened (the re-establishment of a former
 // subscription): its completion opens nothing once the fabric is gone.
-// Review II, R2-P2-fabric-09.
 func TestCASEInitiatorRefusesASessionOfARemovedFabric(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
-	sessions := operational.NewManager(testStore(t))
+	sessions := operational.NewManager()
 	provider := caseInitiatorProvider(testStore(t), sessions, fx.ids, slog.New(slog.DiscardHandler), nil)
 	init, err := provider(context.Background(), 1, fx.peer.NodeID)
 	if err != nil {
@@ -188,11 +187,11 @@ func TestCASEInitiatorRefusesASessionOfARemovedFabric(t *testing.T) {
 // that forgets the fabric's identity while the session is being opened —
 // after the first check, so its own sweep may have run before the session
 // existed — leaves the second check without the identity, and the session
-// is closed again (review II, R2-P2-sess-05).
+// is closed again.
 func TestAdmitSessionClosesASessionWhoseFabricWentWhileItOpened(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
-	sessions := operational.NewManager(testStore(t))
+	sessions := operational.NewManager()
 	var keys sigma.SessionKeys
 	_, _ = rand.Read(keys.I2RKey[:])
 	_, _ = rand.Read(keys.R2IKey[:])

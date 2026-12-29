@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -17,11 +17,11 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 )
 
-// The MatterClose tests below are this module's own: matter.js has no
-// test of IdentifyServer's dispose to port — its IdentifyServerTest.ts
-// holds only TriggerEffect cases (packages/node/test/behaviors/identify/
-// IdentifyServerTest.ts:36-160 at db91886c). Each runs in a synctest
-// bubble, on the server's default clock: the bubble's clock is virtual,
+// The MatterClose tests below are this module's own. The cases of
+// packages/node/test/behaviors/identify/IdentifyServerTest.ts:303-360
+// (matter.js at 2fc8945be; close and reset) stand in
+// identify_lifecycle_parity_matterjs_test.go and identify_close_test.go.
+// Each test runs in a synctest bubble, on the server's default clock: the bubble's clock is virtual,
 // and synctest.Test fails when a goroutine of the server is left behind.
 
 // recordingIdentify (identify_handler_parity_matterjs_test.go) records
@@ -59,10 +59,9 @@ func identifyTimeOf(t *testing.T, id *core.Identify) uint16 {
 // TestIdentify_MatterCloseEndsTheCountdown: a quiesce mid-countdown ends
 // its goroutine (the bubble exits), leaves IdentifyTime at 0 without a
 // report — a stale non-zero value would claim an identify no timer drives
-// (#654, decision 10) — tells the host to stop once, as Close does, and
-// leaves the server usable: a later Identify counts down again and reports
-// its zero. A second quiesce, and one with no countdown running, call
-// nothing.
+// — tells the host to stop once, as Close does, and leaves the
+// server usable: a later Identify counts down again and reports its zero.
+// A second quiesce, and one with no countdown running, call nothing.
 func TestIdentify_MatterCloseEndsTheCountdown(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -141,7 +140,7 @@ func TestIdentify_MatterCloseWithNoCountdownCallsNothing(t *testing.T) {
 // Close, and Close followed by a quiesce, each end the countdown once and
 // tell the host to stop once. Close stays terminal after a quiesce: a later
 // Identify starts no countdown. A quiesce after Close changes nothing:
-// Close leaves IdentifyTime where it was (F-db021da0-9).
+// Close leaves IdentifyTime where it was.
 func TestIdentify_MatterCloseAndCloseInEitherOrder(t *testing.T) {
 	t.Parallel()
 
@@ -258,11 +257,10 @@ func (g gatedTicker) Stop() {
 // TestIdentify_RequestDuringTheQuiesceStands: a request that lands while
 // MatterClose waits for the ended countdown's goroutine stands — its
 // IdentifyTime is not overwritten by the quiesce's 0, its countdown runs,
-// and the host is not told to stop after it (#654,
-// fact-identify-review item 1). The ended countdown's goroutine is held
-// in its ticker's Stop, so the request lands in that window every run:
-// before the fix MatterClose zeroed IdentifyTime once the goroutine
-// returned, after the request.
+// and the host is not told to stop after it. The ended countdown's
+// goroutine is held in its ticker's Stop, so the request lands in that
+// window every run; a MatterClose that zeroed IdentifyTime once the
+// goroutine returned would do so after the request.
 func TestIdentify_RequestDuringTheQuiesceStands(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

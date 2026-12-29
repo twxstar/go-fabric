@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package discovery
 
@@ -20,8 +20,9 @@ const (
 )
 
 // TestIngress_BorderRouterInstancesEnterTheCache: a _meshcop instance's
-// records enter the cache without a browse or a filter of its own
-// (BorderRouterRegistry.ts:34-37, :121-126 of matter.js at db91886c), and a
+// records enter the cache without a browse and without a filter of a
+// caller's; in matter.js the border-router registry adds that filter
+// (suffixFilter, BorderRouterRegistry.ts:121-126 at 2fc8945be). A
 // browse of Matter's operational type returns the operational instance its
 // PTR names, not the border router's.
 func TestIngress_BorderRouterInstancesEnterTheCache(t *testing.T) {

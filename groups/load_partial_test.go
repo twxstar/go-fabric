@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package groups
 
@@ -16,7 +16,7 @@ import (
 // read one fabric's group state, the first load still loads the others —
 // a group message of another fabric decodes — and the failing fabric is
 // tried again on its own, paced, until it loads; Load reports its error
-// meanwhile (review II, R2-P6-fsm-0315).
+// meanwhile.
 func TestAFabricThatFailsToLoadLeavesTheOthersServed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

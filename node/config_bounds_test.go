@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -16,10 +16,9 @@ import (
 	"thingfabric.dev/go-fabric/store/memstore"
 )
 
-// TestValidateBoundsTheUncheckedFields (review II, R2-P6-api-2409,
-// R2-P6-api-2452): Config.Validate refuses, with ErrInvalidConfig, the
-// values no other check bounded — and still takes the defaults and the
-// documented sentinels beside them.
+// TestValidateBoundsTheUncheckedFields: Config.Validate refuses, with
+// ErrInvalidConfig, the values no other check bounded — and still takes
+// the defaults and the documented sentinels beside them.
 func TestValidateBoundsTheUncheckedFields(t *testing.T) {
 	t.Parallel()
 	neg := -time.Second
@@ -41,10 +40,10 @@ func TestValidateBoundsTheUncheckedFields(t *testing.T) {
 			c.OTA = &node.OTAConfig{Dir: "x", Applier: newInPlaceOTAApplier(), HTTPSIdleTimeout: -1}
 		}, true},
 		{"OTA.AnnouncedUpdateQueryDelay negative", func(c *node.Config) {
-			c.OTA = &node.OTAConfig{Dir: "x", Applier: newInPlaceOTAApplier(), AnnouncedUpdateQueryDelay: &neg}
+			c.OTA = &node.OTAConfig{Dir: "x", Applier: newInPlaceOTAApplier(), AnnouncedUpdateQueryDelay: neg}
 		}, true},
 		{"OTA.AnnouncedUpdateQueryDelay 0", func(c *node.Config) {
-			c.OTA = &node.OTAConfig{Dir: "x", Applier: newInPlaceOTAApplier(), AnnouncedUpdateQueryDelay: &zero}
+			c.OTA = &node.OTAConfig{Dir: "x", Applier: newInPlaceOTAApplier(), AnnouncedUpdateQueryDelay: zero}
 		}, false},
 		{"ProductDescription.DeviceType unknown", func(c *node.Config) { c.ProductDescription.DeviceType = 0xFFFE }, true},
 		{"ProductDescription.DeviceType OnOffLight", func(c *node.Config) { c.ProductDescription.DeviceType = 0x0100 }, false},
@@ -71,9 +70,9 @@ func TestValidateBoundsTheUncheckedFields(t *testing.T) {
 	}
 }
 
-// TestTLSConfigBoundsAgreeWithTheCluster (review II, R2-P6-api-2452): the
-// capacities Validate takes are the ones the cluster/tls constructors
-// take, at each edge, so Validate and New never disagree.
+// TestTLSConfigBoundsAgreeWithTheCluster: the capacities Validate takes
+// are the ones the cluster/tls constructors take, at each edge, so
+// Validate and New never disagree.
 func TestTLSConfigBoundsAgreeWithTheCluster(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

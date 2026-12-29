@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -19,18 +19,17 @@ import (
 	"thingfabric.dev/go-fabric/transport/mrp"
 )
 
-// TestRequestWithAnIncorrectAckIsNotProcessed (review II, phase 7,
-// decision 276): a message on an exchange whose reliable message from this
-// node still waits for its acknowledgement, and whose acknowledgement names
-// another counter, is refused on receive — not acknowledged, not
-// processed, the outstanding message kept — and the peer's retransmission
-// of it is acknowledged as a duplicate and not processed either; a
-// standalone acknowledgement that names another counter is ignored and
-// clears nothing. Mirrors matter.js
-// packages/protocol/src/protocol/MessageExchange.ts:539-546 at db91886c
+// TestRequestWithAnIncorrectAckIsNotProcessed: a message on an exchange
+// whose reliable message from this node still waits for its
+// acknowledgement, and whose acknowledgement names another counter, is
+// refused on receive — not acknowledged, not processed, the outstanding
+// message kept — and the peer's retransmission of it is acknowledged as a
+// duplicate and not processed either; a standalone acknowledgement that
+// names another counter is ignored and clears nothing. Mirrors matter.js
+// packages/protocol/src/protocol/MessageExchange.ts:539-546 at 2fc8945be
 // ("Incorrect ack received", the standalone ack excepted at :541-542), the
-// duplicate branch at :514-524; matter.js has no test of it (Fable's note,
-// Q4), so the case is this module's own.
+// duplicate branch at :514-524; matter.js has no test of it, so the case is
+// this module's own.
 func TestRequestWithAnIncorrectAckIsNotProcessed(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -54,7 +53,7 @@ func TestRequestWithAnIncorrectAckIsNotProcessed(t *testing.T) {
 			NeedsAck: true, HasAck: true, AckCounter: datatype.MessageCounter(outstanding + 1),
 		})
 		datagram := secureTestDatagram(t, b, wrong, payload)
-		err := b.dispatch(context.Background(), datagram, p.conn.LocalAddr())
+		err := b.dispatch(context.Background(), datagram, routeOf(p.conn.LocalAddr()))
 		if !errors.Is(err, errIncorrectAck) {
 			t.Fatalf("dispatch: %v, want errIncorrectAck", err)
 		}
@@ -73,7 +72,7 @@ func TestRequestWithAnIncorrectAckIsNotProcessed(t *testing.T) {
 
 		// Its retransmission — the same datagram — is a duplicate: acknowledged
 		// at once, not processed.
-		if err := b.dispatch(context.Background(), datagram, p.conn.LocalAddr()); err != nil {
+		if err := b.dispatch(context.Background(), datagram, routeOf(p.conn.LocalAddr())); err != nil {
 			t.Fatalf("dispatch of the retransmission: %v", err)
 		}
 		if n := srv.writes(); n != 0 {
@@ -85,7 +84,7 @@ func TestRequestWithAnIncorrectAckIsNotProcessed(t *testing.T) {
 			ProtocolID: mrp.SecureChannelProtocolID, Opcode: uint8(mrp.StandaloneAckOpcode), ExchangeID: x, Initiator: true,
 			HasAck: true, AckCounter: datatype.MessageCounter(outstanding + 1),
 		})
-		if err := b.dispatch(context.Background(), secureTestDatagram(t, b, ack, nil), p.conn.LocalAddr()); err != nil {
+		if err := b.dispatch(context.Background(), secureTestDatagram(t, b, ack, nil), routeOf(p.conn.LocalAddr())); err != nil {
 			t.Fatalf("dispatch of a standalone ack of another counter: %v, want it passed on", err)
 		}
 		if c, ok := pendingCounterOfExchange(b, paseTestSessionID, x); !ok || c != outstanding {
@@ -97,7 +96,7 @@ func TestRequestWithAnIncorrectAckIsNotProcessed(t *testing.T) {
 			ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeWriteRequest, ExchangeID: x, Initiator: true,
 			NeedsAck: true, HasAck: true, AckCounter: datatype.MessageCounter(outstanding),
 		})
-		if err := b.dispatch(context.Background(), secureTestDatagram(t, b, right, payload), p.conn.LocalAddr()); err != nil {
+		if err := b.dispatch(context.Background(), secureTestDatagram(t, b, right, payload), routeOf(p.conn.LocalAddr())); err != nil {
 			t.Fatalf("dispatch of the acknowledging Write: %v", err)
 		}
 		if n := srv.writes(); n != 1 {
@@ -106,13 +105,13 @@ func TestRequestWithAnIncorrectAckIsNotProcessed(t *testing.T) {
 	})
 }
 
-// TestAckClearsOnlyItsExchangesMessage (review II, phase 7, decision 278):
-// an acknowledgement received on one exchange clears this node's message
-// of that exchange only. A standalone acknowledgement on an exchange with
-// nothing outstanding that names the counter of another exchange's
-// outstanding message leaves that message in retransmission. Mirrors
-// matter.js packages/protocol/src/protocol/MessageExchange.ts:534-555 at
-// db91886c: the acknowledgement is evaluated inside its exchange.
+// TestAckClearsOnlyItsExchangesMessage: an acknowledgement received on one
+// exchange clears this node's message of that exchange only. A standalone
+// acknowledgement on an exchange with nothing outstanding that names the
+// counter of another exchange's outstanding message leaves that message in
+// retransmission. Mirrors matter.js
+// packages/protocol/src/protocol/MessageExchange.ts:534-555 at 2fc8945be:
+// the acknowledgement is evaluated inside its exchange.
 func TestAckClearsOnlyItsExchangesMessage(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -140,7 +139,7 @@ func TestAckClearsOnlyItsExchangesMessage(t *testing.T) {
 				ProtocolID: mrp.SecureChannelProtocolID, Opcode: uint8(mrp.StandaloneAckOpcode), ExchangeID: datatype.ExchangeID(ex), Initiator: true,
 				HasAck: true, AckCounter: counter,
 			})
-			if err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, nil), p.conn.LocalAddr()); err != nil {
+			if err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, nil), routeOf(p.conn.LocalAddr())); err != nil {
 				t.Fatalf("dispatch of a standalone ack on %#x: %v", ex, err)
 			}
 		}
@@ -158,42 +157,36 @@ func TestAckClearsOnlyItsExchangesMessage(t *testing.T) {
 	})
 }
 
-// TestAckOnExchangeIsExchangeScoped is decision 278 at the tracker: an
-// acknowledgement clears the entry of its counter only for the slot it
-// arrived on — the exchange and this node's role in it — or for the
-// unnamed slot of that exchange id.
+// TestAckOnExchangeIsExchangeScoped, at the tracker: an acknowledgement
+// clears the entry of its counter only on the exchange it went out on,
+// this node's role in it included.
 func TestAckOnExchangeIsExchangeScoped(t *testing.T) {
 	t.Parallel()
-	tr := newOutboundReliableTracker(nil, clock.System{})
-	dest := &net.UDPAddr{IP: net.IPv6loopback, Port: 5540}
+	tr := newTestTracker(nil, clock.System{})
+	dest := udpRoute{&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}}
 	now := time.Now()
 	if err := tr.TrackOnExchange(1, 7, 0x10, false, []byte{1}, dest, now); err != nil {
 		t.Fatal(err)
 	}
-	if tr.AckOnExchange(7, 0x11, exchangeResponder, 1) {
+	if tr.AckOnExchange(mrp.ExchangeKey{SessionID: 7, ExchangeID: 0x11}, 1) {
 		t.Fatal("an acknowledgement on exchange 0x11 cleared exchange 0x10's message")
 	}
-	if tr.AckOnExchange(7, 0x10, exchangeInitiator, 1) {
+	if tr.AckOnExchange(mrp.ExchangeKey{SessionID: 7, ExchangeID: 0x10, Initiator: true}, 1) {
 		t.Fatal("an acknowledgement on the other role's exchange of the id cleared the message")
 	}
-	if !tr.AckOnExchange(7, 0x10, exchangeResponder, 1) || tr.Pending() != 0 {
+	if !tr.AckOnExchange(mrp.ExchangeKey{SessionID: 7, ExchangeID: 0x10}, 1) || tr.Pending() != 0 {
 		t.Fatal("the acknowledgement on the message's own exchange did not clear it")
-	}
-	tr.Track(2, 7, 0x12, []byte{2}, dest, now)
-	if !tr.AckOnExchange(7, 0x12, exchangeInitiator, 2) {
-		t.Fatal("an acknowledgement on the exchange id of a message tracked without a role did not clear it")
 	}
 }
 
-// TestHandshakeMessageWithAnIncorrectAckIsRefused (review II, phase 7,
-// decision 277): the receive rules hold on the unsecured session too. A
-// Pake1 whose acknowledgement names another counter than the
-// PBKDFParamResponse waiting for one is refused — not acknowledged, not
-// answered, the response kept; a standalone acknowledgement of another
-// counter is ignored. matter.js runs PASE and CASE exchanges through the
-// same MessageExchange.onMessageReceived
-// (packages/protocol/src/protocol/MessageExchange.ts:488-576 at db91886c,
-// the rules at :534-547; Fable's note, Q1).
+// TestHandshakeMessageWithAnIncorrectAckIsRefused: the receive rules hold
+// on the unsecured session too. A Pake1 whose acknowledgement names
+// another counter than the PBKDFParamResponse waiting for one is refused —
+// not acknowledged, not answered, the response kept; a standalone
+// acknowledgement of another counter is ignored. matter.js runs PASE and
+// CASE exchanges through the same MessageExchange.onMessageReceived
+// (packages/protocol/src/protocol/MessageExchange.ts:488-576 at 2fc8945be,
+// the rules at :534-547).
 func TestHandshakeMessageWithAnIncorrectAckIsRefused(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package thermo_test
 
@@ -86,7 +86,7 @@ func TestParityMatterJS_ThermostatUIServer(t *testing.T) {
 }
 
 // TestThermostatUIInitialValues is matter.js's initialize
-// (ThermostatUserInterfaceConfigurationServer.ts:16-31): Celsius unless
+// (ThermostatUserInterfaceConfigurationServer.ts:16-33): Celsius unless
 // the host says otherwise, and KeypadLockout NoLockout.
 func TestThermostatUIInitialValues(t *testing.T) {
 	t.Parallel()
@@ -111,8 +111,8 @@ func TestThermostatUIInitialValues(t *testing.T) {
 // TemperatureDisplayMode, the same endpoint's UnitLocalization decides it
 // once, at construction — Fahrenheit when its TemperatureUnit is
 // Fahrenheit, else Celsius; a configured mode wins. Mirrors matter.js
-// packages/node/src/behaviors/thermostat-user-interface-configuration/
-// ThermostatUserInterfaceConfigurationServer.ts:16-28.
+// `ThermostatUserInterfaceConfigurationServer`, whose `initialize` reads
+// UnitLocalization (ThermostatUserInterfaceConfigurationServer.ts:15-34).
 func TestThermostatUIDisplayModeFromUnitLocalization(t *testing.T) {
 	t.Parallel()
 	unit := func(u unitdef.TempUnitEnum) *specserver.Server {
@@ -216,10 +216,10 @@ func (f *flakySettings) SetSetting(_ context.Context, key store.SettingKey, valu
 	return nil
 }
 
-// TestThermostatUISetKeepsKeypadLockoutWhenTheSaveFails
-// (R2-P6-store-1563): the host's KeypadLockout is saved before it is
-// stored, as a controller's write is, so a failed save refuses the call and
-// the served value stays the saved one.
+// TestThermostatUISetKeepsKeypadLockoutWhenTheSaveFails: the host's
+// KeypadLockout is saved before it is stored, as a controller's write is,
+// so a failed save refuses the call and the served value stays the saved
+// one.
 func TestThermostatUISetKeepsKeypadLockoutWhenTheSaveFails(t *testing.T) {
 	t.Parallel()
 	settings := &flakySettings{values: map[string]string{}}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -14,16 +14,14 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// TestCommandFieldsWithATaggedArrayElementAreInvalidCommand holds what the
-// fuzz target FuzzGroupcastFieldsReader found: command fields whose array
-// holds an element with a tag were read as a tree and written again for
-// the hand-written reader, and the encoder panics for a context tag inside
-// an array. Such fields are refused INVALID_COMMAND for their command, the
-// container read through to its end — matter.js refuses the array when its
-// schema decodes it (packages/types/src/tlv/TlvArray.ts:77-78 at effbe2151,
+// TestCommandFieldsWithATaggedArrayElementAreInvalidCommand: command
+// fields whose array holds an element with a tag are refused
+// INVALID_COMMAND for their command, the container read through to its
+// end. A reader that wrote such fields again would reach the encoder's
+// panic for a context tag inside an array. matter.js refuses the array when its
 // "Array element tags should be anonymous.") and answers a payload the
 // schema does not decode InvalidCommand
-// (packages/protocol/src/action/server/CommandInvokeResponse.ts:549-563).
+// (packages/protocol/src/action/server/CommandInvokeResponse.ts:555-569).
 func TestCommandFieldsWithATaggedArrayElementAreInvalidCommand(t *testing.T) {
 	t.Parallel()
 	// The input the fuzzer wrote: a structure whose field 1 is an array

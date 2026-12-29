@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core
 
@@ -14,7 +14,7 @@ import (
 )
 
 // TestGeneralDiagnosticsUpTimeCountsSuspendNeverLowered mirrors matter.js
-// GeneralDiagnosticsServer.ts upTime after c0a7978d (#4614): the larger of
+// GeneralDiagnosticsServer.ts upTime after c0a7978d (matter.js #4614): the larger of
 // the monotonic and the wall-clock elapsed time, so a host suspend (which
 // stops the monotonic clock) still counts; never below a value already
 // reported, so a backward wall-clock step cannot lower it; never negative.

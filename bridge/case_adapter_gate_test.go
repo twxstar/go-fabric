@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -38,17 +38,25 @@ func (missingFabricResolver) ResolveSigma1Destination([32]byte, [sigma.RandomSiz
 	return nil, nil, false
 }
 
+func (missingFabricResolver) ResolveFabricIndex(datatype.FabricIndex) (*sigma.Identity, sigma.PeerVerifier, bool) {
+	return nil, nil, false
+}
+
+func (missingFabricResolver) CommitResolution() {}
+
 // TestCaseAdapter_UnknownFabricSigma1_AnswersNoSharedTrustRoots pins the
 // status code for a Sigma1 whose DestinationID addresses no fabric this
 // node holds: StatusReport(NoSharedTrustRoots), and no Sigma2. matter.js
-// CaseServer.ts:88-90 sends NoSharedTrustRoots for FabricNotFoundError
-// and InvalidParam for everything else.
+// CaseServer.ts:90-91 (at 2fc8945be) sends NoSharedTrustRoots for
+// FabricNotFoundError and InvalidParam for the rest it answers (:94-95).
 func TestCaseAdapter_UnknownFabricSigma1_AnswersNoSharedTrustRoots(t *testing.T) {
 	t.Parallel()
-	a, initiator, responder := pairedCaseAdapter(t)
-	responder.SetIdentityResolver(missingFabricResolver{})
+	a := NewCaseAdapter(CaseConfig{Responder: sigma.ResponderConfig{
+		Verifier: caseTestVerifier{}, SessionID: 0x2001, Resolver: missingFabricResolver{},
+	}})
+	initiator := newFixtureInitiator(t, newCaseTestIdentity(t, 0xAAAA, 1, newCaseTestIPK(t)), caseTestVerifier{}, 0x1001)
 	fired := false
-	a.SetOnEstablished(func(sigma.Established) error { fired = true; return nil })
+	a.setOnEstablished(func(sigma.Established) error { fired = true; return nil })
 
 	sigma1Bytes, err := initiator.GenerateSigma1()
 	if err != nil {
@@ -84,14 +92,10 @@ func (h erroringCaseHandler) ProcessSigma3([]byte) (mrp.HandshakeReply, error) {
 	return mrp.HandshakeReply{}, h.err
 }
 
-func (h erroringCaseHandler) ProcessSigma2Resume([]byte) (mrp.HandshakeReply, error) {
-	return mrp.HandshakeReply{}, h.err
-}
-
 // TestHandleCase_ErrorMapsToSecureChannelStatusCode pins the router's
 // mapping for a CaseHandler that surfaces an error: ErrNoSharedTrustRoots
 // → NoSharedTrustRoots, any other failure → InvalidParameter (matter.js
-// CaseServer.ts:88-95).
+// CaseServer.ts:90-96 at 2fc8945be).
 func TestHandleCase_ErrorMapsToSecureChannelStatusCode(t *testing.T) {
 	cases := []struct {
 		name string
@@ -109,7 +113,7 @@ func TestHandleCase_ErrorMapsToSecureChannelStatusCode(t *testing.T) {
 				src := peer.UDPAddr()
 				b.attachSharedCaseHandler(erroringCaseHandler{err: tc.err})
 
-				_ = b.dispatchSecureChannel(src, scHdr(), scProto(mrp.SCOpcodeSigma1, 9, false, 0), []byte{0x15, 0x18})
+				_ = b.dispatchSecureChannel(inbound{src: routeOf(src), hdr: scHdr(), proto: scProto(mrp.SCOpcodeSigma1, 9, false, 0)}, []byte{0x15, 0x18})
 
 				_ = peer.SetReadDeadline(time.Now().Add(2 * time.Second))
 				buf := make([]byte, 1500)
@@ -136,12 +140,12 @@ func TestHandleCase_ErrorMapsToSecureChannelStatusCode(t *testing.T) {
 // Sigma1 with its cached Sigma2 (secure/sigma/protocol.go
 // processSigma1Locked); once it finished, the same Sigma1 begins afresh
 // with a fresh Sigma2, and the finished handshake's Sigma3 fails against
-// it (review II, R2-P4-fr-sec-01).
+// it.
 func TestCaseAdapter_Sigma1ReplayDoesNotReopenTheEstablishedGate(t *testing.T) {
 	t.Parallel()
 	a, initiator, responder := pairedCaseAdapter(t)
 	calls := 0
-	a.SetOnEstablished(func(sigma.Established) error { calls++; return nil })
+	a.setOnEstablished(func(sigma.Established) error { calls++; return nil })
 
 	sigma1Bytes, err := initiator.GenerateSigma1()
 	if err != nil {
@@ -168,8 +172,7 @@ func TestCaseAdapter_Sigma1ReplayDoesNotReopenTheEstablishedGate(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("calls after the handshake = %d, want 1", calls)
 	}
-	// The establishing Sigma3 again is not answered (review II, phase 7,
-	// decision 286).
+	// The establishing Sigma3 again is not answered.
 	if op, reply, err := replyParts(a.ProcessSigma3(sigma3Bytes)); err != nil || op != 0 || reply != nil {
 		t.Fatalf("the establishing Sigma3 again: op=%#x reply=%x err=%v, want no answer", op, reply, err)
 	}
@@ -193,7 +196,7 @@ func TestCaseAdapter_Sigma1ReplayDoesNotReopenTheEstablishedGate(t *testing.T) {
 		t.Errorf("the finished handshake's Sigma3 after the fresh Sigma2 answered opcode %#x general %d, want a failure StatusReport", op3, r.General)
 	}
 	if calls != 1 {
-		t.Errorf("onEstablished calls = %d after a Sigma1 + Sigma3 retransmit, want 1 (a replayed Sigma1 restarts no handshake)", calls)
+		t.Errorf("onEstablished calls = %d after a Sigma1 + Sigma3 retransmit, want 1 (the finished handshake's Sigma3 completes no fresh one)", calls)
 	}
 }
 
@@ -206,16 +209,18 @@ func TestCaseAdapter_SecondResumeWithFreshSessionIDFiresOnEstablished(t *testing
 	t.Parallel()
 	ipk := newCaseTestIPK(t)
 	respID := newCaseTestIdentity(t, 0xBBBB, 1, ipk)
-	responder := sigma.NewResponder(respID, caseTestVerifier{}, 0x2001)
-	responder.SetSessionIDRenewer(func(previous datatype.SessionID) (datatype.SessionID, bool) { return previous + 1, true })
 
 	sigma1Bytes, secret, rid := buildResumeSigma1(t)
-	responder.SetResumptionStore(&fakeResumptionStore{id: rid, secret: secret})
+	responder := sigma.ResponderConfig{
+		Identity: respID, Verifier: caseTestVerifier{}, SessionID: 0x2001,
+		RenewSessionID: func(previous datatype.SessionID) (datatype.SessionID, bool) { return previous + 1, true },
+		Resumption:     &fakeResumptionStore{id: rid, secret: secret},
+	}
 
-	a := NewCaseAdapter(responder)
+	a := NewCaseAdapter(CaseConfig{Responder: responder})
 	var seenIDs []uint16
-	a.SetOnEstablished(func(sigma.Established) error {
-		seenIDs = append(seenIDs, uint16(responder.SessionID()))
+	a.setOnEstablished(func(sigma.Established) error {
+		seenIDs = append(seenIDs, uint16(a.staked))
 		return nil
 	})
 
@@ -244,14 +249,16 @@ func TestCaseAdapter_SecondResumeWithSameSessionIDDoesNotRefire(t *testing.T) {
 	t.Parallel()
 	ipk := newCaseTestIPK(t)
 	respID := newCaseTestIdentity(t, 0xBBBB, 1, ipk)
-	responder := sigma.NewResponder(respID, caseTestVerifier{}, 0x2001)
 
 	sigma1Bytes, secret, rid := buildResumeSigma1(t)
-	responder.SetResumptionStore(&fakeResumptionStore{id: rid, secret: secret})
+	responder := sigma.ResponderConfig{
+		Identity: respID, Verifier: caseTestVerifier{}, SessionID: 0x2001,
+		Resumption: &fakeResumptionStore{id: rid, secret: secret},
+	}
 
-	a := NewCaseAdapter(responder)
+	a := NewCaseAdapter(CaseConfig{Responder: responder})
 	calls := 0
-	a.SetOnEstablished(func(sigma.Established) error { calls++; return nil })
+	a.setOnEstablished(func(sigma.Established) error { calls++; return nil })
 	for round := 1; round <= 2; round++ {
 		if _, err := a.ProcessSigma1(sigma1Bytes); err != nil {
 			t.Fatalf("ProcessSigma1 resume #%d: %v", round, err)

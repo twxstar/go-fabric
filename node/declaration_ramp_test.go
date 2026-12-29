@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -241,8 +241,8 @@ func TestDeclaredRampBesideLevelSource(t *testing.T) {
 	}
 }
 
-// TestDeclaredRampBesideTransitions: the owner's rule — a device that ramps
-// by itself takes no managed transitions.
+// TestDeclaredRampBesideTransitions: a device that ramps by itself takes no
+// managed transitions; a declaration with both is refused.
 func TestDeclaredRampBesideTransitions(t *testing.T) {
 	t.Parallel()
 	_, err := device.NewDimmableLight(context.Background(), device.Options{StableKey: endpoint.StringKey("ramp-transitions"), Name: "Both"},
@@ -253,10 +253,11 @@ func TestDeclaredRampBesideTransitions(t *testing.T) {
 }
 
 // TestDeclaredRampWithoutOnOffFeature: a Ramp without the OO feature
-// beside an OnOff cluster still gates and couples, as matter.js gates the
-// ExecuteIfOff gate and the "with On/Off" coupling on the On/Off cluster's
-// presence alone (#optionsAllowExecution, #couplesOnOff,
-// LevelControlServer.ts:861-863, :833-835 at effbe2151): with OnOff off,
+// beside an OnOff cluster still gates and couples: matter.js asks for the
+// OnOff server's presence, not for the feature, both for the options gate
+// (#optionsAllowExecution, LevelControlServer.ts:861-863 at 2fc8945be) and
+// for the coupling (#couplesOnOff, LevelControlServer.ts:833-835 at
+// 2fc8945be). With OnOff off,
 // MoveToLevel is ignored, and MoveToLevelWithOnOff switches OnOff on and
 // ramps.
 func TestDeclaredRampWithoutOnOffFeature(t *testing.T) {

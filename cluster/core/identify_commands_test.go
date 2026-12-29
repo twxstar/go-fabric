@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -21,14 +21,12 @@ import (
 
 // TestIdentify_MatterAcceptedCommands_IncludesTriggerEffect verifies that
 // Identify.MatterDescribe().AcceptedCommands lists both the mandatory Identify command
-// (0x00) and the optional TriggerEffect command (0x40). Strict controllers
-// cross-check AcceptedCommandList against the commands they plan to invoke;
-// omitting TriggerEffect causes a commissioning warning on iOS 18.4+ devices.
+// (0x00) and the optional TriggerEffect command (0x40), which the server
+// accepts on every endpoint (by_design
+// BD-Matter-Identify-TriggerEffectEverywhere).
 func TestIdentify_MatterAcceptedCommands_IncludesTriggerEffect(t *testing.T) {
 	t.Parallel()
 	id := mustNew(core.NewIdentify(core.IdentifyConfig{}))
-
-	// Ensure Identify satisfies MatterClusterCommandLister at compile time.
 
 	cmds := id.MatterDescribe().AcceptedCommands
 	if len(cmds) == 0 {
@@ -73,8 +71,8 @@ func TestIdentify_MatterDataVersionInitialZero(t *testing.T) {
 	t.Parallel()
 	id := mustNew(core.NewIdentify(core.IdentifyConfig{}))
 	// The name is historical: the initial DataVersion is a random non-zero
-	// uint32 (contract/dataversion.go), never 0, and a read does not bump it
-	// (review II, R2-P5-tassert-05).
+	// uint32 (contract/dataversion.go), never 0, and a read does not bump
+	// it.
 	v := id.MatterDataVersion()
 	if v == 0 {
 		t.Fatal("initial DataVersion is 0, want a random non-zero value")
@@ -207,8 +205,8 @@ func TestIdentify_WriteIdentifyTimeUnsupportedTypeReturnsError(t *testing.T) {
 	t.Parallel()
 	id := mustNew(core.NewIdentify(core.IdentifyConfig{}))
 	_, err := id.MatterWrite(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x0000, "bad")
-	if specserver.StatusOf(err) != contract.StatusInvalidAction {
-		t.Fatalf("IdentifyTime of an unsupported type: status %v (%v), want %v", specserver.StatusOf(err), err, contract.StatusInvalidAction)
+	if specserver.StatusOf(err) != contract.StatusInvalidDataType {
+		t.Fatalf("IdentifyTime of an unsupported type: status %v (%v), want %v", specserver.StatusOf(err), err, contract.StatusInvalidDataType)
 	}
 }
 
@@ -271,7 +269,7 @@ func TestIdentify_DataVersionBumpsAfterInvoke(t *testing.T) {
 func TestIdentify_InvokeTriggerEffect(t *testing.T) {
 	t.Parallel()
 	id := mustNew(core.NewIdentify(core.IdentifyConfig{}))
-	// TriggerEffect (0x40) is a no-op for the bridge — must succeed.
+	// TriggerEffect (0x40) without a host's handler does nothing and succeeds.
 	resp, err := id.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x40, nil)
 	if err != nil {
 		t.Fatalf("MatterInvoke TriggerEffect: %v", err)
@@ -353,7 +351,7 @@ func TestIdentify_CloseStopsTheCountdownAndIsIdempotent(t *testing.T) {
 // TestCoreClustersRejectUnknownCommandsWithTypedStatus pins that the
 // default branch of MatterInvoke carries the typed
 // [im.ErrUnsupportedCommand] rather than a plain error whose wording the
-// dispatcher has to guess at. Matter §10.6.7.4 wants UnsupportedCommand
+// dispatcher has to guess at. Matter §8.10.1 wants UnsupportedCommand
 // (0x81) for a command a cluster does not implement; FAILURE (0x01) —
 // what an unrecognised error string maps to — reads as a device fault.
 func TestCoreClustersRejectUnknownCommandsWithTypedStatus(t *testing.T) {
@@ -388,13 +386,12 @@ func TestCoreClustersRejectUnknownCommandsWithTypedStatus(t *testing.T) {
 	}
 }
 
-// TestIdentify_InvokeIdentifyCommandWithBridgeTagMap pins the payload
-// shape a real controller's Identify arrives in. Cluster 0x0003 has no
-// typed decoder in the bridge, so its generic salvage path hands over
-// map[uint8]any{0: uint64(IdentifyTime)} (bridge/fields_reader.go
-// decodeGenericTagMap). A server that cannot read that shape stores 0,
-// never starts the countdown, and a controller reading IdentifyTime
-// back after Identify(30) sees 0.
+// TestIdentify_InvokeIdentifyCommandWithBridgeTagMap pins the map by
+// context tag, map[uint8]any{0: uint64(IdentifyTime)} (cluster/wire
+// DecodeGenericTagMap), as a form of the Identify command's fields: a host
+// that decoded the payload itself hands it over, while the bridge decodes
+// into identifydef.IdentifyRequest. A server that cannot read that shape
+// never starts the countdown.
 func TestIdentify_InvokeIdentifyCommandWithBridgeTagMap(t *testing.T) {
 	t.Parallel()
 	id := mustNew(core.NewIdentify(core.IdentifyConfig{}))
@@ -423,12 +420,12 @@ func (r *effectRecorder) MatterTriggerEffect(_ context.Context, effect, variant 
 }
 
 // TestIdentifyTriggerEffectUndefinedValuesParityMatterJS ports
-// ProtocolServiceTest.ts:505-514 and :516-538 at db91886c
+// ProtocolServiceTest.ts:505-514 and :516-538 at 2fc8945be
 // ("with cluster-specific handling of invalid requests"): TriggerEffect's
-// fields are not validated (IdentifyServer.ts:162-166, validate = false),
+// fields are not validated (IdentifyServer.ts:212-216, validate = false),
 // so an EffectIdentifier the enum does not define is answered SUCCESS and
 // handed over as received, and an EffectVariant it does not define runs
-// as Default (:134-139).
+// as Default (:157-160).
 func TestIdentifyTriggerEffectUndefinedValuesParityMatterJS(t *testing.T) {
 	t.Parallel()
 	invoke := func(t *testing.T, req identifydef.TriggerEffectRequest) [][2]uint8 {

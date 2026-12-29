@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -56,10 +56,10 @@ func (f *applicationFixtureFields) UnmarshalJSON(b []byte) error {
 }
 
 // TestApplicationPayloadsMatchMatterJS decodes every Step payload
-// matter.js encodes into the request the fan server receives — with the
-// element defaults filled in for an absent optional field — and encodes
-// every event payload the alarm and pump servers emit into the bytes
-// matter.js produces for it.
+// matter.js encodes into the request the fan server receives, an absent
+// optional field left nil, and encodes every event payload of the alarm,
+// pump and switch servers in the fixtures into the bytes matter.js
+// produces for it.
 func TestApplicationPayloadsMatchMatterJS(t *testing.T) {
 	t.Parallel()
 	var fixtures []applicationWireFixture

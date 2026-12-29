@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020 Project CHIP Authors, Apache-2.0.
 
 package im
 
@@ -14,7 +14,7 @@ import (
 // SuppressResponse contract: a non-subscribe Read's ReportData carries
 // SuppressResponse=true, so the controller answers the terminal chunk with
 // only a Standalone MRP-Ack rather than an IM StatusResponse. Mirrors matter.js
-// packages/node/src/node/server/InteractionServer.ts:358-363, :383-389 at db91886c
+// packages/node/src/node/server/InteractionServer.ts:358-363, :383-389 at 2fc8945be
 // (handleReadRequest returns `dataReport: { suppressResponse: true }`) and chip
 // src/app/ReadHandler.cpp:333 at 043d5633 (`responseExpected = IsType(Subscribe) ||
 // aMoreChunks` → false on a read's final chunk). Subscribe priming builds its
@@ -38,7 +38,8 @@ func TestHandleReadRequest_SuppressResponseTrue(t *testing.T) {
 
 // TestHandleReadRequest_SuppressResponseTrue_EmptyRead covers the empty-read
 // corner: matter.js returns `dataReport: { suppressResponse: true }` even when
-// the request names no attribute or event paths (InteractionServer.ts:344-350).
+// the request names no attribute or event paths
+// (InteractionServer.ts:357-364, `suppressResponse: true`).
 func TestHandleReadRequest_SuppressResponseTrue_EmptyRead(t *testing.T) {
 	d := &fakeDispatcher{}
 	rd := HandleReadRequest(context.Background(), d, contract.InternalSubject(), ReadRequest{})

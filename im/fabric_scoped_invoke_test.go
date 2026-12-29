@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package im
 
@@ -13,12 +13,10 @@ import (
 )
 
 // TestPASERefusesEveryFabricScopedClusterFamily invokes one fabric-scoped
-// request of each cluster the hand-written table used to miss over a PASE
+// request of the clusters below over a PASE
 // session: each answers UnsupportedAccess and none reaches the dispatcher.
-// Before the table was generated from parity/schema.json, a PASE session
-// provisioned a TLS root certificate under fabric 0 (review II,
-// R2-P6-acl-1301). TestFabricScopedInvokeMatchesSnapshot (schema) holds the
-// whole table; this holds the gate that reads it.
+// TestFabricScopedInvokeMatchesSnapshot (schema) holds the whole table;
+// this holds the gate that reads it.
 func TestPASERefusesEveryFabricScopedClusterFamily(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

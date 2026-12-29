@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Copyright 2022-2023 Project CHIP Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2023 Project CHIP Authors, Apache-2.0.
 
 package groups
 
 // A port of matter.js packages/protocol/test/session/SecureSessionTest.ts at
-// 862ad75f: the GroupSession cases (describe "group privacy") — the
-// group-message round trips, the unmapped-key report, the send address,
-// the cached-session key and the privacy flag. The NodeSession cases live
-// in secure/channel/session_parity_matterjs_test.go. The failure of a
-// message whose key set is unmapped, and the describe "GroupKeyMap check"
-// (TestSecureSessionGroupKeyMapCheck), follow the file at db91886c.
+// 2fc8945be: the GroupSession cases (describe "group privacy") — the
+// group-message round trips, the unmapped-key report, the send address, the
+// cached-session key and the privacy flag — and the describe "GroupKeyMap
+// check" (TestSecureSessionGroupKeyMapCheck). Not ported from the first:
+// "sends a cached group session's messages as the node ID of the current
+// fabric object" and "leaves the sessions of its fabric when it closes".
+// The NodeSession cases live in
+// secure/channel/session_parity_matterjs_test.go.
 
 import (
 	"bytes"
@@ -23,6 +25,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/clock/clocktest"
+	groupcastdef "thingfabric.dev/go-fabric/cluster/spec/groupcast"
 	"thingfabric.dev/go-fabric/controller/ca"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/secure/channel"
@@ -30,9 +33,11 @@ import (
 	"thingfabric.dev/go-fabric/transport/message"
 )
 
-// secureSessionGroupFabric is groupFabric(), SecureSessionTest.ts:122-166:
+// secureSessionGroupFabric is groupFabric(), SecureSessionTest.ts:233-276:
 // fabric 1 with fabric id 0x456789ABCDEF1234 and node id 1, key set 1 with
-// epoch key 000102…0f from start time 1, and group 2 mapped to key set 1.
+// epoch key 000102…0f from start time 1, and group 2 mapped to key set 1. The
+// root public key is connectedhomeip's
+// (src/crypto/tests/TestChipCryptoPAL.cpp:2634 at 043d5633).
 func secureSessionGroupFabric(t *testing.T) (*Manager, *memStore, *fakeTransport) {
 	t.Helper()
 	rootPub := mustHex(t, "044a9f42b1ca4840d37292bbc7f6a7e11e22200c976fc900dbc98a7a383a641cb8254a2e56d4e295a847943b4e3897c4a773e930277b4d9fbede8a052686bfacfa")
@@ -59,7 +64,7 @@ func secureSessionGroupFabric(t *testing.T) (*Manager, *memStore, *fakeTransport
 }
 
 // secureSessionGroupEncode is GroupSession.encode for the test's message
-// (SecureSessionTest.ts:190-215): counter, source node id, group 2, P flag
+// (`message`, SecureSessionTest.ts:418-439): counter, source node id, group 2, P flag
 // as given, an initiator payload header with exchange 0x1234, protocol 1,
 // opcode 5, and the payload 00112233.
 func secureSessionGroupEncode(t *testing.T, s *Sender, counter datatype.MessageCounter, source uint64, privacy bool) []byte {
@@ -71,7 +76,7 @@ func secureSessionGroupEncode(t *testing.T, s *Sender, counter datatype.MessageC
 		SessionType: message.SessionGroup, Privacy: privacy,
 	}
 	ph := message.ProtocolHeader{Initiator: true, Opcode: 0x05, ExchangeID: 0x1234, ProtocolID: 0x0001}
-	raw, ct, err := channel.EncryptGroup(s.key, datatype.NodeID(source), hdr, append(headerBytes(ph), 0x00, 0x11, 0x22, 0x33))
+	raw, ct, err := channel.EncryptGroup(s.key[:], datatype.NodeID(source), hdr, append(headerBytes(ph), 0x00, 0x11, 0x22, 0x33))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +112,8 @@ func secureSessionUnmap(t *testing.T, m *Manager, st *memStore) {
 // secureSessionWantNoCandidate asserts the failure of a message whose
 // key set GroupKeyMap maps to nothing: the key set is never tried, so
 // there is no candidate fabric, and the group is the plain header's id
-// without a fabric — none behind privacy (SecureSessionTest.ts:453-458,
-// :510-515 at db91886c).
+// without a fabric — none behind privacy (SecureSessionTest.ts:454-458,
+// :511-515 at 2fc8945be).
 func secureSessionWantNoCandidate(t *testing.T, err error, group datatype.GroupID, hasGroup bool) {
 	t.Helper()
 	var rejected *DecodeError
@@ -140,7 +145,7 @@ func TestSecureSessionGroupPrivacy(t *testing.T) {
 			SessionID: s.sessionID, MessageCounter: 1, HasSourceNodeID: true, SourceNodeID: 7,
 			DestSize: message.DestGroup, DestGroupID: 2, SessionType: message.SessionGroup,
 		}
-		if _, _, err := channel.EncryptGroup(s.key, 1, hdr, []byte{0}); !errors.Is(err, channel.ErrSourceNodeMismatch) {
+		if _, _, err := channel.EncryptGroup(s.key[:], 1, hdr, []byte{0}); !errors.Is(err, channel.ErrSourceNodeMismatch) {
 			t.Fatalf("EncryptGroup with sender 1 and header source 7: %v, want ErrSourceNodeMismatch", err)
 		}
 	})
@@ -164,8 +169,7 @@ func TestSecureSessionGroupPrivacy(t *testing.T) {
 			msg.Header.DestGroupID != 2 || msg.Header.MessageCounter != 0x12345679 {
 			t.Fatalf("decoded payload %s, %+v", p, msg)
 		}
-		// A key set without a GroupKeyMap link is never tried, so the
-		// obfuscated header reveals no group.
+		// No candidate, and the group is behind the mask.
 		secureSessionUnmap(t, m, st)
 		_, err = m.Decode(ctx, wire)
 		secureSessionWantNoCandidate(t, err, 0, false)
@@ -191,12 +195,11 @@ func TestSecureSessionGroupPrivacy(t *testing.T) {
 		if p := secureSessionPayload(t, msg); p != "00112233" || msg.Header.DestGroupID != 2 {
 			t.Fatalf("decoded payload %s, %+v", p, msg)
 		}
-		// A key set without a GroupKeyMap link is never tried; the plain
-		// header names the group without a fabric.
+		// No candidate, but the group is there to read.
 		secureSessionUnmap(t, m, st)
 		_, err = m.Decode(ctx, wire)
 		secureSessionWantNoCandidate(t, err, 2, true)
-		// SecureSessionTest.ts:506-514: emitted as unauthenticated with no
+		// `emitted`, SecureSessionTest.ts:529-536: emitted as unauthenticated with no
 		// candidate fabric, the group without a fabric, no source address.
 		var rejected *DecodeError
 		errors.As(err, &rejected)
@@ -217,7 +220,7 @@ func TestSecureSessionGroupPrivacy(t *testing.T) {
 			t.Fatal(err)
 		}
 		out := tr.last(t)
-		const want = "[ff35:40:fd45:6789:abcd:ef12:3400:2]:5540" // SecureSessionTest.ts:432
+		const want = "[ff35:40:fd45:6789:abcd:ef12:3400:2]:5540" // `destination`, SecureSessionTest.ts:554
 		if got := net.JoinHostPort(out.group.String(), strconv.Itoa(out.port)); got != want {
 			t.Fatalf("sent to %s, want %s", got, want)
 		}
@@ -234,9 +237,9 @@ func TestSecureSessionGroupPrivacy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		k := senderKey{fabricIndex: 1, groupID: 2, sessionID: s.sessionID, key: hex.EncodeToString(s.key)}
+		k := senderKey{fabricIndex: 1, groupID: 2, sessionID: s.sessionID, key: s.key}
 		otherKey, otherFabric, otherID := k, k, k
-		otherKey.key = hex.EncodeToString(bytes.Repeat([]byte{0xff}, 16))
+		otherKey.key = opKey(bytes.Repeat([]byte{0xff}, keySize))
 		otherFabric.fabricIndex = 99
 		otherID.sessionID ^= 0x1
 		m.senderMu.Lock()
@@ -282,11 +285,11 @@ func secureSessionKeyMap(t *testing.T, m *Manager, st *memStore, idx datatype.Fa
 	}
 }
 
-// secureSessionDatagram is groupDatagram(fabric, { keySetId: 1, groupId })
-// of packages/protocol/test/session/group-datagrams.ts:37-89 at db91886c:
-// the current key of key set 1 (epoch key 000102…0f), node 1, counter
-// 0x1234567b, privacy, an initiator payload header for exchange 0x1234,
-// protocol 1, opcode 5 and the payload 00112233.
+// secureSessionDatagram is groupDatagram(fabric, { keySetId: 1, groupId }) of
+// packages/protocol/test/session/group-datagrams.ts:37-89 at 2fc8945be: from
+// node 1 under key set 1's epoch key 000102…0f, counter 0x1234567b, privacy,
+// an initiator payload header for exchange 0x1234, protocol 1, opcode 5 and
+// the payload 00112233.
 func secureSessionDatagram(t *testing.T, st *memStore, groupID datatype.GroupID) []byte {
 	t.Helper()
 	st.mu.Lock()
@@ -304,9 +307,9 @@ func secureSessionDatagram(t *testing.T, st *memStore, groupID datatype.GroupID)
 	return sealGroup(t, op, datatype.GroupID(sid), groupID, 1, 0x1234567b, true, append(headerBytes(ph), 0x00, 0x11, 0x22, 0x33))
 }
 
-// secureSessionAddTwin is addTwinFabric (SecureSessionTest.ts:587-610 at
-// db91886c): fabric 2 with the same identity, so its key set 1 with the
-// same epoch key derives the same operational key.
+// secureSessionAddTwin is addTwinFabric (SecureSessionTest.ts:588-610 at
+// 2fc8945be): fabric 2 is a copy of fabric 1 with a fabric id of its own,
+// keys included, so a session id has a candidate in each.
 func secureSessionAddTwin(t *testing.T, m *Manager, st *memStore) {
 	t.Helper()
 	st.mu.Lock()
@@ -332,10 +335,12 @@ func secureSessionRejection(t *testing.T, m *Manager, datagram []byte) *DecodeEr
 
 // TestSecureSessionGroupKeyMapCheck ports the describe "GroupKeyMap check"
 // of packages/protocol/test/session/SecureSessionTest.ts:582-902 at
-// db91886c, the cases that do not reach into the payload codec or the
-// crypto backend (Decode does not parse the payload: the bridge does).
-// A candidate that opens the message still fails when GroupKeyMap does
-// not map its group to a key set holding its key (GroupSession.ts:431-433).
+// 2fc8945be without the cases that put a fault into the payload codec or the
+// crypto backend, the one that counts the parses, the one with message
+// extensions, and "fails a mapped key whose authenticated payload does not
+// parse", which TestUnparsablePayloadFailsItsCandidate holds.
+// A candidate that opens the message still fails when its group
+// is mapped to key sets without its key (GroupSession.ts:439-441).
 func TestSecureSessionGroupKeyMapCheck(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -368,7 +373,7 @@ func TestSecureSessionGroupKeyMapCheck(t *testing.T) {
 			ev.HeaderGroupFabricIndex != 1 || !ev.SourceIP.Equal(net.ParseIP("fd00::1")) {
 			t.Errorf("event %+v", ev)
 		}
-		if ev.ResultFor(1) != TestResultFailedAuth || ev.ResultFor(2) != TestResultNoAvailableKey {
+		if ev.ResultFor(1) != groupcastdef.GroupcastTestResultFailedAuth || ev.ResultFor(2) != groupcastdef.GroupcastTestResultNoAvailableKey {
 			t.Errorf("resultFor 1 = %d, 2 = %d; want FailedAuth, NoAvailableKey", ev.ResultFor(1), ev.ResultFor(2))
 		}
 	})

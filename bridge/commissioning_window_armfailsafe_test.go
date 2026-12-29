@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -16,11 +16,11 @@ import (
 )
 
 // TestWireCommissioned_ArmFailSafeOverCASEWhileWindowOpen mirrors matter.js
-// GeneralCommissioningServer.#armFailSafe (9397828d, #4602): while a
-// commissioning window is open and the fail-safe is not armed, ArmFailSafe
-// over CASE answers BusyWithOtherAdmin. wireCommissioned hands the window's
-// state to GeneralCommissioning; before, the predicate was never wired and
-// the CASE arm went through.
+// packages/node/src/behaviors/general-commissioning/GeneralCommissioningServer.ts:82-88
+// at 2fc8945be (#armFailSafe): the first arm of a fail-safe over CASE answers
+// BusyWithOtherAdmin while a commissioning window is open. The bridge's port
+// ([commissioningSessions], attached by attachGeneralCommissioning) hands the
+// window's state to GeneralCommissioning.
 func TestWireCommissioned_ArmFailSafeOverCASEWhileWindowOpen(t *testing.T) {
 	t.Parallel()
 	gc, _ := failsafetest.GeneralCommissioning(t, core.GeneralCommissioningConfig{})

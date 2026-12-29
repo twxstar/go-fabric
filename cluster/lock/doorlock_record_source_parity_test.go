@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2024 Project CHIP Authors, Apache-2.0.
 
 package lock_test
 
@@ -13,16 +13,17 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestParity_DoorLock_RecordSource (R2-P5-port-08, F-db021da0-33):
-// GetUser and GetCredentialStatus answer a record's creator and
-// last-modifier fabric only for what a Matter command made. A user and a
-// credential the host seeded (Config.Initial) answer both null; a
-// Matter change to the seeded user answers its last modifier and keeps the
-// creator null; a user and a credential a Matter command added answer
+// TestParity_DoorLock_RecordSource: GetUser and GetCredentialStatus answer a
+// record's creator and last-modifier fabric only for what a Matter command
+// made. A user and a credential the host seeded (Config.Initial) answer both
+// null; a Matter change to the seeded user answers its last modifier and keeps
+// the creator null; a user and a credential a Matter command added answer
 // both. Each index follows its own source: connectedhomeip sets the
 // creator only when the creation, and the last modifier only when the last
-// modification, came through Matter IM (src/app/clusters/door-lock-server/
-// CodegenIntegration.cpp:570-578, :967-974 at 6170af84).
+// modification, came through Matter IM (creatorFabricIndex and
+// lastModifiedFabricIndex,
+// door-lock-server/CodegenIntegration.cpp:570-578 and
+// door-lock-server/CodegenIntegration.cpp:975-982 at 043d5633).
 func TestParity_DoorLock_RecordSource(t *testing.T) {
 	t.Parallel()
 	srv, _ := newLocal(t, func(c *lock.Config) {

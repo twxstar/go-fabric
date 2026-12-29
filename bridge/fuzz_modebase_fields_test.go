@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
 import (
 	"encoding/hex"
 	"testing"
+
+	"thingfabric.dev/go-fabric/cluster/wire"
 
 	"thingfabric.dev/go-fabric/cluster/spec/rvcrunmode"
 	"thingfabric.dev/go-fabric/im"
@@ -38,7 +40,7 @@ func FuzzChangeToModeFieldsReader(f *testing.F) {
 		}
 		generic := tlv.NewDecoder(payload)
 		_, _ = generic.Next()
-		fields, err := decodeGenericTagMap(generic)
+		fields, err := wire.DecodeGenericTagMap(generic)
 		if err != nil {
 			return // the generic salvage is stricter about nesting; nothing to compare
 		}

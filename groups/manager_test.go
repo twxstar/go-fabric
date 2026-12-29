@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Copyright 2022-2023 Project CHIP Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2023 Project CHIP Authors, Apache-2.0.
 
 package groups
 
@@ -16,6 +16,8 @@ import (
 	"thingfabric.dev/go-fabric/store"
 )
 
+// The compressed fabric id of connectedhomeip's
+// src/crypto/tests/TestChipCryptoPAL.cpp:2644 at 043d5633.
 var testCompressed = [8]byte{0x87, 0xE1, 0xB0, 0x04, 0xE2, 0x35, 0xA1, 0x30}
 
 func epochKeyOf(seed byte) []byte { return bytes.Repeat([]byte{seed}, 16) }
@@ -37,10 +39,9 @@ func newTestManager(t *testing.T) (*Manager, *memStore) {
 }
 
 // decodeOrRefused decodes datagram and returns the message when its key
-// passed, or nil when a candidate key opened it but GroupKeyMap does not
-// map its group to a key set holding that key — the *DecodeError then
-// names the group's owner (matter.js GroupSession.ts:430-434 at
-// db91886c). Any other outcome fails t.
+// passed, or nil when the key fits and its group's mapping does not — the
+// *DecodeError then names the group's owner (matter.js GroupSession.ts:437-441
+// at 2fc8945be). Any other outcome fails t.
 func decodeOrRefused(t *testing.T, m *Manager, datagram []byte) *Message {
 	t.Helper()
 	msg, err := m.Decode(context.Background(), datagram)
@@ -306,12 +307,11 @@ func TestDecodeRejections(t *testing.T) {
 	}
 }
 
-// TestDecodeReportsAnInvalidMapping pins matter.js GroupSession
-// .decodeWithCandidateKeys at db91886c (GroupSession.ts:430-434, :459-462):
-// a candidate whose key opens the message fails when GroupKeyMap maps the
-// message's group to a key set without that key; with no other candidate
-// the message is refused, naming the candidate's fabric and the group it
-// owns, and touches no reception state.
+// TestDecodeReportsAnInvalidMapping: GroupKeyMap has the message's group on
+// another key set than the one that opened it
+// (GroupSession.decodeWithCandidateKeys, GroupSession.ts:437-441, :466-469 at
+// 2fc8945be). That fails the only candidate; the error names its fabric and
+// the group, and no reception state is made.
 func TestDecodeReportsAnInvalidMapping(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -464,9 +464,9 @@ func TestManagerFabricsListsEveryStoredFabric(t *testing.T) {
 }
 
 // TestStoredFabricsSeesAFabricAddedSince pins StoredFabrics against the
-// store: a fabric committed after the manager loaded is listed, ascending,
-// where Fabrics still lists only the loaded ones — what ScenesManagement's
-// FabricSceneInfo needs for a fabric commissioned since (TC-S-2.6).
+// store: fabrics committed after the manager was made are listed,
+// ascending, and a store error surfaces. ScenesManagement's FabricSceneInfo
+// needs it for a fabric commissioned since (connectedhomeip's TC-S-2.6).
 func TestStoredFabricsSeesAFabricAddedSince(t *testing.T) {
 	t.Parallel()
 	m, st := newTestManager(t)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2026 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -49,7 +49,9 @@ func (n *hostNotifier) OnMatterValueChanged(cb func(context.Context)) func() {
 	return func() { n.mu.Lock(); delete(n.cbs, id); n.mu.Unlock() }
 }
 
-func (n *hostNotifier) fire() {
+func (n *hostNotifier) fire() { n.fireFrom(context.Background()) }
+
+func (n *hostNotifier) fireFrom(ctx context.Context) {
 	n.mu.Lock()
 	cbs := make([]func(context.Context), 0, len(n.cbs))
 	for _, cb := range n.cbs {
@@ -57,7 +59,7 @@ func (n *hostNotifier) fire() {
 	}
 	n.mu.Unlock()
 	for _, cb := range cbs {
-		cb(context.Background())
+		cb(ctx)
 	}
 }
 
@@ -295,12 +297,12 @@ func uintValue(v uint64) func(enc *tlv.Encoder, tag tlv.Tag) {
 // and is reported once, whether the host's change notifier covering the
 // attribute fires inside the write or after it, and a later notification
 // that moved nothing advances nothing and reports nothing. matter.js
-// writes each attribute data in a transaction of its own
+// gives each attribute data its own transaction
 // (packages/protocol/src/action/server/AttributeWriteResponse.ts:433-445
-// at effbe2151, openForWrite then commit), and a commit advances the
+// at 2fc8945be, openForWrite then commit), and a commit advances the
 // version once for whatever it changed
 // (packages/node/src/behavior/state/managed/Datasource.ts:1662-1673 at
-// db91886c).
+// 2fc8945be).
 func TestControllerWriteAdvancesOnceBesideAHostNotifier(t *testing.T) {
 	t.Parallel()
 	write := func(h *appHarness, epID datatype.EndpointNumber, cluster datatype.ClusterID, attr datatype.AttributeID, v uint64) func() {
@@ -436,8 +438,7 @@ func TestWriteHoldScope(t *testing.T) {
 // while both run. The first write's end hands out nothing; the second's
 // settles the held change against both writes' records, so the cluster's
 // DataVersion advances once — the dispatcher's advance for the write that
-// changed it — and the held path is not marked again (review II,
-// R2-P5-write-05).
+// changed it — and the held path is not marked again.
 func TestOverlappingWritesSettleTheHoldOnce(t *testing.T) {
 	t.Parallel()
 	ep := &endpoint.Endpoint{ID: 3}

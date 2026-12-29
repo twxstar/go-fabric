@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mrp
 
@@ -115,7 +115,7 @@ func TestWindowAcceptsBackInWindow(t *testing.T) {
 
 // TestNoRolloverWindowRejectsStale rejects counters older than 32 slots
 // back. Secure variant only — the unsecured window reads the same
-// distance as a restarted peer counter and rolls forward instead, see
+// distance as a restarted peer counter and rolls back onto it instead, see
 // TestRolloverWindowRollsBackOnPeerRestart.
 func TestNoRolloverWindowRejectsStale(t *testing.T) {
 	w := newWindowNoRolloverUnanchored()
@@ -125,8 +125,9 @@ func TestNoRolloverWindowRejectsStale(t *testing.T) {
 	}
 }
 
-// TestNoRolloverWindowResetsOnBigJump simulates a session re-key where
-// the counter trajectory restarts at a much larger value.
+// TestNoRolloverWindowResetsOnBigJump: a counter far ahead of the maximum
+// is new and empties the window, and a counter that is then more than 32
+// behind it is refused.
 func TestNoRolloverWindowResetsOnBigJump(t *testing.T) {
 	w := newWindowNoRolloverUnanchored()
 	w.Accept(10)

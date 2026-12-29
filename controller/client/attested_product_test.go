@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package client_test
 
@@ -11,9 +11,7 @@ import (
 	"crypto/sha1" //nolint:gosec // the SHA-1 key identifier of a test CD signer
 	"crypto/sha256"
 	"encoding/asn1"
-	"encoding/hex"
 	"errors"
-	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -28,12 +26,12 @@ import (
 
 // TestRecordKeepsTheAttestedProduct: a commission whose attestation
 // validates keeps the BasicInformation vendor and product id the
-// Certification Declaration was checked against (review II decision 105);
-// a decommission clears them; a commission whose attestation failed, ran
-// without a trust store, had an error finding the policy accepted, ended
-// in a test root or carried a declaration of the Matter test CD signer
-// keeps none (decisions 119, 192, 214). The attested cases use a root the
-// store holds as production and a CD signed by a store signer.
+// Certification Declaration was checked against; a decommission clears
+// them; a commission whose attestation failed, ran without a trust store,
+// had an error finding the policy accepted, ended in a test root or
+// carried a declaration of the Matter test CD signer keeps none. The
+// attested cases use a root the store holds as production and a CD signed
+// by a store signer.
 func TestRecordKeepsTheAttestedProduct(t *testing.T) {
 	t.Run("attested, then decommissioned", func(t *testing.T) {
 		cp := newClientPair(t, clientPairOptions{
@@ -79,8 +77,7 @@ func TestRecordKeepsTheAttestedProduct(t *testing.T) {
 		}
 	})
 	// The test root and the test CD signer raise no finding under a store
-	// that accepts test certificates, and their keys are public (review
-	// II, R2-P6-sec-1803).
+	// that accepts test certificates, and their keys are public.
 	t.Run("a test root is not attested", func(t *testing.T) {
 		cp := newClientPair(t, clientPairOptions{
 			rootOnly:   true,
@@ -104,7 +101,7 @@ func TestRecordKeepsTheAttestedProduct(t *testing.T) {
 		cp := newClientPair(t, clientPairOptions{
 			rootOnly:   true,
 			controller: fabrictest.ControllerOptions{NoAttestationStore: true},
-			commission: client.CommissionOptions{OnAttestationFailure: attestation.Accept()},
+			commission: client.CommissionOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}},
 		})
 		if rec := cp.node.Record(); rec.AttestedVendorID != nil || rec.AttestedProductID != nil {
 			t.Fatalf("attested %v/%v without a trust store, want none", rec.AttestedVendorID, rec.AttestedProductID)
@@ -117,7 +114,7 @@ func TestRecordKeepsTheAttestedProduct(t *testing.T) {
 		cp := newClientPair(t, clientPairOptions{
 			rootOnly:   true,
 			controller: fabrictest.ControllerOptions{Attestation: attestationStore(false, secattestation.TestPAANoVIDCert)},
-			commission: client.CommissionOptions{OnAttestationFailure: attestation.Accept()},
+			commission: client.CommissionOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}},
 		})
 		if rec := cp.node.Record(); rec.AttestedVendorID != nil || rec.AttestedProductID != nil {
 			t.Fatalf("attested %v/%v after an accepted error finding, want none", rec.AttestedVendorID, rec.AttestedProductID)
@@ -127,7 +124,7 @@ func TestRecordKeepsTheAttestedProduct(t *testing.T) {
 		cp := newClientPair(t, clientPairOptions{
 			rootOnly:   true,
 			controller: fabrictest.ControllerOptions{Attestation: attestationStore(true, secattestation.TestPAAFFF1Cert)},
-			commission: client.CommissionOptions{OnAttestationFailure: attestation.Accept()},
+			commission: client.CommissionOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}},
 		})
 		if rec := cp.node.Record(); rec.AttestedVendorID != nil || rec.AttestedProductID != nil {
 			t.Fatalf("attested %v/%v after an accepted failure, want none", rec.AttestedVendorID, rec.AttestedProductID)
@@ -175,11 +172,12 @@ func cdStoreSKID() []byte {
 // storeSignerStore trusts the device's test PAA — held as production when
 // production is set — and knows cdStoreKey as a CD signer.
 func storeSignerStore(production bool) *attestation.StaticStore {
-	return &attestation.StaticStore{
-		PAAs:       []attestation.PAA{{DER: secattestation.TestPAANoVIDCert, Production: production}},
-		CDSigners:  map[string]*ecdsa.PublicKey{strings.ToUpper(hex.EncodeToString(cdStoreSKID())): &cdStoreKey.PublicKey},
-		AcceptTest: true,
+	s, err := attestation.NewStaticStore([]attestation.PAA{{DER: secattestation.TestPAANoVIDCert, Production: production}},
+		map[attestation.KeyID]*ecdsa.PublicKey{attestation.KeyIDOf(cdStoreSKID()): &cdStoreKey.PublicKey}, true)
+	if err != nil {
+		panic(err)
 	}
+	return s
 }
 
 // productionStore is storeSignerStore with the root held as production.

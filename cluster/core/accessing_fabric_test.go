@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -17,12 +17,11 @@ import (
 )
 
 // The command sides of cluster/core read the accessing fabric through
-// contract.Subject.AccessingFabric (Fable W7 C6 A60-R): a subject that is
-// not a peer accesses from no fabric, whatever its Fabric field says, and
-// is never a PASE session. Each test sends a command with such subjects
-// and expects the refusal a subject without a fabric gets; the same
-// command from a peer is accepted, so no fixture passes by refusing
-// everything.
+// contract.Subject.AccessingFabric: a subject that is not a peer accesses
+// from no fabric, whatever its Fabric field says, and is never a PASE
+// session. Each test sends a command with such subjects and expects the
+// refusal a subject without a fabric gets; the same command from a peer
+// is accepted, so no fixture passes by refusing everything.
 
 // nonPeers are subjects that are not peers: the node itself and an
 // unauthenticated subject, each without a fabric and naming fabric 1.
@@ -69,7 +68,7 @@ func TestFailSafeArmedForCountsFabricZeroOnlyForPASE(t *testing.T) {
 
 // TestArmFailSafeRefusesASubjectThatIsNoPeer: general_commissioning.go
 // handleArmFailSafe. A subject that is not a peer neither arms nor
-// disarms; a PASE subject arms as before.
+// disarms; a PASE subject arms.
 func TestArmFailSafeRefusesASubjectThatIsNoPeer(t *testing.T) {
 	t.Parallel()
 	gc := defaultGencomm(t)
@@ -96,7 +95,7 @@ func TestArmFailSafeRefusesASubjectThatIsNoPeer(t *testing.T) {
 // TestOpcredsFailSafeCommandsOfASubjectThatIsNoPeer: operational_credentials.go
 // failSafeRequired and CSRRequest. On a fail-safe armed over PASE, a
 // subject that is not a peer is FAILSAFE_REQUIRED — its CSRRequest for an
-// UpdateNOC too, which no longer reads as one over PASE — while the PASE
+// UpdateNOC too, which does not read as one over PASE — while the PASE
 // subject's CSRRequest is served and its UpdateNOC CSR is INVALID_COMMAND.
 func TestOpcredsFailSafeCommandsOfASubjectThatIsNoPeer(t *testing.T) {
 	t.Parallel()

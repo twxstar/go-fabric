@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -21,8 +21,7 @@ import (
 // (nonVolatileCandidates), and the endpoint-number reservations, which
 // Aggregator.erase releases first because they name the forgotten key's
 // parts (persisted.release). A root added without joining the list would
-// survive a Forget and come back on the next Add of the key (review II,
-// R2-P5-port-02).
+// survive a Forget and come back on the next Add of the key.
 func TestKeyedSettingRootsAreForgotten(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob("*.go")

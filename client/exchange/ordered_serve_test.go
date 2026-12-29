@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Apache-2.0.
 
 package exchange
 
@@ -22,7 +22,7 @@ import (
 // takes a session's messages in the order they arrived, so a later message
 // never overtakes an earlier one on the receive path — matter.js handles
 // each datagram's non-I/O continuation before the next (ExchangeManager.ts:670
-// at effbe2151, a runtime property), chip on its one thread
+// at 2fc8945be, a runtime property), chip on its one thread
 // (ExchangeMgr.cpp:295-302 at 043d5633). Without the order the listener
 // gives every datagram a goroutine of its own and a burst arrives shuffled.
 func TestOrderedServeKeepsASessionsDatagramsInOrder(t *testing.T) {
@@ -42,8 +42,8 @@ func TestOrderedServeKeepsASessionsDatagramsInOrder(t *testing.T) {
 	t.Cleanup(func() { cancel(); <-served; _ = l.Close() })
 
 	// The burst is spread over enough exchanges that none holds more
-	// than maxQueuedMessages unread (R2-P6-bound-1807); the order is
-	// checked over the session's whole burst.
+	// than maxQueuedMessages unread; the order is checked over the
+	// session's whole burst.
 	const burst = 200
 	const spread = burst/maxQueuedMessages + 1
 	var mu sync.Mutex
@@ -71,11 +71,11 @@ func TestOrderedServeKeepsASessionsDatagramsInOrder(t *testing.T) {
 	for i := range burst {
 		hdr := message.Header{SessionID: s.ID()}
 		proto := message.ProtocolHeader{Opcode: im.OpcodeReportData, ExchangeID: xs[i%spread].ID(), ProtocolID: im.InteractionModelProtocolID}
-		sealed, err := p.ch.Encrypt(&hdr, hdr.SecurityFlags(), append(headerBytes(proto), 0x15, 0x18))
+		sealed, err := p.ch.Encrypt(&hdr, append(headerBytes(proto), 0x15, 0x18))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := peer.Write(append(headerBytes(hdr), sealed.Ciphertext...)); err != nil {
+		if _, err := peer.Write(append(headerBytes(hdr), sealed...)); err != nil {
 			t.Fatal(err)
 		}
 	}

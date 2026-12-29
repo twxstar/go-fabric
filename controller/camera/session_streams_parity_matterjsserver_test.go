@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package camera
 
@@ -22,9 +22,10 @@ import (
 )
 
 // The cases of matterjs-server's
-// packages/ws-controller/test/WebRtcSessionStreamsTest.ts:21-933 at
-// 0bd06f2 the typed Go fields can carry: a list or id that is not a
-// number, a fractional, negative or NaN id, cannot arise in them.
+// packages/ws-controller/test/WebRtcSessionStreamsTest.ts:25-1086 at
+// 9df552b the typed Go fields can carry: a list that is not one, an id that
+// is not a number, or a fractional, negative, NaN or over-uint16 id, cannot
+// arise in them.
 
 func ssID(v uint16) *spec.Nullable[uint16] { return &spec.Nullable[uint16]{Value: v} }
 
@@ -33,7 +34,7 @@ var ssNull = &spec.Nullable[uint16]{Null: true}
 func ssList(ids ...uint16) *[]uint16 { return &ids }
 
 // TestSessionStreamsResolveParityMatterjsServer is describe("resolveWebRtcSessionStreams")
-// (WebRtcSessionStreamsTest.ts:21-93, matterjs-server at 0bd06f2).
+// (WebRtcSessionStreamsTest.ts:25-97, matterjs-server at 9df552b).
 func TestSessionStreamsResolveParityMatterjsServer(t *testing.T) {
 	cases := []struct {
 		name              string
@@ -56,7 +57,7 @@ func TestSessionStreamsResolveParityMatterjsServer(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := resolveWebRTCSessionStreams(c.list, c.request, c.response); !slices.Equal(got, c.want) || (got == nil) != (c.want == nil) {
+			if got := (offeredStreams{c.list, c.request}).resolve(c.response); !slices.Equal(got, c.want) || (got == nil) != (c.want == nil) {
 				t.Errorf("got %v, want %v", got, c.want)
 			}
 		})
@@ -64,7 +65,7 @@ func TestSessionStreamsResolveParityMatterjsServer(t *testing.T) {
 }
 
 // TestSessionStreamsSelectParityMatterjsServer is describe("selectWebRtcStreamFields")
-// (WebRtcSessionStreamsTest.ts:95-194, matterjs-server at 0bd06f2).
+// (WebRtcSessionStreamsTest.ts:99-198, matterjs-server at 9df552b).
 func TestSessionStreamsSelectParityMatterjsServer(t *testing.T) {
 	offer := func(edit func(*wpdef.ProvideOfferRequest)) wpdef.ProvideOfferRequest {
 		r := wpdef.ProvideOfferRequest{WebRtcSessionId: spec.Nullable[uint16]{Null: true}, Sdp: "v=0"}
@@ -73,15 +74,15 @@ func TestSessionStreamsSelectParityMatterjsServer(t *testing.T) {
 	}
 	selected := func(t *testing.T, r wpdef.ProvideOfferRequest, revision uint16, known bool) wpdef.ProvideOfferRequest {
 		t.Helper()
-		got, err := selectWebRTCStreamFields(r, revision, known)
+		got, err := selectWebRTCStreamFields(provideOffer(r), revision, known)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return got.(wpdef.ProvideOfferRequest)
+		return got.request().(wpdef.ProvideOfferRequest)
 	}
 	refused := func(t *testing.T, r wpdef.ProvideOfferRequest, revision uint16, known bool, want string) {
 		t.Helper()
-		_, err := selectWebRTCStreamFields(r, revision, known)
+		_, err := selectWebRTCStreamFields(provideOffer(r), revision, known)
 		if !errors.Is(err, ErrInvalidArgument) || !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %v, want %q", err, want)
 		}
@@ -112,7 +113,7 @@ func TestSessionStreamsSelectParityMatterjsServer(t *testing.T) {
 		}
 	})
 	t.Run("refuses a multi-stream list for a rev-1 provider rather than truncating it", func(t *testing.T) {
-		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList(3, 5) }), 1, true, "videoStreams names 2 streams")
+		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList(3, 5) }), 1, true, "videoStreams has 2 entries")
 	})
 	t.Run("down-converts the lists when the provider revision is unknown", func(t *testing.T) {
 		got := selected(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList(7) }), 0, false)
@@ -132,22 +133,22 @@ func TestSessionStreamsSelectParityMatterjsServer(t *testing.T) {
 		}
 	})
 	t.Run("refuses a list sent beside a null auto-select on the other media kind", func(t *testing.T) {
-		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams, r.AudioStreamId = ssList(5), ssNull }), 2, true, "videoStreams cannot be sent together with audioStreamId")
+		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams, r.AudioStreamId = ssList(5), ssNull }), 2, true, "videoStreams and audioStreamId in one request")
 	})
 	t.Run("refuses a list sent beside the singular id of the same media kind", func(t *testing.T) {
-		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams, r.VideoStreamId = ssList(5), ssID(7) }), 1, true, "videoStreams cannot be sent together with videoStreamId")
+		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams, r.VideoStreamId = ssList(5), ssID(7) }), 1, true, "videoStreams and videoStreamId in one request")
 	})
 	t.Run("refuses an empty list whatever the provider's revision, rather than dropping it", func(t *testing.T) {
-		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList() }), 1, true, "videoStreams names no stream")
-		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList() }), 2, true, "videoStreams names no stream")
+		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList() }), 1, true, "videoStreams is empty")
+		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList() }), 2, true, "videoStreams is empty")
 	})
 	t.Run("says the revision is unread, not that the camera states revision 1, when it has not been read", func(t *testing.T) {
-		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList(3, 5) }), 0, false, "has not read this camera's WebRTC Provider ClusterRevision")
-		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList(3, 5) }), 1, true, "states cluster revision 1")
+		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList(3, 5) }), 0, false, "has an unknown ClusterRevision")
+		refused(t, offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams = ssList(3, 5) }), 1, true, "has ClusterRevision 1")
 	})
 	t.Run("leaves the request untouched when the other media kind is refused", func(t *testing.T) {
 		r := offer(func(r *wpdef.ProvideOfferRequest) { r.VideoStreams, r.AudioStreams = ssList(7), ssList(3, 5) })
-		refused(t, r, 1, true, "audioStreams names 2 streams")
+		refused(t, r, 1, true, "audioStreams has 2 entries")
 		if !same(r.VideoStreams, ssList(7)) || !same(r.AudioStreams, ssList(3, 5)) || r.VideoStreamId != nil {
 			t.Errorf("changed: %+v", r)
 		}
@@ -155,7 +156,7 @@ func TestSessionStreamsSelectParityMatterjsServer(t *testing.T) {
 }
 
 // TestSessionStreamsTrackableParityMatterjsServer is describe("isTrackableWebRtcSession")
-// (WebRtcSessionStreamsTest.ts:196-224, matterjs-server at 0bd06f2).
+// (WebRtcSessionStreamsTest.ts:200-228, matterjs-server at 9df552b).
 func TestSessionStreamsTrackableParityMatterjsServer(t *testing.T) {
 	u := func(v wpdef.StreamUsageEnum) *wpdef.StreamUsageEnum { return &v }
 	cases := []struct {
@@ -179,9 +180,10 @@ func TestSessionStreamsTrackableParityMatterjsServer(t *testing.T) {
 	}
 }
 
-// ssFixture is the establish io of WebRtcSessionStreamsTest.ts:226-245 and
-// :767-795, matterjs-server at 0bd06f2: the camera's answers, the
-// requestor's upserts and the steps they took, the recorded offers.
+// ssFixture is the io the establish cases run on, as recording
+// (WebRtcSessionStreamsTest.ts:793-816, matterjs-server at 9df552b): the
+// camera's answers, the requestor's upserts and the steps they took, the
+// recorded offers.
 type ssFixture struct {
 	mu        sync.Mutex
 	steps     []string
@@ -205,7 +207,7 @@ func (f *ssFixture) providerRevision(target) (revision uint16, known bool, err e
 	return f.revision, f.known, nil
 }
 
-func (f *ssFixture) invokeProvider(ctx context.Context, _ target, command string, fields spec.Encodable) (any, error) {
+func (f *ssFixture) invoke(ctx context.Context, command string, fields spec.Encodable) (any, error) {
 	f.step(command)
 	f.mu.Lock()
 	f.invokes = append(f.invokes, fields)
@@ -219,14 +221,20 @@ func (f *ssFixture) invokeProvider(ctx context.Context, _ target, command string
 	return wpdef.ProvideOfferResponse{WebRtcSessionId: 9}, nil
 }
 
-// invokeEstablishing hands the response to arrived at its arrival, as the
-// client stack's queue notifier does.
-func (f *ssFixture) invokeEstablishing(ctx context.Context, t target, command string, fields spec.Encodable, arrived func(any)) (any, error) {
-	resp, err := f.invokeProvider(ctx, t, command, fields)
-	if err == nil && arrived != nil {
-		arrived(resp)
+// sendOffer hands the answer to arrived at its arrival, as the client
+// stack's queue notifier does.
+func (f *ssFixture) sendOffer(ctx context.Context, _ target, o offer, arrived func(offerAnswer)) (*offerAnswer, error) {
+	resp, err := f.invoke(ctx, offerCommand(o), o.request())
+	a := answerOf(resp)
+	if err == nil && a != nil && arrived != nil {
+		arrived(*a)
 	}
-	return resp, err
+	return a, err
+}
+
+func (f *ssFixture) sendEndSession(ctx context.Context, k sessionKey, reason uint8) error {
+	_, err := f.invoke(ctx, callEndSession, wpdef.EndSessionRequest{WebRtcSessionId: k.id, Reason: reason})
+	return err
 }
 
 func (f *ssFixture) syncTime(context.Context, datatype.NodeID) error { return nil }
@@ -256,15 +264,18 @@ func (f *ssFixture) upsert(_ context.Context, s wrdef.WebRTCSessionStruct) error
 
 func (f *ssFixture) remove(context.Context, wrdef.SessionKey) {}
 
+func (*ssFixture) holdUnknown(datatype.FabricIndex, datatype.NodeID) (release func()) {
+	return func() {}
+}
+
 func newSSFixture() *ssFixture {
 	f := &ssFixture{revision: 2, known: true, clk: clocktest.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))}
-	m := newManager(&fakeIO{}, f.clk, nil)
-	f.ps = &providerSessions{nodes: f, requestor: f, fabricIndex: 1, log: slog.New(slog.DiscardHandler), cleanup: m.cleanupContext, offers: map[providerKey]*sentOffer{}}
+	f.ps = newProviderSessions(context.Background(), f, f, 1, nil, f.clk, slog.New(slog.DiscardHandler))
 	return f
 }
 
-func (f *ssFixture) establish(req spec.Encodable, establishing func(uint16)) (any, error) {
-	return f.ps.establish(context.Background(), target{5, 1}, req, establishing)
+func (f *ssFixture) establish(req spec.Encodable, establishing func(uint16)) (offerAnswer, error) {
+	return f.ps.establish(context.Background(), target{5, 1}, offerOf(req), unregistered(establishing))
 }
 
 func (f *ssFixture) offered(id uint16) bool {
@@ -302,7 +313,7 @@ func ssReOffer(edit func(*wpdef.ProvideOfferRequest)) wpdef.ProvideOfferRequest 
 }
 
 // TestSessionStreamsEstablishParityMatterjsServer is describe("establishWebRtcProviderSession")
-// (WebRtcSessionStreamsTest.ts:226-877, matterjs-server at 0bd06f2).
+// (WebRtcSessionStreamsTest.ts:230-1030, matterjs-server at 9df552b).
 func TestSessionStreamsEstablishParityMatterjsServer(t *testing.T) {
 	var local *StackError
 	t.Run("throws when the device response carries no numeric webRtcSessionId", func(t *testing.T) {
@@ -418,7 +429,7 @@ func TestSessionStreamsEstablishParityMatterjsServer(t *testing.T) {
 		f.respond = func(context.Context, string) (any, error) { return wpdef.ProvideOfferResponse{WebRtcSessionId: 7}, nil }
 		var established []uint16
 		resp, err := f.establish(ssReOffer(func(r *wpdef.ProvideOfferRequest) { r.WebRtcSessionId.Value = 7 }), func(id uint16) { established = append(established, id) })
-		if err != nil || resp.(wpdef.ProvideOfferResponse).WebRtcSessionId != 7 {
+		if err != nil || resp.sessionID != 7 {
 			t.Fatalf("%v %v", resp, err)
 		}
 		if !slices.Equal(f.commands(), []string{callProvideOffer}) || slices.Contains(f.steps, "upsert") || len(established) != 0 {
@@ -454,7 +465,7 @@ func TestSessionStreamsEstablishParityMatterjsServer(t *testing.T) {
 		resp, err := f.establish(ssReOffer(func(r *wpdef.ProvideOfferRequest) {
 			r.WebRtcSessionId.Value, r.StreamUsage, r.AudioStreams = 7, &usage, ssList(2)
 		}), nil)
-		if err != nil || resp.(wpdef.ProvideOfferResponse).WebRtcSessionId != 7 || !slices.Equal(f.commands(), []string{callProvideOffer}) {
+		if err != nil || resp.sessionID != 7 || !slices.Equal(f.commands(), []string{callProvideOffer}) {
 			t.Errorf("%v %v %v", resp, err, f.commands())
 		}
 	})
@@ -489,7 +500,7 @@ func TestSessionStreamsEstablishParityMatterjsServer(t *testing.T) {
 			return nil, errors.New("device unreachable")
 		}
 		_, err := f.establish(wpdef.ProvideOfferRequest{WebRtcSessionId: spec.Nullable[uint16]{Null: true}}, nil)
-		if !errors.As(err, &local) || !strings.Contains(err.Error(), "produced a session with no stream usage") || !slices.Equal(f.commands(), []string{callProvideOffer, callEndSession}) {
+		if !errors.As(err, &local) || !strings.Contains(err.Error(), "opened has no stream usage") || !slices.Equal(f.commands(), []string{callProvideOffer, callEndSession}) {
 			t.Errorf("%v %v", err, f.commands())
 		}
 	})
@@ -514,7 +525,7 @@ func TestSessionStreamsEstablishParityMatterjsServer(t *testing.T) {
 		}()
 		<-entered
 		f.clk.Advance(deviceCleanupBudget)
-		if err := <-done; !errors.As(err, &local) || !strings.Contains(err.Error(), "produced a session with no stream usage") {
+		if err := <-done; !errors.As(err, &local) || !strings.Contains(err.Error(), "opened has no stream usage") {
 			t.Errorf("err = %v", err)
 		}
 	})
@@ -534,8 +545,8 @@ func TestSessionStreamsEstablishParityMatterjsServer(t *testing.T) {
 }
 
 // TestSessionStreamsRecordedOffersParityMatterjsServer is describe("recorded
-// offers") (WebRtcSessionStreamsTest.ts:763-877, matterjs-server at
-// 0bd06f2).
+// offers") (WebRtcSessionStreamsTest.ts:787-901, matterjs-server at
+// 9df552b).
 func TestSessionStreamsRecordedOffersParityMatterjsServer(t *testing.T) {
 	newOffer := ssNew(func(r *wpdef.ProvideOfferRequest) { r.Sdp = "v=0" })
 	t.Run("withdraws a new session's offer when the local requestor refuses the session", func(t *testing.T) {
@@ -598,19 +609,23 @@ func TestSessionStreamsRecordedOffersParityMatterjsServer(t *testing.T) {
 }
 
 // TestSessionStreamsTrackedSessionOfParityMatterjsServer is describe("trackedSessionOf")
-// (WebRtcSessionStreamsTest.ts:879-933, matterjs-server at 0bd06f2).
+// (WebRtcSessionStreamsTest.ts:1032-1086, matterjs-server at 9df552b).
 func TestSessionStreamsTrackedSessionOfParityMatterjsServer(t *testing.T) {
 	session := func(id uint16, peer uint64, ep datatype.EndpointNumber, fabric datatype.FabricIndex) wrdef.WebRTCSessionStruct {
 		return wrdef.WebRTCSessionStruct{Id: id, PeerNodeId: datatype.NodeID(peer), PeerEndpointId: ep, StreamUsage: 3, VideoStreams: ssList(1), FabricIndex: fabric}
 	}
-	keyA := func(id uint16) providerKey { return providerKey{id: id, fabricIndex: 1, peerNodeID: 5, peerEP: 1} }
+	named := func(entries ...wrdef.WebRTCSessionStruct) (wrdef.WebRTCSessionStruct, bool) {
+		f := newSSFixture()
+		f.held = entries
+		return f.ps.entry(sessionKey{target{5, 1}, 1})
+	}
 	t.Run("names the session the given camera issued", func(t *testing.T) {
-		if got, ok := trackedSessionOf([]wrdef.WebRTCSessionStruct{session(1, 5, 1, 1)}, keyA(1)); !ok || got.PeerNodeId != 5 {
+		if got, ok := named(session(1, 5, 1, 1)); !ok || got.PeerNodeId != 5 {
 			t.Errorf("%+v %v", got, ok)
 		}
 	})
 	t.Run("names each camera's own session when two cameras issued the same id", func(t *testing.T) {
-		if got, ok := trackedSessionOf([]wrdef.WebRTCSessionStruct{session(1, 6, 1, 1), session(1, 5, 1, 1)}, keyA(1)); !ok || got.PeerNodeId != 5 {
+		if got, ok := named(session(1, 6, 1, 1), session(1, 5, 1, 1)); !ok || got.PeerNodeId != 5 {
 			t.Errorf("%+v %v", got, ok)
 		}
 	})
@@ -624,7 +639,7 @@ func TestSessionStreamsTrackedSessionOfParityMatterjsServer(t *testing.T) {
 		{"reports nothing for an id no entry carries", session(2, 5, 1, 1)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if _, ok := trackedSessionOf([]wrdef.WebRTCSessionStruct{c.session}, keyA(1)); ok {
+			if _, ok := named(c.session); ok {
 				t.Error("named it")
 			}
 		})

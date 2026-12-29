@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2021 Project CHIP Authors, Apache-2.0.
 
 package mdns
 
@@ -48,8 +48,8 @@ func TestDiagnoseReportsARecordWithOnlyNilAddresses(t *testing.T) {
 		Addresses:    []net.IP{nil},
 	}})
 	// The slice is non-empty, so the "no_addresses" arm does not fire;
-	// what must fire is the missing-IPv6 finding, since a record with no
-	// readable address certainly has no AAAA.
+	// some finding must, since a record with no readable address has no
+	// AAAA. Which one is not checked.
 	if len(findings) == 0 {
 		t.Fatal("a record whose only address is unreadable produced no findings")
 	}
@@ -70,7 +70,8 @@ func TestMustGenerateRotatingIDMatchesGenerateRotatingID(t *testing.T) {
 		t.Fatalf("MustGenerateRotatingID = %q, want %q", got, want)
 	}
 	// 2-byte counter prefix + 16-byte hash suffix, hex-encoded: 36
-	// characters (chip AdditionalDataPayloadGenerator.cpp:113).
+	// characters (chip AdditionalDataPayloadGenerator.cpp:105-107,
+	// generateRotatingDeviceIdAsBinary).
 	if len(got) != 36 {
 		t.Errorf("rotating id length = %d, want 36 hex characters", len(got))
 	}

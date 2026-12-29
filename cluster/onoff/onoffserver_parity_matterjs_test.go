@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/on-off/OnOffServerTest.ts
-// at 862ad75f: an async observer of OnOff, the OnWithTimedOff countdowns
+// at 2fc8945be: an async observer of OnOff, the OnWithTimedOff countdowns
 // (0xFFFF holds, the timed-on and delayed-off timers, writes during a
 // countdown) and the OffOnly feature.
 //
@@ -10,9 +10,10 @@
 // fabrictest device with the light on a bridged endpoint. A local call
 // (`endpoint.act(agent => agent.get(LightingOnOff).onWithTimedOff(…))`) is
 // the server's MatterInvoke inside Device.Act; a local state write
-// (`agent.get(LightingOnOff).state.onTime = …`) is its MatterWrite, the one
-// path the Go server offers for a write of OnTime or OffWaitTime
-// (Server.Set changes OnOff only). MockTime.advance is the site's fake
+// (`agent.get(LightingOnOff).state.onTime = …`) is its MatterWrite, the
+// write of OnTime or OffWaitTime that reaches the timers (Server.Set
+// changes OnOff only, Server.SetAttributes moves no timer).
+// MockTime.advance is the site's fake
 // clock Advance, MockTime.resolve is Site.Eventually, and
 // MockTime.timerCountFor("Timed on" / "Delayed off") is onoff.TimersRunning.
 // The OffOnly case invokes over the wire from a commissioned pair
@@ -38,13 +39,13 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// holdTime is OnOffServerTest.ts:15 HOLD.
+// holdTime is OnOffServerTest.ts:22 HOLD.
 const holdTime = 0xFFFF
 
 // skip marks an attribute [mockLight.want] does not check.
 const skip = -1
 
-// mockLight is setupLight (OnOffServerTest.ts:323-329): a node with an
+// mockLight is setupLight (OnOffServerTest.ts:330-336): a node with an
 // OnOffLight whose OnOff starts off, the case's initial values over it.
 type mockLight struct {
 	site *fabrictest.Site
@@ -156,8 +157,8 @@ func u16(t *testing.T, srv *onoff.Server, attr datatype.AttributeID) uint16 {
 	return u
 }
 
-// myOnOffServer is OnOffServerTest.ts:19-28 MyOnOffServer, an extension
-// overriding on() of the OffOnly base. The Go form of a host's on/off
+// myOnOffServer is OnOffServerTest.ts:26-35 MyOnOffServer, a subclass of
+// OnOffServer that overrides on(). The Go form of a host's on/off
 // override is the Sink (Server's doc): the type satisfies it.
 type myOnOffServer struct{}
 
@@ -183,7 +184,7 @@ func TestParityMatterJS_OnOffServerTest(t *testing.T) {
 }
 
 // testAsyncObservers: an observer of OnOff that finishes asynchronously
-// sees both toggles, in order (OnOffServerTest.ts:30-52). The observer
+// sees both toggles, in order (OnOffServerTest.ts:37-59). The observer
 // hands each value to a goroutine of its own; matter.js awaits each
 // observer before the act returns, which the port mirrors by waiting for
 // the observation before the next toggle.
@@ -219,11 +220,11 @@ func testAsyncObservers(t *testing.T) {
 	}
 }
 
-// testOffOnlyCommands is the OffOnly case (OnOffServerTest.ts:303-314).
-// OffOnlyDevice (:317-321) is the vendor device type 0xFFF1_FC20 with
-// OnOffServer.with("OffOnly"); a Go device type is 16 bits, so the
-// endpoint advertises OnOffPlugInUnit — the device type is not what the
-// case checks.
+// testOffOnlyCommands is the OffOnly case (OnOffServerTest.ts:310-321).
+// OffOnlyDevice (OnOffServerTest.ts:324-328) is the vendor device type
+// 0xFFF1_FC20 with OnOffServer.with("OffOnly"); here the endpoint
+// advertises OnOffPlugInUnit — the device type is not what the case
+// checks.
 func testOffOnlyCommands(t *testing.T) {
 	srv, err := onoff.New(onoff.Config{Features: onoffdef.FeatureOffOnly})
 	if err != nil {
@@ -263,12 +264,10 @@ func testOffOnlyCommands(t *testing.T) {
 }
 
 // testOnWithTimedOff is the "OnWithTimedOff" describe block
-// (OnOffServerTest.ts:54-301).
+// (OnOffServerTest.ts:61-308).
 func testOnWithTimedOff(t *testing.T) {
 	t.Run("holds OnTime indefinitely when set to 0xFFFF", func(t *testing.T) {
 		m := setupLight(t, onoffdef.Patch{})
-		// OffWaitTime is non-zero so a naive timer-start gate would still
-		// arm the timer.
 		m.onWithTimedOff(t, holdTime, 10)
 		// OnTime is held (not 0), so OffWaitTime is retained, not cleared.
 		m.want(t, true, holdTime, 10)
@@ -363,8 +362,7 @@ func testOnWithTimedOff(t *testing.T) {
 		m := setupLight(t, onoffdef.Patch{})
 		m.onWithTimedOff(t, 5, 0)
 		m.wantTimers(t, true, false)
-		// Writing OnTime to 0 ends the timed-on phase but leaves the device
-		// on (CHIP UpdateTimer-on-write).
+		// Only the timer ends; OnOff is not written.
 		m.write(t, onoffdef.AttrOnTime, 0)
 		m.wantTimers(t, false, false)
 		m.advance(3, 100*time.Millisecond)

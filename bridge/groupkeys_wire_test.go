@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
 // GroupKeyManagement (0x003F) over the wire: every command is sealed by a
 // CASE controller, decoded by commandFieldsReader, served by the real
 // cluster on a real store and its response encoded by
-// defaultCommandFieldsWriter. Before the codec existed, each of these
-// requests reached the server as the generic tag map and answered Failure.
+// defaultCommandFieldsWriter. A request without a decoder of its own would
+// reach the server as the generic tag map and answer Failure.
 
 import (
 	"bytes"
@@ -73,8 +73,9 @@ func TestGroupKeyManagementCommandsOverTheWire(t *testing.T) {
 		h := newGKMHarness(t)
 		key := bytes.Repeat([]byte{0xA5}, 16)
 
-		// KeySetWrite with GroupKeyMulticastPolicy=AllNodes: matter.js 452d6f5c
-		// accepts any policy and ignores it.
+		// KeySetWrite with GroupKeyMulticastPolicy=AllNodes: matter.js accepts
+		// any policy and ignores it (GroupKeyManagementServer.ts:48, :201-206,
+		// :500 at 2fc8945be).
 		if _, _, status, isStatus := invokeResult(t, h.invoke(0, gkmCluster, gkmCmdKeySetWrite, putKeySet(0x01A1, key, 2220000, 1))); !isStatus || status != contract.StatusSuccess {
 			t.Fatalf("KeySetWrite status = %v (isStatus=%v), want Success", status, isStatus)
 		}

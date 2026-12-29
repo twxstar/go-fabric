@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -297,12 +297,13 @@ func TestRemoveFabricDropsSession(t *testing.T) {
 // TestRemoveFabricClosesSessionsWithCloseSession: RemoveFabric tells every
 // other session of the fabric with a CloseSession before the NOCResponse,
 // and closes the session that carried it after the response without one —
-// matter.js Fabric.leave (Fabric.ts:423-432): the other sessions close at
-// once and their close sends CloseSession (NodeSession.ts:384-393,
-// ExchangeManager.ts:693, :716-726); the invoking session's close waits for
+// matter.js Fabric.leave (Fabric.ts:456-466): the other sessions close at
+// once and their close emits gracefulClose (NodeSession.ts:492-503), on
+// which #sendCloseSession sends CloseSession (ExchangeManager.ts:767,
+// ExchangeManager.ts:790-800); the invoking session's close waits for
 // its exchange and is then a force close, which sends nothing
-// (NodeSession.ts:337-352, Fabric.ts:461-465). The fabric and its ACL are
-// gone afterwards, as before.
+// (NodeSession.ts:445-460, Fabric.ts:493-497). The fabric and its ACL are
+// gone afterwards.
 func TestRemoveFabricClosesSessionsWithCloseSession(t *testing.T) {
 	t.Parallel()
 	n, c, s := commissioned(t, minimalConfig(openDB(t, filepath.Join(t.TempDir(), "node.db"))))
@@ -341,7 +342,7 @@ func TestRemoveFabricClosesSessionsWithCloseSession(t *testing.T) {
 	// test waits until the commissioner has processed it — a read on the
 	// session answers ErrSessionClosed — rather than for a wall-clock
 	// window; a read that ends at its deadline is a CloseSession not
-	// processed yet (R2-P6-test-3105, N5-tflake-3).
+	// processed yet.
 	closedBy := time.Now().Add(10 * time.Second)
 	for {
 		short, cancel := context.WithTimeout(ctx, 200*time.Millisecond)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package tcp
 
@@ -33,7 +33,7 @@ type Handler func(c *Conn, msg []byte, release func())
 // the peer sees as TCP backpressure — a reliable stream is never
 // dropped from, unlike the UDP listener's saturated pool. matter.js
 // consumes the socket by async iteration for the same backpressure
-// (TcpChannel.ts:81-82).
+// (TcpChannel.ts:77-86).
 const maxInFlightPerConn = 64
 
 // defaultSendTimeout bounds the write of one [Conn.Send]: a peer that
@@ -48,7 +48,7 @@ const defaultSendTimeout = 30 * time.Second
 const readChunkSize = 16 * 1024
 
 // Conn is one TCP connection carrying length-framed Matter messages —
-// the Go translation of matter.js TcpChannel. It implements
+// in the role of matter.js's TcpChannel. It implements
 // [transport.Conn] with Reliable() == true.
 type Conn struct {
 	nc             net.Conn
@@ -94,7 +94,7 @@ type Conn struct {
 	lastSession  atomic.Int64
 	// sendRenews is set by [Conn.NoteSessionTraffic] and cleared by
 	// [Conn.NoteSessionsEnded]: while it is set, a message sent renews
-	// lastSession (markSentSession). R3-bound-3402.
+	// lastSession (markSentSession).
 	sendRenews atomic.Bool
 
 	recoveredPanics *panicCounter
@@ -128,7 +128,7 @@ func newConn(nc net.Conn, maxPayloadSize int, incoming bool, logger *slog.Logger
 // Send frames msg with its 4-byte little-endian length and writes it.
 // Returns [ErrMessageTooLarge] above [Conn.MaxMessageSize] and
 // [ErrConnClosed] after the connection closed. Mirrors matter.js
-// TcpChannel.ts:110-126 send at db91886c.
+// TcpChannel.ts:110-126 send at 2fc8945be.
 //
 // The write is bounded by an absolute deadline: a frame not handed to the
 // socket within 30 s of the Send (a peer that stopped reading, its receive
@@ -180,9 +180,8 @@ func (c *Conn) Send(msg []byte) error {
 // without a session cannot cause it. Once the host noted that the
 // connection's last session ended ([Conn.NoteSessionsEnded]), a send — a
 // reply to a handshake's unsecured frame — counts no more until the next
-// note (R3-bound-3402). A received frame does not count — the host notes
-// the authenticated ones. A no-op on a dialed connection and before the
-// first note. R2-C2-bound-0201.
+// note. A received frame does not count — the host notes the authenticated
+// ones. A no-op on a dialed connection and before the first note.
 func (c *Conn) markSentSession() {
 	if c.now == nil || !c.sendRenews.Load() {
 		return
@@ -212,7 +211,7 @@ func (c *Conn) markTraffic() {
 // frames it sends. A host that terminates sessions on the listener's
 // connections calls it for every authenticated message; one that does not
 // leaves its connections measured as sessionless. A no-op on a dialed
-// connection. Review II, N3-finnet-4.
+// connection.
 func (c *Conn) NoteSessionTraffic() {
 	if c.now == nil {
 		return
@@ -229,7 +228,7 @@ func (c *Conn) NoteSessionTraffic() {
 // renews that measure until the host notes session traffic again, so a
 // peer without a session cannot keep the connection's place at
 // [MaxInboundConnections] by frames that draw a reply. A no-op on a dialed
-// connection. Review II, R3-bound-3402.
+// connection.
 func (c *Conn) NoteSessionsEnded() {
 	if c.now == nil {
 		return
@@ -250,12 +249,12 @@ func (c *Conn) sessionSince() (time.Duration, bool) {
 func (c *Conn) Remote() net.Addr { return c.remote }
 
 // Reliable is true: TCP guarantees delivery, so MRP is not used over
-// it (TcpChannel.ts:44, Session.ts:355-356).
+// it (TcpChannel.ts:44, Session.ts:368-370 at 2fc8945be).
 func (c *Conn) Reliable() bool { return true }
 
 // Transport is [route.TransportTCP]: the connection names its transport
 // itself, as matter.js's MessageChannel names its type
-// (packages/protocol/src/protocol/MessageChannel.ts:74 at db91886c).
+// (packages/protocol/src/protocol/MessageChannel.ts:74 at 2fc8945be).
 func (c *Conn) Transport() route.Transport { return route.TransportTCP }
 
 // Incoming reports whether the peer opened the connection.
@@ -263,7 +262,7 @@ func (c *Conn) Incoming() bool { return c.incoming }
 
 // MaxMessageSize is the largest message [Conn.Send] accepts and the
 // largest the connection receives: the maximum payload size, the length
-// prefix not counted (TcpChannel.ts:37-41, :47 at db91886c).
+// prefix not counted (TcpChannel.ts:37-41, :47 at 2fc8945be).
 func (c *Conn) MaxMessageSize() int { return c.maxPayloadSize }
 
 // Closed is closed once the connection is.
@@ -322,6 +321,19 @@ func (c *Conn) close(reason error) {
 	})
 }
 
+// startServing marks the reader started, or answers that the connection
+// closed before it: [Conn.Wait] is told by close then, and no reader runs
+// after it returned.
+func (c *Conn) startServing() bool {
+	c.serveMu.Lock()
+	defer c.serveMu.Unlock()
+	if c.isClosed() {
+		return false
+	}
+	c.serveStarted = true
+	return true
+}
+
 // markServed closes served, once: by serve when it returned, or by close
 // for a connection whose reader never started.
 func (c *Conn) markServed() {
@@ -337,7 +349,7 @@ func (c *Conn) isClosed() bool {
 	}
 }
 
-// String names the connection the way matter.js TcpChannel.ts:100-108
+// String names the connection the way matter.js TcpChannel.ts:97-104
 // does: the scheme, the peer and, for an inbound connection, the
 // peer's ephemeral port marked as such.
 func (c *Conn) String() string {
@@ -352,9 +364,9 @@ func (c *Conn) String() string {
 // message and returns once the connection is closed and every one of
 // them returned; then served closes.
 func (c *Conn) serve(handler Handler) {
-	c.serveMu.Lock()
-	c.serveStarted = true
-	c.serveMu.Unlock()
+	if !c.startServing() {
+		return
+	}
 	var handlers sync.WaitGroup
 	defer func() {
 		// Defence in depth: the read loop frames untrusted bytes, and
@@ -402,7 +414,7 @@ func (c *Conn) serve(handler Handler) {
 					defer release()
 					<-prev
 					// matter.js stops delivering once the channel closed
-					// (TcpChannel.ts:203-205).
+					// (TcpChannel.ts:196-198).
 					if c.isClosed() {
 						return
 					}
@@ -436,11 +448,11 @@ func (c *Conn) serve(handler Handler) {
 // error, framing violation) until every message completed before it
 // has reached the handler, so the close is observed after them. A
 // local Close cuts the wait. Mirrors matter.js
-// packages/protocol/src/transport/tcp/TcpChannel.ts:85-98 (the close
+// packages/protocol/src/transport/tcp/TcpChannel.ts:83-94 (the close
 // follows the last chunk's #handleData) and :263-282 (a completed
 // message is delivered within #extractMessages, before the bad
 // header's close); the iterator drains its queue first (:176-178 at
-// db91886c).
+// 2fc8945be).
 func (c *Conn) awaitDelivery(last <-chan struct{}) {
 	select {
 	case <-last:

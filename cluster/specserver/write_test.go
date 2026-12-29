@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package specserver_test
 
@@ -30,10 +30,10 @@ type features map[string]bool // defined name → supported
 func (f features) Defined(name string) bool   { _, ok := f[name]; return ok }
 func (f features) Supported(name string) bool { return f[name] }
 
-func name(n string) spec.Conformance { return spec.Conformance{Op: schema.ConfName, Name: n} }
+func name(n string) schema.Conformance { return schema.Conformance{Op: schema.ConfName, Name: n} }
 
-func op(o schema.ConformanceOp, args ...spec.Conformance) spec.Conformance {
-	return spec.Conformance{Op: o, Args: args}
+func op(o schema.ConformanceOp, args ...schema.Conformance) schema.Conformance {
+	return schema.Conformance{Op: o, Args: args}
 }
 
 func rw(id datatype.AttributeID, n string, t spec.Type, q spec.Quality, c spec.Constraint) spec.Attribute {
@@ -60,7 +60,7 @@ var writeCluster = &spec.Cluster{
 		rw(10, "Choice", spec.Type{Kind: spec.KindUint, Bits: 8}, spec.Quality{}, spec.Constraint{Text: "0, 5 to 6", Parts: []spec.Constraint{
 			{Value: &spec.Bound{Int: 0}}, {Min: &spec.Bound{Int: 5}, Max: &spec.Bound{Int: 6}},
 		}}),
-		rw(11, "Computed", spec.Type{Kind: spec.KindUint, Bits: 8}, spec.Quality{}, spec.Constraint{Text: "max x - 1", Max: &spec.Bound{Expr: "x - 1"}}),
+		rw(11, "Computed", spec.Type{Kind: spec.KindUint, Bits: 8}, spec.Quality{}, spec.Constraint{Text: "max x - 1", Max: &spec.Bound{Expr: plus("x", -1)}}),
 		{ID: 12, Name: "MinScale", Type: spec.Type{Kind: spec.KindFloat32}, Conformance: op(schema.ConfMandatory), Access: spec.Access{RW: spec.RWRead}},
 		{ID: 13, Name: "MaxScale", Type: spec.Type{Kind: spec.KindFloat32}, Conformance: op(schema.ConfMandatory), Access: spec.Access{RW: spec.RWRead}},
 		rw(14, "Fixed", spec.Type{Kind: spec.KindUint, Bits: 8}, spec.Quality{Fixed: true}, spec.Constraint{}),
@@ -111,7 +111,7 @@ func TestValidateWrite(t *testing.T) {
 		{5, int64(1), float64(1)},
 		{6, true, true},
 		{7, "abcd", "abcd"},
-		{7, "äö", "äö"}, // four bytes in UTF-8 (#4995)
+		{7, "äö", "äö"}, // four bytes in UTF-8 (matter.js #4995)
 		{8, []byte{1, 2}, []byte{1, 2}},
 		{9, []any{1}, []any{1}},
 		{10, uint8(0), uint64(0)},
@@ -146,7 +146,7 @@ func TestValidateWrite(t *testing.T) {
 		{0, uint16(256), contract.StatusConstraintError},
 		{0, int64(-1), contract.StatusConstraintError},
 		{0, "1", contract.StatusConstraintError},
-		{7, "äöü", contract.StatusConstraintError}, // three characters, six bytes over "max 4" (#4995)
+		{7, "äöü", contract.StatusConstraintError}, // three characters, six bytes over "max 4" (matter.js #4995)
 		{1, uint32(0xFFFFFF), contract.StatusConstraintError},
 		{2, int64(-32768), contract.StatusConstraintError},
 		{2, int64(-27316), contract.StatusConstraintError},
@@ -190,8 +190,8 @@ func TestValidateWrite(t *testing.T) {
 // global attribute to UNSUPPORTED_WRITE, the status the dispatcher answers
 // on the wire (endpoint/dispatcher.go, WriteAuthorized) — the generated
 // definitions do not list the globals, so without the early answer a
-// direct MatterWrite reported UNSUPPORTED_ATTRIBUTE (fact-w6-c4 P1). The
-// IDs either side of the range stay UNSUPPORTED_ATTRIBUTE.
+// direct MatterWrite would report UNSUPPORTED_ATTRIBUTE. The IDs either side
+// of the range stay UNSUPPORTED_ATTRIBUTE.
 func TestValidateWriteGlobalIsUnsupportedWrite(t *testing.T) {
 	t.Parallel()
 	inst, err := specserver.NewElements(writeCluster, specserver.Selection{})

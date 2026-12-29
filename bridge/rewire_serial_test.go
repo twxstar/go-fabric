@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -7,6 +7,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	electricalpowermeasurement "thingfabric.dev/go-fabric/cluster/spec/electricalpowermeasurement"
@@ -54,13 +55,12 @@ func (g *gatedMeter) registrations() int {
 	return g.live
 }
 
-// TestRewiringsRunOneAfterTheOther (review II, N4-rwsub-2): a re-wiring
-// that starts while another registers waits for it, so the change a
-// quieter path's throttle holds back survives both — the later wiring
-// takes up the path the earlier one parks — and the host's notifier holds
-// the listeners of one wiring, not of both. Before, the later wiring made
-// a fresh throttle, the earlier one parked the held change where nothing
-// took it up, and both wirings' listeners were registered meanwhile.
+// TestRewiringsRunOneAfterTheOther: a re-wiring that starts while another
+// registers waits for it, so the change a quieter path's throttle holds
+// back survives both — the later wiring takes up the path the earlier one
+// parks — and the host's notifier holds the listeners of one wiring, not
+// of both. Overlapping, the later wiring would make a fresh throttle and
+// the earlier one park the held change where nothing takes it up.
 func TestRewiringsRunOneAfterTheOther(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -109,18 +109,13 @@ func TestRewiringsRunOneAfterTheOther(t *testing.T) {
 		// The second re-wiring starts inside the first one's registration;
 		// the first goes on once the second finished or waits for it.
 		second := make(chan struct{})
-		queued := make(chan struct{}, 1)
-		r.b.wiring.setRewireQueuedHook(func() { queued <- struct{}{} })
 		g.gmu.Lock()
 		g.onRegister = func() {
 			go func() {
 				r.b.rewireMeasurementListeners()
 				close(second)
 			}()
-			select {
-			case <-second:
-			case <-queued:
-			}
+			synctest.Wait()
 		}
 		g.gmu.Unlock()
 		r.b.rewireMeasurementListeners()

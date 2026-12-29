@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package client_test
 
@@ -13,11 +13,11 @@ import (
 	"thingfabric.dev/go-fabric/controller/client"
 )
 
-// TestUnavailableNodeTakesItsHooksFromHooksFor holds R3-fsm-3801: a node
-// that failed to load is the registry's as any other, so a registry
-// observer (the controller's update manager hand-off) sees its Deleted
-// when the registry forgets it. Before the fix the unavailable node was
-// built without the per-node hooks, and its Deleted never reached them.
+// TestUnavailableNodeTakesItsHooksFromHooksFor: a node that failed to
+// load is the registry's as any other, so a registry observer (the
+// controller's update manager hand-off) sees its Deleted when the
+// registry forgets it. Before the fix the unavailable node was built
+// without the per-node hooks, and its Deleted never reached them.
 func TestUnavailableNodeTakesItsHooksFromHooksFor(t *testing.T) {
 	t.Parallel()
 	var (

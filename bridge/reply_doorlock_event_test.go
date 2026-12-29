@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
-// White-box wire-shape test for the DoorLock LockOperation event TLV
-// encoding added to defaultAttributeValueWriter. Lives in package
-// bridge (not bridge_test) to access the unexported writer, matching
-// the pattern in reply_test.go / reply_value_writer_test.go.
+// White-box wire-shape tests for the DoorLock LockOperation and
+// LockOperationError event payloads, encoded through
+// defaultAttributeValueWriter. Lives in package bridge (not bridge_test)
+// because the writer is unexported.
 
 import (
 	"testing"
 
-	matterlock "thingfabric.dev/go-fabric/cluster/lock"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	lockdef "thingfabric.dev/go-fabric/cluster/spec/doorlock"
 	"thingfabric.dev/go-fabric/datatype"
@@ -49,9 +48,9 @@ func decodeStructFields(t *testing.T, b []byte) map[uint32]tlv.Element {
 }
 
 // TestDefaultAttributeValueWriter_LockOperationEvent_AllFieldsSet
-// verifies the DoorLock §5.2.10.3 LockOperation TLV shape when
-// FabricIndex and SourceNode are populated (UserIndex stays nil — no
-// USR/PIN-credential support in this projection). Field tags mirror
+// verifies the DoorLock §5.2.11.3 LockOperation TLV shape when
+// FabricIndex and SourceNode are populated and UserIndex is null, as for
+// an operation without a user. Field tags mirror
 // matter.js door-lock-cluster.element.ts:181-195:
 //
 //	[0] LockOperationType enum8, [1] OperationSource enum8,
@@ -62,12 +61,12 @@ func TestDefaultAttributeValueWriter_LockOperationEvent_AllFieldsSet(t *testing.
 
 	fabricIndex := datatype.FabricIndex(3)
 	sourceNode := datatype.NodeID(0x1122334455667788)
-	v := matterlock.LockOperationEvent{
+	v := lockdef.LockOperationEvent{
 		LockOperationType: 1, // Unlock
 		OperationSource:   7, // Remote
-		UserIndex:         nil,
-		FabricIndex:       &fabricIndex,
-		SourceNode:        &sourceNode,
+		UserIndex:         spec.NullOf[uint16](),
+		FabricIndex:       spec.ValueOf(fabricIndex),
+		SourceNode:        spec.ValueOf(sourceNode),
 	}
 
 	b := verifyNonEmpty(t, "LockOperationEvent (all fields set)", callAttributeWriter(im.AttributeValue{Value: v}))
@@ -93,17 +92,17 @@ func TestDefaultAttributeValueWriter_LockOperationEvent_AllFieldsSet(t *testing.
 // TestDefaultAttributeValueWriter_LockOperationEvent_NullableFieldsNil
 // verifies that UserIndex, FabricIndex and SourceNode all encode as
 // TLV null when unset. The server always sets FabricIndex (a request
-// without a fabric is refused, matter.js db91886c DoorLockServer.ts:1017-1022);
+// without a fabric is refused, matter.js 2fc8945be DoorLockServer.ts:1017-1022);
 // the writer still encodes the nullable shape.
 func TestDefaultAttributeValueWriter_LockOperationEvent_NullableFieldsNil(t *testing.T) {
 	t.Parallel()
 
-	v := matterlock.LockOperationEvent{
+	v := lockdef.LockOperationEvent{
 		LockOperationType: 0, // Lock
 		OperationSource:   7, // Remote
-		UserIndex:         nil,
-		FabricIndex:       nil,
-		SourceNode:        nil,
+		UserIndex:         spec.NullOf[uint16](),
+		FabricIndex:       spec.NullOf[datatype.FabricIndex](),
+		SourceNode:        spec.NullOf[datatype.NodeID](),
 	}
 
 	b := verifyNonEmpty(t, "LockOperationEvent (nullable fields nil)", callAttributeWriter(im.AttributeValue{Value: v}))
@@ -124,7 +123,7 @@ func TestDefaultAttributeValueWriter_LockOperationEvent_NullableFieldsNil(t *tes
 }
 
 // TestDefaultAttributeValueWriter_LockOperationErrorEvent verifies the
-// DoorLock §5.2.10.4 LockOperationError TLV shape the server emits (the
+// DoorLock §5.2.11.4 LockOperationError TLV shape the server emits (the
 // generated payload, encoded through spec.Encodable): matter.js
 // door-lock-cluster.element.ts LockOperationError —
 //

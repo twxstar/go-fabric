@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package commissioner
 
@@ -18,11 +18,11 @@ import (
 
 // TestFlowTracing: every step the flow starts is a
 // matter.commissioning.step under the flow's context, in execution order,
-// with its number, its name and its result (concept v16 §E); a failed
-// step fails its span with the step's error — the recoverable one the
-// flow continues after too — a failed step without an error only says
-// so in its result, and a step the flow never starts has no span. Every
-// span ends, the one of a Stop step included.
+// with its number, its name and its result; a failed step fails its span
+// with the step's error — the recoverable one the flow continues after
+// too — a failed step without an error only says so in its result, and a
+// step the flow never starts has no span. Every span ends, the one of a
+// Stop step included.
 func TestFlowTracing(t *testing.T) {
 	t.Parallel()
 	rec := tracetest.New(t)
@@ -37,12 +37,12 @@ func TestFlowTracing(t *testing.T) {
 	recoverable := newError(errRecoverable, "continue", nil)
 	status := &interaction.StatusError{Status: contract.StatusFailure}
 	f.steps = []step{
-		{0, 1, "ok", func(context.Context) (stepResult, error) { return stepSuccess, nil }},
-		{8, 2, "skip", func(context.Context) (stepResult, error) { return stepSkipped, nil }},
-		{10, 2, "recoverable", func(context.Context) (stepResult, error) { return 0, recoverable }},
-		{11, 1, "failure", func(context.Context) (stepResult, error) { return stepFailure, nil }},
-		{15, 1, "status", func(context.Context) (stepResult, error) { return 0, status }},
-		{20, 1, "never", func(context.Context) (stepResult, error) { return stepSuccess, nil }},
+		{number: 0, sub: 1, name: "ok", run: func(context.Context) (stepResult, error) { return stepSuccess, nil }},
+		{number: 8, sub: 2, name: "skip", run: func(context.Context) (stepResult, error) { return stepSkipped, nil }},
+		{number: 10, sub: 2, name: "recoverable", run: func(context.Context) (stepResult, error) { return 0, recoverable }},
+		{number: 11, sub: 1, name: "failure", run: func(context.Context) (stepResult, error) { return stepFailure, nil }},
+		{number: 15, sub: 1, name: "status", run: func(context.Context) (stepResult, error) { return 0, status }},
+		{number: 20, sub: 1, name: "never", run: func(context.Context) (stepResult, error) { return stepSuccess, nil }},
 	}
 	root, rootSpan := tracing.New(rec).Start(context.Background(), contract.SpanCommissioning, contract.SpanInternal)
 	err := f.execute(root)
@@ -88,7 +88,7 @@ func TestFlowTracing(t *testing.T) {
 	rec = tracetest.New(t)
 	f, _ = newTestFlow(t, dev.handle)
 	f.c.trace = tracing.New(rec)
-	f.steps = []step{{18, 1, "Reconnect", func(context.Context) (stepResult, error) { return stepStop, nil }}}
+	f.steps = []step{{number: 18, sub: 1, name: "Reconnect", run: func(context.Context) (stepResult, error) { return stepStop, nil }}}
 	if err := f.execute(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -99,14 +99,13 @@ func TestFlowTracing(t *testing.T) {
 }
 
 // TestStepSpanEndsOnPanic: a step that panics ends its span failed with
-// tracing.ErrPanicked, and the panic goes on out of execute unchanged
-// (review #812 L1).
+// tracing.ErrPanicked, and the panic goes on out of execute unchanged.
 func TestStepSpanEndsOnPanic(t *testing.T) {
 	dev := &failsafeDevice{}
 	rec := tracetest.New(t)
 	f, _ := newTestFlow(t, dev.handle)
 	f.c.trace = tracing.New(rec)
-	f.steps = []step{{10, 1, "Boom", func(context.Context) (stepResult, error) { panic("boom") }}}
+	f.steps = []step{{number: 10, sub: 1, name: "Boom", run: func(context.Context) (stepResult, error) { panic("boom") }}}
 	func() {
 		defer func() {
 			if r := recover(); r != "boom" {
@@ -122,12 +121,12 @@ func TestStepSpanEndsOnPanic(t *testing.T) {
 }
 
 // TestStepSpanOffAllocatesNothing: without a tracer a step's span is the
-// nil check alone (concept v16 T5).
+// nil check alone.
 func TestStepSpanOffAllocatesNothing(t *testing.T) {
 	ctx := context.Background()
 	err := errors.New("x")
 	if n := testing.AllocsPerRun(100, func() {
-		_, sp := startStep(ctx, tracing.Port{}, 10, 1, StepPASE)
+		_, sp := startStep(ctx, tracing.Port{}, PASEStep)
 		defer tracing.EndOnPanic(&sp)
 		endStep(&sp, StepFailed, err)
 	}); n != 0 {

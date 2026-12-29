@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns
 
@@ -10,9 +10,10 @@ import "strings"
 // addresses must NOT end up in advertised A-records: a commissioner that
 // resolves the bridge to e.g. the Home Assistant `hassio` bridge gateway
 // (172.30.232.1) or a `docker0` address cannot route to the bridge from
-// its own namespace, and Apple's Matter daemon walks the published
-// address list in order and gives up on an unreachable entry rather than
-// moving on. Matching is case-insensitive prefix.
+// its own namespace. A controller tries the addresses one after the other
+// (connectedhomeip src/app/OperationalSessionSetup.cpp:477 at 043d5633), so an
+// unreachable one costs it a failed handshake. Matching is case-insensitive
+// prefix.
 //
 // Deliberately conservative — only names that are unambiguously container/
 // hypervisor bridges. Real LAN links (eth*, en*, wlan*, eno*, enp*, end*)

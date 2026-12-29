@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -19,8 +19,7 @@ import (
 // request the bridge cannot decode is answered — a StatusResponse — rather
 // than left for the controller to time out, as matter.js
 // InteractionMessenger.handleRequest answers any error with
-// StatusResponseError.of(error)?.code ?? FAILURE. TC-ACL-2.3 waited ten
-// seconds for the answer to a write it had sent.
+// StatusResponseError.of(error)?.code ?? FAILURE.
 func TestUndecodableRequestIsAnsweredWithAStatusResponse(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -43,12 +42,12 @@ func TestUndecodableRequestIsAnsweredWithAStatusResponse(t *testing.T) {
 	})
 }
 
-// TestUnsupportedOpcodeOpeningAnExchangeIsAnsweredInvalidAction pins the
-// byte cases of review 2026-11 W2-wire-02: a StatusResponse, a response
-// opcode or an unassigned opcode as the first message of an exchange is
-// answered StatusResponse(InvalidAction). matter.js
-// packages/protocol/src/interaction/InteractionMessenger.ts:415-419,
-// :431-461; chip src/app/InteractionModelEngine.cpp:1095-1099, :1112-1115.
+// TestUnsupportedOpcodeOpeningAnExchangeIsAnsweredInvalidAction: a
+// StatusResponse, a response opcode or an unassigned opcode as the first
+// message of an exchange is answered StatusResponse(InvalidAction). matter.js
+// packages/protocol/src/interaction/InteractionMessenger.ts:429-433, :439-474
+// at 2fc8945be; chip src/app/InteractionModelEngine.cpp:1121-1125, :1141-1144
+// at 043d5633 (an empty ReportData at :1026).
 func TestUnsupportedOpcodeOpeningAnExchangeIsAnsweredInvalidAction(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -79,13 +78,12 @@ func TestUnsupportedOpcodeOpeningAnExchangeIsAnsweredInvalidAction(t *testing.T)
 	})
 }
 
-// TestInvokePathWithoutClusterOrCommandIsInvalidAction pins Fable's S of
-// review C-G3: a CommandPathIB without its cluster or its command answers
+// TestInvokePathWithoutClusterOrCommandIsInvalidAction: a CommandPathIB
+// without its cluster or its command answers
 // StatusResponse(InvalidAction) — matter.js declares both mandatory
 // (TlvField, packages/types/src/protocol/types/TlvCommandPath.ts:17-18
-// at effbe2151) and connectedhomeip answers InvalidAction
-// (src/app/CommandHandlerImpl.cpp:282, :340-341 at 6170af84). It was
-// FAILURE before.
+// at 2fc8945be) and connectedhomeip answers InvalidAction
+// (src/app/CommandHandlerImpl.cpp:282, :343-344 at 043d5633).
 func TestInvokePathWithoutClusterOrCommandIsInvalidAction(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

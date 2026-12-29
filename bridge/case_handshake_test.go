@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
 // End-to-end CASE handshake harness for CaseAdapter.ProcessSigma1 /
-// ProcessSigma3 / ProcessSigma2Resume. Drives a real sigma.Initiator
-// against a real sigma.Responder wrapped in a CaseAdapter, asserting
-// the wire opcodes, the StatusReport success reply on Sigma3, and the
-// onEstablished-fires-exactly-once invariant against Apple-Home-style
-// Sigma3 retransmits.
+// ProcessSigma3. Drives a real sigma.Initiator against a real sigma.Responder
+// wrapped in a CaseAdapter, asserting the wire opcodes, the StatusReport
+// success reply on Sigma3, and the onEstablished-fires-exactly-once invariant
+// against Sigma3 retransmits.
 
 import (
 	"bytes"
@@ -97,35 +96,11 @@ func pairedCaseAdapter(t *testing.T) (*CaseAdapter, *sigma.Initiator, *sigma.Res
 	respID := newCaseTestIdentity(t, 0xBBBB, 1, ipk)
 	verifier := caseTestVerifier{}
 	initiator := newFixtureInitiator(t, initID, verifier, 0x1001)
-	responder := sigma.NewResponder(respID, verifier, 0x2001)
-	return NewCaseAdapter(responder), initiator, responder
+	a := NewCaseAdapter(CaseConfig{Responder: sigma.ResponderConfig{Identity: respID, Verifier: verifier, SessionID: 0x2001}})
+	return a, initiator, a.responder.(*sigma.Responder)
 }
 
-// ─── Nil-responder + malformed-payload guards ────────────────────────
-
-func TestCaseAdapter_ProcessSigma1_NilResponder_Errors(t *testing.T) {
-	t.Parallel()
-	a := NewCaseAdapter(nil)
-	op, payload, err := replyParts(a.ProcessSigma1([]byte{0x15, 0x18}))
-	if err == nil {
-		t.Fatal("nil responder must error")
-	}
-	if op != 0 || payload != nil {
-		t.Errorf("op=%#x payload=%v, want 0 + nil on error", op, payload)
-	}
-}
-
-func TestCaseAdapter_ProcessSigma3_NilResponder_Errors(t *testing.T) {
-	t.Parallel()
-	a := NewCaseAdapter(nil)
-	op, payload, err := replyParts(a.ProcessSigma3([]byte{0x15, 0x18}))
-	if err == nil {
-		t.Fatal("nil responder must error")
-	}
-	if op != 0 || payload != nil {
-		t.Errorf("op=%#x payload=%v, want 0 + nil on error", op, payload)
-	}
-}
+// ─── Malformed-payload guards ────────────────────────
 
 func TestCaseAdapter_ProcessSigma1_MalformedPayload_Errors(t *testing.T) {
 	t.Parallel()
@@ -173,20 +148,6 @@ func TestCaseAdapter_ProcessSigma3_MalformedPayload_Errors(t *testing.T) {
 	}
 }
 
-func TestCaseAdapter_ProcessSigma2Resume_AlwaysErrors(t *testing.T) {
-	t.Parallel()
-	// The bridge is always a CASE responder — opcode 0x33 inbound is a
-	// commissioner-side error that the adapter must reject.
-	a, _, _ := pairedCaseAdapter(t)
-	op, payload, err := replyParts(a.ProcessSigma2Resume([]byte{0x01, 0x02, 0x03}))
-	if err == nil {
-		t.Fatal("inbound Sigma2_Resume must always error (bridge is responder)")
-	}
-	if op != 0 || payload != nil {
-		t.Errorf("op=%#x payload=%v, want 0 + nil on error", op, payload)
-	}
-}
-
 // ─── Full Sigma round trip ───────────────────────────────────────────
 
 func TestCaseAdapter_FullHandshake_HappyPath(t *testing.T) {
@@ -196,7 +157,7 @@ func TestCaseAdapter_FullHandshake_HappyPath(t *testing.T) {
 	var gotKeys sigma.SessionKeys
 	var gotPeerSessionID datatype.SessionID
 	cbCalls := 0
-	a.SetOnEstablished(func(est sigma.Established) error {
+	a.setOnEstablished(func(est sigma.Established) error {
 		keys, peerSessionID := est.Keys, est.PeerSessionID
 		cbCalls++
 		gotKeys = keys
@@ -272,17 +233,18 @@ func TestCaseAdapter_FullHandshake_HappyPath(t *testing.T) {
 }
 
 // TestCaseAdapter_ProcessSigma3_OnEstablishedFiresExactlyOnce locks the
-// idempotent-retransmit guard: Apple Home's MRP layer resends Sigma3
-// when our StatusReport ACK is in flight. The responder treats the
-// second invocation as a no-op success — the adapter MUST NOT fire
-// onEstablished again, otherwise opMgr.openStaked would
-// register the same session id twice.
+// idempotent-retransmit guard: a controller's MRP layer resends Sigma3
+// when our StatusReport ACK is in flight (Apple Home: see
+// docs/matter-ecosystem-observations.md). The responder treats the
+// second invocation as a no-op success — the adapter must not fire
+// onEstablished again, otherwise the host would install the same
+// session id twice.
 func TestCaseAdapter_ProcessSigma3_OnEstablishedFiresExactlyOnce(t *testing.T) {
 	t.Parallel()
 	a, initiator, responder := pairedCaseAdapter(t)
 
 	calls := 0
-	a.SetOnEstablished(func(sigma.Established) error {
+	a.setOnEstablished(func(sigma.Established) error {
 		calls++
 		return nil
 	})
@@ -312,8 +274,7 @@ func TestCaseAdapter_ProcessSigma3_OnEstablishedFiresExactlyOnce(t *testing.T) {
 	if _, err := a.ProcessSigma3(sigma3Bytes); err != nil {
 		t.Fatalf("ProcessSigma3 #2 (retransmit): %v", err)
 	}
-	// Third call for good measure — Apple has been observed to retry
-	// at least twice when the StatusReport ACK is slow.
+	// Third call: a further retransmission changes nothing either.
 	if _, err := a.ProcessSigma3(sigma3Bytes); err != nil {
 		t.Fatalf("ProcessSigma3 #3 (retransmit): %v", err)
 	}
@@ -333,7 +294,7 @@ func TestCaseAdapter_ProcessSigma3_CallbackErrorBubbles(t *testing.T) {
 	a, initiator, responder := pairedCaseAdapter(t)
 
 	cbErr := errors.New("opmgr: session table full")
-	a.SetOnEstablished(func(sigma.Established) error {
+	a.setOnEstablished(func(sigma.Established) error {
 		return cbErr
 	})
 
@@ -374,6 +335,9 @@ type fakeResumptionStore struct {
 	secret []byte
 }
 
+// ClaimResumptionID grants every claim.
+func (*fakeResumptionStore) ClaimResumptionID([]byte) (func(), bool) { return func() {}, true }
+
 func (f *fakeResumptionStore) GetByID(id []byte) (*sigma.ResumptionRecord, error) {
 	if len(id) == len(f.id) {
 		match := true
@@ -396,7 +360,7 @@ func (f *fakeResumptionStore) GetByID(id []byte) (*sigma.ResumptionRecord, error
 // buildResumeSigma1 builds a TLV-encoded Sigma1 wire frame carrying
 // the optional resume fields (tags 6+7) so the responder takes the
 // fast Sigma2_Resume branch. Mirrors the construction in
-// sigma/resume_test.go::buildValidSigma1WithResume but stays in
+// secure/sigma/resume_test.go::buildValidSigma1WithResume but stays in
 // package bridge by reusing exported KDF building blocks
 // (crypto/hkdf, aesccm) instead of the sigma package's unexported
 // helpers.
@@ -468,32 +432,34 @@ func buildResumeSigma1(t *testing.T) (sigma1Bytes, sharedSecret, resumptionID []
 
 // TestCaseAdapter_ProcessSigma1_ResumeFastPath drives a Sigma1 with
 // valid resume fields against a CaseAdapter whose responder has a
-// matching ResumptionStore wired. The reply opcode MUST be
-// SCOpcodeSigma2Resume (0x33) and the onEstablished callback MUST
+// matching ResumptionStore wired. The reply opcode must be
+// SCOpcodeSigma2Resume (0x33) and the onEstablished callback must
 // fire with the derived resume keys.
 func TestCaseAdapter_ProcessSigma1_ResumeFastPath(t *testing.T) {
 	t.Parallel()
 	ipk := newCaseTestIPK(t)
 	respID := newCaseTestIdentity(t, 0xBBBB, 1, ipk)
-	responder := sigma.NewResponder(respID, caseTestVerifier{}, 0x2001)
 
 	sigma1Bytes, secret, rid := buildResumeSigma1(t)
-	responder.SetResumptionStore(&fakeResumptionStore{id: rid, secret: secret})
+	responder := sigma.ResponderConfig{
+		Identity: respID, Verifier: caseTestVerifier{}, SessionID: 0x2001,
+		Resumption: &fakeResumptionStore{id: rid, secret: secret},
+	}
 
-	a := NewCaseAdapter(responder)
+	a := NewCaseAdapter(CaseConfig{Responder: responder})
 	cbCalls := 0
 	var gotKeys sigma.SessionKeys
-	a.SetOnEstablished(func(est sigma.Established) error {
+	a.setOnEstablished(func(est sigma.Established) error {
 		keys, peerSessionID := est.Keys, est.PeerSessionID
 		cbCalls++
 		gotKeys = keys
 		// The resume branch must hand back the INITIATOR's session id
 		// (Sigma1.initiatorSessionID, 0x1234 in buildResumeSigma1) —
-		// same as the full-Sigma branch. matter.js CaseServer.ts:179
+		// same as the full-Sigma branch. matter.js CaseServer.ts:191
 		// `peerSessionId: cx.peerSessionId`. The responder's own id
-		// (0x2001) travels in the Sigma2Resume payload instead; using
-		// it here registered the session under a peer id the initiator
-		// never allocated, so every outbound reply was dropped.
+		// (0x2001) travels in the Sigma2Resume payload instead; under
+		// it the session would be registered with a peer id the
+		// initiator never allocated, and every outbound reply dropped.
 		if peerSessionID != 0x1234 {
 			t.Errorf("peerSessionID=%#x, want 0x1234 (Sigma1.initiatorSessionID)", peerSessionID)
 		}
@@ -527,14 +493,16 @@ func TestCaseAdapter_ProcessSigma1_ResumeFastPath_CallbackErrorBubbles(t *testin
 	t.Parallel()
 	ipk := newCaseTestIPK(t)
 	respID := newCaseTestIdentity(t, 0xBBBB, 1, ipk)
-	responder := sigma.NewResponder(respID, caseTestVerifier{}, 0x2001)
 
 	sigma1Bytes, secret, rid := buildResumeSigma1(t)
-	responder.SetResumptionStore(&fakeResumptionStore{id: rid, secret: secret})
+	responder := sigma.ResponderConfig{
+		Identity: respID, Verifier: caseTestVerifier{}, SessionID: 0x2001,
+		Resumption: &fakeResumptionStore{id: rid, secret: secret},
+	}
 
-	a := NewCaseAdapter(responder)
+	a := NewCaseAdapter(CaseConfig{Responder: responder})
 	cbErr := errors.New("opmgr: resume session table full")
-	a.SetOnEstablished(func(sigma.Established) error {
+	a.setOnEstablished(func(sigma.Established) error {
 		return cbErr
 	})
 
@@ -550,18 +518,17 @@ func TestCaseAdapter_ProcessSigma1_ResumeFastPath_CallbackErrorBubbles(t *testin
 	}
 }
 
-// TestCaseAdapter_FreshSigma1_AfterPriorEstablishResetsGuard mirrors
-// the behaviour expected when a commissioner reuses an exchange slot
-// for a brand new CASE session: the adapter must reset its
-// established flag so the new handshake's onEstablished fires.
-// Mirrors handlers.go's "Full Sigma path — reset established" branch.
+// TestCaseAdapter_FreshSigma1_AfterPriorEstablishResetsGuard: a Sigma1
+// of another initiator on an adapter whose handshake finished begins a
+// new handshake and is answered with a Sigma2; the adapter forgets the
+// step that established last ([CaseAdapter.establishLocked]).
 func TestCaseAdapter_FreshSigma1_AfterPriorEstablishResetsGuard(t *testing.T) {
 	t.Parallel()
 	a, initiator, responder := pairedCaseAdapter(t)
 
-	// Run handshake #1 to completion to flip established=true.
+	// Run handshake #1 to completion.
 	calls := 0
-	a.SetOnEstablished(func(sigma.Established) error {
+	a.setOnEstablished(func(sigma.Established) error {
 		calls++
 		return nil
 	})
@@ -579,11 +546,9 @@ func TestCaseAdapter_FreshSigma1_AfterPriorEstablishResetsGuard(t *testing.T) {
 	}
 
 	// Hand the adapter a fresh Sigma1 from a NEW initiator on the same
-	// responder slot — the responder's "default" branch resets state
-	// and the adapter must clear its established flag so a future
-	// Sigma3 can re-fire onEstablished. The IPK mismatch means we
-	// cannot finish handshake #2 here; reaching ProcessSigma1 success
-	// is enough to exercise the reset branch.
+	// responder: the responder begins another handshake. The IPK
+	// mismatch means we cannot finish handshake #2 here; the Sigma2
+	// answer is what this test asserts.
 	initiator2 := newFixtureInitiator(t, newCaseTestIdentity(t, 0xCCCC, 1, [16]byte{}), caseTestVerifier{}, 0x1002)
 	sigma1Bytes2, err := initiator2.GenerateSigma1()
 	if err != nil {
@@ -596,11 +561,9 @@ func TestCaseAdapter_FreshSigma1_AfterPriorEstablishResetsGuard(t *testing.T) {
 	if op != mrp.SCOpcodeSigma2 {
 		t.Errorf("opcode #2=%#x, want Sigma2", op)
 	}
-	// At this point handlers.go has set established=false. We cannot
-	// finish handshake #2 because initiator2's IPK doesn't match the
-	// responder's, but the reset-of-established assertion is already
-	// proven by reaching this point without panicking and by the
-	// responder accepting the new Sigma1.
+	// Handshake #2 cannot finish because initiator2's IPK doesn't match
+	// the responder's: that a later Sigma3 fires onEstablished again is
+	// not asserted here.
 }
 
 // TestCaseAdapter_ProcessSigma1_ResumeInfoReadableInsideOnEstablished
@@ -617,14 +580,16 @@ func TestCaseAdapter_ProcessSigma1_ResumeInfoReadableInsideOnEstablished(t *test
 	t.Parallel()
 	ipk := newCaseTestIPK(t)
 	respID := newCaseTestIdentity(t, 0xBBBB, 1, ipk)
-	responder := sigma.NewResponder(respID, caseTestVerifier{}, 0x2001)
 
 	sigma1Bytes, secret, rid := buildResumeSigma1(t)
-	responder.SetResumptionStore(&fakeResumptionStore{id: rid, secret: secret})
+	responder := sigma.ResponderConfig{
+		Identity: respID, Verifier: caseTestVerifier{}, SessionID: 0x2001,
+		Resumption: &fakeResumptionStore{id: rid, secret: secret},
+	}
 
-	a := NewCaseAdapter(responder)
+	a := NewCaseAdapter(CaseConfig{Responder: responder})
 	var seen sigma.ResumeInfo
-	a.SetOnEstablished(func(est sigma.Established) error {
+	a.setOnEstablished(func(est sigma.Established) error {
 		seen = est.Resume
 		return nil
 	})

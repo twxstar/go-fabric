@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
@@ -55,7 +55,7 @@ func (p *plug) MatterClusterServers() []contract.ClusterServer {
 
 // live is a node with one bridged plug commissioned by the module's own
 // commissioner, whose context carries the subscription registry and the
-// CASE responder (§4) — a fabrictest pair on the in-memory network and
+// CASE responder — a fabrictest pair on the in-memory network and
 // the site's fake clock.
 type live struct {
 	site   *fabrictest.Site
@@ -75,9 +75,8 @@ func newLive(t *testing.T) *live {
 // controller/client's and node's do: a fake site clock moves only while
 // the whole test process is quiet (fabrictest Site.Run, Site.Eventually),
 // so busy sites in parallel starve each other's clocks — under the race
-// detector past the wall-clock budgets of the waits below
-// (TestLiveSustainedSurvivesRestart, a named flake of gate 1). One at a
-// time, every site reaches its quiet points at once.
+// detector past the wall-clock budgets of the waits below. One at a time,
+// every site reaches its quiet points at once.
 var siteSlots = make(chan struct{}, 1)
 
 // holdSite takes the package's site slot until the test ends.
@@ -111,7 +110,7 @@ func newLiveOn(t *testing.T, regLog *slog.Logger, opts fabrictest.Options) *live
 			},
 		},
 		Controller: fabrictest.ControllerOptions{FabricID: liveFabricID, NodeID: liveController, Label: "live", Logger: regLog},
-		Commission: fabrictest.CommissionOptions{NodeID: liveNode, Edit: func(o *commissioner.Options) { o.OnAttestationFailure = attestation.Accept() }},
+		Commission: fabrictest.CommissionOptions{NodeID: liveNode, Edit: func(o *commissioner.Options) { o.OnAttestationFailure = attestation.Policy{On: attestation.Accept} }},
 	})
 	lv := &live{site: site, pair: pair, reg: fabrictestseam.ControllerOf(pair.Controller).Subscriptions(), peer: fabrictestseam.PairOf(pair).Peer(), c: fabrictestseam.PairOf(pair).Interaction()}
 	ep, ok := pair.Device.EndpointOf("plug:1")
@@ -182,7 +181,7 @@ func (lv *live) wait(t *testing.T, what string, timeout time.Duration, cond func
 }
 
 // TestLiveWrite: Write NodeLabel over the peer's CASE session — plain and
-// timed — and read it back (ClientInteraction.ts:365-429).
+// timed — and read it back (write, ClientInteraction.ts:435-501).
 func TestLiveWrite(t *testing.T) {
 	t.Parallel()
 	lv := newLive(t)
@@ -226,7 +225,7 @@ func TestLiveWrite(t *testing.T) {
 }
 
 // TestLiveSubscribe: a subscription to OnOff on the bridged plug — the
-// priming report, a Toggle and the pushed report through Updated (§3d), a
+// priming report, a Toggle and the pushed report through Updated, a
 // keepalive, ReplaceSubscriptions closing the earlier subscription, and a
 // subscription we closed answered InvalidSubscription so the node drops it.
 func TestLiveSubscribe(t *testing.T) {
@@ -334,9 +333,9 @@ func TestLiveLivenessTimeout(t *testing.T) {
 // TestLiveSustainedSurvivesRestart: a sustained subscription to OnOff;
 // the node stops and starts again on its database; the restarted node
 // re-establishes its persisted subscription by opening CASE to the
-// controller (the CASE responder, §1), the session joins the peer, and the
-// reports arrive through the report handler (§3d) — the re-established
-// priming report, then a Toggle's.
+// controller (its CASE responder), the session joins the peer, and the
+// reports arrive through the report handler — the re-established priming
+// report, then a Toggle's.
 func TestLiveSustainedSurvivesRestart(t *testing.T) {
 	t.Parallel()
 	lv := newLiveOn(t, discardLog(), fabrictest.Options{StoreOnDisk: true}) // the subscriptions survive the SQLite round trip
@@ -345,7 +344,7 @@ func TestLiveSustainedSurvivesRestart(t *testing.T) {
 	err := lv.run(context.Background(), func(ctx context.Context) error {
 		var err error
 		sub, err = lv.c.Subscribe(ctx, interaction.SubscribeRequest{
-			Attributes: []im.ConcreteAttributePath{lv.onOff()}, Sustain: true, MaxIntervalCeiling: interaction.Interval(time.Minute),
+			Attributes: []im.ConcreteAttributePath{lv.onOff()}, Sustain: &interaction.SustainOptions{}, MaxIntervalCeiling: interaction.Interval(time.Minute),
 			Updated: func(_ context.Context, r *interaction.Report) error { reports <- r; return nil },
 		})
 		return err
@@ -371,9 +370,9 @@ func TestLiveSustainedSurvivesRestart(t *testing.T) {
 	// establishes the resumed session — handing it to the peer — once it
 	// read the initiator's Success on the handshake's exchange
 	// (client/handshake/server.go resume: nextMessage, completeEstablishmentOf,
-	// handOver; CaseServer.ts:204-206, SessionManager.ts:1274-1280,
-	// PeerSet.ts:104-110 at db91886c). The report travels on the new session,
-	// which is routed while it establishes (NodeSession.ts:223-225), and the
+	// handOver; CaseServer.ts:213-215, SessionManager.ts:1282-1288,
+	// PeerSet.ts:104-110 at 2fc8945be). The report travels on the new session,
+	// which is routed while it establishes (NodeSession.ts:230-232), and the
 	// controller serves the unsecured session and each secure session on
 	// their own ordered queues (transport/message SessionOrderKey,
 	// controller.New's ServeOrdered): nothing orders the report after the

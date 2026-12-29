@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package schema_test
 
@@ -11,7 +11,7 @@ import (
 )
 
 // TestDeviceTypeRevisionLookup verifies the DeviceTypeRevision helper returns
-// the expected revisions for the device types the bridge currently advertises.
+// the expected revisions for the root, the Aggregator and a set of bridged types.
 // Mirrors the cases in cluster/core/parity_matterjs_test.go
 // TestParityMatterJS_DeviceTypeRevisions.
 func TestDeviceTypeRevisionLookup(t *testing.T) {
@@ -58,15 +58,15 @@ func TestDeviceTypeRevisionLookup(t *testing.T) {
 	}
 }
 
-// TestSchemaCompleteness verifies the generated maps are non-empty and
-// contain the baseline cluster + device-type count from matter.js HEAD.
+// TestSchemaCompleteness verifies that the generated maps hold at least
+// minClusters clusters and minDeviceTypes device types, each with a revision.
 // A sudden drop here means the snapshot was truncated or the generator broke.
 func TestSchemaCompleteness(t *testing.T) {
 	t.Parallel()
 
 	const (
-		minClusters    = 100 // matter.js HEAD has 115; allow some slack for future removals
-		minDeviceTypes = 60  // matter.js HEAD has 72
+		minClusters    = 100 // matter.js at 2fc8945be has 135; allow some slack for future removals
+		minDeviceTypes = 60  // matter.js at 2fc8945be has 91
 	)
 
 	clusters := 0

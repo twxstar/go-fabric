@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -21,19 +21,20 @@ import (
 )
 
 // TestGencomm_FailSafeRolledBackHook pins the session owner's hook
-// (the session closer, SetFailSafeSessionCloser, the bridge's; here one
+// (the session closer, contract.CommissioningSessions'
+// CloseFailSafeSessions, the bridge's; here one
 // that names no session): it runs wherever the fail-safe
 // expires without a CommissioningComplete — the timer, ArmFailSafe with
 // expiry 0, ExpireFailSafe — after the host's hook and without one, and not
-// when the commissioning completes or nothing was armed. matter.js runs
+// when nothing was armed. matter.js runs
 // the PASE close inside the same rollback
-// (packages/protocol/src/common/FailsafeContext.ts:275-283 at effbe2151).
+// (packages/protocol/src/common/FailsafeContext.ts:275-283 at 2fc8945be).
 //
 // Each case runs in a synctest bubble. The timer's hooks run on the
 // watcher's goroutine, and what the case asserts — both hooks, in order,
 // and no third — is true only once that goroutine has finished:
 // synctest.Wait returns when it has, where a loop that left at the first
-// recorded hook read the list between the two (review II, R2-P0-rv-B05).
+// recorded hook read the list between the two.
 func TestGencomm_FailSafeRolledBackHook(t *testing.T) {
 	t.Parallel()
 	type rig struct {

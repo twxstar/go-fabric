@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -21,12 +21,12 @@ import (
 
 // SuppressResponse also suppresses error statuses — matter.js
 // packages/protocol/src/interaction/InteractionMessenger.ts
-// InteractionServerMessenger (4bf21e80, #4570): #decodeRequest records a
+// InteractionServerMessenger (:320-356 at 2fc8945be): #decodeRequest records a
 // Write or Invoke request's SuppressResponse, falling back to
 // suppressResponseOf(payload) when the full decode fails, and the sendStatus
 // override sends nothing while it is set. Each case below fails the request
 // before dispatch; with SuppressResponse the bridge sends nothing, without
-// it the error StatusResponse goes out as before.
+// it the error StatusResponse goes out.
 
 func encodeInvokeWith(t *testing.T, suppress, timed bool, paths ...im.CommandPath) []byte {
 	t.Helper()
@@ -55,7 +55,7 @@ func dispatchReply(t *testing.T, b *Bridge, nw *memnet.Network, opcode uint8, pa
 	t.Helper()
 	peer := memPeer(t, nw)
 	buf := secureTestDatagram(t, b, buildProtocolHeader(im.InteractionModelProtocolID, opcode), payload)
-	_ = b.dispatch(context.Background(), buf, peer.LocalAddr().(*net.UDPAddr))
+	_ = b.dispatch(context.Background(), buf, routeOf(peer.LocalAddr().(*net.UDPAddr)))
 	_ = peer.SetReadDeadline(time.Now().Add(400 * time.Millisecond))
 	rbuf := make([]byte, 1500)
 	n, _, err := peer.ReadFromUDP(rbuf)
@@ -95,7 +95,7 @@ func TestParityMatterJS_SuppressResponseSuppressesErrorStatuses(t *testing.T) {
 			},
 			{
 				// A wildcard-endpoint path in a batch: InvalidAction
-				// (CommandInvokeResponse.ts #processConcrete).
+				// (process, CommandInvokeResponse.ts:84-90 at 2fc8945be).
 				name: "batch reject", opcode: im.OpcodeInvokeRequest,
 				payload: func(s bool) []byte {
 					return encodeInvokeWith(t, s, false, path, im.WildcardCommandPath{Cluster: 0x0006, Command: 0x02})
@@ -125,7 +125,7 @@ func TestParityMatterJS_SuppressResponseSuppressesErrorStatuses(t *testing.T) {
 			},
 			{
 				// SuppressResponseTest.ts:278-282: SuppressResponse and nothing
-				// else (ONLY_SUPPRESS_RESPONSE, :62-64).
+				// else (ONLY_SUPPRESS_RESPONSE, :55-57).
 				name: "invoke of SuppressResponse alone", opcode: im.OpcodeInvokeRequest,
 				payload: onlySuppressResponse,
 				status:  suppressedOnly,
@@ -170,7 +170,7 @@ const (
 )
 
 // onlySuppressResponse is a request of the SuppressResponse field alone —
-// ONLY_SUPPRESS_RESPONSE of SuppressResponseTest.ts:62-64 when suppress.
+// ONLY_SUPPRESS_RESPONSE of SuppressResponseTest.ts:55-57 when suppress.
 func onlySuppressResponse(suppress bool) []byte {
 	enc := tlv.NewEncoder()
 	enc.StartStruct(tlv.AnonymousTag())
@@ -181,7 +181,7 @@ func onlySuppressResponse(suppress bool) []byte {
 }
 
 // unreadableSuppressResponse is UNREADABLE_SUPPRESS_RESPONSE
-// (SuppressResponseTest.ts:66-68): tag 0 an unsigned integer.
+// (SuppressResponseTest.ts:59-61): tag 0 an unsigned integer.
 func unreadableSuppressResponse() []byte {
 	enc := tlv.NewEncoder()
 	enc.StartStruct(tlv.AnonymousTag())
@@ -191,11 +191,15 @@ func unreadableSuppressResponse() []byte {
 	return body
 }
 
-// TestSuppressResponseErrorPathsParityMatterJS ports the remaining cases of
+// TestSuppressResponseErrorPathsParityMatterJS ports further cases of
 // matter.js packages/node/test/endpoint/server/SuppressResponseTest.ts at
-// 862ad75f that need more than one datagram's worth of setup: a seeded
-// timed window, a chunked write, and the requests whose SuppressResponse
-// cannot be read.
+// 2fc8945be: an expired timed window, a chunked write, a write without
+// SuppressResponse, and the requests whose SuppressResponse cannot be read;
+// each subtest names its case. Among the cases not ported are those on the
+// status log line: "logs a suppressed status with the suppressed mark",
+// "logs a sent status with the outbound mark" and "logs a suppressed
+// failure of an unexpected error" (SuppressResponseTest.ts:345-382), and
+// the absent log line of SuppressResponseTest.ts:384-397.
 func TestSuppressResponseErrorPathsParityMatterJS(t *testing.T) {
 	t.Parallel()
 	nodeLabel := im.ConcreteAttributePath{Endpoint: 0, Cluster: 0x0028, Attribute: 5, HasEndpoint: true, HasCluster: true, HasAttribute: true}
@@ -209,11 +213,11 @@ func TestSuppressResponseErrorPathsParityMatterJS(t *testing.T) {
 		t.Parallel()
 		inBubble(t, func(t *testing.T) {
 			b, nw := newStartedBridgeNet(t)
-			b.routing.timedDeadlines.Store(timedKey{sessionID: paseTestSessionID, exchangeID: 1}, time.Now().Add(-time.Millisecond))
+			b.routing.timedDeadlines.Store(mrp.ExchangeKey{SessionID: paseTestSessionID, ExchangeID: 1}, time.Now().Add(-time.Millisecond))
 			if reply := dispatchReply(t, b, nw, im.OpcodeInvokeRequest, encodeInvokeWith(t, true, true, onOff), 1); reply != nil {
 				t.Fatalf("the bridge sent a %d-byte reply, want none", len(reply))
 			}
-			if _, ok := b.routing.timedDeadlines.Load(timedKey{sessionID: paseTestSessionID, exchangeID: 1}); ok {
+			if _, ok := b.routing.timedDeadlines.Load(mrp.ExchangeKey{SessionID: paseTestSessionID, ExchangeID: 1}); ok {
 				t.Fatal("the expired window was not consumed")
 			}
 		})
@@ -285,8 +289,8 @@ func TestSuppressResponseErrorPathsParityMatterJS(t *testing.T) {
 // TestSuppressedRequestAcknowledgedParity: a reliable Write or Invoke that
 // ends without a reply because of its SuppressResponse is acknowledged when
 // it ends — one standalone acknowledgement and no other message. matter.js
-// suppresses only the status (packages/protocol/src/interaction/InteractionMessenger.ts:318-323
-// at db91886c) and closes the exchange after the handler (:463), and the
+// suppresses only the status (packages/protocol/src/interaction/InteractionMessenger.ts:331-336
+// at 2fc8945be) and closes the exchange after the handler (:476), and the
 // close sends the standalone acknowledgement of the message it still owes
 // one for (packages/protocol/src/protocol/MessageExchange.ts:1172-1178). The
 // tracker's grace outlasts the test, so the acknowledgement the pump sends
@@ -334,12 +338,12 @@ func TestSuppressedRequestAcknowledgedParity(t *testing.T) {
 					want = append(want, c.firstReply)
 				}
 				// The suppressed message acknowledges the first one's reply,
-				// as a peer does (MessageExchange.ts:534-538 at db91886c).
+				// as a peer does (MessageExchange.ts:534-538 at 2fc8945be).
 				proto := message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: c.opcode, ExchangeID: x, Initiator: true, NeedsAck: true}
 				if counter, ok := pendingCounterOfExchange(b, paseTestSessionID, x); ok {
 					proto.HasAck, proto.AckCounter = true, datatype.MessageCounter(counter)
 				}
-				if err := b.dispatch(context.Background(), secureTestDatagram(t, b, headerBytes(proto), c.payload), p.conn.LocalAddr()); (err != nil) != c.undecoded {
+				if err := b.dispatch(context.Background(), secureTestDatagram(t, b, headerBytes(proto), c.payload), routeOf(p.conn.LocalAddr())); (err != nil) != c.undecoded {
 					t.Fatalf("dispatch: %v", err)
 				}
 				b.runAckPumpOnce(b.clk().Now())

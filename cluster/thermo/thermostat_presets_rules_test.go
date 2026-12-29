@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package thermo_test
 
@@ -20,9 +20,10 @@ import (
 )
 
 // TestPresetWriteRules holds the remaining rules of matter.js
-// #validatePresetWriteRequest (ThermostatServer.ts:1842-1967 at db91886c),
-// #normalizePresets (:1993-2017) and #validatePresetCommit (:2024-2072) to
-// their statuses and texts, on local writes.
+// #validatePresetWriteRequest (ThermostatServer.ts:1834-1960 at 2fc8945be),
+// #normalizePresets (ThermostatServer.ts:1985-2009) and
+// #validatePresetCommit (ThermostatServer.ts:2016-2064) to their statuses,
+// on local writes; the texts of the refusals are this module's own.
 func TestPresetWriteRules(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -44,14 +45,14 @@ func TestPresetWriteRules(t *testing.T) {
 		text    string
 	}{
 		"a handle twice":        {[]tdef.PresetStruct{stored, stored}, contract.StatusConstraintError, "Duplicate presetHandle 07"},
-		"a built-in changed":    {[]tdef.PresetStruct{newPreset(withHandle([]byte{7}))}, contract.StatusConstraintError, "Cannot change built-in status"},
-		"a new built-in":        {[]tdef.PresetStruct{stored, newPreset(func(p *tdef.PresetStruct) { p.BuiltIn = spec.ValueOf(true) })}, contract.StatusConstraintError, "Can not add a new built-in preset"},
+		"a built-in changed":    {[]tdef.PresetStruct{newPreset(withHandle([]byte{7}))}, contract.StatusConstraintError, "BuiltIn of preset 07 is not the stored one"},
+		"a new built-in":        {[]tdef.PresetStruct{stored, newPreset(func(p *tdef.PresetStruct) { p.BuiltIn = spec.ValueOf(true) })}, contract.StatusConstraintError, "a new preset with BuiltIn true"},
 		"a name twice":          {[]tdef.PresetStruct{stored, newPreset(withName("a")), newPreset(withName("a"))}, contract.StatusConstraintError, `Duplicate preset name "a" for scenario Occupied`},
-		"a type's count":        {[]tdef.PresetStruct{stored, newPreset(sleep), newPreset(sleep, withName("b"))}, contract.StatusResourceExhausted, "Number of presets (2) for scenario Sleep exceeds allowed number (1)"},
-		"no cooling setpoint":   {[]tdef.PresetStruct{stored, newPreset(noCool, withName("c"))}, contract.StatusConstraintError, "missing required coolingSetpoint"},
-		"no heating setpoint":   {[]tdef.PresetStruct{stored, newPreset(noHeat, withName("h"))}, contract.StatusConstraintError, "missing required heatingSetpoint"},
-		"cooling out of bounds": {[]tdef.PresetStruct{stored, newPreset(hot, withName("t"))}, contract.StatusConstraintError, "Preset coolingSetpoint (3300) for scenario Occupied is out of bounds [1600, 3200]"},
-		"the built-in removed":  {[]tdef.PresetStruct{newPreset()}, contract.StatusConstraintError, "Cannot remove built-in preset with presetHandle 07"},
+		"a type's count":        {[]tdef.PresetStruct{stored, newPreset(sleep), newPreset(sleep, withName("b"))}, contract.StatusResourceExhausted, "2 presets of scenario Sleep, its limit is 1"},
+		"no cooling setpoint":   {[]tdef.PresetStruct{stored, newPreset(noCool, withName("c"))}, contract.StatusConstraintError, "without CoolingSetpoint"},
+		"no heating setpoint":   {[]tdef.PresetStruct{stored, newPreset(noHeat, withName("h"))}, contract.StatusConstraintError, "without HeatingSetpoint"},
+		"cooling out of bounds": {[]tdef.PresetStruct{stored, newPreset(hot, withName("t"))}, contract.StatusConstraintError, "CoolingSetpoint 3300 of a preset of scenario Occupied outside [1600, 3200]"},
+		"the built-in removed":  {[]tdef.PresetStruct{newPreset()}, contract.StatusConstraintError, "the built-in preset 07 is missing"},
 		"an undefined scenario": {[]tdef.PresetStruct{stored, newPreset(func(p *tdef.PresetStruct) { p.PresetScenario = 9 })}, contract.StatusConstraintError, "No PresetType defined for scenario 9"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -73,8 +74,8 @@ func TestPresetWriteRules(t *testing.T) {
 }
 
 // TestPresetAPIsWithoutTheirFeature: the preset and occupancy APIs of a
-// server without PRES / OCC refuse or log, and the payloads they cannot
-// read are INVALID_COMMAND.
+// server without PRES / OCC refuse, and the payloads they cannot read are
+// INVALID_COMMAND.
 func TestPresetAPIsWithoutTheirFeature(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -142,14 +143,14 @@ func TestSetAbsoluteSetpointLimit(t *testing.T) {
 		}
 	}
 	wantStatusCode(t, srv.SetAbsoluteSetpointLimit(context.Background(), tdef.AttrAbsMaxHeatSetpointLimit, 2000), contract.StatusConstraintError,
-		"maxHeatSetpointLimit (3000) must be less than or equal to absMaxHeatSetpointLimit (2000)")
+		"maxHeatSetpointLimit 3000 above absMaxHeatSetpointLimit 2000")
 	heat := mustNew(t, thermo.ThermostatConfig{Features: tdef.FeatureHeating, AbsMinHeatSetpointLimit: 700, AbsMaxHeatSetpointLimit: 3000, InitialHeatingSetpoint: 2000})
 	wantStatusCode(t, heat.SetAbsoluteSetpointLimit(context.Background(), tdef.AttrAbsMinCoolSetpointLimit, 1600), contract.StatusUnsupportedAttribute, "")
 	// min > max of the user limits cannot arise from an absolute limit
 	// change alone; an absolute minimum above the maximum is refused by the
 	// user-limit order.
 	wantStatusCode(t, heat.SetAbsoluteSetpointLimit(context.Background(), tdef.AttrAbsMinHeatSetpointLimit, 900), contract.StatusConstraintError,
-		"absMinHeatSetpointLimit (900) must be less than or equal to minHeatSetpointLimit (700)")
+		"absMinHeatSetpointLimit 900 above minHeatSetpointLimit 700")
 }
 
 // sinkRecorder records the Sink's setpoint calls; err refuses them.

@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package otbr
 
 import (
 	"errors"
 	"fmt"
+
+	"thingfabric.dev/go-fabric/thread/netdiag"
 )
 
 // Code classifies an [Error], matter.js's OtbrRestErrorCode
 // (packages/thread-br-client/src/otbr-rest/OtbrRestError.ts:9-15 at
-// db91886c).
+// 2fc8945be).
 type Code string
 
 // The error codes.
 const (
 	// CodeUnreachable is a network failure or a timeout.
 	CodeUnreachable Code = "rest_unreachable"
-	// CodeProtocol is a response that violates the expected shape, or a
-	// non-2xx status without a code of its own.
+	// CodeProtocol is an answer this client cannot make sense of: another
+	// shape, or an error status without a code of its own.
 	CodeProtocol Code = "rest_protocol"
 	// CodeDisabled is the REST surface switched off.
 	CodeDisabled Code = "rest_disabled"
@@ -53,9 +55,19 @@ func (e *Error) Unwrap() error { return e.Cause }
 // Is makes an [Error] of [CodeUnsupported] match [errors.ErrUnsupported]:
 // the endpoint is missing from this firmware, the one failure a caller of
 // the border router port — which knows no otbr type — may read as "not
-// served" rather than as a failed read.
+// served" rather than as a failed read. For thread/netdiag an Error is one of
+// its two failures of a border router: [netdiag.ErrUnreachable] with
+// [CodeUnreachable], else [netdiag.ErrProtocol].
 func (e *Error) Is(target error) bool {
-	return target == errors.ErrUnsupported && e.Code == CodeUnsupported
+	switch target {
+	case errors.ErrUnsupported:
+		return e.Code == CodeUnsupported
+	case netdiag.ErrUnreachable:
+		return e.Code == CodeUnreachable
+	case netdiag.ErrProtocol:
+		return e.Code != CodeUnreachable
+	}
+	return false
 }
 
 // protocolError is a [CodeProtocol] error.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -16,14 +16,14 @@ import (
 	"thingfabric.dev/go-fabric/transport/mrp"
 )
 
-// TestRequestWithoutAckOfAnOutstandingReplyIsNotProcessed (review II,
-// phase 7, V3): a message on an exchange where this node's previous
-// reliable message still waits for its acknowledgement, and which carries
-// no acknowledgement itself, is refused on receive — never processed — as
-// matter.js refuses it (packages/protocol/src/protocol/MessageExchange.ts:534-538
-// at effbe2151, "Previous message ack is missing", thrown before the message
-// reaches the exchange's queue). Before, the Write took effect and only its
-// WriteResponse was refused at the send (TrackOnExchange).
+// TestRequestWithoutAckOfAnOutstandingReplyIsNotProcessed: a message on an
+// exchange where this node's previous reliable message still waits for its
+// acknowledgement, and which carries no acknowledgement itself, is refused on
+// receive — never processed — as matter.js refuses it
+// (packages/protocol/src/protocol/MessageExchange.ts:534-538 at 2fc8945be,
+// "Previous message ack is missing", thrown before the message reaches the
+// exchange's queue). A check made only at the send (TrackOnExchange) would
+// refuse the WriteResponse of a Write that already took effect.
 func TestRequestWithoutAckOfAnOutstandingReplyIsNotProcessed(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -44,7 +44,7 @@ func TestRequestWithoutAckOfAnOutstandingReplyIsNotProcessed(t *testing.T) {
 		payload := writeRequestBytes(t, im.WriteRequest{TimedRequest: true, Writes: []im.AttributeWrite{
 			{Path: onTimePath(), Value: im.AttributeValue{Value: uint16(7)}},
 		}})
-		err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, payload), p.conn.LocalAddr())
+		err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, payload), routeOf(p.conn.LocalAddr()))
 		if !p.silent(300 * time.Millisecond) {
 			t.Error("the bridge answered a request that does not acknowledge its outstanding reply")
 		}
@@ -70,7 +70,7 @@ func TestRequestWithoutAckOfAnOutstandingReplyIsNotProcessed(t *testing.T) {
 			ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeWriteRequest, ExchangeID: x, Initiator: true,
 			HasAck: true, AckCounter: datatype.MessageCounter(ackFor),
 		})
-		if err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, payload), p.conn.LocalAddr()); err != nil {
+		if err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, payload), routeOf(p.conn.LocalAddr())); err != nil {
 			t.Fatalf("dispatch of the acknowledging Write: %v", err)
 		}
 		if reply, _, ok := p.next(2 * time.Second); !ok || reply.Opcode != im.OpcodeWriteResponse {
@@ -85,6 +85,6 @@ func TestRequestWithoutAckOfAnOutstandingReplyIsNotProcessed(t *testing.T) {
 // holdsExchange reports whether the bridge's message on the PASE test
 // session's exchange x, as its responder, waits for its acknowledgement.
 func holdsExchange(b *Bridge, x uint16) bool {
-	_, ok := b.outboundReliable.pendingOnExchange(paseTestSessionID, datatype.ExchangeID(x), exchangeResponder)
+	_, ok := b.outboundReliable.pendingOnExchange(mrp.ExchangeKey{SessionID: paseTestSessionID, ExchangeID: datatype.ExchangeID(x)})
 	return ok
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package endpoint
 
@@ -9,10 +9,9 @@ import (
 	"testing"
 )
 
-// Issue #589, decisions 592, 594, 595: a new Spec.Instance behind a key the
-// topology keeps gives the endpoint new DataVersion trackers and keeps the
-// key's controller-written state; the same, a nil or an uncomparable
-// Instance keeps the trackers.
+// Issue #589: a new Spec.Instance behind a key the topology keeps gives the
+// endpoint new DataVersion trackers and keeps the key's controller-written
+// state; the same, a nil or an uncomparable Instance keeps the trackers.
 
 const instanceCluster = 0x0404 // FlowMeasurement
 
@@ -68,7 +67,7 @@ func TestNewInstanceRenewsTheTrackers(t *testing.T) {
 			if moved := next.ClusterDataVersion(instanceCluster) != v; moved != tc.renewed {
 				t.Errorf("DataVersion moved %v, want %v", moved, tc.renewed)
 			}
-			// The key's state stays either way (decision 594).
+			// The key's state stays either way.
 			if got := next.NodeLabel(); got != "written" {
 				t.Errorf("NodeLabel %q, want the written one", got)
 			}
@@ -134,6 +133,41 @@ func TestPartTakesItsParentsInstance(t *testing.T) {
 	old := build(&inst{1})
 	if next := build(&inst{2}); next.SameInstance(old) {
 		t.Error("the part kept its state under its parent's new instance")
+	}
+}
+
+// TestPartIsRenewedWithItsParentsUniqueID: another UniqueID of a bridged
+// endpoint is another device, its parts with it, for a host that names no
+// Instance; the same one keeps the parts' state.
+func TestPartIsRenewedWithItsParentsUniqueID(t *testing.T) {
+	t.Parallel()
+	a := c3Assembler(t)
+	build := func(uid *string) (part *Endpoint) {
+		inner := flowSpec(StringKey("a-part"), "Part")
+		inner.Parts = []Spec{flowSpec(StringKey("a-part-part"), "Inner part")}
+		s := flowSpec(StringKey("a"), "Flow")
+		s.BridgedBasicInformation.UniqueId, s.Parts = uid, []Spec{inner}
+		topo, err := a.Assemble(context.Background(), []Snapshot{{Scope: "s", Endpoints: []Spec{s}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ep := range topo.Endpoints {
+			if ep.SourceKey != nil && ep.SourceKey.String() == "a-part-part" {
+				return ep
+			}
+		}
+		t.Fatal("no part")
+		return nil
+	}
+	first, same, other := build(new("one")), build(new("one")), build(new("two"))
+	if !same.SameInstance(first) {
+		t.Error("the part is a new instance under the same UniqueID")
+	}
+	if other.SameInstance(first) || other.ClusterDataVersion(instanceCluster) == first.ClusterDataVersion(instanceCluster) {
+		t.Error("the part kept its state under its parent's new UniqueID")
+	}
+	if derived := build(nil); derived.SameInstance(other) {
+		t.Error("the part kept its state when its parent's UniqueID went back to the derived one")
 	}
 }
 

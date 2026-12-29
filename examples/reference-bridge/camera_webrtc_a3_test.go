@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package main
 
@@ -21,8 +21,8 @@ import (
 // counts the streams it names, as ProvideOffer's does — a stream the
 // solicited session names is refused deallocation (INVALID_IN_STATE)
 // while the session lives, and EndSession releases it (issue #596 C;
-// chip's HandleSolicitOffer, webrtc-provider-manager.cpp:176 at 6170af84,
-// acquires the session's streams at :301).
+// chip's HandleSolicitOffer, webrtc-provider-manager.cpp:194 at 043d5633,
+// acquires the session's streams at :330).
 func TestCameraSimSolicitOfferCountsStreamsA3(t *testing.T) {
 	t.Parallel()
 	c, _, _ := simCamera(t, cameraOptions{})
@@ -102,8 +102,9 @@ func TestCameraSimAnswerLogsEachStepA3(t *testing.T) {
 
 // TestCameraSimSolicitOfferSendsOffer: a session SolicitOffer opened gets
 // the camera's offer as the Offer command, deferred or not, as the
-// camera-app's HandleSolicitOffer creates one (webrtc-provider-manager.cpp:
-// 323-339 at 043d5633), with the audio and video sections its tracks
+// camera-app's HandleSolicitOffer creates one (AddAudioTrack to CreateOffer,
+// webrtc-provider-manager.cpp:325-339 at 043d5633), with the audio and video
+// sections its tracks
 // describe (webrtc-transport.h:116-119). TC-WEBRTCP-2.11 waits for it
 // (TC_WEBRTCP_2_11.py:149-163).
 func TestCameraSimSolicitOfferSendsOffer(t *testing.T) {

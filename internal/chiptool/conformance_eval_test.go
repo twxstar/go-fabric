@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package chiptool
 
@@ -37,7 +37,7 @@ const (
 // once it is no longer provisional, so they keep their condition and make
 // the element optional at most, never mandatory. Mirrors matter.js
 // packages/model/src/aspects/Conformance.ts computeApplicability
-// (:923-959 at effbe2151; a bare "P" is optional, :989-990).
+// (:923-959 at 2fc8945be; a bare "P" is optional, :989-990).
 func evalConformance(expr string, features map[string]bool) conformance {
 	expr = strings.TrimSpace(expr)
 	if expr == "" {
@@ -192,10 +192,10 @@ func (p *featureParser) unary() (value, ok bool) {
 }
 
 // TestEvalConformance holds the sweep's evaluator to matter.js's
-// computeApplicability (packages/model/src/aspects/Conformance.ts:911-1000
-// at effbe2151) for the shapes it models. The provisional rows are those of
-// AmbientContextSensing and ThreadNetworkDiagnostics, which the sweep
-// reported as disallowed on a daemon that serves them.
+// computeApplicability (packages/model/src/aspects/Conformance.ts:913-1001
+// at 2fc8945be) for the shapes it models. The provisional rows hold that an
+// element of a list such as "P, HA | OI | AUD" is not judged disallowed on a
+// daemon that has the feature and serves it.
 func TestEvalConformance(t *testing.T) {
 	t.Parallel()
 	features := map[string]bool{"HA": true, "OI": true, "OC": false, "AUD": false}

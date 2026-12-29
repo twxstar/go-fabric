@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2023-2026 Project CHIP Authors, Apache-2.0.
 
 package energy_test
 
@@ -80,7 +80,8 @@ func basicFunctionality(t *testing.T, srv *energy.EvseServer) {
 	}
 }
 
-// pluggedIn is the EV Plugged-in trigger (:83-92): a 63 A cable.
+// pluggedIn is the EV Plugged-in trigger (EnergyEvseEventTriggers.cpp:84-93):
+// a 63 A cable.
 func pluggedIn(t *testing.T, srv *energy.EvseServer) {
 	t.Helper()
 	if err := srv.SetCableAssemblyLimit(context.Background(), 63000); err != nil {
@@ -111,8 +112,8 @@ func wantEvse(t *testing.T, step string, srv *energy.EvseServer, st evse.StateEn
 	}
 }
 
-// TestEvseChargingSession replays TC_EEVSE_2_2.py (connectedhomeip at
-// 6170af84, steps 3-17) against the server's state machine.
+// TestEvseChargingSession replays steps 3-10 and 13-15 of
+// connectedhomeip's TC_EEVSE_2_2.py against the server's state machine.
 func TestEvseChargingSession(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -176,31 +177,31 @@ func TestEvseChargingSession(t *testing.T) {
 		}
 		evs = ev.take()
 		if len(evs) != 1 || evs[0].id != evse.EventEvNotDetected {
-			t.Fatalf("step 14: events %+v, want EVNotDetected", evs)
+			t.Fatalf("step 13: events %+v, want EVNotDetected", evs)
 		}
 		if nd := evs[0].data.(evse.EvNotDetectedEvent); nd.State != evse.StatePluggedInNoDemand || nd.SessionDuration < 7 {
-			t.Errorf("step 14: EVNotDetected %+v", nd)
+			t.Errorf("step 13: EVNotDetected %+v", nd)
 		}
-		wantEvse(t, "14", srv, evse.StateNotPluggedIn, evse.SupplyStateChargingEnabled)
+		wantEvse(t, "13", srv, evse.StateNotPluggedIn, evse.SupplyStateChargingEnabled)
 
 		pluggedIn(t, srv)
 		if err := srv.SetHardwareState(context.Background(), evse.StatePluggedInDemand); err != nil {
 			t.Fatal(err)
 		}
 		if id := srv.SessionID(); id == nil || *id != 1 {
-			t.Errorf("step 15: SessionID %v, want 1", id)
+			t.Errorf("step 14: SessionID %v, want 1", id)
 		}
 		if got := ev.ids(); !slices.Equal(got, []datatype.EventID{evse.EventEvConnected, evse.EventEnergyTransferStarted}) {
-			t.Errorf("step 15: events %v", got)
+			t.Errorf("step 14: events %v", got)
 		}
 		if err := demInvoke(srv, evse.CmdDisable, evse.DisableRequest{}); err != nil {
 			t.Fatal(err)
 		}
 		evs = ev.take()
 		if len(evs) != 1 || evs[0].data.(evse.EnergyTransferStoppedEvent).Reason != evse.EnergyTransferStoppedReasonEvseStopped {
-			t.Fatalf("step 16: events %+v", evs)
+			t.Fatalf("step 15: events %+v", evs)
 		}
-		wantEvse(t, "16", srv, evse.StatePluggedInDemand, evse.SupplyStateDisabled)
+		wantEvse(t, "15", srv, evse.StatePluggedInDemand, evse.SupplyStateDisabled)
 		host.mu.Lock()
 		defer host.mu.Unlock()
 		if !slices.Contains(host.changes, energy.EvseStateChanged) || !slices.Contains(host.changes, energy.EvseChargeCurrentChanged) {
@@ -211,7 +212,7 @@ func TestEvseChargingSession(t *testing.T) {
 
 // TestEvseFaultAndDiagnostics follows HwSetFault, HandleFaultRaised /
 // Cleared, StartDiagnostics and HwDiagnosticsComplete
-// (EnergyEvseDelegateImpl.cpp:356-373, :692-724, :818-833, :1169-1214).
+// (EnergyEvseDelegateImpl.cpp:506-523, :881-920, :1009-1024, :1405-1503).
 func TestEvseFaultAndDiagnostics(t *testing.T) {
 	t.Parallel()
 	srv, ev, _ := newEvse(t, evse.FeatureChargingPreferences)
@@ -253,9 +254,9 @@ func TestEvseFaultAndDiagnostics(t *testing.T) {
 	wantEvse(t, "done", srv, evse.StatePluggedInNoDemand, evse.SupplyStateDisabled)
 }
 
-// TestEvseCommandChecks: the field checks of HandleEnableCharging /
-// EnableDischarging (EnergyEvseCluster.cpp:482-498), the
-// UserMaximumChargeCurrent write (:135-143, :356-361) and the Hw* inputs'
+// TestEvseCommandChecks: the field checks of HandleEnableCharging
+// /EnableDischarging (EnergyEvseCluster.cpp:473-512), the
+// UserMaximumChargeCurrent write (:136-144, :357-362) and the Hw* inputs'
 // limits.
 func TestEvseCommandChecks(t *testing.T) {
 	t.Parallel()
@@ -337,9 +338,10 @@ func target(minutes uint16, soc *uint8, added *int64) evse.ChargingTargetStruct 
 	return evse.ChargingTargetStruct{TargetTimeMinutesPastMidnight: minutes, TargetSoC: soc, AddedEnergy: added}
 }
 
-// TestEvseTargets follows ValidateTargets (EnergyEvseCluster.cpp:509-572)
-// and the store's merge (EnergyEvseTargetsStore.cpp:245-389), with
-// TC_EEVSE_2_3.py's steps 13, 14 and 18.
+// TestEvseTargets follows ValidateTargets (EnergyEvseCluster.cpp:578-641)
+// and the store's merge (EnergyEvseTargetsStore.cpp:245-389), with the
+// refusals of TC_EEVSE_2_3.py's steps 18 (the same day twice,
+// CONSTRAINT_ERROR) and 19 (eleven targets, RESOURCE_EXHAUSTED).
 func TestEvseTargets(t *testing.T) {
 	t.Parallel()
 	srv, _, host := newEvse(t, evse.FeatureChargingPreferences)
@@ -370,7 +372,7 @@ func TestEvseTargets(t *testing.T) {
 		demWantStatus(t, name, err, c.status)
 	}
 
-	// Step 13: Mon-Fri at 23:40; step 14: Sat and Sun take theirs.
+	// Mon-Fri at 23:40, then Sat and Sun take theirs.
 	if err := set(evse.ChargingTargetScheduleStruct{DayOfWeekForSequence: 0x3E, ChargingTargets: []evse.ChargingTargetStruct{target(1420, nil, &energyMWh)}}); err != nil {
 		t.Fatal(err)
 	}
@@ -417,8 +419,8 @@ func TestEvseTargets(t *testing.T) {
 }
 
 // TestEvseTargetsSevenDays: a schedule per day fills the store; a
-// schedule over two days replaces both (EnergyEvseTargetsStore.cpp:
-// 298-314).
+// schedule over two days replaces both (`currentBitmask == bitmaskA`,
+// EnergyEvseTargetsStore.cpp:298-314).
 func TestEvseTargetsSevenDays(t *testing.T) {
 	t.Parallel()
 	srv, _, _ := newEvse(t, evse.FeatureChargingPreferences)
@@ -439,13 +441,14 @@ func TestEvseTargetsSevenDays(t *testing.T) {
 	if n := len(srv.Targets()); n != 7 {
 		t.Errorf("%d schedules, want 7", n)
 	}
-	// The stored schedules stay pairwise disjoint and non-empty, so the
-	// merge never reaches an eighth: chip's RESOURCE_EXHAUSTED for it
-	// (:345) cannot be provoked through SetTargets.
+	// The stored schedules stay pairwise disjoint and non-empty, so the merge
+	// never reaches an eighth: chip's RESOURCE_EXHAUSTED for it
+	// (EnergyEvseTargetsStore.cpp:345) cannot be provoked through SetTargets.
 }
 
 // TestEvseScheduleAndConfig covers the device-side schedule setter and the
-// construction defaults (EnergyEvseCluster.h:198-224).
+// construction defaults (mMinimumChargeCurrent, mRandomizationDelayWindow,
+// EnergyEvseCluster.h:207-224).
 func TestEvseScheduleAndConfig(t *testing.T) {
 	t.Parallel()
 	srv, _, _ := newEvse(t, evse.FeatureChargingPreferences)

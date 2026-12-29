@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package thermo_test
 
@@ -18,7 +18,7 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// thermoAttrOccupiedHeatingSetpoint / Cooling are 0x0012 / 0x0011 per
+// tdef.AttrOccupiedHeatingSetpoint / Cooling are 0x0012 / 0x0011 per
 // matter.js packages/model/src/standard/elements/thermostat-cluster.element.ts.
 const (
 	attrLocalTemperature       datatype.AttributeID = 0x0000
@@ -27,9 +27,9 @@ const (
 	attrSystemMode             datatype.AttributeID = 0x001C
 )
 
-// setpointPayload encodes a SetpointRaiseLower payload the way the
-// firmware sends it: Mode on context tag 0, Amount on tag 1
-// (thermostat-cluster.element.ts:322-323).
+// setpointPayload encodes a SetpointRaiseLower payload as raw TLV: Mode on
+// context tag 0, Amount on tag 1
+// (thermostat-cluster.element.ts:343-344 at 2fc8945be).
 func setpointPayload(t *testing.T, mode tdef.SetpointRaiseLowerModeEnum, amount int8) []byte {
 	t.Helper()
 	e := tlv.NewEncoder()
@@ -60,15 +60,14 @@ func readInt16(t *testing.T, srv *thermo.ThermostatServer, attrID datatype.Attri
 }
 
 // TestSetpointRaiseLowerAcceptsEveryPayloadShape drives the command
-// through each shape setpointRaiseLowerRequest normalises. Mode and
-// Amount are both conformance M (thermostat-cluster.element.ts:322-323),
-// and the same (mode, amount) pair must produce the same setpoint
-// whichever shape carried it — the encoding is a transport detail, not a
-// different command.
+// through each shape setpointRaiseLowerRequest reads: the generated request
+// by value and by pointer. Mode and
+// Amount are both conformance M (thermostat-cluster.element.ts:343-344 at 2fc8945be),
+// and the same (mode, amount) pair must produce the same setpoint.
 //
 // Amount is in 0.1 °C steps and setpoints in 0.01 °C, so +15 raises the
 // 20.00 °C heating setpoint by 1.5 °C to 2150 (matter.js
-// packages/node/src/behaviors/thermostat/ThermostatServer.ts:200
+// packages/node/src/behaviors/thermostat/ThermostatServer.ts:418 at 2fc8945be
 // multiplies the amount by 10).
 func TestSetpointRaiseLowerAcceptsEveryPayloadShape(t *testing.T) {
 	t.Parallel()
@@ -97,9 +96,9 @@ func TestSetpointRaiseLowerAcceptsEveryPayloadShape(t *testing.T) {
 
 // TestSetpointRaiseLowerRejectsAPayloadItCannotRead covers the refusal
 // paths: every payload but the generated request — the tag map and the
-// string-keyed map included, which the server no longer reads (E8). Each must be an InvalidCommand and
-// must leave the setpoint alone: a command the server cannot read must
-// not move a heating setpoint to a guessed value.
+// string-keyed map included. Each must be an InvalidCommand and must leave the
+// setpoint alone: a command the server cannot read must not move a heating
+// setpoint to a guessed value.
 func TestSetpointRaiseLowerRejectsAPayloadItCannotRead(t *testing.T) {
 	t.Parallel()
 	cases := map[string]any{
@@ -114,7 +113,7 @@ func TestSetpointRaiseLowerRejectsAPayloadItCannotRead(t *testing.T) {
 		"tag map Mode not an enum8": map[uint8]any{
 			0: "heat", 1: int64(5),
 		},
-		// Amount is int8 (thermostat-cluster.element.ts:323): a wider
+		// Amount is int8 (thermostat-cluster.element.ts:344 at 2fc8945be): a wider
 		// value is a malformed field.
 		"tag map Amount wider than int8": map[uint8]any{
 			0: uint64(tdef.SetpointRaiseLowerModeHeat), 1: int64(200),
@@ -128,7 +127,7 @@ func TestSetpointRaiseLowerRejectsAPayloadItCannotRead(t *testing.T) {
 		"malformed TLV":                 []byte{0x00, 0x01, 0x02},
 		"unknown Go type":               3.5,
 		// SetpointRaiseLowerModeEnum has exactly Heat 0, Cool 1, Both 2
-		// (thermostat-cluster.element.ts:509-513).
+		// (thermostat-cluster.element.ts:517-522 at 2fc8945be).
 		"mode outside the enum": tdef.SetpointRaiseLowerRequest{Mode: 9, Amount: 5},
 	}
 	for name, fields := range cases {
@@ -156,7 +155,7 @@ func TestSetpointRaiseLowerRejectsAPayloadItCannotRead(t *testing.T) {
 }
 
 // TestSetpointRaiseLowerCoolOnlyBothMovesTheCoolingSetpoint covers the
-// Both arm on a server without HEAT. matter.js ThermostatServer.ts:203-220
+// Both arm on a server without HEAT. matter.js ThermostatServer.ts:421-443 at 2fc8945be
 // clamps the pair together when both features are present; with only COOL
 // there is nothing to coordinate and the cooling setpoint moves on its
 // own.
@@ -180,9 +179,9 @@ func TestSetpointRaiseLowerCoolOnlyBothMovesTheCoolingSetpoint(t *testing.T) {
 }
 
 // TestSetpointRaiseLowerCoolOnlyRejectsHeatMode pins the feature guard on
-// the Cool arm. Mode Cool is conformance COOL and Mode Heat conformance
-// HEAT (thermostat-cluster.element.ts:511-512); matter.js
-// ThermostatServer.ts:189-198 rejects the mode whose feature is absent
+// mode Heat. Mode Cool is conformance COOL and Mode Heat conformance
+// HEAT (thermostat-cluster.element.ts:519-520 at 2fc8945be); matter.js
+// ThermostatServer.ts:407-416 at 2fc8945be rejects the mode whose feature is absent
 // with InvalidCommand rather than silently doing nothing.
 func TestSetpointRaiseLowerCoolOnlyRejectsHeatMode(t *testing.T) {
 	t.Parallel()
@@ -201,15 +200,14 @@ func TestSetpointRaiseLowerCoolOnlyRejectsHeatMode(t *testing.T) {
 }
 
 // TestThermostatUnknownCommandIsUnsupported covers the default arm of the
-// command dispatch. Only SetpointRaiseLower (id 0x0,
-// thermostat-cluster.element.ts:340) is implemented; the weekly-schedule
-// commands sit behind the SCH feature this server does not advertise, so
-// they must answer UnsupportedCommand.
+// command dispatch. This configuration serves SetpointRaiseLower alone (id 0x0,
+// thermostat-cluster.element.ts:340 at 2fc8945be); id 0x1 is no command of
+// matter.js's model and must answer UnsupportedCommand.
 func TestThermostatUnknownCommandIsUnsupported(t *testing.T) {
 	t.Parallel()
 	srv := newHeatCool()
 	_, err := srv.MatterInvoke(
-		context.Background(), 0x01, nil, // SetWeeklySchedule, a command id absent from the model, refused (R2-P6-api-1261)
+		context.Background(), 0x01, nil, // SetWeeklySchedule, a command id absent from the model, refused
 	)
 	var status im.StatusCodeError
 	if !errors.As(err, &status) {
@@ -253,9 +251,8 @@ func TestThermostatLocalTemperatureIsNullableAndSettable(t *testing.T) {
 
 // TestThermostatReadsEveryAdvertisedAttribute walks the description's Attributes on
 // each feature profile and requires MatterRead to answer every entry. A
-// listed attribute the server cannot read answers UnsupportedAttribute on
-// a wildcard read, which chip-tool and Apple Home treat as a conformance
-// failure.
+// listed attribute the server cannot read is one a controller finds in
+// AttributeList and gets no value for.
 func TestThermostatReadsEveryAdvertisedAttribute(t *testing.T) {
 	t.Parallel()
 	servers := map[string]*thermo.ThermostatServer{
@@ -271,18 +268,18 @@ func TestThermostatReadsEveryAdvertisedAttribute(t *testing.T) {
 					t.Errorf("MatterRead(0x%04X): ok = false, but the attribute is advertised", attrID)
 				}
 			}
-			// The two universal globals are answered by the server
-			// itself; nothing upstream fills them in.
+			// FeatureMap and ClusterRevision are answered by the server
+			// itself.
 			if _, ok := srv.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), spec.AttrFeatureMap); !ok {
 				t.Error("FeatureMap: ok = false")
 			}
 			if _, ok := srv.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), spec.AttrClusterRevision); !ok {
 				t.Error("ClusterRevision: ok = false")
 			}
-			// ThermostatRunningMode (0x001E) needs the AUTO feature and
-			// this server never serves it.
+			// ThermostatRunningMode (0x001E) is served with AUTO and TEVT;
+			// none of these servers has TEVT.
 			if _, ok := srv.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x001E); ok {
-				t.Error("ThermostatRunningMode answered, but the server does not implement it")
+				t.Error("ThermostatRunningMode answered without the Events feature")
 			}
 		})
 	}
@@ -307,11 +304,10 @@ func TestThermostatReportableAttributesAreReadable(t *testing.T) {
 
 // TestThermostatWriteRejectsWhatItCannotStore covers the refusal arms of
 // MatterWrite: a feature-gated setpoint on a server without the feature,
-// a non-numeric value, and an attribute that is not writable at all.
-// ControlSequenceOfOperation is the interesting one — matter.js declares
-// it RW, this server serves it read-only because it follows the device's
-// immutable capability, so a write must be refused rather than accepted
-// and dropped.
+// and a non-numeric value. A write of ControlSequenceOfOperation is accepted
+// and changes nothing, as in matter.js
+// (#ensureControlSequenceOfOperationNotWritable, ThermostatServer.ts:1114-1116
+// at 2fc8945be): the value follows the device's features.
 func TestThermostatWriteRejectsWhatItCannotStore(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
@@ -355,7 +351,7 @@ func TestThermostatWriteRejectsWhatItCannotStore(t *testing.T) {
 		}
 		// The value a controller reads is still the derived one:
 		// CoolingAndHeating (4) for a HEAT+COOL server
-		// (thermostat-cluster.element.ts:517-521 ControlSequenceOfOperationEnum).
+		// (thermostat-cluster.element.ts:524-532 at 2fc8945be, ControlSequenceOfOperationEnum).
 		raw, ok := srv.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x001B)
 		if !ok || raw.(uint8) != 4 {
 			t.Errorf("ControlSequenceOfOperation = %v, want 4 (CoolingAndHeating)", raw)
@@ -365,9 +361,10 @@ func TestThermostatWriteRejectsWhatItCannotStore(t *testing.T) {
 
 // TestThermostatCoolOnlySystemModeGuard covers the CoolingOnly arm of the
 // SystemMode validator. matter.js
-// ThermostatServer.ts:#assertSystemModeChanging (615-634) forbids Heat (4)
-// and EmergencyHeat (5) under a CoolingOnly control sequence — a cooling
-// device told to heat would otherwise report a mode it cannot perform.
+// ThermostatServer.ts:#assertSystemModeChanging (:1103-1111 at 2fc8945be)
+// forbids Heat (4) and EmergencyHeat (5) under a CoolingOnly control
+// sequence — a cooling device told to heat would otherwise report a mode it
+// cannot perform.
 func TestThermostatCoolOnlySystemModeGuard(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
@@ -396,8 +393,8 @@ func TestThermostatCoolOnlySystemModeGuard(t *testing.T) {
 // TestThermostatWithoutHeatOrCoolIsRefused pins the construction of a
 // server advertising neither HEAT nor COOL: matter.js refuses that feature
 // selection (FeatureSelectionErrors — HEAT and COOL are "AUTO, O.a+",
-// thermostat-cluster.element.ts, so at least one is required), so New
-// does too. It used to start such a server in SystemMode Off.
+// thermostat-cluster.element.ts:25-26 at 2fc8945be, so at least one is
+// required), so New does too.
 func TestThermostatWithoutHeatOrCoolIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, f := range []tdef.Feature{0, tdef.FeatureLocalTemperatureNotExposed, tdef.FeatureAutoMode} {

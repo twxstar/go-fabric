@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Copyright 2022-2023 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
-// White-box tests for Bridge.readAuthorizedResults (subscribe.go) — the
+// White-box tests for Bridge.readAuthorizedResults (subscribe_events.go) — the
 // subscription-path ACL gate that mirrors HandleReadRequest's per-result
 // authorization on top of dispatcher.Read. Lives in package bridge to call
 // the unexported method directly.
@@ -34,9 +34,10 @@ import (
 
 // aclStoreFake backs both the AccessControl cluster server's
 // ACLStoreFacade and the TopologyDispatcher's ACLLister with the same
-// in-memory entry set, mirroring how a single matter/store.Store
+// in-memory entry set, mirroring how a single store.Store
 // instance serves both roles in production.
 type aclStoreFake struct {
+	noACLExtensions
 	entries []store.ACLEntry
 }
 
@@ -56,9 +57,14 @@ func (f *aclStoreFake) ReplaceACL(_ context.Context, _ datatype.FabricIndex, _ [
 	return nil
 }
 
+// ListFabrics satisfies core.ACLStoreFacade.
+func (*aclStoreFake) ListFabrics(context.Context) ([]store.FabricRecord, error) {
+	return []store.FabricRecord{{FabricIndex: 1}, {FabricIndex: 2}}, nil
+}
+
 // accessControlACLPath is the AccessControl.ACL attribute (endpoint 0,
 // cluster 0x001F, attribute 0x0000) — the fabric-sensitive path
-// readAuthorizedResults exists to protect (Matter §9.10.5.3: ACL/Extension
+// readAuthorizedResults exists to protect (Matter §9.10.6: ACL/Extension
 // require Administer).
 func accessControlACLPath() im.ConcreteAttributePath {
 	return im.ConcreteAttributePath{
@@ -144,8 +150,8 @@ func TestReadAuthorizedResults_AuthorizedAttributeKept(t *testing.T) {
 // TestReadAuthorizedResults_PASEBypassesACL verifies that a PASE session
 // returns the read result unchanged even when the ACL lister would deny
 // every fabric-1 subject — ACL enforcement does not apply before AddNOC —
-// and that fabric 0 without the PASE auth mode reads nothing (review
-// 2026-11 W2-sec-03; matter.js FabricAccessControl.ts:189-191).
+// and that fabric 0 without the PASE auth mode reads nothing (matter.js
+// FabricAccessControl.ts:189-191).
 func TestReadAuthorizedResults_PASEBypassesACL(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -200,8 +206,7 @@ var _ im.Dispatcher = (*fakeReadOnlyDispatcher)(nil)
 // TestReadAuthorizedResults_NoACLChecker_Denies verifies that a
 // dispatcher without an im.ACLChecker grants a CASE subject's subscription
 // nothing — no attribute result, no server read under the stamp, no event —
-// as such a dispatcher denies a Read (review II, R2-P6-sec-0560, owner
-// decision 136; Fable's read of sub round 1, B-1). PASE keeps its grant.
+// as such a dispatcher denies a Read. PASE keeps its grant.
 func TestReadAuthorizedResults_NoACLChecker_Denies(t *testing.T) {
 	t.Parallel()
 	path := accessControlACLPath()
@@ -250,9 +255,8 @@ var _ im.ACLChecker = (*grantingDispatcher)(nil)
 // (endpoint.FabricIndexUnresolvable, 255) as no accessing fabric, as every
 // gate of im does ([im.HasAccessingFabric]) — before the access-control
 // source is asked, so the answer does not rest on that source refusing the
-// index. Before, the filter tested index 0 only and handed 255 to the
-// checker (review II, R2-P0-rv-A08; the module's own checker refuses it,
-// another may not).
+// index. A filter that tested index 0 only would hand 255 to the
+// checker (the module's own checker refuses it, another may not).
 func TestReadAuthorizedResults_UnresolvableFabricIsNoAccessingFabric(t *testing.T) {
 	t.Parallel()
 	path := accessControlACLPath()
@@ -277,3 +281,13 @@ func TestReadAuthorizedResults_UnresolvableFabricIsNoAccessingFabric(t *testing.
 		}
 	}
 }
+
+// noACLExtensions is the settings side of an ACL store of a test that keeps
+// no Extension entry.
+type noACLExtensions struct{}
+
+func (noACLExtensions) GetSetting(context.Context, store.SettingKey) (value string, ok bool, err error) {
+	return "", false, nil
+}
+
+func (noACLExtensions) SetSetting(context.Context, store.SettingKey, string) error { return nil }

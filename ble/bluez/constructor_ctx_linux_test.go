@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 //go:build linux
 
@@ -13,8 +13,7 @@ import (
 
 // TestConstructorsEndWithTheirContext: a ctx cancelled while the
 // construction reads BlueZ's objects ends newCentral and newPeripheral
-// with ctx's error, not their own bounds' DeadlineExceeded (review #24, the
-// form of wpasupplicant.New).
+// with ctx's error, not their own bounds' DeadlineExceeded.
 func TestConstructorsEndWithTheirContext(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

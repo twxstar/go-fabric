@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -12,18 +12,18 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 
 	"thingfabric.dev/go-fabric/cluster/core"
+	admdef "thingfabric.dev/go-fabric/cluster/spec/administratorcommissioning"
 )
 
 // TestPin_OpenWindow_PaseReject pins that OpenCommissioningWindow refuses a
 // caller that reaches the cluster over a PASE session (no operational
-// fabric, FabricIndex == 0) with PAKEParameterError. Multi-Admin is a
-// CASE-only operation per Matter §11.19.8.1; a PASE peer that could open a
-// window would be able to invite a further commissioner onto a bridge it
-// has not itself joined. Mirrors matter.js
-// AdministratorCommissioningServer.ts:167-180 at effbe2151 (#adminFabric:
+// fabric, FabricIndex == 0) with PAKEParameterError: a PASE peer that
+// could open a window would be able to invite a further commissioner onto
+// a bridge it has not itself joined. Mirrors matter.js
+// AdministratorCommissioningServer.ts:167-180 at 2fc8945be (#adminFabric:
 // the specification names no status, chip answers PAKEParameterError) and
-// chip AdministratorCommissioningCluster.cpp OpenCommissioningWindow
-// VerifyOrExit(session.IsSecureSession(), ...).
+// chip AdministratorCommissioningLogic.cpp:48, :52 (no fabric for the
+// accessing fabric index: PAKEParameterError).
 //
 // The assertion that matters is the second one: the window controller must
 // never be reached. A test that only inspects the returned error would stay
@@ -36,12 +36,12 @@ import (
 func TestPin_OpenWindow_PaseReject(t *testing.T) {
 	t.Parallel()
 
-	params := func() core.OpenWindowParams {
-		return core.OpenWindowParams{
-			CommissioningTimeoutSeconds: 300,
-			Iterations:                  1000,
-			Salt:                        make([]byte, 16),
-			PAKEPasscodeVerifier:        make([]byte, 97),
+	params := func() admdef.OpenCommissioningWindowRequest {
+		return admdef.OpenCommissioningWindowRequest{
+			CommissioningTimeout: 300,
+			Iterations:           1000,
+			Salt:                 make([]byte, 16),
+			PakePasscodeVerifier: make([]byte, 97),
 		}
 	}
 
@@ -51,8 +51,8 @@ func TestPin_OpenWindow_PaseReject(t *testing.T) {
 		ctrl := &fakeWindowController{}
 		ac.SetControllerForTest(ctrl)
 
-		// A bare context carries no fabric filter, so
-		// im.FabricFilterFromContext reports FabricIndex 0 — the PASE case.
+		// The node's own subject carries no fabric (FabricIndex 0), as a
+		// PASE session before AddNOC carries none.
 		_, err := ac.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), admCommCmdOpenWindow, params())
 		if !errors.Is(err, core.ErrAdmCommPakeParameter) {
 			t.Errorf("MatterInvoke(OpenWindow) over PASE: error = %v, want core.ErrAdmCommPakeParameter", err)

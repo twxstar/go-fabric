@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package fabrictest_test
 
@@ -54,14 +54,14 @@ func sendGiveUpBudget(t *testing.T, pr *peer.Peer, s *exchange.Session) time.Dur
 		t.Fatal(err)
 	}
 	margin, _ := exchange.MarginFor(&pr.Networks().ForPeer(pr).Margins, im.InteractionModelProtocolID)
-	pad := exchange.Pad{Additional: max(own.AdditionalMrpDelay, margin)}
+	pad := exchange.Pad{Additional: max(own.Margins.Messaging, margin)}
 	iv := exchange.IntervalsOf(s.Parameters())
 	var budget time.Duration
 	for i := range exchange.MaxTransmissions {
-		budget += max(exchange.RetransmissionIntervalPadded(i, iv, true, 1, pad), exchange.RetransmissionIntervalPadded(i, iv, false, 1, pad))
+		budget += max(exchange.RetransmissionInterval(i, iv, true, 1, pad), exchange.RetransmissionInterval(i, iv, false, 1, pad))
 	}
 	local := exchange.IntervalsOf(exchange.DefaultLocalParameters())
-	return budget + exchange.MaxPeerResponseTimePadded(nil, false, local, exchange.DefaultExpectedProcessingTime, pad)
+	return budget + exchange.MaxPeerResponseTime(nil, false, local, exchange.DefaultExpectedProcessingTime, pad)
 }
 
 // TestControllerRecoversFromASilentRestart: a device that restarts without
@@ -69,13 +69,12 @@ func sendGiveUpBudget(t *testing.T, pr *peer.Peer, s *exchange.Session) time.Dur
 // longer knows. The first interaction on it fails as unresponsive within
 // the MRP budget of the session's parameters and drops the session (every
 // session of the peer created before the exchange — matter.js
-// MessageExchange.ts:643-650 → ExchangeManager.ts:621-644 →
-// SessionManager.ts:727-746); the next one establishes CASE again by
-// itself (PeerExchangeProvider.ts:73-85, Peer.ts:418-463), as matter.js
-// retries no failed interaction (ClientInteraction.ts:1247-1264,
-// InteractionMessenger.ts:1096-1100). A sustained subscription comes back
-// on a new session by itself (ClientInteraction.ts:1155-1159,
-// PeerAddressMonitor.ts:258-260). Owner decision 49.
+// MessageExchange.ts:656-667 → ExchangeManager.ts:630-653 (peerLost) →
+// SessionManager.ts:750-756); the next one establishes CASE again by
+// itself (PeerExchangeProvider.ts:74-83, Peer.ts:423-453); the failed
+// interaction itself is not sent again. A sustained subscription comes back
+// on a new session by itself (SustainedSubscription,
+// ClientInteraction.ts:1165-1186; PeerAddressMonitor.ts:258-260).
 func TestControllerRecoversFromASilentRestart(t *testing.T) {
 	t.Parallel()
 	t.Run("read", func(t *testing.T) {
@@ -116,8 +115,7 @@ func TestControllerRecoversFromASilentRestart(t *testing.T) {
 	// The subscription's two recovery paths, each ordered against the
 	// device's persistence of the subscription, which it records after
 	// the SubscribeResponse (bridge/subscription_persistence.go): without
-	// that order the case took one path or the other by timing
-	// (R2-P6-test-3101, F-db021da0-58, N5b-guard-1).
+	// that order the case would take one path or the other by timing.
 	t.Run("subscription", func(t *testing.T) {
 		t.Parallel()
 		// Nothing persisted at the restart: the device has no former
@@ -153,8 +151,7 @@ func TestControllerRecoversFromASilentRestart(t *testing.T) {
 		// device re-establishes it (node.go ReestablishFormerSubscriptions)
 		// on a session the device opens, and the report arrives there. The
 		// session from before the restart stays: a session the peer
-		// establishes does not end the controller's older ones
-		// (R2-P6-par-3102, owner decision 239).
+		// establishes does not end the controller's older ones.
 		t.Run("device resumes", func(t *testing.T) {
 			t.Parallel()
 			sp := subscribedPair(t)
@@ -202,7 +199,7 @@ func subscribedPair(t *testing.T) subscribed {
 	sub, err := fabrictest.Subscribe(ctx, p, interaction.SubscribeRequest{
 		Attributes: []im.ConcreteAttributePath{onOffPath(ep)}, MinIntervalFloor: interaction.Interval(time.Second), MaxIntervalCeiling: interaction.Interval(time.Minute),
 		Updated: func(ctx context.Context, r *interaction.Report) error { reports <- r; return nil },
-		Sustain: true,
+		Sustain: &interaction.SustainOptions{},
 	})
 	if err != nil {
 		t.Fatalf("Subscribe: %v", err)

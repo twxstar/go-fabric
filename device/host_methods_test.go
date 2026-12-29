@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device
 
@@ -126,13 +126,12 @@ import (
 )
 
 // hostCase is one kit server of the device's defaults and the decision on
-// each of its exported methods (brief CK-2): the ones in its cluster's
-// Host, and covered — the ones Set, Get, MarkChanged, OnWrite,
-// Handle<Command> or Record<Event> reach, a derivation of what Get reads,
-// or the kit's own wiring — and deferred, the host methods whose types
-// live only in the kit's package so far or that the facade does not reach
-// yet. A method in none fails the test:
-// a new kit method is decided before it ships.
+// each of its exported methods: the ones in its cluster's Host, and
+// covered — the ones Set, Get, MarkChanged, OnWrite, Handle<Command> or
+// Record<Event> reach, a derivation of what Get reads, or the kit's own
+// wiring — and deferred, the host methods whose types live only in the
+// kit's package so far or that the facade does not reach yet. A method in
+// none fails the test: a new kit method is decided before it ships.
 type hostCase struct {
 	kit      reflect.Type
 	host     *hostSpec // the cluster's Host; nil without one
@@ -164,7 +163,7 @@ var hostCases = map[uint32]hostCase{
 	uint32(h_level.ClusterID): {kit: kitOf[*levelcontrol.Server](), covered: []string{"SetScenes"}},
 	// Binding: Persist is the node's wiring.
 	uint32(h_binding.ClusterID): {kit: kitOf[*core.Binding](), host: hostOf[h_binding.Host](wrapseam.Wrap[h_binding.Server, *h_binding.Server]), covered: []string{"Persist", "SetFabricSource"}},
-	uint32(h_switch.ClusterID):  {kit: kitOf[*switchserver.Server](), host: hostOf[h_switch.Host](wrapseam.Wrap[h_switch.Server, *h_switch.Server]), covered: []string{"CurrentPosition", "Endpoint"}},
+	uint32(h_switch.ClusterID):  {kit: kitOf[*switchserver.Server](), host: hostOf[h_switch.Host](wrapseam.Wrap[h_switch.Server, *h_switch.Server]), covered: []string{"CurrentPosition", "Endpoint", "SetClock"}},
 	uint32(h_lock.ClusterID):    {kit: kitOf[*lock.DoorLockServer](), host: hostOf[h_lock.Host](wrapseam.Wrap[h_lock.Server, *h_lock.Server]), covered: []string{"ReportAlarm", "SetLockState", "User"}},
 	uint32(h_wc.ClusterID):      {kit: kitOf[*cover.WindowCoveringServer](), covered: []string{"SetCurrentPosition", "SetOperationalStatus", "SetTargetPosition"}},
 	// Valve: AttachMatterTime and RequiresMatterTime are the node's wiring.
@@ -202,8 +201,7 @@ var hostCases = map[uint32]hostCase{
 	uint32(h_tui.ClusterID):   {kit: kitOf[*thermo.ThermostatUIServer]()},
 	uint32(h_meter.ClusterID): {kit: kitOf[*energy.CommodityMeteringServer](), covered: []string{"MaximumMeteredQuantities", "MeteredQuantity", "MeteredQuantityTimestamp", "SetMaximumMeteredQuantities", "SetMeteredQuantity", "SetMeteredQuantityTimestamp", "SetTariffUnit", "TariffUnit"}},
 	// The camera servers (cluster/camera). HoldUnknownSignals is the kit's
-	// own (decision 744: wrdef.Host stays unchanged), not reached through
-	// the facade yet.
+	// own (wrdef.Host stays unchanged), not reached through the facade yet.
 	uint32(h_wr.ClusterID): {kit: kitOf[*camera.Requestor](), host: hostOf[h_wr.Host](wrapseam.Wrap[h_wr.Server, *h_wr.Server]), covered: []string{"Sessions"}, deferred: []string{"HoldUnknownSignals"}},
 	// The Thread border router (cluster/threadbr): BorderRouter is the
 	// host's own port, the fail-safe methods the node's wiring.
@@ -225,8 +223,8 @@ var hostCases = map[uint32]hostCase{
 	// getters are what Get reads, OnFabricRemoved and the Attach and
 	// fail-safe methods the node's wiring.
 	uint32(h_jfds.ClusterID): {kit: kitOf[*jointfabric.Datastore](), host: hostOf[h_jfds.Host](wrapseam.Wrap[h_jfds.Server, *h_jfds.Server]), covered: []string{
-		"AdminList", "AnchorNodeID", "AnchorRootCA", "AnchorVendorID", "AttachNode", "EndpointBindingList", "EndpointGroupIDList", "FriendlyName",
-		"GroupKeySetList", "GroupList", "NodeACLList", "NodeEndpointList", "NodeKeySetList", "NodeList", "Status",
+		"AdminList", "AnchorNodeID", "AnchorRootCA", "AnchorVendorID", "AttachMatterTime", "AttachNode", "EndpointBindingList", "EndpointGroupIDList", "FriendlyName",
+		"GroupKeySetList", "GroupList", "NodeACLList", "NodeEndpointList", "NodeKeySetList", "NodeList", "RequiresMatterTime", "Status",
 	}},
 	uint32(h_jfa.ClusterID): {kit: kitOf[*jointfabric.Administrator](), host: hostOf[h_jfa.Host](wrapseam.Wrap[h_jfa.Server, *h_jfa.Server]), covered: []string{
 		"AttachCommissionerReach", "AttachFailSafe", "AttachNode", "OnCommissioningComplete", "OnFailSafeExpired",
@@ -334,7 +332,7 @@ func kitMethods(kit, host reflect.Type) []string {
 		return nil // the generated server, whose methods are the typed layer's
 	}
 	// SetEndpoint is the bridge's; EmitEvent the typed layer's
-	// Record<Event> (R2-P5-apispec-07).
+	// Record<Event>.
 	skip := map[string]bool{"SetEndpoint": true, "EmitEvent": true}
 	for _, it := range typedLayer {
 		if !kit.Implements(it) {

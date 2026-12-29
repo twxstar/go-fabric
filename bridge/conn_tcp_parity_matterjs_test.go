@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -155,7 +155,8 @@ func TestTcpSessionBindingConnectionDropEvictsSessions(t *testing.T) {
 	})
 	t.Run("exchange can be closed with error", func(t *testing.T) {
 		// The session's exchange state goes with the drop
-		// (ExchangeManager.ts:660-662).
+		// (exchange.close with a TransportClosedError,
+		// ExchangeManager.ts:734-736 at 2fc8945be).
 		b, _ := tcpSessionBindingBridge(t, nil)
 		ch := &tcpSessionBindingChannel{name: "tcp-1"}
 		r := tcpSessionBindingSession(b, ch, 1)
@@ -175,8 +176,8 @@ func TestTcpSessionBindingManagerReaction(t *testing.T) {
 		ch := &tcpSessionBindingChannel{name: "tcp-1"}
 		tcpSessionBindingSession(b, ch, 1)
 		b.evictConn(ch)
-		// "TCP connection dropped" (ExchangeManager.ts:651) and "Evicting
-		// session due to TCP disconnect" (:655), on the node's own logger.
+		// "TCP connection dropped" (ExchangeManager.ts:725) and "Evicting
+		// session due to TCP disconnect" (:729), on the node's own logger.
 		for _, line := range []string{"matter.tcp.evict", "matter.tcp.evict.session"} {
 			if !log.has(line) {
 				t.Errorf("line %q not on the bridge's logger", line)
@@ -254,16 +255,16 @@ func TestTcpSessionBindingChannelTypeDetection(t *testing.T) {
 	t.Run("TCP channels have type TCP", func(t *testing.T) {
 		b, _ := tcpSessionBindingBridge(t, nil)
 		r := b.routeFor(&tcpSessionBindingChannel{name: "tcp-1"})
-		if !isConnRoute(r) || r.Network() != "tcp" || routeUsesMRP(r) {
-			t.Fatalf("route %T network=%s mrp=%v", r, r.Network(), routeUsesMRP(r))
+		if connectionOf(r) == nil || r.Network() != "tcp" || usesMRP(r) {
+			t.Fatalf("route %T network=%s mrp=%v", r, r.Network(), usesMRP(r))
 		}
 	})
 	t.Run("UDP channels have type UDP", func(t *testing.T) {
 		b, _ := tcpSessionBindingBridge(t, nil)
 		var l udp.Listener
 		r := b.routeFor(l.Conn(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}))
-		if isConnRoute(r) || r.Network() != "udp" || !routeUsesMRP(r) {
-			t.Fatalf("route %T network=%s mrp=%v", r, r.Network(), routeUsesMRP(r))
+		if connectionOf(r) != nil || r.Network() != "udp" || !usesMRP(r) {
+			t.Fatalf("route %T network=%s mrp=%v", r, r.Network(), usesMRP(r))
 		}
 	})
 }

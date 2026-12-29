@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 
+	"thingfabric.dev/go-fabric/clock/clocktest"
 	"thingfabric.dev/go-fabric/internal/diagrecord"
 )
 
 // TestOTACutOncePerKey: one cut of a key runs at a time; ends that
 // arrive while it runs cut once more after it — never in parallel, never
-// lost (wave E review L5).
+// lost.
 func TestOTACutOncePerKey(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
@@ -82,5 +86,40 @@ func TestOTACutUnderControllerLifetime(t *testing.T) {
 	rec.wg.Wait()
 	if c := <-got; c.value != "daemon" || c.err != nil {
 		t.Fatalf("cut under value %q, err %v; want New's %q and no end", c.value, c.err, "daemon")
+	}
+}
+
+// TestOTACutBoundOnTheConfiguredClock: the bound of a report the recorder cuts
+// on its own runs on Config.Clock.
+func TestOTACutBoundOnTheConfiguredClock(t *testing.T) {
+	t.Parallel()
+	clk := clocktest.New(time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
+	rec := newOTARecorder(&Controller{clock: clk})
+	under := make(chan context.Context)
+	rec.report = func(ctx context.Context, _ diagrecord.OTAKey) error {
+		under <- ctx
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	rec.cut(diagrecord.OTAKey{Node: 1})
+	passBound(<-under, t, clk, otaCutLimit)
+	rec.wg.Wait()
+}
+
+// passBound fails unless ctx, or the one it derives from, ends by a bound of d on
+// clk, and not before.
+func passBound(ctx context.Context, t *testing.T, clk *clocktest.Fake, d time.Duration) {
+	t.Helper()
+	if armed := clk.Armed(); !slices.Contains(armed, d) {
+		t.Fatalf("the clock holds %v, want the bound of %v", armed, d)
+	}
+	clk.Advance(d - time.Nanosecond)
+	if err := ctx.Err(); err != nil {
+		t.Errorf("before the bound: %v", err)
+	}
+	clk.Advance(time.Nanosecond)
+	<-ctx.Done()
+	if err := context.Cause(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("at the bound: %v", err)
 	}
 }

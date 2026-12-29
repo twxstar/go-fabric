@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package sigma
 
@@ -51,11 +51,11 @@ func sigmaDecoderCases() []struct {
 	}
 }
 
-// TestSigmaDecodersRefuseANonStructureTopLevel holds R2-P6-wire-0101: every
-// CASE message and both encrypted payloads are an anonymous structure, and
-// an Array (0x16) or a List (0x17) at the top level is refused rather than
-// read as if it were one. The well-formed encoding of each decoder is the
-// control: it decodes, so the refusal comes from the container type alone.
+// TestSigmaDecodersRefuseANonStructureTopLevel: every CASE message and both
+// encrypted payloads are an anonymous structure, and an Array (0x16) or a
+// List (0x17) at the top level is refused rather than read as if it were
+// one. The well-formed encoding of each decoder is the control: it decodes,
+// so the refusal comes from the container type alone.
 func TestSigmaDecodersRefuseANonStructureTopLevel(t *testing.T) {
 	t.Parallel()
 	for _, c := range sigmaDecoderCases() {
@@ -95,12 +95,12 @@ func tbe2Fields(t *testing.T, put func(e *tlv.Encoder)) []byte {
 	return b
 }
 
-// TestTBE2RefusesAMissingOrMalformedMandatoryField holds R2-P6-wire-0102 for
-// the Sigma2 payload: the responder's NOC (tag 1), its signature (tag 3, 64
-// bytes) and the resumption id (tag 4, 16 bytes) are mandatory octet
-// strings. A TBE2 without one, with one of another length, or with one of
-// another TLV type is refused; before, each decoded and the initiator kept
-// whatever resumption id it found.
+// TestTBE2RefusesAMissingOrMalformedMandatoryField, for the Sigma2 payload:
+// the responder's NOC (tag 1), its signature (tag 3, 64 bytes) and the
+// resumption id (tag 4, 16 bytes) are mandatory octet strings. A TBE2
+// without one, with one of another length, or with one of another TLV type
+// is refused; before, each decoded and the initiator kept whatever
+// resumption id it found.
 func TestTBE2RefusesAMissingOrMalformedMandatoryField(t *testing.T) {
 	t.Parallel()
 	noc := func(e *tlv.Encoder) { e.PutOctets(tlv.ContextTag(1), []byte{0x01, 0x02}) }
@@ -130,6 +130,7 @@ func TestTBE2RefusesAMissingOrMalformedMandatoryField(t *testing.T) {
 		"signature absent":              tbe2Fields(t, all(noc, rid(16))),
 		"signature of 63 bytes":         tbe2Fields(t, all(noc, func(e *tlv.Encoder) { e.PutOctets(tlv.ContextTag(3), make([]byte, 63)) }, rid(16))),
 		"ICAC as unsigned integer":      tbe2Fields(t, all(noc, func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(2), 7) }, sig, rid(16))),
+		"ICAC of 0 bytes":               tbe2Fields(t, all(noc, func(e *tlv.Encoder) { e.PutOctets(tlv.ContextTag(2), nil) }, sig, rid(16))),
 		"NOC as a structure":            tbe2Fields(t, all(func(e *tlv.Encoder) { e.StartStruct(tlv.ContextTag(1)); _ = e.EndContainer() }, sig, rid(16))),
 	}
 	for name, b := range cases {
@@ -142,9 +143,9 @@ func TestTBE2RefusesAMissingOrMalformedMandatoryField(t *testing.T) {
 	}
 }
 
-// TestTBE3RefusesAMissingOrMalformedMandatoryField holds R2-P6-wire-0102 for
-// the Sigma3 payload: the initiator's NOC (tag 1) and its signature (tag 3,
-// 64 bytes) are mandatory octet strings.
+// TestTBE3RefusesAMissingOrMalformedMandatoryField, for the Sigma3 payload:
+// the initiator's NOC (tag 1) and its signature (tag 3, 64 bytes) are
+// mandatory octet strings.
 func TestTBE3RefusesAMissingOrMalformedMandatoryField(t *testing.T) {
 	t.Parallel()
 	noc := func(e *tlv.Encoder) { e.PutOctets(tlv.ContextTag(1), []byte{0x01, 0x02}) }
@@ -157,6 +158,7 @@ func TestTBE3RefusesAMissingOrMalformedMandatoryField(t *testing.T) {
 		"signature absent":         tbe2Fields(t, noc),
 		"signature of 65 bytes":    tbe2Fields(t, func(e *tlv.Encoder) { noc(e); e.PutOctets(tlv.ContextTag(3), make([]byte, 65)) }),
 		"signature as UTF-8":       tbe2Fields(t, func(e *tlv.Encoder) { noc(e); e.PutUTF8(tlv.ContextTag(3), string(make([]byte, 64))) }),
+		"ICAC of 0 bytes":          tbe2Fields(t, func(e *tlv.Encoder) { noc(e); e.PutOctets(tlv.ContextTag(2), nil); sig(e) }),
 		"ICAC as unsigned integer": tbe2Fields(t, func(e *tlv.Encoder) { noc(e); e.PutUint(tlv.ContextTag(2), 1); sig(e) }),
 	}
 	for name, b := range cases {
@@ -169,12 +171,12 @@ func TestTBE3RefusesAMissingOrMalformedMandatoryField(t *testing.T) {
 	}
 }
 
-// TestInitiatorRefusesASigma2WithoutAResumptionID is R2-P6-wire-0102's
-// consequence: a responder that holds the fabric's keys and signs the
-// transcript correctly, but leaves the resumption id out of TBE2, does not
-// get a finished handshake — the initiator used to finish and keep an empty
-// id the store then refused. The control re-seals the same TBE2 with the id
-// and finishes, so only the missing member refuses.
+// TestInitiatorRefusesASigma2WithoutAResumptionID: a responder that holds
+// the fabric's keys and signs the transcript correctly, but leaves the
+// resumption id out of TBE2, does not get a finished handshake — the
+// initiator used to finish and keep an empty id the store then refused. The
+// control re-seals the same TBE2 with the id and finishes, so only the
+// missing member refuses.
 func TestInitiatorRefusesASigma2WithoutAResumptionID(t *testing.T) {
 	t.Parallel()
 	ipk := fabricIPK()
@@ -183,7 +185,7 @@ func TestInitiatorRefusesASigma2WithoutAResumptionID(t *testing.T) {
 		initID := newTestIdentity(t, 0xAAAA, 1, ipk)
 		respID := newTestIdentity(t, 0xBBBB, 1, ipk)
 		initiator := newFixtureInitiator(t, initID, testVerifier{}, 0x1001)
-		responder := NewResponder(respID, testVerifier{}, 0x2001)
+		responder := NewResponder(ResponderConfig{Identity: respID, Verifier: testVerifier{}, SessionID: 0x2001})
 		s1, err := initiator.GenerateSigma1()
 		if err != nil {
 			t.Fatal(err)

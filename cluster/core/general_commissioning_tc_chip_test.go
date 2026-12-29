@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -24,9 +24,10 @@ import (
 
 // The TermsAndConditions feature after connectedhomeip
 // (general_commissioning_tc.go): the cases of the CSA's TC-CGEN-2.5 to
-// 2.11 (src/python_testing/TC_CGEN_2_5.py … TC_CGEN_2_11.py at 6170af84)
+// 2.11 (src/python_testing/TC_CGEN_2_5.py … TC_CGEN_2_11.py at 043d5633)
 // and of src/app/clusters/general-commissioning-server/tests/
-// TestGeneralCommissioningCluster.cpp, ported by meaning onto the server.
+// TestGeneralCommissioningCluster.cpp at 043d5633, a port of connectedhomeip's cases by
+// meaning onto the server.
 
 // settingsFake is an in-memory store.Settings.
 type settingsFake struct {
@@ -240,7 +241,7 @@ func TestGencommTerms_SurfaceAndInitialReads(t *testing.T) {
 		t.Fatal("TcAcknowledgementsRequired = false before any acceptance (TC-CGEN-2.5 step 2)")
 	}
 	// Read through the bridge's value writer, the path TC-CGEN-2.5 step 3
-	// takes: a value the writer cannot encode answers FAILURE (E6).
+	// takes: a value the writer cannot encode answers FAILURE.
 	v, _ := gc.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), gencommdef.AttrTcUpdateDeadline)
 	if got, ok := v.(uint32); !ok || got != deadline {
 		t.Fatalf("TcUpdateDeadline = %#v, want %d", v, deadline)
@@ -439,8 +440,9 @@ func TestGencommTerms_FailSafeExpiryRevertsTentativeAcceptance(t *testing.T) {
 	})
 }
 
-// TC-CGEN-2.8 (a restart keeps the committed acceptance; the factory reset
-// erases the store) and TC-CGEN-2.9 (the last fabric's removal resets it).
+// A restart keeps the committed acceptance (this module's own case);
+// TC-CGEN-2.8 (the factory reset erases the store, nothing is restored)
+// and TC-CGEN-2.9 (the last fabric's removal resets it).
 func TestGencommTerms_PersistenceAndReset(t *testing.T) {
 	t.Parallel()
 	st := newSettingsFake()
@@ -460,7 +462,7 @@ func TestGencommTerms_PersistenceAndReset(t *testing.T) {
 		t.Fatalf("LastFabricRemoved: %v", err)
 	}
 	if got := readUint16(t, restarted, gencommdef.AttrTcAcceptedVersion); got != 0 {
-		t.Fatalf("TcAcceptedVersion after the last fabric = %d, want 0 (TC-CGEN-2.9 step 8)", got)
+		t.Fatalf("TcAcceptedVersion after the last fabric = %d, want 0 (the reset behind TC-CGEN-2.9 step 8)", got)
 	}
 	if !readBool(t, restarted, gencommdef.AttrTcAcknowledgementsRequired) {
 		t.Fatal("TcAcknowledgementsRequired after the reset = false")
@@ -498,9 +500,8 @@ func TestGencommTerms_StoreErrors(t *testing.T) {
 		TermsAndConditions: &core.TermsAndConditionsConfig{RequiredVersion: 1, RequiredAcknowledgements: 1},
 		Settings:           failing,
 	})
-	// One status per class (review II, W6-test-17, R2-P6-err-3112): a
-	// failing store answers FAILURE and carries the store's error, a
-	// payload of the wrong Go type INVALID_COMMAND.
+	// One status per class: a failing store answers FAILURE and carries the
+	// store's error, a payload of the wrong Go type INVALID_COMMAND.
 	_, err := gc.MatterInvoke(caseCtx(), gencommdef.CmdSetTcAcknowledgements, gencommdef.SetTcAcknowledgementsRequest{TcVersion: 1, TcUserResponse: 1})
 	var sce im.StatusCodeError
 	if !errors.As(err, &sce) || sce.MatterStatusCode() != contract.StatusFailure || !errors.Is(err, failing.fail) {
@@ -564,30 +565,11 @@ func TestGencommTerms_FailedCommitStaysTentative(t *testing.T) {
 	}
 }
 
-// ArmFailSafeFor's disarm (the window's revocation fallback) reverts a
-// tentative acceptance as the wire disarm does.
-func TestGencommTerms_ArmFailSafeForZeroReverts(t *testing.T) {
-	t.Parallel()
-	gc := newTermsGencomm(t, newSettingsFake(), nil)
-	ctx := caseCtx()
-	armFailSafe(ctx, t, gc, 60)
-	if code := setTerms(ctx, t, gc, 1, 1); code != gencommdef.CommissioningErrorOk {
-		t.Fatalf("acceptance: %d", code)
-	}
-	if err := gc.Ctl().ArmFailSafeFor(ctx, 0, tcFabric); err != nil {
-		t.Fatal(err)
-	}
-	if got := readUint16(t, gc, gencommdef.AttrTcAcceptedVersion); got != 0 {
-		t.Fatalf("TcAcceptedVersion = %d, want 0", got)
-	}
-}
-
-// TestGencommTerms_FailedImmediateCommitLeavesNoAcceptance pins
-// R2-P1-core-04: a SetTCAcknowledgements outside a fail-safe whose store
-// write fails answers the error and leaves the acceptance as it was — not
-// in force unpersisted, which would pass CommissioningComplete's gate, be
-// lost at the next restart, and turn a retry into a no-op that never
-// writes it.
+// TestGencommTerms_FailedImmediateCommitLeavesNoAcceptance: a
+// SetTCAcknowledgements outside a fail-safe whose store write fails
+// answers the error and leaves the acceptance as it was — not in force
+// unpersisted, which would pass CommissioningComplete's gate, be lost at
+// the next restart, and turn a retry into a no-op that never writes it.
 func TestGencommTerms_FailedImmediateCommitLeavesNoAcceptance(t *testing.T) {
 	t.Parallel()
 	st := newSettingsFake()

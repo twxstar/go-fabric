@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
@@ -18,7 +18,7 @@ import (
 // pipe's SendOnOffToBindings is refused without the flag, for another
 // endpoint and for a command that is neither on nor off, and sends to no
 // one while the Binding attribute is empty
-// (LightSwitchTestInstance.ts:181-210 at effbe2151).
+// (LightSwitchTestInstance.ts:181-210 at 2fc8945be).
 func TestLightSwitchFlag(t *testing.T) {
 	plain := newFleet()
 	if err := plain.applyPipeCommand(t.Context(), pipeCommand{Name: "SendOnOffToBindings", Command: "on"}); err == nil {

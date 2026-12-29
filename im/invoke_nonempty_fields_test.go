@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package im_test
 
@@ -10,10 +10,7 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// TestInvokeRequest_NonEmptyFieldsDecodes is an ADR-0013 "earlier-catch" test
-// for Decision #6.
-//
-// Bug-pattern: when a CommandDataIB contains a non-empty Fields container and
+// TestInvokeRequest_NonEmptyFieldsDecodes: when a CommandDataIB contains a non-empty Fields container and
 // the caller supplies a CommandFieldsReader, the reader must be invoked and the
 // result must be stored in CommandInvocation.Fields. A nil-typed-interface
 // returned by the reader is fine for "unrecognised command", but when the reader
@@ -32,7 +29,7 @@ func TestInvokeRequest_NonEmptyFieldsDecodes(t *testing.T) {
 	// Build a synthetic InvokeRequestMessage with a single Invoke that carries
 	// a non-empty Fields struct.
 	//
-	// Wire layout (Matter Core Spec §10.6.7):
+	// Wire layout (Matter Core Spec §10.7.9):
 	//   Structure {                             ← top InvokeRequestMessage
 	//     [0] bool SuppressResponse = false
 	//     [1] bool TimedRequest     = false
@@ -127,10 +124,10 @@ func TestInvokeRequest_NonEmptyFieldsDecodes(t *testing.T) {
 			inv.Path.ClusterID(), inv.Path.CommandID())
 	}
 
-	// ADR-0013 D#6 invariant: Fields must be non-nil when the reader
+	// Fields must be non-nil when the reader
 	// recognised the command and returned a non-nil struct.
 	if inv.Fields == nil {
-		t.Fatal("ADR-0013 D#6: Fields is nil; expected onFields{Parsed:true} from reader")
+		t.Fatal("Fields is nil; expected onFields{Parsed:true} from reader")
 	}
 	got, ok := inv.Fields.(onFields)
 	if !ok {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -23,6 +23,10 @@ func (h establishedSuccessHandler) establishedSession() (datatype.SessionID, boo
 	return h.sid, true
 }
 
+func (h establishedSuccessHandler) step(stage caseStage, payload []byte) (stepResult, error) {
+	return namingCaseStep(h, stage, payload)
+}
+
 // sessionEvents are the KindSession events of ring.
 func sessionEvents(ring *diagevent.Ring) []diagevent.Event {
 	var out []diagevent.Event
@@ -38,9 +42,8 @@ func sessionEvents(ring *diagevent.Ring) []diagevent.Event {
 // ring — a completed CASE handshake, a peer's CloseSession, a TCP
 // connection's drop — carries the session's fabric in the detail
 // "fabric_index", so the DiagnosticLogs a controller retrieves can serve
-// its own fabric's peers and leave out the others' (review II,
-// R2-C2-sec-2451, owner decision 524). A session whose fabric the bridge
-// cannot name carries none.
+// its own fabric's peers and leave out the others'. A session whose
+// fabric the bridge cannot name carries none.
 func TestSessionEventsNameTheirFabric(t *testing.T) {
 	t.Parallel()
 	const sid, fabric = 0x4242, 3
@@ -73,11 +76,11 @@ func TestSessionEventsNameTheirFabric(t *testing.T) {
 				}
 				r.b.attachSharedCaseHandler(establishedSuccessHandler{sid: sid})
 				hdr, proto := r.request(mrp.SCOpcodeSigma1, 0x5009)
-				if err := r.b.dispatchSecureChannel(r.peer.LocalAddr(), hdr, proto, []byte{0x15, 0x18}); err != nil {
+				if err := r.b.dispatchSecureChannel(inbound{src: routeOf(r.peer.LocalAddr()), hdr: hdr, proto: proto}, []byte{0x15, 0x18}); err != nil {
 					t.Fatalf("Sigma1: %v", err)
 				}
 				hdr, proto = r.request(mrp.SCOpcodeSigma3, 0x5009)
-				if err := r.b.dispatchSecureChannel(r.peer.LocalAddr(), hdr, proto, []byte{0x15, 0x18}); err != nil {
+				if err := r.b.dispatchSecureChannel(inbound{src: routeOf(r.peer.LocalAddr()), hdr: hdr, proto: proto}, []byte{0x15, 0x18}); err != nil {
 					t.Fatalf("Sigma3: %v", err)
 				}
 				check(t, ring, want)
@@ -98,7 +101,7 @@ func TestSessionEventsNameTheirFabric(t *testing.T) {
 				hdr := scHdr()
 				hdr.SessionID = sid
 				body := secureChannelReport(mrp.GeneralStatusSuccess, mrp.SecureChannelStatusCloseSession)
-				if err := b.dispatchSecureChannel(loopbackSrc(), hdr, scProto(mrp.SCOpcodeStatusReport, 3, false, 0), body); err != nil {
+				if err := b.dispatchSecureChannel(inbound{src: loopbackSrc(), hdr: hdr, proto: scProto(mrp.SCOpcodeStatusReport, 3, false, 0)}, body); err != nil {
 					t.Fatalf("CloseSession: %v", err)
 				}
 				check(t, ring, want)
@@ -116,7 +119,7 @@ func TestSessionEventsNameTheirFabric(t *testing.T) {
 					b.sessions = table
 					b.mu.Unlock()
 				}
-				b.evictSession(sid, &connRoute{})
+				b.evictSession(sid, &connRoute{conn: &fakeConn{}})
 				check(t, ring, want)
 			})
 		})

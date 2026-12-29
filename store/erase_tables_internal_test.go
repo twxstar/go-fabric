@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package store
 
@@ -14,7 +14,7 @@ import (
 // the schema: every matter_* table a freshly applied schema creates is
 // erased, and nothing else is listed. A table a later schema version adds
 // without adding it to the list would otherwise survive the factory reset
-// unnoticed (review II, R2-P1-misc-02).
+// unnoticed.
 func TestErasedTablesAreTheSchemasTables(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

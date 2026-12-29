@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package light_test
 
@@ -37,11 +37,12 @@ func (c *countingScenes) count() int {
 // TestParityMatterJS_ColorControlInvalidatesScenes: with the endpoint's
 // scenes port the ColorControl server invalidates the current scene from
 // MoveToSaturation, MoveToHueAndSaturation, MoveToColor,
-// EnhancedMoveToHueAndSaturation and ColorLoopSet only, after the
-// ExecuteIfOff gate, and takes the invalidation over from the endpoint
-// layer — matter.js
-// packages/node/src/behaviors/color-control/ColorControlServer.ts:597,
-// :732, :779, :1079, :1145 at db91886c (W3-club1-03).
+// EnhancedMoveToHueAndSaturation and ColorLoopSet, after the ExecuteIfOff
+// gate, and not from MoveToHue, EnhancedMoveToHue, MoveToColorTemperature and
+// StopMoveStep, and takes the invalidation over from the endpoint layer —
+// matter.js
+// packages/node/src/behaviors/color-control/ColorControlServer.ts:664,
+// :792, :839, :1110, :1175 at 2fc8945be (the calls of #invalidateScenes).
 func TestParityMatterJS_ColorControlInvalidatesScenes(t *testing.T) {
 	t.Parallel()
 	invalidating := map[datatype.CommandID]any{

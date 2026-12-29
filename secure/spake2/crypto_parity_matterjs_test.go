@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spake2
 
 import "testing"
 
 // TestEphemeralScalarBoundParityMatterJS mirrors
-// packages/general/test/crypto/Spake2pTest.ts:65-84 at effbe2151
+// packages/general/test/crypto/Spake2pTest.ts:65-85 at 2fc8945be
 // ("samples bounded by the group order n, not the field prime p"): the
 // ephemeral scalar is drawn below the P-256 group order n
 // (defaultRandomScalar draws rand.Int below curve().Params().N), never

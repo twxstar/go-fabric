@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -17,11 +17,11 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// TestStopDuringStartIsBoundedByItsContext (review II, R2-P2-stop-08): a
-// Stop that arrives while Start runs — here held in the host's
-// Snapshotter — waits for it only until its own ctx ends, and then returns
-// ctx's error with nothing torn down; a later Stop stops the node. Before,
-// Stop waited for Start whatever its ctx.
+// TestStopDuringStartIsBoundedByItsContext: a Stop that arrives while
+// Start runs — here held in the host's Snapshotter — waits for it only
+// until its own ctx ends, and then returns ctx's error with nothing torn
+// down; a later Stop stops the node. Before, Stop waited for Start
+// whatever its ctx.
 func TestStopDuringStartIsBoundedByItsContext(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

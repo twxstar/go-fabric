@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package operational
 
@@ -27,7 +27,7 @@ type peerGoneRecorder struct {
 }
 
 func (r *peerGoneRecorder) wire(m *Manager) {
-	m.SetOnPeerGone(func(fabricIndex datatype.FabricIndex, peerNodeID datatype.NodeID, cause PeerGoneCause) {
+	m.OnPeerGone(func(fabricIndex datatype.FabricIndex, peerNodeID datatype.NodeID, cause PeerGoneCause) {
 		r.mu.Lock()
 		r.calls = append(r.calls, peerGoneCall{fabricIndex, peerNodeID, cause})
 		r.mu.Unlock()
@@ -45,17 +45,15 @@ const (
 	peerGoneB uint64 = 0xB0B0
 )
 
-// TestPeerGoneHookCarriesTheCause pins SetOnPeerGone (#590 item 2, owner
-// decisions 611, 612): the hook fires once per (fabric, peer) pair a
-// close sweep leaves without a live session, with the cause of the close
-// — PeerGoneLost only for the peer-loss sweep (closePeerLost, an exchange
-// this node opened went unanswered); the idle reaper, the peer's
+// TestPeerGoneHookCarriesTheCause pins OnPeerGone (#590 item 2): the hook fires once per (fabric, peer) pair
+// a close sweep leaves without a live session, with the cause of the close — PeerGoneLost only for the
+// peer-loss sweep (closePeerLost, an exchange this node opened went unanswered); the idle reaper, the peer's
 // CloseSession and a TCP eviction ([Manager.Close]) are PeerGoneClosed, and a fabric's removal fires nothing.
 func TestPeerGoneHookCarriesTheCause(t *testing.T) {
 	t.Parallel()
 	t.Run("peer loss leaving no session is PeerGoneLost", func(t *testing.T) {
 		t.Parallel()
-		m := NewManager(nil)
+		m := NewManager()
 		rec := &peerGoneRecorder{}
 		rec.wire(m)
 		sessionManagerOpen(t, m, 0x0100, peerGoneA, 0x0100, false)
@@ -71,7 +69,7 @@ func TestPeerGoneHookCarriesTheCause(t *testing.T) {
 	})
 	t.Run("peer loss that keeps a later session fires nothing", func(t *testing.T) {
 		t.Parallel()
-		m := NewManager(nil)
+		m := NewManager()
 		rec := &peerGoneRecorder{}
 		rec.wire(m)
 		sessionManagerOpen(t, m, 0x0100, peerGoneA, 0x0100, false)
@@ -86,7 +84,7 @@ func TestPeerGoneHookCarriesTheCause(t *testing.T) {
 	})
 	t.Run("Close (the peer's CloseSession, a TCP eviction) is PeerGoneClosed", func(t *testing.T) {
 		t.Parallel()
-		m := NewManager(nil)
+		m := NewManager()
 		rec := &peerGoneRecorder{}
 		rec.wire(m)
 		e := sessionManagerOpen(t, m, 0x0100, peerGoneA, 0x0100, false)
@@ -101,7 +99,7 @@ func TestPeerGoneHookCarriesTheCause(t *testing.T) {
 	t.Run("the idle reaper is PeerGoneClosed", func(t *testing.T) {
 		t.Parallel()
 		clk := clocktest.New(time.UnixMilli(1_700_000_000_000))
-		m := NewManager(newMinimalFakeStore())
+		m := NewManager()
 		m.SetClock(clk)
 		rec := &peerGoneRecorder{}
 		rec.wire(m)
@@ -115,7 +113,7 @@ func TestPeerGoneHookCarriesTheCause(t *testing.T) {
 	})
 	t.Run("a fabric's removal fires nothing", func(t *testing.T) {
 		t.Parallel()
-		m := NewManager(nil)
+		m := NewManager()
 		rec := &peerGoneRecorder{}
 		rec.wire(m)
 		sessionManagerOpen(t, m, 0x0100, peerGoneA, 0x0100, false)
@@ -126,7 +124,7 @@ func TestPeerGoneHookCarriesTheCause(t *testing.T) {
 	})
 	t.Run("a PASE session has no peer to report", func(t *testing.T) {
 		t.Parallel()
-		m := NewManager(nil)
+		m := NewManager()
 		rec := &peerGoneRecorder{}
 		rec.wire(m)
 		e, err := openPaseFresh(m, 0xB0B, 0, 0x2222, []byte("shared-secret"))
@@ -147,11 +145,11 @@ func TestPeerGoneHookCarriesTheCause(t *testing.T) {
 // after the sweep released it.
 func TestPeerGoneHookRunsOutsideTheLock(t *testing.T) {
 	t.Parallel()
-	m := NewManager(nil)
+	m := NewManager()
 	other := sessionManagerOpen(t, m, 0x0200, peerGoneB, 0x0200, false)
 	sessionManagerOpen(t, m, 0x0100, peerGoneA, 0x0100, false)
 	var reentered []PeerGoneCause
-	m.SetOnPeerGone(func(_ datatype.FabricIndex, peerNodeID datatype.NodeID, cause PeerGoneCause) {
+	m.OnPeerGone(func(_ datatype.FabricIndex, peerNodeID datatype.NodeID, cause PeerGoneCause) {
 		reentered = append(reentered, cause)
 		if peerNodeID == datatype.NodeID(peerGoneA) {
 			_ = m.Close(other.sessionID)

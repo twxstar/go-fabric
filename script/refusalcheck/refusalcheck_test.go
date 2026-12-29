@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Package refusalcheck guards how a test asserts that a cluster server
 // refuses a write or a command: by the status it answers, not by "some
@@ -8,9 +8,7 @@
 // A controller reads the status. CONSTRAINT_ERROR, UNSUPPORTED_ACCESS and
 // FAILURE are three different answers, matter.js states which one each
 // refusal carries, and a test that accepts any error keeps passing when the
-// server starts answering the wrong one (review 2026-11, W6-test-17; phase
-// 35 moved 87 such assertions to their status, and nothing kept the next
-// one out).
+// server starts answering the wrong one.
 //
 // # The rule
 //
@@ -37,10 +35,9 @@
 //
 // # The numbers
 //
-// On the security paths — the four cluster/core servers the owner's review
-// covers (CLAUDE.md, "Which model does which work") — the sites left are
-// counted per file in [securityLeft], exactly: AccessControl's tests have
-// none and are not in it, so one there fails. Everywhere else the count is
+// On the security paths — the four cluster/core servers [securityPath]
+// names — the sites left are counted per file in [securityLeft], exactly:
+// it is empty, so one there fails. Everywhere else the count is
 // the exact ratchet [bareRefusalRatchet]. In both a new site fails, and a
 // fixed one fails until the number is lowered in the same commit. The goal
 // of both is zero; a site is fixed by reading which status matter.js
@@ -67,29 +64,15 @@ const repoRoot = "../.."
 var trees = []string{"cluster", "endpoint"}
 
 // bareRefusalRatchet is the number of refusals outside the security paths
-// that are asserted as "an error" only, measured by the rule of the
-// package documentation on 2026-11-13 (review II, W6-test-17: 101 at
-// 95e03096, 100 after cluster/alarm's read-only write names
-// UNSUPPORTED_WRITE). Exact in both directions.
+// that are asserted as "an error" only, by the rule of the package
+// documentation. Exact in both directions.
 const bareRefusalRatchet = 98
 
-// securityLeft are the sites left on the security paths, per test file,
-// measured on 2026-11-13: 22 at 95e03096, 15 after AccessControl's seven
-// name their status (three of the seven had never reached the validation
-// they are named after — the write was refused for want of an accessing
-// fabric). Review II, phase 5a (W6-test-17): 10 after the three nonce and
-// certificate-type refusals of OperationalCredentials and the two
-// KeySetRead misses of GroupKeyManagement name the status matter.js's
-// server throws. Of the ten left, six refuse a Go value of the wrong type
-// or a failing store, refusals matter.js has no counterpart for. 6 after
-// the three epoch-key length refusals (CONSTRAINT_ERROR, the request
-// schema's in matter.js) and the slot-ordering table (INVALID_COMMAND) of
-// GroupKeyManagement name theirs — the six above. 0 after the six name
-// the one status of their class in the server: INVALID_COMMAND for a
-// command payload of the wrong Go type, INVALID_DATA_TYPE for a written
-// value of the wrong Go type (owner decision 234), FAILURE carrying the
-// store's error for a failing store (review II, phase 6b, W6-test-17,
-// R2-P6-err-3112).
+// securityLeft are the sites left on the security paths, per test file:
+// none. A refusal matter.js has no counterpart for names the one status of
+// its class in the server: INVALID_COMMAND for a command payload of the
+// wrong Go type, INVALID_DATA_TYPE for a written value of the wrong Go
+// type, FAILURE carrying the store's error for a failing store.
 var securityLeft = map[string]int{}
 
 // minCalls is the floor on MatterWrite and MatterInvoke calls seen in the

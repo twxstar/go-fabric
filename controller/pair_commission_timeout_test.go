@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package controller_test
 
@@ -17,7 +17,7 @@ import (
 )
 
 // commissionBound is the CommissionTimeout of the tests below, shorter
-// than the 13.5 s the site's exchange takes to give up on a silent peer.
+// than the site's exchange takes to give up on a silent peer.
 const commissionBound = 5 * time.Second
 
 // silenceAfterPASE is a Progress hook that drops every datagram of site
@@ -36,8 +36,8 @@ func silenceAfterPASE(site *fabrictest.Site) func(context.Context, controller.Pa
 // the bound passed: the flow returns the cancel's reason, here
 // context.DeadlineExceeded (commissioner flow.go, cancelError; matter.js
 // rejects with the cancel's reason, ControllerCommissioningFlow.ts:486 at
-// db91886c). Without the bound the step ends when its exchange gives up,
-// "peer is no longer responding" (measured on the site), which is not it.
+// 2fc8945be). Without the bound the step ends when its exchange gives up,
+// "peer is no longer responding", which is not it.
 // The end's time on the site's clock is no measure: the failed step is
 // reported after the fail-safe's expiry (expireFailsafe before the
 // report).
@@ -51,7 +51,7 @@ func checkBounded(t *testing.T, err error) {
 // TestPairDiscoveredCommissionTimeout (go-fabric#554): PairOptions.
 // CommissionTimeout bounds the commissioning of a device that is reached,
 // though ctx has no deadline: a device that falls silent once PASE is
-// established ends PairDiscovered with context.DeadlineExceeded at the
+// established ends the pairing with context.DeadlineExceeded at the
 // bound on the controller's clock, and nothing is commissioned.
 func TestPairDiscoveredCommissionTimeout(t *testing.T) {
 	t.Parallel()
@@ -60,8 +60,8 @@ func TestPairDiscoveredCommissionTimeout(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	err := site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.PairDiscovered(ctx, found, dev.Passcode(), controller.PairOptions{
-			OnAttestationFailure: attestation.Accept(), CommissionTimeout: commissionBound, Progress: hook,
+		_, err := c.Pair(ctx, controller.Discovered(found, dev.Passcode()), controller.PairOptions{
+			OnAttestationFailure: attestation.Policy{On: attestation.Accept}, CommissionTimeout: commissionBound, Progress: hook,
 		})
 		return err
 	})
@@ -83,8 +83,8 @@ func TestPairCommissionTimeoutBoundsEachAttempt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	err := site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{
-			OnAttestationFailure: attestation.Accept(), CommissionTimeout: commissionBound, Progress: hook,
+		_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{
+			OnAttestationFailure: attestation.Policy{On: attestation.Accept}, CommissionTimeout: commissionBound, Progress: hook,
 		})
 		return err
 	})

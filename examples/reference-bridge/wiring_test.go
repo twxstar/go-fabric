@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2022 Project CHIP Authors, Apache-2.0.
 
 // The guard over this host's root-endpoint wiring.
 //
@@ -61,8 +61,8 @@ func testRootClusters(t *testing.T) (servers []contract.ClusterServer, root *nod
 // the fresh-fail-safe hook after Complete's commit, so either alone
 // passes it. The node holds each clearing path on its own — the commit,
 // on an Ethernet and on a Wi-Fi node, the fresh fail-safe's start and the
-// expiry — with the others unwired (node:TestEachPathClearsThePendingCredentialState,
-// review II, N4-fixex-1).
+// expiry — with the others unwired
+// (node:TestEachPathClearsThePendingCredentialState).
 func TestCommissioningCompleteClearsThePendingCredentialState(t *testing.T) {
 	_, root := testRootClusters(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -84,7 +84,7 @@ func TestCommissioningCompleteClearsThePendingCredentialState(t *testing.T) {
 	}
 	arm(contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: fabric})
 	// The CSR comes from the fabric the window is armed for: a window is
-	// armed for its accessing fabric only (chip FailSafeContext.h:76-79).
+	// armed for its accessing fabric only (chip FailSafeContext.h:79-82).
 	// CSRRequest signs over the invoking session's attestation challenge,
 	// which the bridge stamps on a real invoke.
 	csrCtx := mattercore.WithInvokeAttestationChallenge(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: fabric}), make([]byte, 16))
@@ -122,15 +122,15 @@ func TestCommissioningCompleteClearsThePendingCredentialState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddNOC: %v", err)
 	}
-	resp, ok := raw.(mattercore.NOCResponse)
+	resp, ok := raw.(opcredsdef.NocResponse)
 	if !ok {
 		t.Fatalf("AddNOC returned %T, want NOCResponse", raw)
 	}
 	if resp.StatusCode != opcredsdef.NodeOperationalCertStatusMissingCsr {
-		t.Fatalf("AddNOC after CommissioningComplete = status %d (%q), want MissingCsr (%d): the finished "+
+		t.Fatalf("AddNOC after CommissioningComplete = status %d (%+v), want MissingCsr (%d): the finished "+
 			"commissioning's CSR survived Complete and the next fail-safe's start — neither the role's commit "+
 			"(CommitFailSafe) nor its start (PrepareFreshFailSafe) dropped the pending state",
-			resp.StatusCode, resp.DebugText, opcredsdef.NodeOperationalCertStatusMissingCsr)
+			resp.StatusCode, resp, opcredsdef.NodeOperationalCertStatusMissingCsr)
 	}
 }
 
@@ -284,9 +284,8 @@ func TestBlindPositionSurvivesARestart(t *testing.T) {
 // daemon and refuses a call of a method named Bridge: the facade lists
 // the endpoints itself (node.Node.Endpoints, node.Node.Topology), so the
 // daemon reads the assembled tree through neither node.Node.Bridge nor
-// anything else spelled that way (review 2026-11 W5-ex-10, gap 1). The
-// check is syntactic — it has no type information, so it refuses the
-// selector whatever its receiver.
+// anything else spelled that way. The check is syntactic — it has no
+// type information, so it refuses the selector whatever its receiver.
 func TestTheDaemonCallsNoBridgeAccessor(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob("*.go")
@@ -316,8 +315,8 @@ func TestTheDaemonCallsNoBridgeAccessor(t *testing.T) {
 }
 
 // TestTopologyBlockIsTheAssembledTree holds the block the daemon prints
-// from the facade (node.Node.Endpoints) against the assembled tree it was
-// printed from before: one line per endpoint of Bridge().Topology(),
+// from the facade (node.Node.Endpoints) against the assembled tree: one
+// line per endpoint of Bridge().Topology(),
 // ascending, with the endpoint's DeviceType — the lines the chip-tool
 // suite resolves an endpoint from (internal/chiptool/bridge_test.go
 // endpointFor) — and the banner's count against the tree's bridged

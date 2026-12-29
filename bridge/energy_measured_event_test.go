@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2026 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -101,14 +101,13 @@ func (m *fakeMeter) notify() {
 // ElectricalEnergyMeasurement server, bound to CumulativeEnergy and
 // ImportedEnergy, lists CumulativeEnergyMeasured — mandatory with CUME
 // (packages/model/src/standard/elements/electrical-energy-measurement.element.ts:56-59
-// at effbe2151) — and the event is emitted, carrying the imported energy,
+// at 2fc8945be) — and the event is emitted, carrying the imported energy,
 // when the source's cumulative value changes: matter.js emits it with each
 // measurement set through setMeasurement
 // (packages/node/src/behaviors/electrical-energy-measurement/ElectricalEnergyMeasurementServer.ts:44-62),
 // connectedhomeip when a snapshot changes the attribute
 // (src/app/clusters/electrical-energy-measurement-server/ElectricalEnergyMeasurementCluster.cpp:442-469
-// at 043d5633). A notification that does not move the value emits nothing
-// (review II, R2-P4-nv-05a).
+// at 043d5633). A notification that does not move the value emits nothing.
 func TestCumulativeEnergyMeasuredEvent(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

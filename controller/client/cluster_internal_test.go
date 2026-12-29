@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
@@ -34,14 +34,14 @@ func shaped(id uint32, values map[datatype.AttributeID]spec.Node) *Cluster {
 	return c
 }
 
-// TestClusterNames: known, named and unknown clusters (D3;
-// PeerBehavior.ts:399-401, :426-427).
+// TestClusterNames: known, named and unknown clusters
+// (PeerBehavior.ts:399-401, :426-427).
 func TestClusterNames(t *testing.T) {
 	t.Parallel()
 	for id, want := range map[uint32]string{0x0006: "OnOff", 0x0035: "ThreadNetworkDiagnostics", 0xFFF1FC01: "Cluster$fff1fc01"} {
 		c := shaped(id, nil)
-		// Every snapshot cluster has a generated definition (ADR 0013,
-		// amendment of 2026-10-25); only the unknown one has none.
+		// Every snapshot cluster has a generated definition (ADR 0013);
+		// only the unknown one has none.
 		if c.Name() != want || c.ID() != datatype.ClusterID(id) || (c.Definition() != nil) != (id != 0xFFF1FC01) {
 			t.Errorf("0x%X: %q definition %v", id, c.Name(), c.Definition() != nil)
 		}
@@ -51,8 +51,9 @@ func TestClusterNames(t *testing.T) {
 	}
 }
 
-// TestClusterShape: the inputs of ClientStructure.ts:762-808 and the
-// analysis of PeerBehavior.ts:422-467 and :478-507.
+// TestClusterShape: the inputs `attributeListReported` and its neighbours
+// (ClientStructure.ts:901-944) and the analysis of PeerBehavior.ts:422-467
+// and :478-507.
 func TestClusterShape(t *testing.T) {
 	t.Parallel()
 	c := shaped(uint32(onoff.ClusterID), map[datatype.AttributeID]spec.Node{
@@ -84,14 +85,15 @@ func TestClusterShape(t *testing.T) {
 		t.Fatalf("version %d %v", v, ok)
 	}
 
-	// An empty AttributeList falls back to the ids received; a revision
-	// below 1 is none, so the model's stands (:779-795, PeerBehavior.ts:426-434).
+	// An empty AttributeList falls back to the ids received
+	// (ClientStructure.ts:922-930, `received`); a revision below 1 is none, so
+	// the model's stands (PeerBehavior.ts:429-434).
 	e := shaped(uint32(onoff.ClusterID), map[datatype.AttributeID]spec.Node{onoff.AttrOnOff: boolNode(false), spec.AttrAttributeList: listNode(), spec.AttrClusterRevision: uintNode(0)})
 	if rev, _ := schema.ClusterRevision(onoff.ClusterID); e.AttributeListReported() || !reflect.DeepEqual(e.AttributeList(), []datatype.AttributeID{0, 0xFFFB, 0xFFFD}) || e.Revision() != rev {
 		t.Fatalf("fallback %v revision %d", e.AttributeList(), e.Revision())
 	}
 
-	// Nothing useful: no shape (:810-817).
+	// Nothing useful: no shape (ClientStructure.ts:946-953).
 	n := shaped(uint32(onoff.ClusterID), nil)
 	attrs, cmds = n.Extra()
 	if n.Ready() || n.Revision() != 0 || n.FeatureMap() != 0 || n.Features() != nil || n.AttributeList() != nil || n.AttributeListReported() ||
@@ -101,7 +103,7 @@ func TestClusterShape(t *testing.T) {
 
 	// A cluster served by a hand-written core server: its definition-only
 	// definition names its features, and its defined attribute is no
-	// extra (ADR 0013, amendment of 2026-10-25).
+	// extra (ADR 0013).
 	a := shaped(0x001F, map[datatype.AttributeID]spec.Node{spec.AttrFeatureMap: uintNode(0b101), spec.AttrAttributeList: listNode(0, 0x7001, 0xFFFC)})
 	attrs, cmds = a.Extra()
 	if !reflect.DeepEqual(a.Features(), []string{"EXTS", "AUX"}) || !reflect.DeepEqual(attrs, []datatype.AttributeID{0x7001}) || cmds != nil {
@@ -141,9 +143,8 @@ func TestClusterDecoded(t *testing.T) {
 	if _, err := c.Decoded(onoff.AttrOnTime); !errors.Is(err, ErrNoValue) {
 		t.Fatalf("absent %v", err)
 	}
-	// ThreadNetworkDiagnostics, untyped before brief CL gave it a
-	// generated definition: its Channel decodes by the definition, an
-	// extra attribute stays untyped.
+	// ThreadNetworkDiagnostics has a generated definition: its Channel
+	// decodes by the definition, an extra attribute stays untyped.
 	u := shaped(0x0035, map[datatype.AttributeID]spec.Node{0: uintNode(15), 0x7001: uintNode(1), spec.AttrClusterRevision: uintNode(3)})
 	if v, err := u.Decoded(0); err != nil || v == nil {
 		t.Fatalf("ThreadNetworkDiagnostics.Channel %v %v", v, err)
@@ -157,7 +158,7 @@ func TestClusterDecoded(t *testing.T) {
 }
 
 // TestEveryGeneratedClusterIsKnown: known.go links every generated
-// definition, so spec.Lookup knows each cluster the generator emits (D3).
+// definition, so spec.Lookup knows each cluster the generator emits.
 func TestEveryGeneratedClusterIsKnown(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob("../../cluster/spec/*/definition_gen.go")

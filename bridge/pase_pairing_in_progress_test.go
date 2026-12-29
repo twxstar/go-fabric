@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -19,10 +19,9 @@ import (
 // exchange id — is ignored before a handler is resolved: it neither counts
 // toward the brute-force cap nor ends the pairing. matter.js ignores every
 // new exchange while a pairing is in progress
-// (packages/protocol/src/session/pase/PaseServer.ts:84-90 at db91886c) and
-// counts only the failures of the pairing it accepted (:100-101, :116-118
-// `pairingFailed`, counted by DeviceCommissioner.ts:251); review II,
-// R2-P3-lan-dev-03.
+// (packages/protocol/src/session/pase/PaseServer.ts:86-92 at 2fc8945be) and
+// counts only the failures of the pairing it accepted (:102-103, :118-120
+// `pairingFailed`, counted by DeviceCommissioner.ts:251);
 func TestPASEMessagesOfOtherHandshakesLeaveAPairingInProgressAlone(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -36,8 +35,8 @@ func TestPASEMessagesOfOtherHandshakesLeaveAPairingInProgressAlone(t *testing.T)
 		provider := NewPerExchangePaseProvider(func() *PaseAdapter {
 			adapters.Add(1)
 			a := newPaseAdapterWithVerifier(t)
-			a.SetPBKDFParams(iterations, salt, 1)
-			a.SetOnSessionEstablished(func([]byte, datatype.SessionID) error { paseSessions.Add(1); return nil })
+			a.setPBKDFParams(iterations, salt, 1)
+			a.setOnEstablished(func(PaseEstablished) error { paseSessions.Add(1); return nil })
 			return a
 		})
 		r.b.AttachPaseHandlerProvider(provider.Resolve)

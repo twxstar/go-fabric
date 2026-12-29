@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/node/AttributeSubscriptionResponseTest.ts
-// at 862ad75f: which attributes a subscription's data report carries when
+// at 2fc8945be: which attributes a subscription's data report carries when
 // some attributes changed — the subscribed ones that changed, no sibling of
 // them, nothing of a cluster without a change.
 //
@@ -136,8 +136,8 @@ func subscribeWithProbe(t *testing.T, paths []im.ConcreteAttributePath) *subscri
 	t.Helper()
 	site := quietSite(t)
 	// The generated LevelControl server, whose five attributes the host
-	// sets as matter.js's test sets the behavior's state — the kit's
-	// self-held default derives RemainingTime from its transition.
+	// sets itself — the kit's self-held default derives RemainingTime from
+	// its transition.
 	lvl, err := specserver.New(levelcontrol.Definition, specserver.Selection{
 		Features:   uint32(levelcontrol.FeatureOnOff | levelcontrol.FeatureLighting),
 		Attributes: []datatype.AttributeID{levelcontrol.AttrMinLevel, levelcontrol.AttrMaxLevel},

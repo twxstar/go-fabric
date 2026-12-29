@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -23,7 +23,7 @@ import (
 //
 // Flow: AddTrustedRootCertificate sets pendingTrustRoot → simulate expiry
 // by calling OnFailSafeExpiry directly → all pending fields must be nil /
-// zero afterwards. Mirrors Matter §11.18.6.4 and the pending-state reset
+// zero afterwards. Mirrors Matter §11.18.6.13 and the pending-state reset
 // that occurs when the FailSafe window expires between
 // AddTrustedRootCertificate and AddNOC.
 func TestOpcreds_OnFailSafeExpiry_ClearsPendingTrustRoot(t *testing.T) {
@@ -150,6 +150,7 @@ func TestOpcreds_OnFailSafeExpiry_WiredViaGeneralCommissioning(t *testing.T) {
 		oc.ReplaceFailSafeForTest(core.FuncFailSafe(func() (datatype.FabricIndex, bool) { return 0, true }))
 
 		gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{
+			BasicInformation:            core.NewTestBasicInformation(),
 			FailSafeContext:             core.NewTestFailSafe(),
 			LocationCapability:          gencommdef.RegulatoryLocationTypeIndoorOutdoor,
 			FailSafeExpiryLengthSeconds: 600,

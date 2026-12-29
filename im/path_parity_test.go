@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Copyright 2018 Google LLC, Copyright 2016-2017 Nest Labs, Inc, Apache-2.0.
 
 // Primary source: matter.js packages/protocol/test/action/request/ReadAttributePathsTest.ts
-// (all 6 cases).
+// at 2fc8945be (the cases :19 and :26; the other tests are round-trips of
+// this module's paths).
 //
-// The ReadAttributePaths helper is the matter.js collection that accumulates
-// attribute paths for a Read or Subscribe request, enforcing deduplication and
-// insertion order. Our Go ConcreteAttributePath exercises the same invariants:
-// the TLV round-trip preserves all Has* flags, wildcard predicates fire
-// correctly, and deduplication is the caller's responsibility (the decoder
-// accepts duplicates so application-layer dedup tests use direct struct equality).
+// Read.AttributePaths (packages/protocol/src/action/request/Read.ts:338-352)
+// is the matter.js collection that accumulates the attribute paths of a
+// batched Read, enforcing deduplication and insertion order. Our Go
+// ConcreteAttributePath exercises the same invariants: the TLV round-trip
+// preserves all Has* flags, wildcard predicates fire correctly, and
+// the decoder accepts duplicates, which [DedupAttributePaths] removes
+// (TestReadAttributePathsWildcardDedupe).
 //
 // Secondary source for wildcard / command path shapes:
-//   packages/protocol/src/interaction/AttributePathExpander.ts
-//   packages/protocol/src/interaction/AttributePathValidator.ts
+//   packages/types/src/protocol/types/TlvAttributePath.ts:19-29
+//   packages/types/src/protocol/types/TlvCommandPath.ts:14-19
 
 package im
 
@@ -23,9 +25,8 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// TestPathParity_ConcreteFullyQualified mirrors the "fully qualified path"
-// case used throughout matter.js interaction tests (e.g. endpoint=1,
-// cluster=0x0028, attribute=0x0000).
+// TestPathParity_ConcreteFullyQualified is a path with endpoint, cluster and
+// attribute set (endpoint=1, cluster=0x0028, attribute=0x0000).
 //
 // Invariant: a path with all three Has* flags set round-trips without
 // data loss and none of the wildcard predicates fire.
@@ -55,9 +56,8 @@ func TestPathParity_ConcreteFullyQualified(t *testing.T) {
 	}
 }
 
-// TestPathParity_WildcardEndpoint mirrors the "commissioner bulk-read" path
-// shape: no endpoint specified, cluster + attribute concrete. This pattern
-// appears in every initial Subscribe / ReadRequest in matter.js tests.
+// TestPathParity_WildcardEndpoint is the path that reads one attribute on
+// every endpoint: no endpoint, cluster and attribute concrete.
 //
 // Invariant: omitting endpoint from the encoded list → IsWildcardEndpoint()
 // true; cluster and attribute values are preserved.
@@ -86,8 +86,10 @@ func TestPathParity_WildcardEndpoint(t *testing.T) {
 	}
 }
 
-// TestPathParity_WildcardCluster mirrors the "all-cluster read on a specific
-// endpoint" path used in matter.js `readAllowedAttributes` fan-out.
+// TestPathParity_WildcardCluster holds the path that reads every cluster of
+// one endpoint, which matter.js expands in
+// packages/protocol/src/action/server/AttributeReadResponse.ts
+// readEndpointForWildcard.
 //
 // Invariant: endpoint present, cluster absent → IsWildcardCluster()=true,
 // IsWildcardEndpoint()=false.
@@ -114,8 +116,8 @@ func TestPathParity_WildcardCluster(t *testing.T) {
 	}
 }
 
-// TestPathParity_FullWildcard mirrors the "read everything" path that
-// commissioners use for initial cluster discovery (all three wildcards).
+// TestPathParity_FullWildcard is the path that reads everything, all three
+// ids absent.
 //
 // Invariant: empty list encodes to a minimal TLV; all three wildcard
 // predicates return true.
@@ -137,18 +139,16 @@ func TestPathParity_FullWildcard(t *testing.T) {
 	}
 }
 
-// TestPathParity_DedupeByFullKey mirrors
-// matter.js packages/protocol/test/action/request/ReadAttributePathsTest.ts:26
-// (case "dedupes by (endpointId, clusterId, attributeId)").
+// TestPathParity_DedupeByFullKey holds the equality a deduplication by path
+// rests on, the subject of matter.js
+// packages/protocol/test/action/request/ReadAttributePathsTest.ts:26 and :33
+// ("dedupes by (endpointId, clusterId, attributeId)" and its counterpart);
+// it does not call [DedupAttributePaths].
 //
 // Invariant: two ConcreteAttributePath values with identical (Endpoint,
-// Cluster, Attribute) fields compare equal via struct equality. This locks
-// the map-key dedup semantics used by the subscription engine's
-// pendingDirty map — a path fired twice by OnAttributeChanged must only
-// appear once in the dirty set.
+// Cluster, Attribute) fields compare equal. [DedupAttributePaths] and the
+// subscription's pendingDirty map use the path as a map key.
 func TestPathParity_DedupeByFullKey(t *testing.T) {
-	// Mirrors matter.js packages/protocol/test/action/request/ReadAttributePathsTest.ts:26
-	// (case "dedupes by (endpointId, clusterId, attributeId)")
 	t.Parallel()
 	a := ConcreteAttributePath{
 		Endpoint: 1, HasEndpoint: true,
@@ -215,8 +215,8 @@ func TestPathParity_InsertionOrderPreserved(t *testing.T) {
 }
 
 // TestPathParity_ListIndexPresent verifies the optional ListIndex field
-// round-trips — used by matter.js when addressing an element of a list
-// attribute (e.g. AccessControl.ACL[1]).
+// round-trips; matter.js declares it as listIndex
+// (packages/types/src/protocol/types/TlvAttributePath.ts:26).
 //
 // Invariant: when HasListIndex=true and ListIndex=0, the zero value is
 // preserved (not confused with "absent").
@@ -244,12 +244,14 @@ func TestPathParity_ListIndexPresent(t *testing.T) {
 	}
 }
 
-// TestPathParity_CommandPathExpansion mirrors the matter.js Invoke path
-// validation that CommandPathIB must always carry cluster + command (the
-// endpoint is group-invoke-optional). Covers the "path array in Invoke
-// request" fan-out behaviour.
+// TestPathParity_CommandPathExpansion: a command path with an endpoint
+// decodes to a [ConcreteCommandPath], one without to a
+// [WildcardCommandPath]. In matter.js's TlvCommandPath
+// (packages/types/src/protocol/types/TlvCommandPath.ts:14-19) the
+// endpointId is optional, clusterId and commandId are not.
 //
-// Invariant: cluster and command mandatory; endpoint optional.
+// Invariant: the endpoint is optional; a path without cluster or command is
+// not tested here.
 func TestPathParity_CommandPathExpansion(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -296,13 +298,11 @@ func TestPathParity_CommandPathExpansion(t *testing.T) {
 	}
 }
 
-// TestPathParity_InvalidAttributePathMissingBothClusterAndAttribute mirrors
-// the matter.js AttributePathValidator that rejects a path containing only
-// an endpoint (neither cluster nor attribute set). Per spec §10.6.2 an
-// AttributePathIB without cluster ID is "wildcard cluster" — that is
-// actually valid in our model. What is truly untranslatable is the
-// chip-side CHIP_ERROR_IM_MALFORMED_ATTRIBUTE_PATH_IB for a path that
-// carries ListIndex without Attribute. We skip that variant below.
+// TestPathParity_InvalidAttributePathMissingBothClusterAndAttribute stands
+// for the path that carries a ListIndex without an attribute. chip answers
+// it InvalidAction (src/app/MessageDef/AttributePathIB.cpp:263-268 at
+// 043d5633); matter.js reads no list index on a read path. A path of an
+// endpoint alone is a valid wildcard and not meant here.
 func TestPathParity_InvalidAttributePathMissingBothClusterAndAttribute(t *testing.T) {
-	t.Skip("FixMe: matter.js AttributePathValidator rejects ListIndex-without-Attribute at the application layer, not the TLV decoder layer; Go decoder correctly accepts the path and application-layer validation is the caller's responsibility")
+	t.Skip("FixMe: chip AttributePathIB::Parser::ParsePath rejects ListIndex-without-Attribute; the Go decoder accepts the path and nothing after it refuses it")
 }

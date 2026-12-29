@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Command devicegen generates the device layer's device types from the
 // resolved layer of parity/schema.json (the matter.js model extract): one
@@ -11,10 +11,9 @@
 // accessor, device/doc_gen.go, the package doc with the lists of typed
 // cluster packages and device types, docs/reference/device-types.md, the
 // requirement tables of every type (docs.go). The device-type name is
-// schema.DeviceTypeName's; the module keeps no second label table
-// (review 2026-11 W5-api-15).
+// schema.DeviceTypeName's; the module keeps no second label table.
 //
-// It is matter.js's support/codegen/src/endpoints translated: matter.js
+// Its counterpart is matter.js support/codegen/src/endpoints: matter.js
 // generates packages/node/src/devices and packages/node/src/endpoints from
 // the model (EndpointFile.ts, RequirementGenerator.ts,
 // ClusterRequirements.ts); so does this module. See
@@ -28,9 +27,9 @@
 //	                                     # page too)
 //
 // The committed set is the device types in scope (committed in
-// devicetypes.go): since wave 27-C2 every snapshot device type, 91/91.
-// excluded, empty now, is where a snapshot device type taken out of scope
-// is listed with its reason.
+// devicetypes.go): every snapshot device type, 91/91. excluded, empty
+// now, is where a snapshot device type taken out of scope is listed with
+// its reason.
 package main
 
 import (
@@ -187,8 +186,8 @@ func write(dir string, o *output) (changed bool, err error) {
 
 // writeAtomic replaces path with content through a temporary file beside
 // it and a rename, so an interrupted write leaves the old file or the new
-// one, never a truncated one (R2-P6-err-2709). The file keeps the mode of
-// the one it replaces, 0o644 for a new one.
+// one, never a truncated one. The file keeps the mode of the one it
+// replaces, 0o644 for a new one.
 func writeAtomic(path string, content []byte) error {
 	mode := os.FileMode(0o644)
 	if fi, err := os.Stat(path); err == nil {

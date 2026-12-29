@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package schema
 
@@ -12,7 +12,7 @@ import (
 // TestClusterName_KnownCluster verifies that ClusterName returns the
 // canonical matter.js name for a known cluster ID.
 //
-// Mirrors matter.js packages/model/src/standard/elements/OnOff.element.ts
+// Mirrors matter.js packages/model/src/standard/elements/on-off.element.ts:19
 // (cluster id 0x0006 → name "OnOff").
 func TestClusterName_KnownCluster(t *testing.T) {
 	t.Parallel()
@@ -38,11 +38,10 @@ func TestClusterName_UnknownCluster(t *testing.T) {
 	}
 }
 
-// TestClusterRevision_KnownClusters spot-checks several well-known
-// cluster revisions against the matter.js HEAD snapshot.
-//
-// Values taken verbatim from clusters.go — the test locks the snapshot,
-// not a hand-derived number.
+// TestClusterRevision_KnownClusters: for four well-known clusters
+// ClusterRevision answers the entry of the generated table (clusters.go).
+// The wanted value is read from that table, so no revision number is pinned
+// here.
 func TestClusterRevision_KnownClusters(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -99,8 +98,8 @@ func TestDeviceTypeName_UnknownDeviceType(t *testing.T) {
 	}
 }
 
-// TestDeviceTypeRevision_KnownDeviceTypes spot-checks several device-type
-// revisions against the snapshot values.
+// TestDeviceTypeRevision_KnownDeviceTypes: three well-known device types are
+// known, with a revision other than 0; the number is not compared.
 func TestDeviceTypeRevision_KnownDeviceTypes(t *testing.T) {
 	t.Parallel()
 	cases := []uint32{
@@ -167,8 +166,8 @@ func TestDeviceTypeRequiresServerCluster(t *testing.T) {
 	}
 }
 
-// TestSnapshotAccessorsReturnCopies (#19): the tables are unexported, and a
-// slice an accessor returns is the caller's: changing it changes no table.
+// TestSnapshotAccessorsReturnCopies: the tables are unexported, and a slice
+// an accessor returns is the caller's: changing it changes no table.
 func TestSnapshotAccessorsReturnCopies(t *testing.T) {
 	t.Parallel()
 	const onOffLight datatype.DeviceTypeID = 0x0100
@@ -191,8 +190,8 @@ func TestSnapshotAccessorsReturnCopies(t *testing.T) {
 	}
 }
 
-// TestSnapshotIteratorsAscendAndCover (#19): Clusters and DeviceTypes yield
-// every entry of their table once, in ascending id order, with its name.
+// TestSnapshotIteratorsAscendAndCover: Clusters and DeviceTypes yield every
+// entry of their table once, in ascending id order, with its name.
 func TestSnapshotIteratorsAscendAndCover(t *testing.T) {
 	t.Parallel()
 	var prevC datatype.ClusterID

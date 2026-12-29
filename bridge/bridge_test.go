@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge_test
 
@@ -14,10 +14,6 @@ import (
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/mdns"
 )
-
-// ─── in-memory store fake ─────────────────────────────────────────────
-// Shared with white-box tests via [bridge.FakeStore]; see
-// fakestore_helpers_test.go for the implementation.
 
 // ─── snapshotters ─────────────────────────────────────────────────────
 
@@ -70,10 +66,10 @@ func TestNew_RejectsNilSnapshotter(t *testing.T) {
 	}
 }
 
-// TestNew_ZeroConfigIsValid pins review 2026-11 W2-api-02: the bridge
-// carries no node identity — VendorID, ProductID and NodeLabel are the root
-// BasicInformation server's, the discriminator the commissioning window's —
-// so a zero Config is accepted.
+// TestNew_ZeroConfigIsValid: the bridge carries no node identity —
+// VendorID, ProductID and NodeLabel are the root BasicInformation server's,
+// the discriminator the commissioning window's — so a zero Config is
+// accepted.
 func TestNew_ZeroConfigIsValid(t *testing.T) {
 	t.Parallel()
 	if _, err := bridge.New(emptySnapshotter, mdns.NewNoop(), bridge.Config{}, nil); err != nil {
@@ -211,9 +207,8 @@ func TestStart_TwiceReturnsAlreadyStarted(t *testing.T) {
 
 // TestStart_DefersOperationalRecord verifies that Start does NOT
 // publish an operational `_matter._tcp` record before any fabric is
-// installed. Apple's MatterSupport reads operational records to detect
-// already-paired bridges; emitting a `0000…0000` placeholder makes it
-// silently abort the new pairing handshake. The post-AddNOC
+// installed: a record names a fabric and a node, and a `0000…0000`
+// placeholder would name neither. The post-AddNOC
 // AnnounceFabric path publishes the record once a real
 // CompressedFabricID + NodeID exists.
 func TestStart_DefersOperationalRecord(t *testing.T) {

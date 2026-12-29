@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
 // Parity tests for the structured write-decode path: GroupKeyManagement
 // GroupKeyMap and AccessControl Extension. Both are mounted, writable,
-// list-typed attributes; before this fix the generic primitive branch
-// drained their TLV container to nil, so the cluster server's MatterWrite
-// type assertion failed and every write answered FAILURE. The tests go
-// through the wire-decode path (attributeValueReader → decode*List), not a
-// hand-built Go slice, then hand the decoded value to the real cluster
-// MatterWrite — the seam the defect lived on.
+// list-typed attributes; a value the reader hands on in another type than
+// the cluster server's list fails its MatterWrite. The tests go through
+// the wire-decode path (attributeValueReader and the cluster's
+// definition), not a hand-built Go slice, then hand the decoded value to
+// the real cluster MatterWrite.
 
 import (
 	"bytes"
@@ -29,9 +28,9 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// buildGroupKeyMapArrayTLV mirrors the read-direction encoder in
-// reply.go's []GroupKeyMapStruct case and matter.js
-// group-key-management.element.ts:106-111 (GroupId [1], GroupKeySetId [2],
+// buildGroupKeyMapArrayTLV writes a GroupKeyMap list as a controller sends
+// it, by the fields of matter.js's GroupKeyMapStruct
+// (group-key-management.element.ts:106-111: GroupId [1], GroupKeySetId [2],
 // FabricIndex [254]).
 func buildGroupKeyMapArrayTLV(entries []gkmdef.GroupKeyMapStruct) []byte {
 	enc := tlv.NewEncoder()
@@ -73,10 +72,8 @@ func buildExtensionArrayTLV(entries []acldef.AccessControlExtensionStruct) []byt
 // TestAttributeValueReader_GroupKeyMap_DecodesAndClusterAccepts pins the
 // write-decode path for GroupKeyManagement.GroupKeyMap (0x003F/0x0000).
 //
-// Bite check: deleting the GroupKeyMap case from attributeValueReader (so it
-// falls through to primitiveAttributeValue) makes av.Value nil, the
-// []GroupKeyMapStruct assertion fail, and — through MatterWrite — the write
-// reject. Both halves of the test fail.
+// Without its case in plainList av.Value is the definition's spec.List,
+// and the []GroupKeyMapStruct assertion fails.
 func TestAttributeValueReader_GroupKeyMap_DecodesAndClusterAccepts(t *testing.T) {
 	t.Parallel()
 	const fabric datatype.FabricIndex = 1
@@ -98,7 +95,7 @@ func TestAttributeValueReader_GroupKeyMap_DecodesAndClusterAccepts(t *testing.T)
 	if !ok {
 		t.Fatalf("decoded to %T (want []GroupKeyMapStruct); a nil value fails the cluster type assertion → FAILURE", av.Value)
 	}
-	if len(list) != 1 || list[0].GroupId != 0x0007 || list[0].GroupKeySetId != 0x002A || list[0].FabricIndex != fabric {
+	if len(list) != 1 || list[0].GroupId != 0x0007 || list[0].GroupKeySetId != 0x002A || list[0].FabricIndex != 0 {
 		t.Fatalf("decoded entry mismatch: %+v", list)
 	}
 
@@ -115,9 +112,8 @@ func TestAttributeValueReader_GroupKeyMap_DecodesAndClusterAccepts(t *testing.T)
 // TestAttributeValueReader_Extension_DecodesAndClusterAccepts pins the
 // write-decode path for AccessControl.Extension (0x001F/0x0001).
 //
-// Bite check: deleting the Extension case from attributeValueReader makes
-// av.Value nil, the []AccessControlExtensionStruct assertion fail, and the
-// write reject.
+// Without its case in plainList av.Value is the definition's spec.List,
+// and the []AccessControlExtensionStruct assertion fails.
 func TestAttributeValueReader_Extension_DecodesAndClusterAccepts(t *testing.T) {
 	t.Parallel()
 	const fabric datatype.FabricIndex = 2
@@ -126,7 +122,7 @@ func TestAttributeValueReader_Extension_DecodesAndClusterAccepts(t *testing.T) {
 		Cluster: 0x001F, Attribute: 0x0001,
 	}
 	// Vendor-opaque octet string. Must itself decode as a well-formed TLV
-	// List (matter.js AccessControlServer.ts:424-441
+	// List (matter.js AccessControlServer.ts:414-431
 	// extensionEntryValidator) — a minimal empty List (0x17 open, 0x18
 	// EndOfContainer) satisfies that while still exercising the same
 	// decode-then-write seam this test targets.
@@ -153,7 +149,7 @@ func TestAttributeValueReader_Extension_DecodesAndClusterAccepts(t *testing.T) {
 	if !ok {
 		t.Fatalf("decoded to %T (want []AccessControlExtensionStruct); a nil value fails the cluster type assertion → FAILURE", av.Value)
 	}
-	if len(list) != 1 || !bytes.Equal(list[0].Data, data) {
+	if len(list) != 1 || !bytes.Equal(list[0].Data, data) || list[0].FabricIndex != 0 {
 		t.Fatalf("decoded entry mismatch: %+v", list)
 	}
 
@@ -170,6 +166,10 @@ func TestAttributeValueReader_Extension_DecodesAndClusterAccepts(t *testing.T) {
 // fakeGroupStore is a no-op GroupStoreFacade: the parity test only needs
 // MatterWrite to accept the decoded value, not to persist it.
 type fakeGroupStore struct{}
+
+func (fakeGroupStore) ListFabrics(context.Context) ([]matterstore.FabricRecord, error) {
+	return []matterstore.FabricRecord{{FabricIndex: 1}}, nil
+}
 
 func (fakeGroupStore) UpsertGroupKeySet(context.Context, matterstore.GroupKeySet) error { return nil }
 
@@ -197,12 +197,16 @@ func (fakeGroupStore) ReplaceGroupKeyMappings(context.Context, datatype.FabricIn
 	return nil
 }
 
+func (fakeGroupStore) ListGroupTable(context.Context, datatype.FabricIndex) ([]matterstore.GroupTableEntry, error) {
+	return nil, nil
+}
+
 func (fakeGroupStore) ListGroupKeyMappings(context.Context, datatype.FabricIndex) ([]matterstore.GroupKeyMapping, error) {
 	return nil, nil
 }
 
 // fakeACLStore is a no-op ACLStoreFacade.
-type fakeACLStore struct{}
+type fakeACLStore struct{ noACLExtensions }
 
 func (fakeACLStore) ListACL(context.Context, datatype.FabricIndex) ([]matterstore.ACLEntry, error) {
 	return nil, nil
@@ -210,4 +214,9 @@ func (fakeACLStore) ListACL(context.Context, datatype.FabricIndex) ([]matterstor
 
 func (fakeACLStore) ReplaceACL(context.Context, datatype.FabricIndex, []matterstore.ACLEntry) error {
 	return nil
+}
+
+// ListFabrics satisfies core.ACLStoreFacade.
+func (fakeACLStore) ListFabrics(context.Context) ([]matterstore.FabricRecord, error) {
+	return []matterstore.FabricRecord{{FabricIndex: 1}, {FabricIndex: 2}}, nil
 }

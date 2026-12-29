@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package netinfra_test
 
@@ -15,9 +15,10 @@ import (
 	"thingfabric.dev/go-fabric/im"
 )
 
-// The subject descriptors chip's ClusterTester sets
-// (src/app/server-cluster/testing/ClusterTester.h): a CASE session on
-// fabric 1, a PASE session, a group message.
+// The subject descriptors of the cases: a CASE session on fabric 1, a PASE
+// session, a group message. connectedhomeip's tests hand theirs to
+// ClusterTester (SetSubjectDescriptor,
+// src/app/server-cluster/testing/ClusterTester.h:432-435).
 func caseCtx() context.Context {
 	return contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, NodeID: 0x1122})
 }

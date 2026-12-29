@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2023 Project CHIP Authors, Copyright 2013-2017 Nest Labs, Inc, Apache-2.0.
 
 package tlv
 
@@ -9,14 +9,14 @@ import (
 )
 
 // TestNext_EndOfContainerConsumesTagBytesBeforeClassifying pins the
-// byte-consumption order matter.js TlvCodec.ts:155-158 readTagType uses:
+// byte-consumption order matter.js TlvCodec.ts:155-157 readTagType uses:
 // the tag bytes selected by the control byte's tag-control field are read
 // unconditionally before the element is classified as EndOfContainer.
 // A non-anonymous tag-control paired with the EndOfContainer element type
 // is a malformed stream (no conformant encoder emits it -- see
 // [Encoder.EndContainer]), so [Decoder.Next] rejects it instead of
 // silently treating it as an anonymous close and leaving the tag bytes
-// unconsumed. Mirrors chip TLVReader.cpp:852-856 VerifyElement
+// unconsumed. Mirrors chip TLVReader.cpp:844-849 VerifyElement
 // (CHIP_ERROR_INVALID_TLV_TAG when mElemTag != AnonymousTag() for
 // EndOfContainer).
 func TestNext_EndOfContainerConsumesTagBytesBeforeClassifying(t *testing.T) {
@@ -35,10 +35,10 @@ func TestNext_EndOfContainerConsumesTagBytesBeforeClassifying(t *testing.T) {
 	}
 }
 
-// TestNext_WellFormedEndOfContainerUnaffected is the regression guard for
-// the fix above: a conformant anonymous-tag-control EndOfContainer (the
-// only shape [Encoder.EndContainer] ever emits) still decodes cleanly and
-// consumes exactly one byte.
+// TestNext_WellFormedEndOfContainerUnaffected: an EndOfContainer with the
+// anonymous tag control, the only shape [Encoder.EndContainer] emits,
+// decodes cleanly and consumes exactly one byte. A decoder that refused it
+// with the tagged ones would fail here.
 func TestNext_WellFormedEndOfContainerUnaffected(t *testing.T) {
 	t.Parallel()
 

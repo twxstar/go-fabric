@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera_test
 
@@ -10,13 +10,14 @@ import (
 
 	"thingfabric.dev/go-fabric/cluster/camera"
 	wpdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportprovider"
+	"thingfabric.dev/go-fabric/cluster/specserver"
 	"thingfabric.dev/go-fabric/contract"
 )
 
-// TestProviderEndWithoutConnectorRemovesW2B6 (#620, decision 686): End on
-// a provider no PeerConnector was attached to removes the session as it
-// does when the requestor cannot be reached, and answers
-// ErrNoPeerConnector — nothing was sent.
+// TestProviderEndWithoutConnectorRemovesW2B6 (#620): End on a provider no
+// PeerConnector was attached to removes the session as it does when the
+// requestor cannot be reached, and answers ErrNoPeerConnector — nothing
+// was sent.
 func TestProviderEndWithoutConnectorRemovesW2B6(t *testing.T) {
 	t.Parallel()
 	p, peers := signalProvider(t)
@@ -37,17 +38,17 @@ func TestProviderEndWithoutConnectorRemovesW2B6(t *testing.T) {
 	}
 }
 
-// TestProviderEndReturnsSendAndRemovalErrorsW2B6 (#620, decision 686): a
-// send that fails and a removal the table refuses are both returned; a
-// refused removal is returned without a connector too.
+// TestProviderEndReturnsSendAndRemovalErrorsW2B6 (#620): a send that
+// fails and a removal the table refuses are both returned; a refused
+// removal is returned without a connector too.
 func TestProviderEndReturnsSendAndRemovalErrorsW2B6(t *testing.T) {
 	t.Parallel()
-	refusal := errors.New("refused table")
+	refusal := specserver.ErrInvalidValue
 	t.Run("failed send", func(t *testing.T) {
 		t.Parallel()
 		p, peers := signalProvider(t)
 		peers.invokeErr = statusErr{contract.StatusNotFound}
-		camera.SetProviderCommitRefusalW2B6(p, func() error { return refusal })
+		camera.SpoilProvider(p)
 		err := p.End(context.Background(), 5, 0)
 		var se statusErr
 		if !errors.As(err, &se) || se.code != contract.StatusNotFound {
@@ -61,7 +62,7 @@ func TestProviderEndReturnsSendAndRemovalErrorsW2B6(t *testing.T) {
 		t.Parallel()
 		p, _ := signalProvider(t)
 		p.AttachPeerConnector(nil)
-		camera.SetProviderCommitRefusalW2B6(p, func() error { return refusal })
+		camera.SpoilProvider(p)
 		err := p.End(context.Background(), 5, 0)
 		if !errors.Is(err, camera.ErrNoPeerConnector) || !errors.Is(err, refusal) {
 			t.Errorf("End: %v, want ErrNoPeerConnector and the removal's refusal", err)

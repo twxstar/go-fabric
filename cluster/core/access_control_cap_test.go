@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -20,7 +20,7 @@ import (
 // persisted all five, while AccessControlEntriesPerFabric kept reporting
 // four. Mirrors the count matter.js reaches after its fabric-scoped
 // write has stamped the accessing fabric
-// (AccessControlServer.ts:186-189).
+// (AccessControlServer.ts:179-181, "AccessControlEntriesPerFabric exceeded").
 func TestAccessControl_ACLCapCountsEveryEntryWhateverFabricIndexItCarries(t *testing.T) {
 	t.Parallel()
 	ac := newAccessControl(t)

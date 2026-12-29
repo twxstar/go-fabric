@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 // Package topology is the network graph of the controller's commissioned
-// nodes: a port of matterjs-server's NetworkTopologyService at 0bd06f22
+// nodes, with the behaviour of matterjs-server's NetworkTopologyService at 9df552b
 // (github.com/matter-js/matterjs-server,
 // packages/ws-controller/src/controller/NetworkTopologyService.ts) and the
 // derivation it shares with its dashboard
@@ -10,8 +10,10 @@
 // (packages/ws-client/src/models/model.ts) name this package's.
 //
 // matter.js has no topology service; its controller's network behaviour
-// holds the subscription state only. This package is ahead of matter.js
-// and registered as such in notes/parity/by_design.md.
+// holds connection and subscription settings of a peer
+// (packages/node/src/behavior/system/network/NetworkClient.ts:608-664 at
+// 2fc8945be). This package is ahead of matter.js and registered as such in
+// notes/parity/by_design.md.
 //
 // [Build] is the pure derivation: from one [Image] per node — the typed
 // NetworkCommissioning, GeneralDiagnostics, ThreadNetworkDiagnostics and
@@ -38,7 +40,6 @@
 // and externals by extended PAN id.
 //
 // Left out: the route-table supplement (an edge from a RouteTable entry,
-// via_route_table, path_cost), and feeding thread/otbr's border-router
-// list from the registry, a separate decision. Each pin lift of
-// matterjs-server re-reads both.
+// via_route_table, path_cost). Each pin lift of matterjs-server re-reads
+// it.
 package topology

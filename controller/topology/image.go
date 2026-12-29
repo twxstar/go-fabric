@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package topology
 
@@ -47,7 +47,7 @@ type Image struct {
 // device types of every endpoint and the addresses from its record. ok is
 // false for a node that is not commissioned.
 //
-// The network type follows matterjs-server at 0bd06f22, which decides it
+// The network type follows matterjs-server at 9df552b, which decides it
 // from the root endpoint's NetworkCommissioning FeatureMap alone
 // (topology-utils.ts:89-108, attribute 0/49/65532). While that cluster is
 // not in the image yet, the features fall back to the node's
@@ -55,7 +55,7 @@ type Image struct {
 // same FeatureMap ORed over every endpoint — so a node whose root is not
 // read yet is not shown as "unknown" when another endpoint already tells.
 //
-// IsBridge is matterjs-server's isBridgeNode at 0bd06f22
+// IsBridge is matterjs-server's isBridgeNode at 9df552b
 // (packages/ws-controller/src/util/bridgeDetection.ts:28-38): any
 // endpoint's DeviceTypeList holds the Aggregator.
 func ImageOf(n *client.Node) (Image, bool) {

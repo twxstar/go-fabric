@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Copyright 2022-2023 Project CHIP Authors, Apache-2.0.
 
 package node_test
 
@@ -20,8 +20,8 @@ import (
 // node's fabric-updated hook), a group sender made before it sends as the
 // new node id. matter.js resolves the session's fabric, and with it the
 // node id, through the fabric manager on every read
-// (packages/protocol/src/session/GroupSession.ts:228-230, :244-246 at
-// effbe2151).
+// (packages/protocol/src/session/GroupSession.ts:235-237, :251-253 at
+// 2fc8945be).
 func TestFabricUpdateMovesTheGroupSenderToTheNewNodeID(t *testing.T) {
 	t.Parallel()
 	ctx := parityCtx(t)

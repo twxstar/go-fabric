@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint
 
@@ -41,9 +41,9 @@ func listedDeviceTypes(ep *Endpoint) []datatype.DeviceTypeID {
 	return out
 }
 
-// composesFullFamily reports whether one of ep's listed device types
-// composes the endpoint's PartsList of every descendant rather than of its
-// own children (Core § 9.2.7), read from the schema at run time.
+// composesFullFamily decides between children and all descendants for the
+// endpoint's PartsList, by its device types (Core § 9.2.7). The schema is
+// asked, there is no list here.
 //
 // Mirrors matter.js packages/node/src/behaviors/descriptor/DescriptorServer.ts:262-270
 // (#composesFullFamily: some entry of the DeviceTypeList whose
@@ -78,14 +78,11 @@ func isNotFound(err error) bool {
 // back to revision 1 so the function never breaks an exposure for a
 // custom or vendor-specific type the schema does not yet cover.
 //
-// Why this matters: Apple Home's HAP service mapper validates the
-// (deviceType, revision) tuple against an internal whitelist; a
-// revision mismatch surfaces as "Attribute report <private> is not
-// parsed into a known struct" and aborts HAP service rebuild with
-// HAPErrorDomain Code=14 ("No Endpoints In Use at endpoint 0").
-// Matter §1.4 guarantees strict-superset semantics — revisions never
-// shrink — so a too-high value is also rejected by mappers with
-// per-version schema tables.
+// Why this matters: Apple Home was observed to check the (deviceType, revision)
+// tuple; a revision mismatch surfaced as "Attribute report <private> is not
+// parsed into a known struct" and aborted the service rebuild with
+// HAPErrorDomain Code=14 (docs/matter-ecosystem-observations.md; no public
+// source).
 func deviceTypeRevision(deviceType datatype.DeviceTypeID) uint16 {
 	// Bridge-specific overrides — device types where we deliberately
 	// diverge from matter.js HEAD. Each entry must reference the
@@ -105,9 +102,8 @@ func deviceTypeRevision(deviceType datatype.DeviceTypeID) uint16 {
 // overrides that deliberately diverge from matter.js HEAD. Each entry is
 // documented in notes/parity/by_design.md.
 func customDeviceTypeRevision(_ datatype.DeviceTypeID) (uint16, bool) {
-	// No active overrides at this time.
-	// Pattern for future additions:
-	//   case 0x0016: // RootNode — Apple-Home bypass (notes/parity/by_design.md)
-	//       return 3, true
+	// No active overrides at this time. Pattern for future additions:
+	//  case 0x0016: // RootNode — the reason (its notes/parity/by_design.md entry)
+	//      return 3, true
 	return 0, false
 }

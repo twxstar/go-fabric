@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
@@ -20,7 +20,7 @@ import (
 
 // The write-chunking cases of matter.js's InteractionClientMessengerTest
 // "writes" group (packages/protocol/test/interaction/InteractionClientMessengerTest.ts:541-958
-// at effbe2151) through Interaction.Write against the scripted peer:
+// at 2fc8945be) through Interaction.Write against the scripted peer:
 // sendWriteCommand and #chunkWriteRequest (InteractionMessenger.ts:1325-1551).
 
 // chunkedWrite is one WriteRequest message the peer received.
@@ -114,7 +114,7 @@ func TestInteractionClientMessengerWriteChunking(t *testing.T) {
 
 	t.Run("leaves false flags out of every chunk when forced", func(t *testing.T) {
 		t.Parallel()
-		// InteractionClientMessengerTest.ts:612-624 at db91886c (#5069): the
+		// InteractionClientMessengerTest.ts:612-624 at 2fc8945be (matter.js #5069): the
 		// flags are decided before the write is chunked, so no chunk carries
 		// them, and every chunk still fits the payload it was sized for.
 		s := newScripted(t)
@@ -226,7 +226,7 @@ func TestInteractionClientMessengerWriteChunking(t *testing.T) {
 
 	// The cases matter.js 7d45b4db6 added in place of the two "keeps the
 	// DataVersion on the ADDs …" cases (InteractionClientMessengerTest.ts
-	// at effbe2151): the ADDs of a versioned list write whose REPLACE
+	// at 2fc8945be): the ADDs of a versioned list write whose REPLACE
 	// failed are not sent (sendWriteCommand, InteractionMessenger.ts:1344-1428).
 	replaceFails := func(st contract.Status) func(im.AttributeWrite) contract.Status {
 		return func(w im.AttributeWrite) contract.Status {
@@ -497,7 +497,7 @@ func TestInteractionClientMessengerWriteChunking(t *testing.T) {
 	})
 }
 
-// sentList is sentList of InteractionClientMessengerTest.ts:675-684: the
+// sentList is sentList of InteractionClientMessengerTest.ts:691-699: the
 // first write, the REPLACE's entries and the ADDs, each ADD of ENTRY on
 // the REPLACE's path.
 func sentList(t *testing.T, writes []im.AttributeWrite) (first im.AttributeWrite, replaced []spec.Node, adds []im.AttributeWrite) {
@@ -538,7 +538,7 @@ func requestSize(t *testing.T, writes []interaction.WriteRequest) int {
 }
 
 // worstResponseSize and worstResponseOf are worstResponseSize of
-// InteractionClientMessengerTest.ts:621-629: the WriteResponse with every
+// InteractionClientMessengerTest.ts:659-666: the WriteResponse with every
 // status Failure with a cluster status.
 func worstResponseSize(t *testing.T, writes []interaction.WriteRequest) int {
 	t.Helper()

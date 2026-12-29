@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/basic-information/BasicInformationValidatorsTest.ts
-// at effbe2151: the VendorID/ProductID identity check of
-// validateBasicInfoAttributes (basic-information-validators.ts:29-38).
+// at 2fc8945be: the VendorID/ProductID identity check of
+// validateBasicInfoAttributes (basic-information-validators.ts:29-40).
 //
 // matter.js calls the validator directly; BasicInformationServer.ts:118 and
 // BridgedDeviceBasicInformationServer.ts:45 call it from initialize. The Go
@@ -11,7 +11,8 @@
 // core.NewBridgedDeviceBasicInformation), so a thrown ImplementationError is
 // a constructor error here. The five identity cases are
 // TestBasicInfo_ValidationVendorIDZero, …AboveFFF4, …ProductIDZero,
-// …VendorID0001Accepted and …VendorIDFFF4Accepted (basic_information_test.go);
+// …VendorID0001Accepted and …VendorIDFFF4Accepted (basic_information_test.go),
+// the last with the upper bound 0xFFF4 where matter.js accepts 0xFFF1;
 // this file ports the sixth.
 package core_test
 
@@ -23,6 +24,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 
 	"thingfabric.dev/go-fabric/cluster/core"
+	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
 	"thingfabric.dev/go-fabric/datatype"
 )
 
@@ -30,13 +32,12 @@ import (
 // when VendorID/ProductID are absent (optional on bridged devices)"
 // (BasicInformationValidatorsTest.ts:40-42): a state with uniqueId "abc"
 // and serialNumber "def" and no vendorId/productId passes. On a Go bridged
-// device an absent VendorID/ProductID is the zero value; the constructor
-// accepts it and the two attributes are not served. NodeLabel is set
-// because the Go constructor requires it.
+// device an absent VendorID/ProductID is one not stated; the constructor
+// accepts it and the two attributes are not served.
 func TestBasicInformationValidatorsSkipsAbsentIdentity(t *testing.T) {
 	t.Parallel()
 	b, err := core.NewBridgedDeviceBasicInformation(core.BridgedConfig{
-		UniqueID: "abc", SerialNumber: "def", NodeLabel: "bridged", Reachable: true,
+		UniqueID: "abc", Stated: bdbidef.Patch{SerialNumber: new("def")}, NodeLabel: "bridged", Reachable: true,
 	})
 	if err != nil {
 		t.Fatalf("NewBridgedDeviceBasicInformation without VendorID/ProductID: %v, want no error", err)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera
 
@@ -8,15 +8,14 @@ import (
 	"testing"
 )
 
-// TestConcurrentStartsWithOneClientSessionKey (review II, R2-P1-cam-a-01,
-// R2-P1-cam-b-03): concurrent starts of one connection under one
-// client_session_key open one session; the others are refused. The check
-// and the registration are one step under the registry's lock. Before,
-// they were two, and two starts could both pass the check and both be
-// tracked under the key (measured in 1 of 2000 rounds of two starts).
-// The race needs no fixed interleaving to fail: every round that lets two
-// starts through is a failure, so the rounds and the starts per round are
-// what make it likely to show.
+// TestConcurrentStartsWithOneClientSessionKey: concurrent starts of one
+// connection under one client_session_key open one session; the others
+// are refused. The check and the registration are one step under the
+// registry's lock. Before, they were two, and two starts could both pass
+// the check and both be tracked under the key (measured in 1 of 2000
+// rounds of two starts). The race needs no fixed interleaving to fail:
+// every round that lets two starts through is a failure, so the rounds
+// and the starts per round are what make it likely to show.
 func TestConcurrentStartsWithOneClientSessionKey(t *testing.T) {
 	t.Parallel()
 	const rounds, starts = 2000, 8
@@ -41,7 +40,7 @@ func TestConcurrentStartsWithOneClientSessionKey(t *testing.T) {
 		}
 		keyed := 0
 		for _, s := range m.sessions.trackedSessions() {
-			if s.scope().clientSessionKey == "k" {
+			if s.scope.clientSessionKey == "k" {
 				keyed++
 			}
 		}

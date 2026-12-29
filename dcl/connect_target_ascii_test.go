@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package dcl
 
@@ -13,7 +13,7 @@ import (
 
 // TestConnectTargetRefusesAnUnmappedHost: a host net/http could not map
 // to ASCII reaches the CONNECT hook as it was written and is refused
-// there, whatever a proxy would make of it (Fable R6, wave DCL round 4).
+// there, whatever a proxy would make of it.
 func TestConnectTargetRefusesAnUnmappedHost(t *testing.T) {
 	t.Parallel()
 	g := &destinationGuard{}

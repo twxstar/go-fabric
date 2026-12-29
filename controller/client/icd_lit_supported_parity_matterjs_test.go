@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
 // A port of matter.js packages/node/test/behavior/system/icd/litSupportedTest.ts
-// at 862ad75f: a peer's LIT support is its LongIdleTimeSupport and a
+// at 2fc8945be: a peer's LIT support is its LongIdleTimeSupport and a
 // specification version of 1.4.0 or later. matter.js commissions devices
-// reporting the versions; a node of this module always reports 1.6.1, so the
-// port applies a report of each shape to a node's image, the way
-// TestProperties does.
+// reporting the versions; the port applies a report of each shape to a
+// node's image, the way TestProperties does.
 
 import (
 	"testing"
@@ -20,8 +19,8 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// litImage is a node whose root serves BasicInformation at version and,
-// with features, IcdManagement.
+// litImage is a node whose root serves BasicInformation, at version unless
+// that is 0, and, with icd, IcdManagement with the features.
 func litImage(t *testing.T, version uint64, icd bool, features icddef.Feature) *Node {
 	t.Helper()
 	n, _, _ := testNode(t, &MemoryStore{})
@@ -31,7 +30,11 @@ func litImage(t *testing.T, version uint64, icd bool, features icddef.Feature) *
 		servers = append(servers, uint32(icddef.ClusterID))
 	}
 	b.endpoint(0, []uint64{dtRootNode}, servers)
-	b.cluster(0, basicinformation.ClusterID, 0, map[datatype.AttributeID]spec.Node{basicinformation.AttrSpecificationVersion: uintNode(version)})
+	basic := map[datatype.AttributeID]spec.Node{basicinformation.AttrVendorId: uintNode(0xFFF1)}
+	if version != 0 {
+		basic[basicinformation.AttrSpecificationVersion] = uintNode(version)
+	}
+	b.cluster(0, basicinformation.ClusterID, 0, basic)
 	if icd {
 		b.cluster(0, icddef.ClusterID, uint64(features), map[datatype.AttributeID]spec.Node{icddef.AttrIdleModeDuration: uintNode(3600)})
 	}

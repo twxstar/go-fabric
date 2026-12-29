@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package valuejson
 
@@ -108,15 +108,20 @@ func hasMember(m map[string]any, f *spec.Field) bool {
 
 // mandatoryFallback is the value a mandatory member left out of a
 // command's fields takes, in the form spec.EncodeJSON reads — matter.js
-// MandatoryDefaultValue (SelectDefaultValue.ts:78-137 at effbe2151): the
+// MandatoryDefaultValue (SelectDefaultValue.ts:78-137 at 2fc8945be): the
 // stated default when there is one, else null when nullable, 0 for a
 // number or bitmap, false for a boolean, "" for a string, empty bytes, an
-// empty list, a struct of its mandatory members' fallbacks; false for an
-// enum, whose fallback is manufacturer-specific.
+// empty list, a struct of its mandatory members' fallbacks. An enum has
+// none (undefined there, ok false here): its fallback is
+// manufacturer-specific.
 func mandatoryFallback(f *spec.Field) (any, bool) {
 	switch d := f.Default.(type) {
-	case float64, bool, string:
-		return d, true
+	case spec.NumberDefault:
+		return float64(d), true
+	case spec.BoolDefault:
+		return bool(d), true
+	case spec.StringDefault:
+		return string(d), true
 	case spec.NullDefault:
 		return nil, true
 	}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package thermo
 
@@ -37,9 +37,9 @@ func (p *blockingCommitPresetStore) SavePresets(context.Context, []byte, []byte)
 
 // A value the peer stages while its CommitWrite runs is not what the
 // commit stores: the commit judges and stores the values staged when it
-// began (R2-C2-conc-1501). Before the fix, a Schedules list staged while
-// commitAll saved the Presets replaced the one the checks had passed, and
-// the built-in schedule 01 was removed with SUCCESS.
+// began. Before the fix, a Schedules list staged while commitAll saved
+// the Presets replaced the one the checks had passed, and the built-in
+// schedule 01 was removed with SUCCESS.
 func TestCommitWriteStoresTheValuesStagedWhenItBegan(t *testing.T) {
 	store := &blockingCommitPresetStore{entered: make(chan struct{}), release: make(chan struct{})}
 	s := presetsAndSchedulesServer(t, func(cfg *ThermostatConfig) {
@@ -49,11 +49,11 @@ func TestCommitWriteStoresTheValuesStagedWhenItBegan(t *testing.T) {
 		cfg.PresetStore = store
 	})
 	both := []datatype.AttributeID{tdef.AttrPresets, tdef.AttrSchedules}
-	atomicAs(t, s, atomicBeginWrite, both)
+	atomicAs(t, s, tdef.AtomicRequestTypeBeginWrite, both)
 	stage(t, s, tdef.AttrPresets, s.Presets())
 	stage(t, s, tdef.AttrSchedules, s.Schedules()) // keeps built-in 01
 	done := make(chan tdef.AtomicResponse, 1)
-	go func() { done <- atomicAs(t, s, atomicCommitWrite, both) }()
+	go func() { done <- atomicAs(t, s, tdef.AtomicRequestTypeCommitWrite, both) }()
 	<-store.entered
 	// The same peer, while the commit saves the Presets: a list that
 	// drops the built-in schedule.

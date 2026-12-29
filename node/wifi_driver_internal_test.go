@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -35,10 +35,10 @@ func (fullWiFi) SetInterfaceEnabled(context.Context, bool) error          { retu
 func (fullWiFi) WatchLink(context.Context, func(contract.WiFiLinkChange)) {}
 func (fullWiFi) DisconnectNetwork(context.Context) error                  { return nil }
 
-// TestWiFiDriverHandedOverUnwrapped (review II, R2-P6-api-2450): the node
-// hands the Wi-Fi NetworkCommissioning server the host's driver itself,
-// so the server finds every optional port the driver implements — the
-// link watch and the disconnect among them, which the wrapper before hid.
+// TestWiFiDriverHandedOverUnwrapped: the node hands the Wi-Fi
+// NetworkCommissioning server the host's driver itself, so the server
+// finds every optional port the driver implements — the link watch and
+// the disconnect among them, which the wrapper before hid.
 func TestWiFiDriverHandedOverUnwrapped(t *testing.T) {
 	t.Parallel()
 	var host contract.WiFiDriver = fullWiFi{}

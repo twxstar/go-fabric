@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package commissioner
 
@@ -17,31 +17,32 @@ import (
 
 // The classes of commissioning failure — matter.js CommissioningError
 // (packages/protocol/src/peer/CommissioningError.ts:14) and its subclasses
-// of ControllerCommissioningFlow.ts:239-270 at effbe2151. A
+// of ControllerCommissioningFlow.ts:239-270 at 2fc8945be. A
 // [*CommissioningError] carries one as its Kind; errors.Is matches the
 // kind and, for every kind, [ErrCommissioning].
 var (
 	// ErrCommissioning is CommissioningError, the class of every kind.
 	ErrCommissioning = errors.New("commissioner: commissioning failed")
 	// ErrMaximumCommissionedFabricsReached: the device has no room for
-	// another fabric (:224).
+	// another fabric (ControllerCommissioningFlow.ts:240).
 	ErrMaximumCommissionedFabricsReached = errors.New("commissioner: maximum commissioned fabrics reached")
 	// ErrCommissioningTimeout: commissioning took longer than the
-	// device's maximum cumulative failsafe (:227).
+	// device's maximum cumulative failsafe (ControllerCommissioningFlow.ts:243).
 	ErrCommissioningTimeout = errors.New("commissioner: commissioning timeout")
 	// ErrDeviceAlreadyCommissionedToThisFabric: AddNOC answered
-	// FabricConflict (:230).
+	// FabricConflict. In matter.js it is a class
+	// (ControllerCommissioningFlow.ts:246).
 	ErrDeviceAlreadyCommissionedToThisFabric = errors.New("commissioner: device already commissioned to this fabric")
-	// ErrFabricLabelConflict: UpdateFabricLabel answered LabelConflict
-	// (:233).
+	// ErrFabricLabelConflict: UpdateFabricLabel answered LabelConflict. In
+	// matter.js it is a class (ControllerCommissioningFlow.ts:249).
 	ErrFabricLabelConflict = errors.New("commissioner: fabric label conflict")
 	// ErrNodeIDConflict: the node id is already a peer of the fabric
-	// (:245).
+	// (ControllerCommissioningFlow.ts:261).
 	ErrNodeIDConflict = errors.New("commissioner: node id conflict")
-	// ErrOperativeConnectionFailed: the operational CASE connection after
-	// AddNOC failed (:248).
+	// ErrOperativeConnectionFailed: there was no operational CASE connection
+	// (ControllerCommissioningFlow.ts:264).
 	ErrOperativeConnectionFailed = errors.New("commissioner: operative connection failed")
-	// errRecoverable is RecoverableCommissioningError (:251, not
+	// errRecoverable is RecoverableCommissioningError (ControllerCommissioningFlow.ts:267, not
 	// exported there either): the flow logs it and continues.
 	errRecoverable = errors.New("commissioner: recoverable commissioning error")
 	// ErrAttestationRejected: the device's attestation produced findings
@@ -49,7 +50,7 @@ var (
 	// chain the validator refused was not accepted — the two throws of
 	// matter.js's #deviceAttestation after #resolveAttestationFindings
 	// (packages/protocol/src/peer/ControllerCommissioningFlow.ts:1419-1431
-	// at effbe2151). matter.js names no class of its own for it (the error
+	// at 2fc8945be). matter.js names no class of its own for it (the error
 	// is a CommissioningError or the validator's DeviceAttestationError);
 	// errors.Is matches this sentinel besides the error matter.js throws,
 	// whose message the error keeps. A policy function's own error is
@@ -104,7 +105,7 @@ func (e *CommissioningError) Unwrap() []error {
 // refused: ArmFailSafe, SetRegulatoryConfig, SetTCAcknowledgements or
 // CommissioningComplete answered with an ErrorCode other than OK. It is
 // matter.js's CommissioningError of #ensureGeneralCommissioningSuccess
-// (ControllerCommissioningFlow.ts:741-748 at effbe2151), its message
+// (ControllerCommissioningFlow.ts:741-748 at 2fc8945be), its message
 // unchanged, with the command and the code as data: errors.As finds it,
 // and it unwraps to that [*CommissioningError] of kind
 // [ErrCommissioning]. A device that requires terms and conditions answers
@@ -118,7 +119,9 @@ type GeneralCommissioningError struct {
 	Command string
 	// Code is the response's ErrorCode.
 	Code gencomm.CommissioningErrorEnum
-	// DebugText is the response's DebugText, "" when it carries none.
+	// DebugText is the response's DebugText, "" when it carries none. It is
+	// the device's text as sent: its length is the device's too, bounded by
+	// the message and not by the model. The error's message cuts it.
 	DebugText string
 }
 
@@ -201,7 +204,7 @@ func (e *PairRetransmissionLimitReachedError) Unwrap() error { return e.Cause }
 
 // PeerCommunicationError is matter.js PeerCommunicationError
 // (peer/PeerCommunicationError.ts:12): Commission's error when no
-// candidate address could be reached (ControllerCommissioner.ts:402-407).
+// candidate address could be reached (ControllerCommissioner.ts:425-430).
 type PeerCommunicationError struct {
 	Message string
 	Cause   error
@@ -222,14 +225,14 @@ func (e *PeerCommunicationError) Unwrap() error { return e.Cause }
 
 // CommissioningTransitionError is the cause a PASE session closes with
 // once commissioning moved on — matter.js CommissioningTransitionError
-// (peer/PeerCommunicationError.ts:117).
+// (peer/PeerCommunicationError.ts:127).
 type CommissioningTransitionError struct{ Message string }
 
 func (e *CommissioningTransitionError) Error() string { return "commissioner: " + e.Message }
 
 // isCommissioningError is causedBy(error, CommissioningError): a
 // CommissioningError anywhere in the chain, the attestation's
-// DeviceAttestationError (DeviceAttestationValidator.ts:67, a
+// DeviceAttestationError (DeviceAttestationValidator.ts:122, a
 // CommissioningError there) included.
 func isCommissioningError(err error) bool {
 	var ce *CommissioningError
@@ -253,7 +256,7 @@ const maxDeviceText = 128
 // bytes, and quoted with Go's escapes when it holds a control character
 // or is not valid UTF-8, so no raw byte of it reaches a terminal or a log
 // line. Plain printable text stays as it is, the message shape the parity
-// tests pin (review II, R2-P6-sec-1861).
+// tests pin.
 func deviceText(s string) string {
 	cut := len(s) > maxDeviceText
 	if cut {

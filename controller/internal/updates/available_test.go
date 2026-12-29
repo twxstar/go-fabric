@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package updates
 
@@ -111,7 +111,7 @@ func (r *availableRig) start(t *testing.T) (*Manager, *kindLog) {
 	m.seams().announce = func(context.Context, exchange.PeerAddress, datatype.EndpointNumber) error { return nil }
 	t.Cleanup(m.Close)
 	l := &kindLog{}
-	m.seams().emitted = l.add
+	m.tap(l.add)
 	m.Start()
 	return m, l
 }
@@ -181,7 +181,7 @@ func (l *kindLog) of(kind softwareupdate.UpdateEventKind) []softwareupdate.Updat
 	return out
 }
 
-// await returns the events of kind, failing unless there are n: the
+// await returns the events of kind, failing when there are fewer than n: the
 // emitted seam records them on the emitting goroutine, so an operation's
 // events are recorded when it returns.
 func (l *kindLog) await(t *testing.T, kind softwareupdate.UpdateEventKind, n int) []softwareupdate.UpdateEvent {
@@ -248,7 +248,7 @@ func storedNode(t *testing.T, vid datatype.VendorID, pid uint16, version uint32)
 // an update lists it with the node's version and the check's time, and
 // saves it; a later check that fails keeps it and records the failure, as
 // matter.js keeps knownUpdates (SoftwareUpdateManager.ts:851-865 at
-// db91886c); a successful check clears the failure.
+// 2fc8945be); a successful check clears the failure.
 func TestAvailableUpdatesListedAndSaved(t *testing.T) {
 	t.Parallel()
 	r := newAvailableRig()
@@ -289,8 +289,8 @@ func TestAvailableUpdatesListedAndSaved(t *testing.T) {
 // TestAvailableUpdatesEmptyCheckWithdraws (go-fabric#733): a successful
 // check of the product that finds no update withdraws the node's update,
 // reported as UpdateWithdrawn, where matter.js keeps it: its check returns
-// early (SoftwareUpdateManager.ts:886-888 at db91886c). knownUpdates is set
-// only after that return (SoftwareUpdateManager.ts:920 at db91886c).
+// early (SoftwareUpdateManager.ts:886-888 at 2fc8945be). knownUpdates is set
+// only after that return (SoftwareUpdateManager.ts:920 at 2fc8945be).
 func TestAvailableUpdatesEmptyCheckWithdraws(t *testing.T) {
 	t.Parallel()
 	r := newAvailableRig()
@@ -544,7 +544,7 @@ func TestAvailableUpdatesEmptyCheckRespectsScope(t *testing.T) {
 // node seen at the found version while the check runs gets no kept update,
 // a stale one is withdrawn, and UpdateAvailable is withheld — matter.js's
 // check calls requestConsentForUpdate without comparing the node's version
-// (SoftwareUpdateManager.ts:931-932 at db91886c), which emits the event
+// (SoftwareUpdateManager.ts:931-932 at 2fc8945be), which emits the event
 // (:1257-1258); here UpdateAvailable stays the edge of entering AvailableUpdates
 // (BD-Matter-OTAManager-KnownUpdatesKept). A consent for the product still
 // queues the node, as matter.js's #queueUpdate (:927-930, :1266-1292) reads
@@ -676,9 +676,9 @@ func TestAvailableUpdatesOlderSnapshotNeverOverwritesANewer(t *testing.T) {
 	_, base := r.available.snapshot()
 	m.mu.Lock()
 	m.foundLocked(testPeer, softwareupdate.SoftwareUpdateInfo{VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: 2}, 0, true)
-	older := m.takeAvailableSaveLocked()
+	older := m.knownKept.takeSaveLocked()
 	m.foundLocked(testPeer, softwareupdate.SoftwareUpdateInfo{VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: 3}, 0, true)
-	newer := m.takeAvailableSaveLocked()
+	newer := m.knownKept.takeSaveLocked()
 	m.mu.Unlock()
 	newer()
 	older()
@@ -691,8 +691,9 @@ func TestAvailableUpdatesOlderSnapshotNeverOverwritesANewer(t *testing.T) {
 // TestAvailableUpdatesNodeChangedWithdraws (go-fabric#733): NodeChanged,
 // the registry's observer of every applied read or report, withdraws a
 // kept update the node's Basic Information no longer leaves applicable —
-// the node runs the update's version or a higher one, or its vendorId or
-// productId changed, whatever its version — and keeps one still below.
+// the node runs the update's version or a higher one, or its productId
+// changed although its version is below — and keeps one still below. A
+// changed vendorId has no row.
 func TestAvailableUpdatesNodeChangedWithdraws(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -805,7 +806,7 @@ func TestAvailableUpdatesEventsKeepTheLockOrder(t *testing.T) {
 
 // TestAvailableUpdatesFailedUpdateKept: a failed update leaves the found
 // update listed, so the host can offer it again — matter.js's #failUpdate
-// (SoftwareUpdateManager.ts:1142-1174 at db91886c) does not touch
+// (SoftwareUpdateManager.ts:1142-1174 at 2fc8945be) does not touch
 // knownUpdates, which only #completeUpdate (:1126-1127) and the peer's
 // deletion (:325-329) drop.
 func TestAvailableUpdatesFailedUpdateKept(t *testing.T) {

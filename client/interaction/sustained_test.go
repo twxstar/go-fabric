@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
@@ -15,6 +15,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/internal/interactionseam"
 	"thingfabric.dev/go-fabric/tlv"
 )
 
@@ -31,13 +32,17 @@ func establish(t *testing.T, s *scripted, id uint32) {
 }
 
 // TestSustainedSubscription: a sustained subscription is returned at once
-// (ClientInteraction.ts:1092-1118); a failed bootstrap read and a refused
-// attempt are retried on the schedule of SustainedSubscription.ts:483-499
-// — 15 s, then 30 s, a quarter of jitter (with a draw of 0.5: 16.875 s,
-// 33.75 s); once established it is active; a lost underlying subscription
-// makes it inactive and is replaced after the reachability check (:163-177,
-// :268-299), the id following; Close ends the loop, the underlying
-// subscription and calls Closed once (:301-309, ClientSubscription.ts:60-92).
+// (`new SustainedSubscription`, ClientInteraction.ts:1160-1194); a failed
+// bootstrap read and a refused attempt are retried on the schedule of
+// `DefaultRetrySchedule`, SustainedSubscription.ts:614-630 — 15 s, then
+// 30 s, a quarter of jitter (with a draw of 0.5: 16.875 s, 33.75 s); once
+// established it is active; a lost underlying subscription makes it inactive
+// and is replaced after the reachability check (`#probe`,
+// SustainedSubscription.ts:186-200, and `modeFlipped`,
+// SustainedSubscription.ts:287-318), the id following; Close ends the loop,
+// the underlying subscription (`subscription.close()`,
+// SustainedSubscription.ts:320-327) and calls Closed once (`closed`,
+// ClientSubscription.ts:65-97).
 func TestSustainedSubscription(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -49,24 +54,23 @@ func TestSustainedSubscription(t *testing.T) {
 		active := make(chan bool, 8)
 		closed := make(chan struct{}, 2)
 		bootstraps := 0
-		sub, err := c.Subscribe(context.Background(), interaction.SubscribeRequest{
+		node := interactionseam.SustainNode{BootstrapRead: func(context.Context) error {
+			mu.Lock()
+			defer mu.Unlock()
+			bootstraps++
+			if bootstraps == 1 {
+				return errors.New("bootstrap failed")
+			}
+			return nil
+		}}
+		sub, err := c.Subscribe(interactionseam.WithNode(context.Background(), node), interaction.SubscribeRequest{
 			Attributes: []im.ConcreteAttributePath{onOff},
-			Sustain:    true,
-			BootstrapRead: func(context.Context) error {
-				mu.Lock()
-				defer mu.Unlock()
-				bootstraps++
-				if bootstraps == 1 {
-					return errors.New("bootstrap failed")
-				}
-				return nil
-			},
-			ActiveChanged: func(_ context.Context, a bool) {
+			Sustain: &interaction.SustainOptions{ActiveChanged: func(_ context.Context, a bool) {
 				mu.Lock()
 				states = append(states, a)
 				mu.Unlock()
 				active <- a
-			},
+			}},
 			Closed: func(_ context.Context) { closed <- struct{}{} },
 		})
 		if err != nil || sub.Active() || sub.ID() != interaction.NoSubscription || sub.MaxInterval() != time.Hour {
@@ -85,14 +89,14 @@ func TestSustainedSubscription(t *testing.T) {
 		if sub.ID() != 11 || sub.MaxInterval() != 30*time.Second || !sub.Active() {
 			t.Fatalf("id %d, max interval %v", sub.ID(), sub.MaxInterval())
 		}
-		if len(reg.Active()) != 1 || reg.GetPeer(sub.Peer(), 11) == nil {
+		if len(reg.Active()) != 1 || interaction.PeerSubscription(reg, sub.Peer(), 11) == nil {
 			t.Fatal("registration")
 		}
 
 		// The underlying subscription is lost before it lasted the
 		// short-lived schedule's first interval: it is replaced after that
 		// step, 15 s and the jitter — the two failed attempts before do not
-		// count. matter.js replaces it at once (review II, R2-P6-fsm-2110).
+		// count. matter.js replaces it at once.
 		reg.CloseForPeer(sub.Peer())
 		if a := <-active; a {
 			t.Fatal("active after the loss")
@@ -111,7 +115,7 @@ func TestSustainedSubscription(t *testing.T) {
 			t.Fatal("not done after Close")
 		}
 		<-closed
-		if len(closed) != 0 || reg.GetPeer(sub.Peer(), 12) != nil || len(reg.Active()) != 0 || sub.Active() {
+		if len(closed) != 0 || interaction.PeerSubscription(reg, sub.Peer(), 12) != nil || len(reg.Active()) != 0 || sub.Active() {
 			t.Fatal("state after Close")
 		}
 		mu.Lock()
@@ -123,14 +127,14 @@ func TestSustainedSubscription(t *testing.T) {
 }
 
 // TestSustainedCloseWhileRetrying: Close during the retry wait ends the
-// loop (SustainedSubscription.ts:244-249).
+// loop (`readyForRetry`, SustainedSubscription.ts:263-268).
 func TestSustainedCloseWhileRetrying(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := newScripted(t)
 		reg := interaction.NewSubscriptions(interaction.SubscriptionsConfig{Clock: s.clock})
 		c := interaction.Bind(interaction.SessionProvider(s.mgr, s.session), interaction.Config{Subscriptions: reg, Clock: s.clock, Rand: func() float64 { return 0 }})
-		sub, err := c.Subscribe(context.Background(), interaction.SubscribeRequest{Attributes: []im.ConcreteAttributePath{onOff}, Sustain: true})
+		sub, err := c.Subscribe(context.Background(), interaction.SubscribeRequest{Attributes: []im.ConcreteAttributePath{onOff}, Sustain: &interaction.SustainOptions{}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,8 +151,9 @@ func TestSustainedCloseWhileRetrying(t *testing.T) {
 
 // TestSustainedRefreshRequest: the request is refreshed before every
 // attempt but the very first and right after a successful bootstrap read
-// (SustainedSubscription.ts:182-186, :200-203); the refreshed paths and
-// filters go out, the subscription keeps its own callbacks.
+// (`needToRefreshRequest`, SustainedSubscription.ts:205-208, and
+// `bootstrapWithRead`, SustainedSubscription.ts:209-223); the refreshed
+// paths and filters go out, the subscription keeps its own callbacks.
 func TestSustainedRefreshRequest(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -159,17 +164,18 @@ func TestSustainedRefreshRequest(t *testing.T) {
 		refreshes := 0
 		active := make(chan bool, 8)
 		sub, err := c.Subscribe(context.Background(), interaction.SubscribeRequest{
-			Attributes: []im.ConcreteAttributePath{onOff}, Sustain: true,
-			ActiveChanged: func(_ context.Context, a bool) { active <- a },
-			RefreshRequest: func(r interaction.SubscribeRequest) interaction.SubscribeRequest {
-				mu.Lock()
-				refreshes++
-				v := datatype.DataVersion(refreshes)
-				mu.Unlock()
-				r.DataVersionFilters = []im.DataVersionFilter{{Endpoint: 1, Cluster: 0x0006, DataVersion: v}}
-				r.EventFilters = []im.EventMinimumNumber{{EventMin: datatype.EventNumber(v) + 100}}
-				r.Closed, r.ActiveChanged = nil, nil
-				return r
+			Attributes: []im.ConcreteAttributePath{onOff}, Sustain: &interaction.SustainOptions{
+				ActiveChanged: func(_ context.Context, a bool) { active <- a },
+				RefreshRequest: func(r interaction.SubscribeRequest) interaction.SubscribeRequest {
+					mu.Lock()
+					refreshes++
+					v := datatype.DataVersion(refreshes)
+					mu.Unlock()
+					r.DataVersionFilters = []im.DataVersionFilter{{Endpoint: 1, Cluster: 0x0006, DataVersion: v}}
+					r.EventFilters = []im.EventMinimumNumber{{EventMin: datatype.EventNumber(v) + 100}}
+					r.Closed = nil
+					return r
+				},
 			},
 		})
 		if err != nil {
@@ -201,7 +207,7 @@ func TestSustainedRefreshRequest(t *testing.T) {
 		}
 		// A replacement is refreshed from the original request. The lost
 		// subscription lasted less than the short-lived schedule's first
-		// interval, so the replacement waits it, 15 s (R2-P6-fsm-2110).
+		// interval, so the replacement waits it, 15 s.
 		reg.CloseForPeer(sub.Peer())
 		if a := <-active; a {
 			t.Fatal("active after the loss")
@@ -223,20 +229,19 @@ func TestSustainedRefreshRequest(t *testing.T) {
 }
 
 // TestSustainedRefreshAfterBootstrap: a successful bootstrap read refreshes
-// the request before the first subscription (SustainedSubscription.ts:199-203).
+// the request before the first subscription (`bootstrapWithRead`,
+// SustainedSubscription.ts:209-223).
 func TestSustainedRefreshAfterBootstrap(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := newScripted(t)
 		reg := interaction.NewSubscriptions(interaction.SubscriptionsConfig{Clock: s.clock})
 		c := interaction.Bind(interaction.SessionProvider(s.mgr, s.session), interaction.Config{Subscriptions: reg, Clock: s.clock, Rand: func() float64 { return 0 }})
-		sub, err := c.Subscribe(context.Background(), interaction.SubscribeRequest{
-			Attributes: []im.ConcreteAttributePath{onOff}, Sustain: true,
-			BootstrapRead: func(context.Context) error { return nil },
-			RefreshRequest: func(r interaction.SubscribeRequest) interaction.SubscribeRequest {
+		sub, err := c.Subscribe(interactionseam.WithNode(context.Background(), interactionseam.SustainNode{BootstrapRead: func(context.Context) error { return nil }}), interaction.SubscribeRequest{
+			Attributes: []im.ConcreteAttributePath{onOff}, Sustain: &interaction.SustainOptions{RefreshRequest: func(r interaction.SubscribeRequest) interaction.SubscribeRequest {
 				r.DataVersionFilters = []im.DataVersionFilter{{Endpoint: 1, Cluster: 0x0006, DataVersion: 9}}
 				return r
-			},
+			}},
 		})
 		if err != nil {
 			t.Fatal(err)

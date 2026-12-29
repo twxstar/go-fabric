@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2023 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
-// White-box test for TC-EEVSE-2.3 step 19 on the wire: the generated
-// decoder no longer refuses the eleventh ChargingTarget of a day at the
+// White-box test for connectedhomeip's TC-EEVSE-2.3 step 19 on the wire: the generated
+// decoder does not refuse the eleventh ChargingTarget of a day at the
 // model's `max 10`, so the EnergyEvse server's own check answers, as
-// chip's handler does (EnergyEvseCluster.cpp:564-565, ResourceExhausted)
+// chip's handler does (EnergyEvseCluster.cpp:633-634, ResourceExhausted)
 // — a deliberate divergence from matter.js, which validates the request
-// first (CommandInvokeResponse.ts:484-487) and answers ConstraintError
+// first (CommandInvokeResponse.ts:490-493) and answers ConstraintError
 // (notes/parity/by_design.md BD-chip-EVSE-TargetsServerHeld).
 
 import (

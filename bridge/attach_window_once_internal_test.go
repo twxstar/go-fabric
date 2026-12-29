@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -10,11 +10,11 @@ import (
 	"testing"
 )
 
-// TestRefusedWindowAttachKeepsTheSessionOwner (Fable W7 C6 N1): an attach
-// that is refused — the same window after Start, another window, nil —
-// never takes the session owner from the window attached already, so a
-// revoke of it still closes the PASE sessions through the bridge; the
-// refused other window is left without the bridge as its owner.
+// TestRefusedWindowAttachKeepsTheSessionOwner: an attach that is refused
+// — the same window after Start, another window, nil — never takes the
+// session owner from the window attached already, so a revoke of it still
+// closes the PASE sessions through the bridge; the refused other window
+// is left without the bridge as its owner.
 func TestRefusedWindowAttachKeepsTheSessionOwner(t *testing.T) {
 	t.Parallel()
 	b, mgr, _ := paseCloseBridge(t)
@@ -91,7 +91,7 @@ func TestAttachThatLosesToTheSameWindowAndStartKeepsItsWiring(t *testing.T) {
 		t.Fatalf("attach after the same window won and Start began: %v, want ErrRequiredPortFixed", err)
 	}
 	w.mu.RLock()
-	owned, hooked := w.sessionOwner != nil, w.onStateChanged != nil
+	owned, hooked := w.sessionOwner != nil && w.setAcceptor != nil, w.onStateChanged != nil
 	w.mu.RUnlock()
 	if !owned || !hooked {
 		t.Fatalf("the attached window: session owner %v, state-change hook %v, want both kept", owned, hooked)

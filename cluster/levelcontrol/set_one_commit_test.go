@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package levelcontrol_test
 
@@ -18,7 +18,7 @@ import (
 
 // TestSetAttributesIsOneCommit: one host set of CurrentLevel and the
 // plain OnLevel and StartUpCurrentLevel is one commit — one change, under
-// the transition engine and without it (F-db91886c-10).
+// the transition engine and without it.
 func TestSetAttributesIsOneCommit(t *testing.T) {
 	t.Parallel()
 	for _, managed := range []bool{false, true} {

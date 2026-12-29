@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
 // A port of matter.js packages/protocol/test/action/client/subscription/ClientSubscriptionsTest.ts at
-// 862ad75f: the controller's subscription liveness timer and the
-// report-started observer.
+// 2fc8945be: the controller's subscription liveness timer and the
+// report-started observer. The two cases that step the wall clock are not
+// ported.
 //
 // matter.js drives ClientSubscriptions with a fake PeerSubscription and
 // emits reportStarted by hand; the Go registry has one ReportStarted
@@ -31,7 +32,8 @@ func TestClientSubscriptionsResetTimer(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			// The Go subscription's timeout is derived from the granted max
-			// interval (PeerSubscription.ts:38-40), not set directly: the
+			// interval (Seconds(maxInterval) + 2 × maxPeerResponseTime,
+			// PeerSubscription.ts:43-45), not set directly: the
 			// timer is armed for exactly that timeout (timeoutAt = now +
 			// timeout, ClientSubscriptionsTest.ts:51) and expires at the
 			// instant it is reached (:53-55).
@@ -59,7 +61,7 @@ func TestClientSubscriptionsResetTimer(t *testing.T) {
 }
 
 // TestClientSubscriptionsDelete ports the "delete" group
-// (ClientSubscriptionsTest.ts:82-111 at effbe2151, #4947): the liveness
+// (ClientSubscriptionsTest.ts:82-111 at 2fc8945be, #4947): the liveness
 // timer stops once the last peer subscription leaves
 // (ClientSubscriptions.ts:176-187). matter.js counts the timers named
 // "Subscription timeout"; the Go fake clock lists the armed durations, and
@@ -128,8 +130,9 @@ func TestClientSubscriptionsReportStarted(t *testing.T) {
 	t.Run("contains an observer that throws", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
-			// Go has one callback, not a list of observers: a panic in it must
-			// not abort the report being read (ClientSubscriptionsTest.ts:131-133).
+			// Go has one callback, not a list of observers: the report is read
+			// to its end although it panics ("contains an observer that throws",
+			// ClientSubscriptionsTest.ts:151-165 at 2fc8945be).
 			s := newScripted(t)
 			reg := interaction.NewSubscriptions(interaction.SubscriptionsConfig{Clock: s.clock, ReportStarted: func(context.Context, *exchange.Session) {
 				panic("observer is broken")

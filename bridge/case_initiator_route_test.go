@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
 import (
 	"context"
-	"net"
 	"testing"
 	"time"
 
@@ -17,7 +16,7 @@ import (
 // the CASE initiator is bound to its UDP route under the rule every bound
 // session follows — it never moves between transports — so a message of
 // the session that arrives over a connection before the peer's first one
-// does not rebind it there (review II, R2-P6-conc-0314).
+// does not rebind it there.
 func TestInitiatedSessionKeepsItsTransport(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		fab := newResumeFabric(t)
@@ -38,7 +37,7 @@ func TestInitiatedSessionKeepsItsTransport(t *testing.T) {
 		conn := dev.br.routeFor(&fakeConn{})
 		dev.br.bindSessionRoute(sid, conn)
 		raw, _ := dev.br.routes.loadPeer(sid)
-		if _, udp := raw.(*net.UDPAddr); !udp {
+		if _, udp := raw.(udpRoute); !udp {
 			t.Fatalf("the initiated session's route is %v (%T), want its UDP address", raw, raw)
 		}
 	})

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package onoff_test
 
@@ -18,7 +18,7 @@ import (
 
 // setsAgain registers a change observer on s that, on its first change,
 // sets OnOff to false from inside the notification — the host's "Set(ctx,
-// …) from OnChanged(ctx, …)" (concept v15 K1).
+// …) from OnChanged(ctx, …)".
 func setsAgain(s *onoff.Server) *atomic.Int32 {
 	var fired atomic.Int32
 	specserver.Changes(s, func(ctx context.Context, _ contract.Change) {
@@ -32,8 +32,7 @@ func setsAgain(s *onoff.Server) *atomic.Int32 {
 // TestObserverSetsAgainWithoutDeadlock: a change observer that sets the
 // server again, synchronously, completes — for the host's Set, a
 // command's change and a restore — because OnOff tells its listeners
-// after it released its own lock (specserver.Server's lock rule; review
-// #811 MEDIUM-2).
+// after it released its own lock (specserver.Server's lock rule).
 func TestObserverSetsAgainWithoutDeadlock(t *testing.T) {
 	t.Parallel()
 	t.Run("host Set", func(t *testing.T) {

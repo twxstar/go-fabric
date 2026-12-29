@@ -8,13 +8,8 @@
 //   node "$GO_FABRIC"/notes/parity/matter/generate-im-wire-fixtures.ts \
 //       > "$GO_FABRIC"/im/testdata/im-wire-fixtures.json
 //
-// Or from the go-fabric repo root:
-//   cd /Users/markus/Documents/GitHub/matter.js && \
-//     node "$GO_FABRIC"/notes/parity/matter/generate-im-wire-fixtures.ts \
-//     > "$GO_FABRIC"/im/testdata/im-wire-fixtures.json
-//
 // The generated im-wire-fixtures.json is committed to the repo. The Go test
-// at internal/north/matter/im/parity_wire_fixtures_test.go loads it via
+// at im/wire_fixtures_parity_test.go loads it via
 // go:embed and asserts that each Go MarshalTLV call produces the same bytes.
 //
 // Notes on by-design divergences documented in notes/parity/by_design.md:
@@ -29,8 +24,8 @@
 // it: matter.js's sender starts the array undefined, creates it with its
 // first entry and deletes it after a chunk
 // (packages/protocol/src/interaction/InteractionMessenger.ts:490-491,
-// :512-513, :764-767 at db021da0), and Go omits an empty array the same way
-// since review II (W2-wire-09). An explicit `[]` is a shape neither sender
+// :512-513, :764-767 at db021da0), and Go omits an empty array the same way.
+// An explicit `[]` is a shape neither sender
 // produces.
 
 // Resolve @matter/types from the matter.js checkout. The script may be
@@ -61,7 +56,9 @@ const {
     TlvString,
     TlvArray,
     TlvUInt8,
+    TlvOfModel,
 } = require(typesMain);
+const { AccessControl } = require(path.join(path.dirname(typesMain), "clusters/access-control.js"));
 
 // The IM revision matter.js stamps on every message it sends
 // (packages/model/src/common/Specification.ts INTERACTION_MODEL_REVISION,
@@ -483,7 +480,7 @@ add(
 
 // WriteRequest fixtures: the client encoder (im.WriteRequest.MarshalTLV, ADR 0020
 // stage 3). Write() always sets moreChunkedMessages false
-// (packages/protocol/src/action/request/Write.ts:77), so every fixture carries it.
+// (packages/protocol/src/action/request/Write.ts:84), so every fixture carries it.
 const boolTrueTlv = TlvBoolean.encodeTlv(true);
 
 add(
@@ -597,7 +594,7 @@ add(
 // tests only. The encode path (MarshalTLV) does not exist for InvokeRequest.
 add(
     "invoke_req_not_timed_not_suppressed",
-    "InvokeRequest: suppressResponse=false, timedRequest=false, one command — decode-only fixture",
+    "InvokeRequest: suppressResponse=false, timedRequest=false, one command",
     "InvokeRequest",
     {
         suppressResponse: false,
@@ -613,13 +610,13 @@ add(
     TlvInvokeRequest,
     {
         byDesign: true,
-        byDesignNote: "InvokeRequest is decode-only in go-fabric (bridge receives, never sends); no MarshalTLV to test",
+        byDesignNote: "The encoder is held to these bytes by TestInvokeClientRequestParityMatterJS, not by TestIMWireFixtures_MarshalParity",
     },
 );
 
 add(
     "invoke_req_timed",
-    "InvokeRequest: timedRequest=true (door-lock timed invoke) — decode-only fixture",
+    "InvokeRequest: timedRequest=true (door-lock timed invoke)",
     "InvokeRequest",
     {
         suppressResponse: false,
@@ -635,13 +632,13 @@ add(
     TlvInvokeRequest,
     {
         byDesign: true,
-        byDesignNote: "InvokeRequest is decode-only in go-fabric (bridge receives, never sends); no MarshalTLV to test",
+        byDesignNote: "The encoder is held to these bytes by TestInvokeClientRequestParityMatterJS, not by TestIMWireFixtures_MarshalParity",
     },
 );
 
 add(
     "invoke_req_suppress_response",
-    "InvokeRequest: suppressResponse=true, timedRequest=false — decode-only fixture",
+    "InvokeRequest: suppressResponse=true, timedRequest=false",
     "InvokeRequest",
     {
         suppressResponse: true,
@@ -657,13 +654,13 @@ add(
     TlvInvokeRequest,
     {
         byDesign: true,
-        byDesignNote: "InvokeRequest is decode-only in go-fabric (bridge receives, never sends); no MarshalTLV to test",
+        byDesignNote: "The encoder is held to these bytes by TestInvokeClientRequestParityMatterJS, not by TestIMWireFixtures_MarshalParity",
     },
 );
 
 add(
     "invoke_req_empty_requests",
-    "InvokeRequest: no invoke requests — decode-only fixture",
+    "InvokeRequest: no invoke requests",
     "InvokeRequest",
     {
         suppressResponse: false,
@@ -674,7 +671,7 @@ add(
     TlvInvokeRequest,
     {
         byDesign: true,
-        byDesignNote: "InvokeRequest is decode-only in go-fabric (bridge receives, never sends); no MarshalTLV to test",
+        byDesignNote: "The encoder is held to these bytes by TestInvokeClientRequestParityMatterJS, not by TestIMWireFixtures_MarshalParity",
     },
 );
 
@@ -792,8 +789,8 @@ add(
     TlvWriteRequest,
 );
 
-// The list chunking of Write.ts:149-171: REPLACE-ALL as the empty list
-// (listIndex undefined, ArraySchema.encodeAsChunkedArray, TlvArray.ts:156-164),
+// The list chunking of Write.ts:156-178: REPLACE-ALL as the empty list
+// (listIndex undefined, ArraySchema.encodeAsChunkedArray, TlvArray.ts:163-171),
 // then one ADD per element with listIndex null.
 const chunked = TlvArray(TlvUInt8).encodeAsChunkedArray([1, 2]);
 add(
@@ -806,6 +803,31 @@ add(
             path: { endpointId: 1, clusterId: 0x1e, attributeId: 0, listIndex },
             data: element,
         })),
+        moreChunkedMessages: false,
+        interactionModelRevision: IM_REVISION,
+    },
+    TlvWriteRequest,
+);
+
+// The write encoding of a fabric-scoped list (Write.ts:181, :199, with
+// forWriteInteraction): the FabricIndex of an entry stays off the wire whatever
+// the caller gave (TlvObject.ts:123). AccessControl's ACL goes as one list.
+const acl = [
+    { privilege: 5, authMode: 2, subjects: [0x1122], targets: null, fabricIndex: 0 },
+    { privilege: 3, authMode: 2, subjects: [0x3344], targets: [{ cluster: 6, endpoint: 1, deviceType: null }], fabricIndex: 3 },
+];
+add(
+    "write_req_fabric_scoped_list",
+    "WriteRequest: an ACL of two entries, given with fabricIndex 0 and 3, sent without the field",
+    "WriteRequest",
+    {
+        timedRequest: false,
+        writeRequests: [
+            {
+                path: { endpointId: 0, clusterId: 0x1f, attributeId: 0 },
+                data: TlvOfModel(AccessControl.attributes.acl).encodeTlv(acl, { forWriteInteraction: true }),
+            },
+        ],
         moreChunkedMessages: false,
         interactionModelRevision: IM_REVISION,
     },

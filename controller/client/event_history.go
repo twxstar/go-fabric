@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
@@ -21,6 +21,9 @@ const DefaultEventHistory = 100
 type RecordedEvent struct {
 	EventData
 	Decoded any
+	// live is whether the default subscription was active when the report
+	// that carried the event arrived.
+	live bool
 }
 
 // eventHistory is a node's bounded event history: a ring of the newest
@@ -31,9 +34,9 @@ type RecordedEvent struct {
 // BD-Matter-ClientNodeEventHistory): matter.js's ClientNode emits a peer's
 // event to its observers and the ChangeNotificationService and keeps none
 // (packages/node/src/node/client/ClientEventEmitter.ts:45-75 at
-// db91886c). matterjs-server keeps one global list of the last 25
+// 2fc8945be). matterjs-server keeps one global list of the last 25
 // events of every node (packages/ws-controller/src/server/
-// WebSocketControllerHandler.ts:112, :368-380 at 0bd06f22).
+// WebSocketControllerHandler.ts:116, :368-380 at 9df552b).
 type eventHistory struct {
 	mu   sync.Mutex
 	ring []RecordedEvent
@@ -111,7 +114,7 @@ func (h *eventHistory) query(since datatype.EventNumber, limit int) []RecordedEv
 // Subscribe does not reach it. The result is a copy the caller may keep.
 //
 // matter.js's ClientNode keeps no event history (ClientEventEmitter.ts:45-75
-// at effbe2151): this is the module's (by_design.md
+// at 2fc8945be): this is the module's (by_design.md
 // BD-Matter-ClientNodeEventHistory), so a UI's event log and a server's
 // diagnostics read one source.
 func (n *Node) EventHistory(since datatype.EventNumber, limit int) []RecordedEvent {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -109,13 +109,13 @@ func newAuxACLW2B4(t *testing.T, st ACLStoreFacade) (*AccessControl, *auxSourceW
 	return a, src, h
 }
 
-// TestAccessControlFailedSyncKeepsNoDroppedFabricContextW2B4 (#619,
-// P8-PR1-fable-L2): a synchronisation takes the owed contexts out of the
-// field before it reads the source; a fabric dropped while that read is in
-// flight and fails gets its context back from the failure's write-back,
-// and an event of a later fabric at the index would name the dropped
-// fabric's administrator. After the failed read no owed context of the
-// dropped fabric remains; another fabric's stays owed.
+// TestAccessControlFailedSyncKeepsNoDroppedFabricContextW2B4 (#619): a
+// synchronisation takes the owed contexts out of the field before it reads
+// the source; a fabric dropped while that read is in flight and fails gets
+// its context back from the failure's write-back, and an event of a later
+// fabric at the index would name the dropped fabric's administrator. After
+// the failed read no owed context of the dropped fabric remains; another
+// fabric's stays owed.
 func TestAccessControlFailedSyncKeepsNoDroppedFabricContextW2B4(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -124,11 +124,8 @@ func TestAccessControlFailedSyncKeepsNoDroppedFabricContextW2B4(t *testing.T) {
 	a, src, _ := newAuxACLW2B4(t, st)
 
 	a.mu.Lock()
-	a.auxOwed, a.auxOwedEmit = true, true
-	a.auxOwedCtx = map[datatype.FabricIndex]context.Context{
-		datatype.FabricIndex(f):     contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: datatype.FabricIndex(f), FabricFiltered: true}),
-		datatype.FabricIndex(other): contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: datatype.FabricIndex(other), FabricFiltered: true}),
-	}
+	a.auxOwed = auxOwesEvents
+	a.fabric(datatype.FabricIndex(f)).aux.owed, a.fabric(datatype.FabricIndex(other)).aux.owed = &auxChange{}, &auxChange{}
 	a.mu.Unlock()
 
 	src.failing.Store(true)
@@ -148,22 +145,21 @@ func TestAccessControlFailedSyncKeepsNoDroppedFabricContextW2B4(t *testing.T) {
 
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if !a.auxOwed {
+	if a.auxOwed == auxOwesNothing {
 		t.Fatal("the failed synchronisation owes nothing")
 	}
-	if _, ok := a.auxOwedCtx[datatype.FabricIndex(f)]; ok {
+	if a.fabrics[datatype.FabricIndex(f)].aux.owed != nil {
 		t.Error("the failed synchronisation put the dropped fabric's owed context back")
 	}
-	if _, ok := a.auxOwedCtx[datatype.FabricIndex(other)]; !ok {
+	if a.fabrics[datatype.FabricIndex(other)].aux.owed == nil {
 		t.Error("the failed synchronisation lost fabric 1's owed context")
 	}
 }
 
 // TestAccessControlDropClearsTheBatchDeferredContextW2B4 (#619, batch
-// part; fable-diff-b4 4b): a batch records fabric 3's change context, the
-// fabric is dropped while the batch is open, and the batch's closing sync
-// fails to read the source: the dropped fabric's context is not owed after
-// it.
+// part): a batch records fabric 3's change context, the fabric is dropped
+// while the batch is open, and the batch's closing sync fails to read the
+// source: the dropped fabric's context is not owed after it.
 func TestAccessControlDropClearsTheBatchDeferredContextW2B4(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -173,7 +169,8 @@ func TestAccessControlDropClearsTheBatchDeferredContextW2B4(t *testing.T) {
 
 	a.beginAuxiliaryBatch(ctx)
 	a.mu.Lock()
-	a.auxDeferred = map[datatype.FabricIndex]context.Context{f: contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: f, FabricFiltered: true})}
+	deferred := a.changesOfLocked(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: f, FabricFiltered: true}))[f]
+	a.fabric(f).aux.deferred = &deferred
 	a.mu.Unlock()
 	st.removeFabric(uint8(f))
 	if err := a.MatterDropFabric(ctx, f); err != nil {
@@ -184,10 +181,10 @@ func TestAccessControlDropClearsTheBatchDeferredContextW2B4(t *testing.T) {
 
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if !a.auxOwed {
+	if a.auxOwed == auxOwesNothing {
 		t.Fatal("the failed synchronisation owes nothing")
 	}
-	if _, ok := a.auxOwedCtx[f]; ok {
+	if a.fabrics[f].aux.owed != nil {
 		t.Error("the batch's failed synchronisation owes the dropped fabric's context")
 	}
 }
@@ -205,7 +202,8 @@ func TestAccessControlDropBeforeTheSyncsTakeIsSeenW2B4(t *testing.T) {
 
 	a.beginAuxiliaryBatch(ctx)
 	a.mu.Lock()
-	a.auxDeferred = map[datatype.FabricIndex]context.Context{f: contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: f, FabricFiltered: true})}
+	deferred := a.changesOfLocked(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: f, FabricFiltered: true}))[f]
+	a.fabric(f).aux.deferred = &deferred
 	a.mu.Unlock()
 	src.failing.Store(true)
 
@@ -215,7 +213,7 @@ func TestAccessControlDropBeforeTheSyncsTakeIsSeenW2B4(t *testing.T) {
 		defer close(done)
 		a.endAuxiliaryBatch(ctx)
 	}()
-	if !WaitParkedOnMutexA1(t, done, "syncAuxiliaryAs") {
+	if !WaitParkedOnMutexA1(t, done, "syncAuxiliary") {
 		a.auxSyncMu.Unlock()
 		t.Fatal("the batch's close did not wait for auxSyncMu")
 	}
@@ -228,20 +226,19 @@ func TestAccessControlDropBeforeTheSyncsTakeIsSeenW2B4(t *testing.T) {
 
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if !a.auxOwed {
+	if a.auxOwed == auxOwesNothing {
 		t.Fatal("the failed synchronisation owes nothing")
 	}
-	if _, ok := a.auxOwedCtx[f]; ok {
+	if a.fabrics[f].aux.owed != nil {
 		t.Error("a drop between the batch's take and the synchronisation's take left the fabric's context owed")
 	}
 }
 
-// TestAccessControlBatchClosedByTheDroppedFabricW2B4 (#619, batch part;
-// fable-diff-b4 "Re-read 9cba6de38" Q1): a batch opened and closed by a
-// request of fabric 3, as Groupcast.MatterInvoke holds one, with fabric 3
-// dropped while it is open and the closing sync failing: the closer's own
-// fabric is noted at the batch's begin, so no context of fabric 3 is owed
-// after it.
+// TestAccessControlBatchClosedByTheDroppedFabricW2B4 (#619, batch part):
+// a batch opened and closed by a request of fabric 3, as
+// Groupcast.MatterInvoke holds one, with fabric 3 dropped while it is
+// open and the closing sync failing: the closer's own fabric is noted at
+// the batch's begin, so no context of fabric 3 is owed after it.
 func TestAccessControlBatchClosedByTheDroppedFabricW2B4(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -252,7 +249,8 @@ func TestAccessControlBatchClosedByTheDroppedFabricW2B4(t *testing.T) {
 
 	a.beginAuxiliaryBatch(req)
 	a.mu.Lock()
-	a.auxDeferred = map[datatype.FabricIndex]context.Context{f: req}
+	deferred := a.changesOfLocked(req)[f]
+	a.fabric(f).aux.deferred = &deferred
 	a.mu.Unlock()
 	st.removeFabric(uint8(f))
 	if err := a.MatterDropFabric(ctx, f); err != nil {
@@ -263,10 +261,10 @@ func TestAccessControlBatchClosedByTheDroppedFabricW2B4(t *testing.T) {
 
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if !a.auxOwed {
+	if a.auxOwed == auxOwesNothing {
 		t.Fatal("the failed synchronisation owes nothing")
 	}
-	if _, ok := a.auxOwedCtx[f]; ok {
+	if a.fabrics[f].aux.owed != nil {
 		t.Error("the batch closed by the dropped fabric's request owes that fabric's context")
 	}
 }

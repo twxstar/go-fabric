@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package specserver_test
 
@@ -18,16 +18,15 @@ import (
 
 // TestQuieterAttributeReportsThroughItsThrottleParityMatterJS: PowerSource's
 // BatPercentRemaining is quieter with a ten-second interval
-// (PowerSourceServer.ts:25-34 at effbe2151, the definition's QuietInterval).
+// (PowerSourceServer.ts:25-34 at 2fc8945be, the definition's QuietInterval).
 // Its first change is reported at once; three more inside the interval
 // reach the change listeners at once and the wire once, when the interval
 // has passed. Each stored change advances the DataVersion at the change —
 // matter.js advances it at the commit for every noted property
-// (Datasource.ts:1446-1457) and on the quiet emit only for a dynamic one
-// (ServerBehaviorBacking.ts:259 → Datasource.ts:679-688) — so the emit adds
+// (Datasource.ts:1662-1673) and on the quiet emit only for a dynamic one
+// (ServerBehaviorBacking.ts:262 → Datasource.ts:845-854) — so the emit adds
 // none; a Source-computed change (MarkQuietChanged) advances it at the
-// emit. MatterClose drops a held report (R2-P5-apispec-03,
-// F-db021da0-22).
+// emit. MatterClose drops a held report.
 func TestQuieterAttributeReportsThroughItsThrottleParityMatterJS(t *testing.T) {
 	t.Parallel()
 	if a := powersource.Definition.Attribute(powersource.AttrBatPercentRemaining); a.QuietInterval != 10*time.Second {

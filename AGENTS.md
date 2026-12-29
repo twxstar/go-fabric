@@ -115,7 +115,7 @@ The request path:
 
 ```
 transport/udp → transport/message → transport/mrp → secure/channel
-  → bridge/receive.go → bridge/im_gate.go (the §8.5.7-style gates)
+  → bridge/receive.go → bridge/im_gate.go (the §8.2.4-style gates)
   → im/ (Read | Write | Invoke | Subscribe | Timed)
   → endpoint/dispatcher.go (path → endpoint → cluster, ACL + privilege checks)
   → cluster/… (a contract.ClusterServer)
@@ -270,6 +270,22 @@ enforces.
    not by periodically regenerated audit reports. Every change reads
    matter.js / chip first, mirrors behaviour (not just schema), cites the
    source, and extends the relevant guard.
+7. **New code is written in Go from a fact note** that states the behaviour
+   with its source lines. [`docs/reference/provenance.md`](./docs/reference/provenance.md)
+   has the rules and the checks (`script/headercheck`); in one sentence each:
+   - The specification is cited by section number, names, values and the
+     obligation in own words: no sentence of it, neither quoted nor
+     rearranged nor translated.
+   - Comments and pages are in own words; a run of words shared with a source
+     fails `make header-check` unless it is attributed and on record.
+   - A file with a portion of a source names it; one with the structure of a
+     source file declares it (`// Structure: parallel to …`), with a reason.
+   - A sentence that names a source beside a verb of taking over states the
+     port or has its row in `decided.tsv`; a source that is only context
+     stands in a sentence of its own.
+   - Another project is described, never judged.
+   - After a change of text run `make spectext-report` (needs
+     `MATTER_SPEC_TEXT`), or leave it to the maintainer and say so.
 
 ### Where the host's obligation begins
 
@@ -279,6 +295,21 @@ the host's own gold standard.
 [OpenCCU-Loom](https://github.com/SukramJ/openccu-loom), the reference
 consumer, mirrors `aiohomematic` there; the two reference layers do not
 overlap, and CCU wire knowledge never enters this module.
+
+**Knowledge about a single vendor's products belongs in the host.** This
+module gives the generic mechanism (a rule type, a registration, a setting);
+the host writes the concrete rule or definition for the product: a vendor's
+cluster definition, a polling rule for a device that does not report, a value
+one product needs. No package here names a vendor's cluster or product or
+compares with its vendor id. An issue that asks for one is split: the
+mechanism here, proven by an example in an external test package, and the rule
+in the host. What several hosts share about *controllers* stays here, as data
+that warns or names and never changes the protocol: `eligibility`, the
+`surface` profiles, the ecosystem names in `diagreport`, and
+`client.TrustedEcosystemVendors`, which mirrors matter.js and which a host can
+replace. Behaviour observed with one controller is implemented for every peer,
+with the observation as its reason, not behind a vendor id
+(ADR 0026, principle 13).
 
 The consumers are four repositories checked out beside this one:
 `../openccu-loom`, `../go-ha2fabric`, `../go-fabric-ui`,
@@ -340,17 +371,23 @@ builds `main` hourly when it moved and deploys it). Write for someone who embeds
 what it does, how to wire it, what it guarantees — every behavioural claim
 checkable against the code. A link to a file outside `docs/` may be relative
 (`script/mkdocs/repo_links.py` rewrites it to GitHub; the strict build fails
-when the target does not exist). Planning concepts move to `docs/history/`
-once executed (not published); owner test plans, briefs, audits and parity
-registers live under `notes/`. A change that alters behaviour a page
-describes updates the page in the same pull request.
+when the target does not exist). Briefs, plans, reports, reviews and reads
+are kept locally, not in the repository; `notes/` holds the parity registers
+(`notes/parity/`), reference reads that are cited (`notes/reference/`) and
+upstream candidates (`notes/upstream/`). A comment or a page says what holds
+and why, without the numbering of such papers. A change that alters behaviour
+a page describes updates the page in the same pull request.
 
 ## Conventions worth knowing before the linter tells you
 
 - Every new `.go` file opens with the Apache-2.0 header, or
   `TestLicenseHeaderOnEveryGoFile` fails naming it:
   `// SPDX-License-Identifier: Apache-2.0` and
-  `// Copyright (C) 2026 SukramJ.`
+  `// Copyright (C) 2026 The go-fabric Authors.`
+  (`AUTHORS`). The second line goes on to name matter.js, connectedhomeip or
+  matterjs-server when the file says it ports them, names one of their test
+  files as a test, or stands in `script/headercheck/carried.tsv`;
+  `make headers` sets it.
 - **No cgo.** The module builds with `CGO_ENABLED=0`; only the race run
   turns it on.
 - Five direct dependencies and one tool (`golang.org/x/exp/cmd/apidiff`, the

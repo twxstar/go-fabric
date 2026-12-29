@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package groups
 
 import (
 	"bytes"
 	"context"
-	"encoding/hex"
 	"log/slog"
 	"strings"
 	"testing"
@@ -14,14 +13,13 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestReceptionStateIsBoundedPerKey holds decision 133 (N4-bdnotes-2): an
-// operational key holds the reception state of at most
-// maxGroupSendersPerKey source node ids. A sender beyond it that the table
-// does not hold yet is refused — its message dropped, no state created —
-// and nobody is evicted, so every held sender keeps its replay protection
-// whole; the first refusal of a key is logged at warn, once; another key's
-// senders are not counted against this one, and the places come back with
-// the key's teardown.
+// TestReceptionStateIsBoundedPerKey: an operational key holds the
+// reception state of at most maxGroupSendersPerKey source node ids. A
+// sender beyond it that the table does not hold yet is refused — its
+// message dropped, no state created — and nobody is evicted, so every held
+// sender keeps its replay protection whole; the first refusal of a key is
+// logged at warn, once; another key's senders are not counted against this
+// one, and the places come back with the key's teardown.
 func TestReceptionStateIsBoundedPerKey(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -59,13 +57,12 @@ func TestReceptionStateIsBoundedPerKey(t *testing.T) {
 		}
 	}
 	// Another key's table is its own.
-	other := []byte{9, 9, 9}
-	if _, ok := m.receptionWindow(other, beyond); !ok {
+	if w, _ := m.receptionWindow(opKey{9, 9, 9}, beyond); w == nil {
 		t.Fatal("a sender under another key was refused for this key's bound")
 	}
 	// The key's teardown frees its places.
 	m.receptionMu.Lock()
-	delete(m.reception, hex.EncodeToString(op))
+	delete(m.reception, opKey(op))
 	m.receptionMu.Unlock()
 	if msg, err := m.Decode(ctx, sealGroup(t, op, datatype.GroupID(sid), 0x0101, beyond, 4, true, imPayload([]byte("toggle")))); err != nil || msg.Duplicate {
 		t.Fatalf("sender %d after the key's state was dropped: err %v", beyond, err)

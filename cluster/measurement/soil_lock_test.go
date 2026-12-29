@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package measurement
 
@@ -29,8 +29,8 @@ func (s *reentrantSoil) MatterFloatValue(_ context.Context) (float64, bool) {
 	return s.value, s.observed
 }
 
-// TestSoilSourceReadWithoutTheLock pins G1-16 (ADR 0026 P6): the source
-// is host code and is read with the server's lock released.
+// TestSoilSourceReadWithoutTheLock (ADR 0026 principle 6): the source is host
+// code and is read with the server's lock released.
 func TestSoilSourceReadWithoutTheLock(t *testing.T) {
 	t.Parallel()
 	src := &reentrantSoil{soilStub: soilStub{value: 42, observed: true, limits: demoSoilLimits()}}

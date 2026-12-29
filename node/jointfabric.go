@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -13,7 +13,7 @@ import (
 // the node's fabric table and opens its commissioning window: the Joint
 // Fabric administrator (cluster/jointfabric), which connectedhomeip hands
 // the Server's FabricTable and CommissioningWindowManager
-// (joint-fabric-administrator-server.cpp:192-195 at 6170af84). The node
+// (joint-fabric-administrator-server.cpp:209-212 at 043d5633). The node
 // attaches each as its endpoint joins the topology, with the fail-safe
 // participants (failsafe.go).
 type nodeServicesParticipant interface {
@@ -32,7 +32,7 @@ func (n *Node) attachNodeServices(t *endpoint.Topology) {
 				p.AttachNode(n.st, n.br.CommissioningWindow())
 			}
 			// The node's reach of an announcing commissioner, over its
-			// client stack, where the declaration names none (brief 27-B §7).
+			// client stack, where the declaration names none.
 			if p, ok := srv.(commissionerReachParticipant); ok && n.client != nil {
 				p.AttachCommissionerReach(commissionerReach{n: n})
 			}

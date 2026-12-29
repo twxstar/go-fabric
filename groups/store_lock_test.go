@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package groups
 
@@ -31,11 +31,11 @@ func (s *slowGroupStore) UpsertGroupTableEntry(ctx context.Context, e store.Grou
 	return s.memStore.UpsertGroupTableEntry(ctx, e)
 }
 
-// TestGroupsStoreWriteWithoutTheLock pins G1-16 (ADR 0026 P6): a group
-// table write reaches the store with the manager's state lock released —
-// the store itself may read the manager, and the CASE identity lookup
-// (IPKKeys) does not wait for the disk — while the write still lands in
-// the cache once the store holds it.
+// TestGroupsStoreWriteWithoutTheLock (ADR 0026 principle 6): a group table write
+// reaches the store with the manager's state lock released — the store
+// itself may read the manager, and the CASE identity lookup (IPKKeys)
+// does not wait for the disk — while the write still lands in the cache
+// once the store holds it.
 func TestGroupsStoreWriteWithoutTheLock(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package requiredchecks holds the workflows' job list against the list of
 // status checks a pull request needs before it merges, so a guard job
 // cannot be added without a decision about it.
 //
 // A job that is not a required check can be red on a pull request that
-// merges anyway. That happened twice with a job written to be a guard:
-// ble/bluez on 2026-11-01 (review 2026-11, W6-test-01) and
-// wifi/wpasupplicant on 2026-11-12 (review II, R2-P0-test-D01). Each time
-// the job was added to a workflow and nothing asked whether the branch
+// merges anyway. Without this test a job written to be a guard can be
+// added to a workflow and nobody asks whether the branch
 // protection should name it.
 //
 // # The two lists
@@ -22,11 +20,9 @@
 //	gh api repos/thingfabric/go-fabric/branches/main/protection \
 //	    --jq '.required_status_checks.contexts[]' > script/requiredchecks/required.txt
 //
-// Last refreshed 2026-11-13: 20 contexts (wifi/wpasupplicant added that
-// day, owner decision 12 of review II), strict, and no ruleset
-// (`gh api repos/thingfabric/go-fabric/rulesets` answers []). Refresh it in the
-// commit that follows a change of the protection; a context is never added
-// to the file by hand ahead of the protection.
+// Refresh it in the commit that follows a change of the
+// protection; a context is never added to the file by hand ahead of the
+// protection.
 //
 // [notRequired] and [offPullRequest] in this file are the other list: every
 // job of a workflow a pull request starts that is deliberately not a
@@ -50,15 +46,14 @@
 //   - a workflow listed as started by no pull request has gained a
 //     pull-request event.
 //
-// A job is known by its `name:`, which is what the branch protection's
-// contexts were read to equal on 2026-11-13 (all 19 are `name:` values of
-// jobs in ci.yml, codeql.yml and chiptool.yml); a job without one is keyed
-// by its id.
+// A job is known by its `name:`, which is what the contexts of
+// required.txt are (jobs of ci.yml, codeql.yml and chiptool.yml); a job
+// without one is keyed by its id.
 //
 // # Changing the lists
 //
 // Changing the branch protection is the owner's. A row's reason is quoted
-// from where it is recorded — a workflow comment, the CHANGELOG, a review —
+// from where it is recorded — a workflow comment, the CHANGELOG —
 // and a job whose reason is recorded nowhere says exactly that
 // ([unrecorded]) rather than carrying one written for the table.
 package requiredchecks
@@ -121,10 +116,10 @@ var notRequired = []decision{
 			"the gate job reports for it under one required name.",
 	},
 	{
-		"chiptool.yml", "Go-TH certification cases (${{ matrix.group }})", advisory,
+		"chiptool.yml", "Go-TH certification cases (${{ matrix.group }})${{ github.event.inputs.update_fixtures == 'true' && ' (fixture update)' || '' }}", advisory,
 		"a matrix job cannot serve as a required check: \"A matrix job cannot be a required check (its check names are " +
 			"the expanded ones); the gate below holds it\" (the comment over the gocert job in chiptool.yml). The required gate " +
-			"job needs it and fails unless it passed or, with the family groups, was not due (review II, phase 5a).",
+			"job needs it and fails unless it passed or, with the family groups, was not due.",
 	},
 	{
 		"chiptool.yml", "nested modules against the versions they require", advisory,
@@ -139,13 +134,13 @@ var notRequired = []decision{
 	{
 		"ci.yml", "test (windows)", pending,
 		"new with #732: it enters the branch protection after its first green run, as test (linux/386) did " +
-			"(decision 106; the comment over the job in ci.yml).",
+			"(the comment over the job in ci.yml).",
 	},
 	{
 		"pages.yml", "build", sharesName,
 		"no entry of its own in the branch protection: the job (mkdocs build --strict, path-filtered to the " +
 			"documentation) shares the name `build` with ci.yml's job. What GitHub does with two check " +
-			"runs of one required name is unverified (review II, phase 0, W6 §4.1).",
+			"runs of one required name is unverified.",
 	},
 	{
 		"dependabot-auto-merge.yml", "auto-merge", unrecorded,

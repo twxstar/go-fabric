@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -16,18 +16,16 @@ import (
 // TestParityMatterJS_IMOnUnsecuredSessionIsDropped pins that no
 // Interaction Model request is served on the unsecured session 0: Read,
 // Write, Invoke, Subscribe and Timed each surface ErrUnsecuredIM and
-// nothing goes back to the sender. matter.js
-// packages/node/src/node/server/InteractionServer.ts:161 declares
-// `requiresSecureSession = true`, and
-// packages/protocol/src/protocol/ExchangeManager.ts:391-412 logs
-// "Ignore … not matching the security requirements" and opens no
-// exchange for the message.
+// nothing goes back to the sender. matter.js's handler declares
+// `requiresSecureSession = true` (InteractionServer.ts:161 at 2fc8945be),
+// and a message on the unsecured session never reaches it
+// (handlerSecurityMismatch, ExchangeManager.ts:442-461).
 func TestParityMatterJS_IMOnUnsecuredSessionIsDropped(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b, nw := newStartedBridgeNet(t)
 		peerConn := memPeer(t, nw)
-		peerAddr := peerConn.UDPAddr()
+		peerAddr := udpRoute{peerConn.UDPAddr()}
 		cases := []struct {
 			name    string
 			opcode  uint8

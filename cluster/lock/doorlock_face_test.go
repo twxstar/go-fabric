@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package lock_test
 
@@ -52,7 +52,7 @@ func TestFaceLockMatchesTheDefinition(t *testing.T) {
 // CredentialTypeEnum has conformance FACE, so a lock without the feature
 // refuses it as a field its validation rejects, with INVALID_COMMAND
 // (matter.js remaps the validation error, throwInvalidCommand at
-// DoorLockServer.ts:1494-1511), and a lock with it takes it.
+// DoorLockServer.ts:1494-1516), and a lock with it takes it.
 func TestFaceCredentialTypeFollowsTheFeature(t *testing.T) {
 	t.Parallel()
 	ctx := withPairFabric()

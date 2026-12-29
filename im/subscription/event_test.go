@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package subscription_test
 
@@ -16,9 +16,8 @@ import (
 
 // ---- helpers ----
 
-// mkEventPath builds a ConcreteEventPath.  Pass 0 for HasEndpoint=false,
-// HasCluster=false or HasEvent=false by omitting the dimension from the
-// Has* flags — use the named args pattern below for clarity.
+// mkEventPath builds a ConcreteEventPath with endpoint, cluster and event
+// all present.
 func mkEventPath(endpoint datatype.EndpointNumber, cluster datatype.ClusterID, event datatype.EventID) im.ConcreteEventPath {
 	return im.ConcreteEventPath{
 		Endpoint:    endpoint,
@@ -47,7 +46,7 @@ func newEventManager(cfg subscription.Config) (m *subscription.Manager, fire fun
 	log := im.NewEventLog()
 	m.SetEventSource(log)
 	return m, func(ev subscription.EventFiring) {
-		ev.Number = log.AppendRecord(im.EventRecord{
+		ev.Number = appended(log, im.EventRecord{
 			Priority: ev.Priority,
 			Endpoint: ev.Path.Endpoint,
 			Cluster:  ev.Path.Cluster,
@@ -58,13 +57,13 @@ func newEventManager(cfg subscription.Config) (m *subscription.Manager, fire fun
 	}
 }
 
-// eventReporterCall captures one EventReporter invocation.
+// eventReporterCall captures one [subscription.EventsHook] call.
 type eventReporterCall struct {
 	sub    *subscription.Subscription
 	events []im.EventReport
 }
 
-// chanEventReporter returns an EventReporter that sends to ch.
+// chanEventReporter returns an EventsHook that sends to ch.
 func chanEventReporter(ch chan eventReporterCall) subscription.EventsHook {
 	return func(_ context.Context, sub *subscription.Subscription, events []im.EventReport) {
 		ch <- eventReporterCall{sub: sub, events: events}
@@ -78,7 +77,7 @@ type flushReporterCall struct {
 	paths  []im.ConcreteAttributePath
 }
 
-// chanFlushReporter returns a FlushReporter that sends to ch.
+// chanFlushReporter returns a FlushHook that sends to ch.
 func chanFlushReporter(ch chan flushReporterCall) subscription.FlushHook {
 	return func(_ context.Context, sub *subscription.Subscription, events []im.EventReport, paths []im.ConcreteAttributePath) {
 		ch <- flushReporterCall{sub: sub, events: events, paths: paths}
@@ -87,7 +86,7 @@ func chanFlushReporter(ch chan flushReporterCall) subscription.FlushHook {
 
 // urgentEventPath is mkEventPath with the subscriber's isUrgent flag: an
 // event the path covers asks for a report (matter.js
-// ServerSubscription.ts:404-412 at db91886c).
+// ServerSubscription.ts:404-412 at 2fc8945be).
 func urgentEventPath(endpoint datatype.EndpointNumber, cluster datatype.ClusterID, event datatype.EventID) im.ConcreteEventPath {
 	p := mkEventPath(endpoint, cluster, event)
 	p.IsUrgent = true
@@ -147,26 +146,41 @@ func TestOnEventFired_MatchingPath_ReporterReceivesOne(t *testing.T) {
 
 // ---- Test: non-matching event path → reporter receives 0 ----
 
-func TestOnEventFired_NonMatchingPath_ReporterSilent(t *testing.T) {
-	t.Parallel()
+// owingEventManager is a manager with one subscription past its floor that
+// owes an event no urgent path asked for: a report goes out on the tick only
+// if a later firing asks for one. The urgent path covers event 1 of cluster
+// 0x003B on every endpoint.
+func owingEventManager(t *testing.T) (m *subscription.Manager, fire func(subscription.EventFiring), reported func() int) {
+	t.Helper()
 	ch := make(chan eventReporterCall, 4)
-	m, fire := newEventManager(subscription.Config{})
+	m, fire = newEventManager(subscription.Config{})
 	subscription.HooksOf(m).SetEvents(chanEventReporter(ch))
-
-	// Subscribe for (endpoint=1, cluster=0x003B, event=0x01).
-	_, err := m.Subscribe(defaultEventArgs())
-	if err != nil {
+	args := defaultEventArgs()
+	urgent := urgentEventPath(0, 0x003B, 0x01)
+	urgent.HasEndpoint = false
+	args.EventPaths = []im.ConcreteEventPath{urgent, mkEventPath(1, 0x003B, 0x02)}
+	if _, err := m.Subscribe(args); err != nil {
 		t.Fatalf("Subscribe: %v", err)
 	}
+	fire(mkEventFiring(1, 0x003B, 0x02, im.EventPriorityInfo))
+	return m, fire, func() int {
+		subscriptionseam.Of(m).Tick(context.Background(), time.Now().Add(2*time.Second)) // past MinIntervalFloor
+		return len(ch)
+	}
+}
+
+func TestOnEventFired_NonMatchingPath_ReporterSilent(t *testing.T) {
+	t.Parallel()
+	_, fire, reported := owingEventManager(t)
 
 	// Fire a different cluster — no match.
 	fire(mkEventFiring(1, 0x0006, 0x01, im.EventPriorityCritical))
-
-	ctx := context.Background()
-	subscriptionseam.Of(m).Tick(ctx, time.Now())
-
-	if len(ch) != 0 {
-		t.Fatalf("EventReporter called %d time(s), want 0 for non-matching path", len(ch))
+	if n := reported(); n != 0 {
+		t.Fatalf("EventReporter called %d time(s), want 0 for non-matching path", n)
+	}
+	fire(mkEventFiring(1, 0x003B, 0x01, im.EventPriorityInfo))
+	if n := reported(); n != 1 {
+		t.Fatalf("EventReporter called %d time(s) after a matching event, want 1", n)
 	}
 }
 
@@ -234,9 +248,8 @@ func TestOnEventFired_TwoSubscriptions_BothReceive(t *testing.T) {
 
 // A Critical event is reported no sooner than any other: matter.js reads
 // urgency from the subscriber's path (ServerSubscription.ts:404-412 at
-// db91886c), never from the event's priority, and the report an urgent
-// event asks for waits for the floor (:468-477). Until review II
-// (W2-conc-05) a Critical event went out past the floor here.
+// 2fc8945be), never from the event's priority, and the report an urgent
+// event asks for waits for the floor (:468-477).
 func TestOnEventFired_CriticalPriority_HonoursMinIntervalFloor(t *testing.T) {
 	t.Parallel()
 	ch := make(chan eventReporterCall, 4)
@@ -324,39 +337,30 @@ func TestOnEventFired_InfoPriority_WaitsForMinIntervalFloor(t *testing.T) {
 
 func TestOnEventFired_NonConcretePath_IsNoOp(t *testing.T) {
 	t.Parallel()
-	ch := make(chan eventReporterCall, 4)
-	m, _ := newEventManager(subscription.Config{})
-	subscription.HooksOf(m).SetEvents(chanEventReporter(ch))
+	m, _, reported := owingEventManager(t)
 
-	_, err := m.Subscribe(defaultEventArgs())
-	if err != nil {
-		t.Fatalf("Subscribe: %v", err)
-	}
-
-	// Path without HasEndpoint=true — must be rejected by OnEventFired.
-	nonConcrete := subscription.EventFiring{
+	// Path without HasEndpoint=true — must be rejected by OnEventFired,
+	// though the subscribed path covers every endpoint.
+	m.OnEventFired(subscription.EventFiring{
 		Path: im.ConcreteEventPath{
 			// HasEndpoint deliberately false
 			Cluster: 0x003B, HasCluster: true,
 			Event: 0x01, HasEvent: true,
 		},
+		Number:   2,
 		Priority: im.EventPriorityCritical,
-	}
-	m.OnEventFired(nonConcrete)
-
-	ctx := context.Background()
-	subscriptionseam.Of(m).Tick(ctx, time.Now())
-
-	if len(ch) != 0 {
-		t.Fatalf("EventReporter called %d time(s) for non-concrete path, want 0", len(ch))
+	})
+	if n := reported(); n != 0 {
+		t.Fatalf("EventReporter called %d time(s) for non-concrete path, want 0", n)
 	}
 }
 
 // FlushFabric reports what the fabric's subscriptions owe at once — an
-// Info event behind its min interval included — and leaves the invoking
-// session's and the other fabrics' subscriptions alone: matter.js
-// Fabric.leave's closeSubscriptions(true) on every session of the fabric
-// (packages/protocol/src/fabric/Fabric.ts:456-466 at db91886c).
+// Info event behind its min interval included — and leaves the session the
+// caller excepts and the other fabrics' subscriptions alone. matter.js
+// Fabric.leave calls closeSubscriptions(true) on every session of the fabric
+// (packages/protocol/src/fabric/Fabric.ts:456-466 at 2fc8945be); the excepted
+// session is this module's own parameter.
 func TestFlushFabricReportsNowExceptTheInvokingSession(t *testing.T) {
 	t.Parallel()
 	ch := make(chan eventReporterCall, 8)
@@ -472,7 +476,7 @@ func TestFlushFabricWaitsForTheReportInFlight(t *testing.T) {
 // subscription's events and dirty attributes to one flush reporter call —
 // one report, as matter.js's #flush triggers one #sendUpdate carrying the
 // attribute filter and the events together (ServerSubscription.ts:773-783,
-// :538-561 at db91886c) — and the ongoing reporters see nothing.
+// :538-561 at 2fc8945be) — and the ongoing reporters see nothing.
 func TestFlushFabricOneReportPerSubscription(t *testing.T) {
 	t.Parallel()
 	events := make(chan eventReporterCall, 8)

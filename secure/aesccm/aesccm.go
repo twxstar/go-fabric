@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package aesccm
 
@@ -15,7 +15,7 @@ import (
 const (
 	// KeySize is the AES key length (128-bit Matter mandated).
 	KeySize = 16
-	// NonceSize is the Matter-mandated nonce length (Core Spec §4.4.3).
+	// NonceSize is the Matter-mandated nonce length (Core Spec §4.8.1.1).
 	NonceSize = 13
 	// TagSize is the full 16-byte authentication tag length.
 	TagSize = 16
@@ -38,7 +38,7 @@ var (
 	// ErrNonceSize is returned for nonces of an unexpected length.
 	ErrNonceSize = errors.New("aesccm: nonce must be 13 bytes")
 	// ErrAuthFailed is returned by [CCM.Open] when the recomputed tag
-	// does not match the sealed tag — the caller MUST treat this as a
+	// does not match the sealed tag — the caller must treat this as a
 	// possible tampering event and discard the message.
 	ErrAuthFailed = errors.New("aesccm: authentication failed")
 	// ErrSealedTooShort is returned by [CCM.Open] when the sealed
@@ -156,7 +156,7 @@ func (c *CCM) cbcMAC(nonce, plaintext, aad []byte) []byte {
 		// AAD prefix: 2-byte big-endian length. RFC 3610 §2.2 switches
 		// to a 6-byte extended encoding at 0xFF00 and up, which this
 		// package does not implement: Seal and Open refuse an AAD
-		// above [maxAADLen] before reaching here (R2-P6-bound-0112).
+		// above [maxAADLen] before reaching here.
 		aadBlock := make([]byte, 0, len(aad)+2)
 		aadBlock = binary.BigEndian.AppendUint16(aadBlock, uint16(len(aad))) //nolint:gosec // G115: Seal and Open refuse len(aad) > maxAADLen (< 0xFF00) before calling cbcMAC.
 		aadBlock = append(aadBlock, aad...)

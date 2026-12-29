@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Copyright 2014-2017 Nest Labs, Inc, Apache-2.0.
 
 package ble_test
 
@@ -108,6 +108,7 @@ func TestDialRunsExchangesWithoutMRP(t *testing.T) {
 // silent is a connection whose peripheral never answers the handshake.
 type silent struct {
 	gone chan struct{}
+	once sync.Once
 }
 
 func (s *silent) ATTMTU() int                                     { return 0 }
@@ -115,15 +116,28 @@ func (s *silent) WriteC1(context.Context, []byte) error           { return nil }
 func (s *silent) SubscribeC2(context.Context, func([]byte)) error { return nil }
 func (s *silent) UnsubscribeC2(context.Context) error             { return nil }
 func (s *silent) ReadC3(context.Context) ([]byte, error)          { return nil, errors.New("none") }
-func (s *silent) Disconnect() error                               { return nil }
 func (s *silent) Disconnected() <-chan struct{}                   { return s.gone }
+func (s *silent) Disconnect() error {
+	s.once.Do(func() { close(s.gone) })
+	return nil
+}
 
-type silentCentral struct{ conn *silent }
+// silentCentral connects to a silent peripheral, a new link each time; dropped
+// says that every link is down as it opens.
+type silentCentral struct {
+	conn     *silent
+	connects int
+	dropped  bool
+}
 
 func (c *silentCentral) SetDiscoveryCallback(func(ble.Peripheral, []byte)) {}
 func (c *silentCentral) StartScanning(context.Context) error               { return nil }
 func (c *silentCentral) StopScanning(context.Context) error                { return nil }
 func (c *silentCentral) Connect(context.Context, ble.Peripheral) (ble.Connection, error) {
+	c.connects++
+	if c.connects > 1 && !c.dropped {
+		c.conn = &silent{gone: make(chan struct{})}
+	}
 	return c.conn, nil
 }
 
@@ -136,19 +150,21 @@ func TestDialHandshakeTimeoutAndDisconnect(t *testing.T) {
 			_, err := ble.Dial(context.Background(), c, ble.Peripheral{Address: "x"}, ble.DialOptions{Clock: clock})
 			errc <- err
 		}()
-		// The handshake arms its response timeout; nothing answers, so it
-		// expires once the clock passes btp.ConnRspTimeout.
-		synctest.Wait() // the handshake has armed what it waits on
-		if !slices.Contains(clock.Armed(), btp.ConnRspTimeout) {
-			t.Fatalf("no %v handshake timeout armed (armed %v)", btp.ConnRspTimeout, clock.Armed())
+		// The handshake of each attempt arms its response timeout; nothing
+		// answers, so it expires once the clock passes btp.ConnRspTimeout.
+		for range 3 {
+			synctest.Wait() // the handshake has armed what it waits on
+			if !slices.Contains(clock.Armed(), btp.ConnRspTimeout) {
+				t.Fatalf("no %v handshake timeout armed (armed %v)", btp.ConnRspTimeout, clock.Armed())
+			}
+			clock.Advance(btp.ConnRspTimeout)
 		}
-		clock.Advance(btp.ConnRspTimeout)
 		if err := <-errc; !errors.Is(err, ble.ErrHandshakeTimeout) {
 			t.Fatalf("Dial = %v", err)
 		}
 		// A connection that drops during the handshake.
-		c2 := &silentCentral{conn: &silent{gone: make(chan struct{})}}
-		close(c2.conn.gone)
+		c2 := &silentCentral{conn: &silent{gone: make(chan struct{})}, dropped: true}
+		_ = c2.conn.Disconnect()
 		if _, err := ble.Dial(context.Background(), c2, ble.Peripheral{Address: "y"}, ble.DialOptions{}); !errors.Is(err, btp.ErrDisconnected) {
 			t.Fatalf("Dial on a dropped connection = %v", err)
 		}
@@ -167,7 +183,7 @@ func TestChannelClosesWhenPeripheralDrops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The peripheral's side ends the session: the central sees C2 go.
+	// The central's own BTP session ends, and the channel with it.
 	_ = ch.Conn().Session().Close()
 	select {
 	case <-ch.Closed():
@@ -178,7 +194,7 @@ func TestChannelClosesWhenPeripheralDrops(t *testing.T) {
 
 // TestRenegotiationBoundsItsGATTCalls covers the bounds matter.js puts on
 // the renegotiation's GATT calls (packages/nodejs-ble/src/NobleBleChannel.ts:581,
-// :604-608 at db91886c): a peripheral that vanished without a disconnect
+// :604-608 at 2fc8945be): a peripheral that vanished without a disconnect
 // event leaves the unsubscribe or the handshake write pending, and the
 // renegotiation fails within the bound, closing the channel.
 func TestRenegotiationBoundsItsGATTCalls(t *testing.T) {
@@ -306,7 +322,7 @@ func TestCloseWaitsForTheRenegotiation(t *testing.T) {
 
 // TestCloseDetachesTheC2Handler: data on C2 after Close reaches no
 // session — matter.js's close detaches the handler
-// (packages/nodejs-ble/src/NobleBleChannel.ts:1012 at db91886c).
+// (packages/nodejs-ble/src/NobleBleChannel.ts:1012 at 2fc8945be).
 func TestCloseDetachesTheC2Handler(t *testing.T) {
 	conn := &answering{silent: silent{gone: make(chan struct{})}}
 	rec := &recorder{}
@@ -330,9 +346,9 @@ func TestCloseDetachesTheC2Handler(t *testing.T) {
 // ends the channel at once, while the C2 unsubscribe still waits on the
 // dead link — matter.js's disconnect callback starts the unsubscribe and
 // the disconnect without awaiting them
-// (packages/nodejs-ble/src/NobleBleChannel.ts:790-807 at db91886c), so
+// (packages/nodejs-ble/src/NobleBleChannel.ts:790-807 at 2fc8945be), so
 // the channel reports its loss and a send in that window reads as
-// channel loss, not as a bare BTP flow error (review II, R2-P1-sec-05).
+// channel loss, not as a bare BTP flow error.
 func TestSessionCloseEndsTheChannelBeforeTheGATTRelease(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		clock := clocktest.New(time.Unix(0, 0))
@@ -392,9 +408,9 @@ func sized(t *testing.T, total int) *bletest.Peripheral {
 // TestInboundMessageAboveTheDatagramBoundEndsTheChannel: a reassembled
 // BTP message above the module's datagram bound is not delivered — the
 // BTP session closes and the channel ends, as connectedhomeip refuses a
-// message larger than its reassembly buffer
-// (src/ble/BtpEngine.cpp:312-314, :328-330 at 043d5633); one at the bound
-// is delivered (TM R5 5a.5).
+// message larger than its reassembly buffer with
+// CHIP_ERROR_INBOUND_MESSAGE_TOO_BIG (src/ble/BtpEngine.cpp:312-314,
+// BtpEngine.cpp:329-331 at 043d5633); one at the bound is delivered.
 func TestInboundMessageAboveTheDatagramBoundEndsTheChannel(t *testing.T) {
 	for _, tc := range []struct {
 		total     int
@@ -444,7 +460,7 @@ func TestInboundMessageAboveTheDatagramBoundEndsTheChannel(t *testing.T) {
 	}
 }
 
-// TestCloseWithAnExpiredContextReleases (#739, ADR 0026 P5): a Close
+// TestCloseWithAnExpiredContextReleases (#739, ADR 0026 principle 5): a Close
 // whose ctx is already done releases the channel all the same — its life
 // ended, the manager, the BTP session and the GATT connection closed, as
 // the peripheral's C2 unsubscribe and the central's disconnect show —
@@ -514,7 +530,7 @@ func (r *disconnectRecorder) Disconnect() error {
 	return r.Connection.Disconnect()
 }
 
-// TestCloseReleasesBeforeItWaitsForAHandler (#739, ADR 0026 P5): Close
+// TestCloseReleasesBeforeItWaitsForAHandler (#739, ADR 0026 principle 5): Close
 // with a live ctx releases the channel — the BTP session closed, which
 // unsubscribes C2, the GATT connection dropped, Closed fired — before it
 // waits for a handler of the exchange manager that blocks in host code;

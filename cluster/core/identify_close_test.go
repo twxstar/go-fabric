@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -91,7 +91,7 @@ func armedIdentify(t *testing.T, h contract.IdentifyHandler, seconds uint16) (*c
 // stop the countdown itself reports. A Close that waited there would wait
 // for as long as the handler takes, and for ever when the handler needs a
 // lock the closing goroutine holds (an endpoint removed under the host's
-// device-model lock; review II, R2-P0-rv-B04).
+// device-model lock).
 func TestIdentify_CloseDoesNotWaitForTheHostsHandler(t *testing.T) {
 	t.Parallel()
 
@@ -138,7 +138,7 @@ func TestIdentify_CloseDoesNotWaitForTheHostsHandler(t *testing.T) {
 		}
 		// The tick that waited gave up with the Close: nothing counted
 		// the new time down. The countdown Close ended is reported once
-		// as a stop, after the request's handler (F-db021da0-9).
+		// as a stop, after the request's handler.
 		if v, _ := id.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x0000); v != uint16(10) {
 			t.Errorf("IdentifyTime %v after the request, want 10", v)
 		}
@@ -190,8 +190,7 @@ func TestIdentify_CloseDoesNotWaitForTheHostsHandler(t *testing.T) {
 // reports and a request that follows reach the host one after the other —
 // the request's MatterIdentify does not start before the stop returned, so
 // the host's last instruction is the request's, never a late "stop"
-// (review II, R2-P0-conc-B07; kept when the stop moved off the countdown's
-// goroutine, R2-P0-rv-B04).
+// (kept when the stop moved off the countdown's goroutine).
 func TestIdentify_ARequestWaitsForTheCountdownsStop(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -255,12 +254,12 @@ func (r *identifyRecorder) handled() []uint16 {
 	return slices.Clone(r.calls)
 }
 
-// TestIdentify_CloseReportsARunningCountdownsStop (F-db021da0-9): an
-// endpoint removed while it identifies tells the host to stop — its
-// handler hears 0 once — and leaves IdentifyTime and the version alone;
-// a Close with no countdown running, and a second Close, tell nothing.
-// Mirrors matter.js IdentifyServer.ts:117-120 → #stopIdentifying
-// (:101-107, only while the timer runs) at db91886c.
+// TestIdentify_CloseReportsARunningCountdownsStop: an endpoint removed
+// while it identifies tells the host to stop — its handler hears 0 once
+// — and leaves IdentifyTime and the version alone; a Close with no
+// countdown running, and a second Close, tell nothing. Mirrors
+// matter.js IdentifyServer.ts:134-138 → #emitStop (:118-123, only for a
+// start without a stop yet) at 2fc8945be.
 func TestIdentify_CloseReportsARunningCountdownsStop(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -306,7 +305,7 @@ func TestIdentify_CloseReportsARunningCountdownsStop(t *testing.T) {
 // TestParityMatterJS_IdentifyServerCloseBeforeTheStartCommits ports
 // matter.js packages/node/test/behaviors/identify/IdentifyServerTest.ts
 // "stops identifying at close when the start has not finished its commit"
-// at effbe2151: a Close while the Identify command's host call is in
+// at 2fc8945be: a Close while the Identify command's host call is in
 // flight — the start told, its countdown not yet running — reports the
 // stop once the call returned, as matter.js's [Symbol.asyncDispose]
 // emits stopIdentifying for a start it emitted

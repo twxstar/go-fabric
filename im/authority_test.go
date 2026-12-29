@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Copyright 2022-2023 Project CHIP Authors, Apache-2.0.
 
 package im
 
@@ -55,12 +55,12 @@ func probeInvoke(ctx context.Context, d Dispatcher) contract.Status {
 	return resp.Responses[0].Status.Status
 }
 
-// TestFabricScopedInvokeNeedsAFabric pins matter.js
-// CommandInvokeResponse.ts:287: a fabric-scoped command (GroupKeyManagement
-// KeySetRead, "F A") on a session without an accessing fabric answers
-// UnsupportedAccess and never reaches the server; the same command with a
-// fabric, and a non-fabric-scoped command without one, are dispatched.
-// Found by the CHIP Python harness (TC-IDM-1.2 step 5).
+// TestFabricScopedInvokeNeedsAFabric pins matter.js's check of
+// limits.fabricScoped (CommandInvokeResponse.ts:293-296 at 2fc8945be): a
+// fabric-scoped command (GroupKeyManagement KeySetRead, "F A") on a session
+// without an accessing fabric answers UnsupportedAccess and never reaches
+// the server; the same command with a fabric, and a non-fabric-scoped
+// command without one, are dispatched.
 func TestFabricScopedInvokeNeedsAFabric(t *testing.T) {
 	t.Parallel()
 	invoke := func(ctx context.Context, cluster datatype.ClusterID, command datatype.CommandID) contract.Status {
@@ -118,7 +118,7 @@ func TestAuthorityAtParityMatterJS(t *testing.T) {
 	// Fabric 0 without PASE is no grant: the implicit Administer is keyed
 	// on the auth mode alone (matter.js
 	// packages/protocol/src/interaction/FabricAccessControl.ts:189-191 at
-	// db91886c), as on the read, subscribe and dispatcher gates.
+	// 2fc8945be), as on the read, subscribe and dispatcher gates.
 	noFabric := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE})
 	if got := probeInvoke(noFabric, &authorityProbe{}); got != contract.StatusUnsupportedAccess {
 		t.Errorf("fabric 0 without PASE and without an ACL source: %v, want a denial", got)
@@ -169,10 +169,10 @@ func TestGroupInvokeReport(t *testing.T) {
 	}
 	// Fields that do not decode: the command fails on each endpoint access
 	// control lets it reach (2, not the denied 3) with the decode status,
-	// and runs nowhere. matter.js CommandInvokeResponse authorises before
-	// it decodes the fields (3e4c88b8, #4526); this expectation used to
-	// be "nothing dispatched", which reported the decode failure as an
-	// access denial.
+	// and runs nowhere. matter.js authorises each target before
+	// #invokeCommand decodes the fields
+	// (packages/protocol/src/action/server/CommandInvokeResponse.ts:384-401,
+	// :490-493 at 2fc8945be).
 	bad := toggle
 	bad.DecodeStatus = contract.StatusConstraintError
 	invokedBefore := len(d.invoked)

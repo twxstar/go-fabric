@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2026 Project CHIP Authors, Apache-2.0.
 
 package levelcontrol_test
 
@@ -135,8 +135,8 @@ func observedHost() *fakeHost {
 	}
 }
 
-// buildPayload encodes a context-tagged command struct, which is the raw
-// shape a host holding the wire payload hands to the server.
+// buildPayload encodes a context-tagged command struct, the wire payload a
+// test decodes to the command's generated request.
 func buildPayload(t *testing.T, fields func(e *tlv.Encoder)) []byte {
 	t.Helper()
 	e := tlv.NewEncoder()
@@ -189,8 +189,8 @@ func wantStatus(t *testing.T, err error, want contract.Status) {
 	}
 }
 
-// TestAttributesReadBackWhatThePortReports pins the three
-// conformance-M attributes plus the two universal globals.
+// TestAttributesReadBackWhatThePortReports pins CurrentLevel, Options and
+// OnLevel, and the globals FeatureMap and ClusterRevision.
 func TestAttributesReadBackWhatThePortReports(t *testing.T) {
 	t.Parallel()
 
@@ -270,8 +270,8 @@ func TestUnservedAttributesAreNotResolved(t *testing.T) {
 
 // TestMinAndMaxLevelAreServed pins MinLevel and MaxLevel, conformance
 // "Rev >= v7, O" — mandatory at revision 7, which matter.js serves on every
-// LevelControl (LevelControlServer.ts:114-120): 0 without LT, and 254.
-// Found missing by the CHIP conformance checker (TC-IDM-10.2).
+// LevelControl (initialize, LevelControlServer.ts:114-121): 0 without LT,
+// and 254.
 func TestMinAndMaxLevelAreServed(t *testing.T) {
 	t.Parallel()
 	srv := mustServer(levelcontrol.New(levelcontrol.PortConfig{Source: observedHost()}))
@@ -393,7 +393,7 @@ func TestRawPayloadGoesThroughTheWireDecoders(t *testing.T) {
 			build: func(e *tlv.Encoder) {
 				e.PutUint(tlv.ContextTag(0), 77)
 				e.PutUint(tlv.ContextTag(1), 10)
-				e.PutUint(tlv.ContextTag(2), 0) // OptionsMask, mandatory (R2-P6-wire-1209)
+				e.PutUint(tlv.ContextTag(2), 0) // OptionsMask, mandatory
 				e.PutUint(tlv.ContextTag(3), 0) // OptionsOverride
 			},
 			verify: func(t *testing.T, got any) {
@@ -413,7 +413,7 @@ func TestRawPayloadGoesThroughTheWireDecoders(t *testing.T) {
 			build: func(e *tlv.Encoder) {
 				e.PutUint(tlv.ContextTag(0), uint64(lvldef.MoveModeDown))
 				e.PutNull(tlv.ContextTag(1))
-				e.PutUint(tlv.ContextTag(2), 0) // OptionsMask, mandatory (R2-P6-wire-1209)
+				e.PutUint(tlv.ContextTag(2), 0) // OptionsMask, mandatory
 				e.PutUint(tlv.ContextTag(3), 0) // OptionsOverride
 			},
 			verify: func(t *testing.T, got any) {
@@ -434,7 +434,7 @@ func TestRawPayloadGoesThroughTheWireDecoders(t *testing.T) {
 				e.PutUint(tlv.ContextTag(0), uint64(lvldef.StepModeUp))
 				e.PutUint(tlv.ContextTag(1), 3)
 				e.PutUint(tlv.ContextTag(2), 25)
-				e.PutUint(tlv.ContextTag(3), 0) // OptionsMask, mandatory (R2-P6-wire-1209)
+				e.PutUint(tlv.ContextTag(3), 0) // OptionsMask, mandatory
 				e.PutUint(tlv.ContextTag(4), 0) // OptionsOverride
 			},
 			verify: func(t *testing.T, got any) {
@@ -1008,7 +1008,7 @@ func TestSurfaceLists(t *testing.T) {
 
 // TestReportsOnlyAChange holds the server to matter.js
 // packages/node/src/behavior/state/managed/Datasource.ts:1692-1696 at
-// db91886c (#noteIfChanged notes no change for an equal value) and the
+// 2fc8945be (#noteIfChanged notes no change for an equal value) and the
 // endpoint's DataVersion to :1672-1673 (a commit advances the version only
 // `if (changes)`): a command that changes no attribute leaves CurrentLevel
 // and reports nothing, one that changes it moves it and reports it once;

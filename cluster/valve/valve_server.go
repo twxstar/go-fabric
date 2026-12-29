@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package valve contains the Matter ValveConfigurationAndControl cluster
 // server (0x0081): a valve that opens and closes, with the Level (LVL)
@@ -17,7 +17,7 @@
 // [valvedef.DefaultOpenLevelSource] for the optional DefaultOpenLevel): the server
 // resolves an Open's level and checks it against LevelStep, as
 // connectedhomeip's cluster does. matter.js's server is the empty
-// subclass (ValveConfigurationAndControlServer.ts:14 at effbe2151), so
+// subclass (ValveConfigurationAndControlServer.ts:14 at 2fc8945be), so
 // both features are an "Ahead of matter.js" row
 // (notes/parity/by_design.md BD-chip-Valve-RulesInServer; [Ahead]).
 //
@@ -44,6 +44,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/internal/hostcall"
+	"thingfabric.dev/go-fabric/internal/moved"
 )
 
 // maxLevel is the full level, 100 %: the level of an Open without
@@ -55,8 +56,7 @@ const maxLevel uint8 = 100
 // its StateSource: a feature or optional attribute whose interface the
 // source lacks, or a selection the definition refuses — an event id it
 // does not define among them. A TS valve without the node's time is the
-// node's to refuse ([Server.RequiresMatterTime]), not New's
-// (R2-P6-doc-1589).
+// node's to refuse ([Server.RequiresMatterTime]), not New's.
 var ErrSelection = errors.New("valve: selection not served")
 
 // Config carries the construction parameters for [Server].
@@ -95,8 +95,8 @@ type Server struct {
 	inst     *specserver.Elements // the definition with the selection and Config.Events
 	// held routes MatterInvoke through [specserver.InvokeHeld] — the request
 	// admitted and the response checked with the server's attributes, a
-	// host handler ([Server.Handle]) ahead of the server's own logic
-	// (decision 154); events and veto are the server's.
+	// host handler ([Server.Handle]) ahead of the server's own logic; events
+	// and veto are the server's.
 	held   specserver.SelfHeld
 	events specserver.Events
 	veto   specserver.WriteVeto
@@ -121,7 +121,7 @@ type Server struct {
 
 	// lastCurrentState and lastTargetState hold the last defined
 	// ValveStateEnum value the host reported, plus one (zero: none yet),
-	// served in place of an undefined one (R2-C2-wire-1553).
+	// served in place of an undefined one.
 	lastCurrentState, lastTargetState atomic.Uint32
 	// log is Config.Logger; nil logs to slog.Default() ([Server.logger]).
 	log *slog.Logger
@@ -137,9 +137,9 @@ var (
 // server cannot serve is refused with [ErrSelection], naming the missing
 // interface: LVL without a [valvedef.LevelSource], DefaultOpenLevel without a
 // [valvedef.DefaultOpenLevelSource], a LevelStep outside 1 to 50, or a selection
-// the definition refuses — an event id outside it too, as pump refuses one
-// (R2-P6-api-1588). TS reads the node's Matter time, which the node
-// hands the server as it joins the topology ([Server.AttachMatterTime]).
+// the definition refuses — an event id outside it too, as pump refuses one. TS
+// reads the node's Matter time, which the node hands the server as it joins the
+// topology ([Server.AttachMatterTime]).
 func New(cfg Config) (*Server, error) {
 	s := &Server{src: cfg.Source, log: cfg.Logger}
 	if cfg.Features&^(valvedef.FeatureLevel|valvedef.FeatureTimeSync) != 0 {
@@ -163,7 +163,7 @@ func New(cfg Config) (*Server, error) {
 	if slices.Contains(cfg.Attributes, valvedef.AttrLevelStep) {
 		s.levelStep = cfg.LevelStep
 		if s.levelStep == 0 {
-			s.levelStep = 1 // the definition's default (element :46-49)
+			s.levelStep = 1 // the definition's default (valve-configuration-and-control.element.ts:46-49)
 		}
 		if s.levelStep > 50 {
 			return nil, fmt.Errorf("%w: LevelStep %d is outside 1 to 50", ErrSelection, s.levelStep)
@@ -214,8 +214,7 @@ func (s *Server) MatterRead(ctx context.Context, attrID datatype.AttributeID) (v
 	case valvedef.AttrTargetLevel:
 		return nullablePercent(s.level.TargetLevel(ctx))
 	case valvedef.AttrDefaultOpenLevel:
-		// "1 to 100": a host value outside it reads the nearer bound
-		// (R2-C2-wire-1553).
+		// "1 to 100": a host value outside it reads the nearer bound.
 		return min(max(s.defaults.DefaultOpenLevel(ctx), 1), maxPercent), true
 	case valvedef.AttrLevelStep:
 		return s.levelStep, true
@@ -230,7 +229,7 @@ func (s *Server) MatterRead(ctx context.Context, attrID datatype.AttributeID) (v
 // the valve still counts down (RemainingDuration known and not zero); null
 // otherwise — after a Close, a self-close or an Open without a duration or
 // a synchronized time (connectedhomeip ValveConfigurationAndControlCluster.cpp
-// CloseValve :243-247 and SetAutoCloseTime :391-413 at 6170af84).
+// CloseValve :243-247 and SetAutoCloseTime :391-413 at 043d5633).
 func (s *Server) readAutoClose(ctx context.Context) (any, bool) {
 	s.mu.Lock()
 	at := s.autoClose
@@ -248,8 +247,7 @@ func (s *Server) readAutoClose(ctx context.Context) (any, bool) {
 const maxPercent = 100
 
 // nullablePercent mirrors [nullableSeconds] for the level attributes,
-// held to their "max 100": a host level above it reads 100
-// (R2-C2-wire-1553).
+// held to their "max 100": a host level above it reads 100.
 func nullablePercent(percent uint8, known bool) (any, bool) {
 	if !known {
 		return nil, true
@@ -300,8 +298,7 @@ func (s *Server) logger() *slog.Logger {
 
 // admitState is [nullableSeconds] for the two enum attributes, held to
 // ValveStateEnum: an undefined host value is logged and the last defined
-// one served instead, null before any (R2-C2-wire-1553). last holds that
-// value plus one.
+// one served instead, null before any. last holds that value plus one.
 func (s *Server) admitState(attrID datatype.AttributeID, last *atomic.Uint32, state valvedef.ValveStateEnum, known bool) (any, bool) {
 	if !known {
 		return nil, true
@@ -345,7 +342,7 @@ func (s *Server) writeChanged(ctx context.Context, attrID datatype.AttributeID, 
 	// An unchanged value is a successful no-op: no host call, no
 	// DataVersion. Mirrors connectedhomeip
 	// src/app/clusters/valve-configuration-and-control-server/ValveConfigurationAndControlCluster.cpp:165-166
-	// at 6170af84 (kWriteSuccessNoOp; W3-club2-05).
+	// at 043d5633 (kWriteSuccessNoOp).
 	if cur, known := s.src.DefaultOpenDuration(ctx); (seconds == nil && !known) || (seconds != nil && known && cur == *seconds) {
 		return false, nil
 	}
@@ -363,11 +360,12 @@ func (s *Server) writeChanged(ctx context.Context, attrID datatype.AttributeID, 
 // where served, DefaultOpenLevel.
 //
 // Both carry access "RW VO"; the others are "R V" and are rejected as
-// UNSUPPORTED_WRITE rather than silently dropped, an id the cluster does
-// not serve as UNSUPPORTED_ATTRIBUTE. The definition checks the value: a
-// null DefaultOpenDuration clears the default (resource :50-52), any other
-// value must satisfy constraint "min 1", so zero is a CONSTRAINT_ERROR
-// rather than a duration of no seconds; DefaultOpenLevel is 1 to 100.
+// UNSUPPORTED_WRITE rather than silently dropped, an id the cluster does not
+// serve as UNSUPPORTED_ATTRIBUTE. The definition checks the value: a null
+// DefaultOpenDuration clears the default
+// (valve-configuration-and-control.resource.ts:50-52), any other value must
+// satisfy constraint "min 1", so zero is a CONSTRAINT_ERROR rather than a
+// duration of no seconds; DefaultOpenLevel is 1 to 100.
 //
 // It names the written attribute when [Server.writeChanged] reports a change.
 func (s *Server) MatterWrite(ctx context.Context, attrID datatype.AttributeID, value any) ([]datatype.AttributeID, error) {
@@ -382,7 +380,7 @@ func (s *Server) MatterWrite(ctx context.Context, attrID datatype.AttributeID, v
 // is not 100 or a multiple of LevelStep is CONSTRAINT_ERROR, an unchanged
 // one a successful no-op. Mirrors connectedhomeip
 // src/app/clusters/valve-configuration-and-control-server/ValveConfigurationAndControlCluster.cpp:175-192
-// at 6170af84.
+// at 043d5633.
 func (s *Server) writeDefaultOpenLevel(ctx context.Context, v any, veto func() error) (changed bool, err error) {
 	n, _ := v.(uint64)
 	level := uint8(n) //nolint:gosec // percent, 1 to 100 per ValidateWrite
@@ -405,7 +403,7 @@ func (s *Server) writeDefaultOpenLevel(ctx context.Context, v any, veto func() e
 // compliesWithLevelStep reports whether level is 100 or a multiple of
 // LevelStep; any level complies without LevelStep (connectedhomeip
 // ValueCompliesWithLevelStep, ValveConfigurationAndControlCluster.cpp:483-490
-// at 6170af84).
+// at 043d5633).
 func (s *Server) compliesWithLevelStep(level uint8) bool {
 	return s.levelStep == 0 || level == maxLevel || level%s.levelStep == 0
 }
@@ -414,9 +412,10 @@ func (s *Server) compliesWithLevelStep(level uint8) bool {
 // the host port; neither reports Success on its own.
 //
 // A host error surfaces as the generic Failure status. The cluster's own
-// StatusCodeEnum carries FailureDueToFault (0x2, element :83-85), but
-// nothing in the port says a refusal came from a valve fault, and
-// claiming one would put a diagnosis on the wire that was never measured.
+// StatusCodeEnum carries FailureDueToFault (0x2,
+// valve-configuration-and-control.element.ts:83-86), but nothing in the port
+// says a refusal came from a valve fault, and claiming one would put a
+// diagnosis on the wire that was never measured.
 func (s *Server) MatterInvoke(ctx context.Context, cmdID datatype.CommandID, fields any) (any, error) {
 	return specserver.InvokeHeld(ctx, &s.held, cmdID, fields)
 }
@@ -443,6 +442,8 @@ func (s *Server) invoke(ctx context.Context, cmdID datatype.CommandID, fields an
 			return nil, fmt.Errorf("valve: Open: %w", err)
 		}
 		s.setAutoClose(at)
+		// The valve's state is the source's, which may tell of no change:
+		// the DataVersion advances with every command it took.
 		s.tracker().Bump()
 		return nil, nil
 	default: // Close, the one other command [specserver.InvokeHeld] hands over
@@ -466,7 +467,7 @@ func (s *Server) invoke(ctx context.Context, cmdID datatype.CommandID, fields an
 // one becomes DefaultOpenLevel where served, else 100 — the level the
 // StateSource opens to. Mirrors connectedhomeip
 // src/app/clusters/valve-configuration-and-control-server/ValveConfigurationAndControlCluster.cpp:312-341
-// at 6170af84.
+// at 043d5633.
 func (s *Server) resolveLevel(ctx context.Context, req *valvedef.OpenRequest) error {
 	if s.level == nil {
 		if req.TargetLevel != nil {
@@ -494,7 +495,7 @@ func (s *Server) resolveLevel(ctx context.Context, req *valvedef.OpenRequest) er
 // without a duration, and while the node's time is not synchronized.
 // Mirrors connectedhomeip
 // src/app/clusters/valve-configuration-and-control-server/ValveConfigurationAndControlCluster.cpp:391-413
-// at 6170af84 (SetAutoCloseTime), with the epoch-s the node's time carries.
+// at 043d5633 (SetAutoCloseTime), with the epoch-s the node's time carries.
 func (s *Server) autoCloseFor(ctx context.Context, req valvedef.OpenRequest) *uint64 {
 	if !s.timeSync {
 		return nil
@@ -531,8 +532,8 @@ func (s *Server) autoCloseFor(ctx context.Context, req valvedef.OpenRequest) *ui
 // (core.TimeSynchronization.MatterEpochSeconds, false while the node has
 // no time): connectedhomeip's valve asks the node's TimeSynchronization
 // whether the time is valid and reads the system clock SetUTCTime sets
-// (ValveConfigurationAndControlCluster.cpp:391-400, CodegenIntegration.cpp:
-// 46-58, TimeSynchronizationCluster.cpp:856-872 at 6170af84). A TS server
+// (ValveConfigurationAndControlCluster.cpp:391-400, valve-configuration-and-control-server/CodegenIntegration.cpp:
+// 46-58, TimeSynchronizationCluster.cpp:858-875 at 043d5633). A TS server
 // outside a node has no Matter time until its host attaches one: every
 // Open leaves AutoCloseTime null, where chip's Startup refuses TS without
 // a time tracker (ValveConfigurationAndControlCluster.cpp:46-50). nil
@@ -549,7 +550,7 @@ func (s *Server) AttachMatterTime(matterTime clock.MatterTime) {
 // opening that began without a time gets its AutoCloseTime here. A node
 // calls it whenever it adopts a time; the host of a server outside a node
 // calls it when its time does. Mirrors connectedhomeip's UpdateAutoCloseTime
-// (ValveConfigurationAndControlCluster.cpp:415-423 at 6170af84), which the
+// (ValveConfigurationAndControlCluster.cpp:415-423 at 043d5633), which the
 // reference application's UTCTimeAvailabilityChanged calls
 // (examples/all-clusters-app/linux/ValveControlDelegate.cpp:70-73), with
 // the epoch-s the Matter time carries.
@@ -573,29 +574,33 @@ func (s *Server) MatterTimeChanged() {
 		return
 	}
 	at := (uint64(now) + uint64(left)) * 1_000_000
-	s.setAutoClose(&at)
-	s.tracker().Bump()
+	if s.setAutoClose(&at) {
+		s.tracker().Bump()
+	}
 }
 
 // RequiresMatterTime reports whether the server cannot be served without
 // the node's Matter time: with TS, as connectedhomeip's Startup refuses TS
 // without a time tracker (ValveConfigurationAndControlCluster.cpp:46-50
-// at 6170af84) — a node without TimeSynchronization refuses such a valve.
+// at 043d5633) — a node without TimeSynchronization refuses such a valve.
 func (s *Server) RequiresMatterTime() bool { return s.timeSync }
 
-// setAutoClose records the AutoCloseTime of the last Open (nil: null).
-func (s *Server) setAutoClose(at *uint64) {
+// setAutoClose records the AutoCloseTime of the last Open (nil: null) and
+// reports whether it moved.
+func (s *Server) setAutoClose(at *uint64) (changed bool) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed = !moved.Equal(s.autoClose, at)
 	s.autoClose = at
-	s.mu.Unlock()
+	return changed
 }
 
 // openRequestFrom reads the Open request: the generated [valvedef.OpenRequest], by
 // value or by pointer ([specserver.RequestOf]) — what the bridge decodes
 // through the definition, with matter.js's field checks (OpenDuration "min
-// 1", TargetLevel "1 to 100"), and what an in-process caller builds. A
-// parameterless Open arrives as nil (or a nil pointer); any other payload
-// is INVALID_COMMAND.
+// 1", TargetLevel "min 1" and at most the 100 of its type percent), and
+// what an in-process caller builds. A parameterless Open arrives as nil (or a
+// nil pointer); any other payload is INVALID_COMMAND.
 func openRequestFrom(fields any) (valvedef.OpenRequest, error) {
 	if r, ok := specserver.RequestOf[valvedef.OpenRequest](fields); ok {
 		return openRequestFromGenerated(r)
@@ -611,10 +616,10 @@ func openRequestFrom(fields any) (valvedef.OpenRequest, error) {
 // [Server.resolveLevel]'s.
 func openRequestFromGenerated(r valvedef.OpenRequest) (valvedef.OpenRequest, error) { return r, nil }
 
-// errTargetLevel refuses an Open that carries TargetLevel on a valve
-// without the Level feature: the field is conformance "[LVL]" (element
-// :62). Ignoring it would open the valve to a level the controller never
-// got told was impossible.
+// errTargetLevel refuses an Open that carries TargetLevel on a valve without
+// the Level feature: the field is conformance "[LVL]"
+// (valve-configuration-and-control.element.ts:62). Ignoring it would open the
+// valve to a level the controller never got told was impossible.
 var errTargetLevel = spec.Errorf(contract.StatusConstraintError, "valve: Open carries TargetLevel, which needs the Level feature this server does not advertise")
 
 // The description's Reportable lists the attributes that move while the valve runs:

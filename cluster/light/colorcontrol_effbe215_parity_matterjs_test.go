@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package light_test
 
@@ -16,10 +16,10 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// The cases of matter.js packages/node/test/behaviors/color-control/
-// ColorControlServerTest.ts and ColorControlScenesTest.ts that the commits
-// be3ce5dec, 71a4454e0, c4c7702ff and b5524e573 added (at effbe2151),
-// ported by meaning. The light is matter.js's colorLightState: physical
+// Cases of matter.js's ColorControlServerTest.ts and
+// ColorControlScenesTest.ts that the commits be3ce5dec, 71a4454e0,
+// c4c7702ff and b5524e573 added (at 2fc8945be), ported by meaning. The
+// light is matter.js's colorLightState: physical
 // colour temperature 153..370, On, ExecuteIfOff set.
 
 // lightIn is a light with every colour feature in mode, its colour set by
@@ -54,8 +54,9 @@ func TestColorControlLoopDirectionDefault(t *testing.T) {
 	}
 }
 
-// TestColorControlHueMove ports describe "ColorControl hue move": the hue
-// wraps at both ends of the inclusive 0..254 range.
+// TestColorControlHueMove ports the two wrap cases of describe
+// "ColorControl hue move": the hue wraps at both ends of the inclusive
+// 0..254 range.
 func TestColorControlHueMove(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -80,7 +81,10 @@ func TestColorControlHueMove(t *testing.T) {
 	}
 }
 
-// TestColorControlRateMoves ports describe "ColorControl rate moves".
+// TestColorControlRateMoves ports describe "ColorControl rate moves"; the
+// end time an application states, which "leaves y and the stated end time
+// alone on MoveColor with a rate for x only without managed transitions" also
+// reads, is not covered.
 func TestColorControlRateMoves(t *testing.T) {
 	xy := func(c *light.Config) { c.InitialX, c.InitialY = 20000, 30000 }
 	for _, tc := range []struct {
@@ -165,8 +169,7 @@ func TestColorControlRateMoves(t *testing.T) {
 }
 
 // TestColorControlCroppedTargets ports describe "ColorControl cropped
-// targets": a target beyond the range is cropped before the rate, so the
-// movement to the bound takes the whole transition time.
+// targets".
 func TestColorControlCroppedTargets(t *testing.T) {
 	type tc struct {
 		name           string
@@ -226,8 +229,8 @@ func TestColorControlCroppedTargets(t *testing.T) {
 	}
 }
 
-// TestColorControlStop ports the cases of describe "ColorControl stop"
-// that 71a4454e0 added for the Stop of the Move commands: Stop comes before
+// TestColorControlStop ports cases of describe "ColorControl stop" for the
+// Stop of the Move commands: Stop comes before
 // any colour mode switch, MoveColorTemperature's stops only the colour
 // temperature, and a Stop ends the transition of its own mode alone.
 func TestColorControlStop(t *testing.T) {
@@ -359,7 +362,7 @@ func TestColorControlColorLoopOwnership(t *testing.T) {
 }
 
 // TestColorControlSceneRecallOrder ports cases of ColorControlScenesTest.ts
-// describe "ColorControl scene recall" (b5524e573).
+// describe "ColorControl scene recall" (2fc8945be).
 func TestColorControlSceneRecallOrder(t *testing.T) {
 	ctx := context.Background()
 	t.Run("moves the saturation of a hue and saturation scene and switches to that mode", func(t *testing.T) {
@@ -382,7 +385,7 @@ func TestColorControlSceneRecallOrder(t *testing.T) {
 	})
 	t.Run("moves over the scene's milliseconds exactly", func(t *testing.T) {
 		// matter.js Millis(transitionTimeMs) (ColorControlServer.ts:1999 at
-		// effbe2151): 250 ms is not cut to 200 ms.
+		// 2fc8945be): 250 ms is not cut to 200 ms.
 		synctest.Test(t, func(t *testing.T) {
 			srv := lightIn(t, true, light.ColorModeHueSaturation, func(c *light.Config) { c.InitialSaturation = 10 })
 			defer srv.MatterClose(ctx)

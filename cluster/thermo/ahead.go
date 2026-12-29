@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package thermo
 
@@ -16,18 +16,17 @@ import (
 //
 //   - BD-chip-Thermostat-Events: the Events feature
 //     ([tdef.FeatureEvents]). The register's matter.js marker:
-//     "`ThermostatServer.ts:264` at `db91886c`: implemented in matter.js
+//     "`ThermostatServer.ts:262` at `2fc8945be`: implemented in matter.js
 //     behind a forward gate, not released" (the `thermostat-events` gate
-//     line; owner decision 291).
+//     line).
 //
 // ThermostatSuggestions ([tdef.FeatureThermostatSuggestions]) is no row: matter.js
-// serves it (packages/node/src/behaviors/thermostat/ThermostatServer.ts:2253-2285
-// at db91886c, #setupSuggestions), and its row
-// BD-chip-Thermostat-Suggestions closed caught up (owner decision 336).
-// MatterScheduleConfiguration ([tdef.FeatureMatterScheduleConfiguration]) is no row either:
-// matter.js released it (#5044; no forward gate in ThermostatServer.ts's
-// initialize at db91886c), and its row BD-chip-Thermostat-Schedules closed
-// caught up; the ID is no extension any more.
+// serves it (packages/node/src/behaviors/thermostat/ThermostatServer.ts:2245-2277
+// at 2fc8945be, #setupSuggestions), and its row
+// BD-chip-Thermostat-Suggestions closed caught up. MatterScheduleConfiguration
+// ([tdef.FeatureMatterScheduleConfiguration]) is no row either: matter.js released it
+// (#5044; no forward gate in ThermostatServer.ts's initialize at 2fc8945be), and its row
+// BD-chip-Thermostat-Schedules closed caught up; the ID is no extension any more.
 //
 // The features' attributes, commands and events follow from the feature
 // bits; the rows add no further optional element.

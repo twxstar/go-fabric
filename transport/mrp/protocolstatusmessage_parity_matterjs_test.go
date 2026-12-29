@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mrp_test
 
@@ -11,7 +11,7 @@ import (
 )
 
 // TestStatusReportLayoutParityMatterJS holds the encoder to matter.js
-// ProtocolStatusMessage.ts:39-48 at db91886c: the general code, the
+// ProtocolStatusMessage.ts:39-48 at 2fc8945be: the general code, the
 // protocol id with the vendor id shifted into its upper 16 bits, the
 // protocol code, all little-endian, then the protocol data.
 func TestStatusReportLayoutParityMatterJS(t *testing.T) {
@@ -27,7 +27,7 @@ func TestStatusReportLayoutParityMatterJS(t *testing.T) {
 			[]byte{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00},
 		},
 		{
-			// The vendor id in the upper 16 bits of the protocol id.
+			// The vendor id is the high half of the protocol id.
 			"vendor shift",
 			mrp.StatusReport{General: mrp.GeneralStatusFailure, ProtocolID: 0x0002, VendorID: 0xFFF1, Protocol: 0x0052},
 			[]byte{0x01, 0x00, 0x02, 0x00, 0xF1, 0xFF, 0x52, 0x00},
@@ -38,7 +38,7 @@ func TestStatusReportLayoutParityMatterJS(t *testing.T) {
 			[]byte{0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0xE8, 0x03},
 		},
 		{
-			// Empty protocol data is not encoded (:44-46).
+			// Empty protocol data is not encoded (ProtocolStatusMessage.ts:44-46).
 			"empty protocol data",
 			mrp.StatusReport{General: mrp.GeneralStatusFailure, Protocol: uint16(mrp.SecureChannelStatusInvalidParam), Data: []byte{}},
 			[]byte{0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00},
@@ -51,7 +51,7 @@ func TestStatusReportLayoutParityMatterJS(t *testing.T) {
 }
 
 // TestDecodeStatusReportParityMatterJS holds the decoder to matter.js
-// ProtocolStatusMessage.ts:50-66 at db91886c: the protocol id is the low
+// ProtocolStatusMessage.ts:50-66 at 2fc8945be: the protocol id is the low
 // 16 bits (:57), the vendor id the high 16 (:58), and the protocol data is
 // the rest when there is any, else absent (:55).
 func TestDecodeStatusReportParityMatterJS(t *testing.T) {
@@ -72,8 +72,9 @@ func TestDecodeStatusReportParityMatterJS(t *testing.T) {
 }
 
 // TestStatusCodesParityMatterJS holds the code values to matter.js at
-// db91886c: GeneralStatusCode (packages/types/src/protocol/definitions/
-// general.ts:7-60) and SecureChannelStatusCode (secure-channel.ts:65-84).
+// 2fc8945be: GeneralStatusCode
+// (packages/types/src/protocol/definitions/general.ts:7-61) and
+// SecureChannelStatusCode (secure-channel.ts:65-85).
 func TestStatusCodesParityMatterJS(t *testing.T) {
 	t.Parallel()
 	general := []mrp.GeneralStatusCode{

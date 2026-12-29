@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package discovery
 
@@ -61,7 +61,7 @@ func TestResolveOperational_AnswersTheSRVTargetsAddresses(t *testing.T) {
 	if want := "[fd00::20]:5540 192.168.1.20:5540"; strings.Join(got, " ") != want {
 		t.Fatalf("addresses %v, want %s", got, want)
 	}
-	onLoop(t, n, func() {
+	inTurn(t, n, func() {
 		if len(n.solicitor.discovering) != 0 {
 			t.Errorf("discoveries left running: %d", len(n.solicitor.discovering))
 		}
@@ -96,8 +96,7 @@ func TestResolveOperational_OnAClosedCache(t *testing.T) {
 
 // TestResolveOperational_ZonesLinkLocalByInterface: a link-local address
 // reaches the port bound to the interface its AAAA arrived on, as a
-// socket address a send can use (the deleted mdns resolver's
-// TestResolution_ZonesLinkLocalByInterface, held at the port).
+// socket address a send can use.
 func TestResolveOperational_ZonesLinkLocalByInterface(t *testing.T) {
 	t.Parallel()
 	n, conn, _ := testNames(t)
@@ -122,7 +121,7 @@ func TestResolveOperational_ZonesLinkLocalByInterface(t *testing.T) {
 // TestResolveOperational_KnownAddressesAnswerAtOnce: a second resolution
 // of a peer whose address is cached and unchanged returns that address at
 // once, as matter.js's address stream starts with the known set
-// (IpService.ts:151-170 at effbe2151) — it does not wait for a new
+// (IpService.ts:151-170 at 2fc8945be) — it does not wait for a new
 // address, which an unchanged answer never brings (IpService.ts:318-320).
 func TestResolveOperational_KnownAddressesAnswerAtOnce(t *testing.T) {
 	t.Parallel()
@@ -144,7 +143,7 @@ func TestResolveOperational_KnownAddressesAnswerAtOnce(t *testing.T) {
 			t.Fatalf("resolution %d: addresses %v, want 192.168.1.20:5540", i+1, addrs)
 		}
 	}
-	onLoop(t, n, func() {
+	inTurn(t, n, func() {
 		if len(n.solicitor.discovering) != 0 {
 			t.Errorf("discoveries left running: %d", len(n.solicitor.discovering))
 		}
@@ -227,7 +226,7 @@ func TestResolveOperational_EndsWhenCancelled(t *testing.T) {
 // resolution that waited for the answer and on the one the cache answered
 // at once — so the node can take the SII, SAI and SAT the peer states as
 // its MRP intervals (matter.js packages/protocol/src/peer/Peer.ts:303-305
-// at effbe2151).
+// at 2fc8945be).
 func TestResolveOperational_ReturnsTheTXTWithTheAddresses(t *testing.T) {
 	t.Parallel()
 	n, conn, _ := testNames(t)

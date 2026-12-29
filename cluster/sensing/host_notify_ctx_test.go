@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package sensing_test
 
@@ -33,9 +33,8 @@ func (r *cancelAwareReading) OnMatterValueChanged(cb func(context.Context)) func
 }
 
 // TestCancelledHostNotificationKeepsOccupancy: a host notification is a
-// host call (concept v15 invariant I) — its cancellation does not reach
-// Occupancy's read of the source, and a nil ctx does not panic (review
-// #811 HIGH-1).
+// host call — its cancellation does not reach Occupancy's read of the
+// source, and a nil ctx does not panic.
 func TestCancelledHostNotificationKeepsOccupancy(t *testing.T) {
 	t.Parallel()
 	r := &cancelAwareReading{occupancyReading: &occupancyReading{value: true, ok: true}}

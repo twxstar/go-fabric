@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -17,11 +17,10 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// TestPairRaceProgressRunsOneCallAtATime (review II, R2-P6-doc-2313): in a
-// discovery race over DNS-SD and BLE the Progress hook is called from each
-// transport's search and each attempt, one call at a time. Before, the
-// race called it from those goroutines unserialised, and two reports
-// overlapped.
+// TestPairRaceProgressRunsOneCallAtATime: in a discovery race over DNS-SD
+// and BLE the Progress hook is called from each transport's search and
+// each attempt, one call at a time. Before, the race called it from those
+// goroutines unserialised, and two reports overlapped.
 func TestPairRaceProgressRunsOneCallAtATime(t *testing.T) {
 	t.Parallel()
 	drv := &wifiDriver{}
@@ -41,9 +40,9 @@ func TestPairRaceProgressRunsOneCallAtATime(t *testing.T) {
 		inside.Add(-1)
 	}
 	if err := site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{
+		_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{
 			BLE: bletest.NewCentral(dev.BLE()), WiFi: &commissioner.WiFiNetwork{SSID: "lab", Credentials: "secret12"},
-			OnAttestationFailure: attestation.Accept(), Progress: progress,
+			OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Progress: progress,
 		})
 		return err
 	}); err != nil {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -19,19 +19,19 @@ func assertClosed(t *testing.T, g *GeneralCommissioning) {
 	t.Helper()
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if !g.closed {
+	if !g.failSafe.closed {
 		t.Fatal("Close did not set closed")
 	}
 }
 
-// TestGeneralCommissioningArmWaitingForARollbackRefusedAfterClose
-// (R2-C2-conc-1002): an arm that passed the closed check and waits for a
-// rollback in flight is refused with errGencommClosed when Close set
-// closed meanwhile, and the server is not armed after it.
+// TestGeneralCommissioningArmWaitingForARollbackRefusedAfterClose: an
+// arm that passed the closed check and waits for a rollback in flight is
+// refused with errGencommClosed when Close set closed meanwhile, and the
+// server is not armed after it.
 func TestGeneralCommissioningArmWaitingForARollbackRefusedAfterClose(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		g, err := NewGeneralCommissioning(GeneralCommissioningConfig{FailSafeContext: NewTestFailSafe()})
+		g, err := NewGeneralCommissioning(GeneralCommissioningConfig{BasicInformation: NewTestBasicInformation(), FailSafeContext: NewTestFailSafe()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,19 +63,19 @@ func TestGeneralCommissioningArmWaitingForARollbackRefusedAfterClose(t *testing.
 		wg.Wait()
 		g.mu.Lock()
 		defer g.mu.Unlock()
-		if g.failSafeArmed {
+		if g.failSafe.window != nil {
 			t.Error("the fail-safe is armed after Close")
 		}
 	})
 }
 
-// TestGeneralCommissioningArmRunningTheStartHookRefusedAfterClose
-// (R2-C2-conc-1002): an arm whose fresh-start hook runs when Close sets
-// closed is refused with errGencommClosed and arms nothing.
+// TestGeneralCommissioningArmRunningTheStartHookRefusedAfterClose: an
+// arm whose fresh-start hook runs when Close sets closed is refused
+// with errGencommClosed and arms nothing.
 func TestGeneralCommissioningArmRunningTheStartHookRefusedAfterClose(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		g, err := NewGeneralCommissioning(GeneralCommissioningConfig{FailSafeContext: NewTestFailSafe()})
+		g, err := NewGeneralCommissioning(GeneralCommissioningConfig{BasicInformation: NewTestBasicInformation(), FailSafeContext: NewTestFailSafe()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,7 +100,7 @@ func TestGeneralCommissioningArmRunningTheStartHookRefusedAfterClose(t *testing.
 		<-closeDone
 		g.mu.Lock()
 		defer g.mu.Unlock()
-		if g.failSafeArmed {
+		if g.failSafe.window != nil {
 			t.Error("the fail-safe is armed after Close")
 		}
 	})

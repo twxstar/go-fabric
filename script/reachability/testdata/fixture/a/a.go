@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package a is the analyzer's fixture: one function reached only from a
 // package-level var's initializer, one exported method no test calls.
@@ -30,14 +30,14 @@ type I interface{ Method() }
 type inner struct{}
 
 // Promoted is called by nothing; it is listed on Outer, the exported type
-// it is promoted into (R2-C2-test-2803).
+// it is promoted into.
 func (inner) Promoted() {}
 
 // Outer embeds inner.
 type Outer struct{ inner }
 
 // Annotated is called by the test and annotated all the same: a redundant
-// exemption (R2-C2-test-2802).
+// exemption.
 // fabric:reachable:reason="the fixture's redundant exemption"
 func Annotated() {}
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package contract
 
@@ -11,9 +11,8 @@ import (
 )
 
 // GroupSubject is the subject of a group message: the destination group,
-// whether the key that authenticated the message is the one GroupKeyMap
-// maps the group to, and the local endpoints that are members of the
-// group.
+// whether the key that authenticated the message is the one GroupKeyMap maps
+// the group to, and which local endpoints belong to the group.
 type GroupSubject struct {
 	GroupID         datatype.GroupID
 	HasValidMapping bool
@@ -28,10 +27,10 @@ type GroupSubject struct {
 //
 // Its members are matter.js's RemoteActorSession
 // (packages/protocol/src/action/server/AccessControl.ts:162-201 at
-// db91886c: the fabric :173, the subject :179, fabricFiltered :184, timed
-// :189, largeMessage :200) and connectedhomeip's SubjectDescriptor
-// (src/access/SubjectDescriptor.h:30-49 at 043d5633: fabricIndex :33,
-// authMode :36, subject :41, cats :44); a group's subject is matter.js's
+// 2fc8945be: the fabric AccessControl.ts:173, the subject AccessControl.ts:179, fabricFiltered AccessControl.ts:184, timed
+// AccessControl.ts:189, largeMessage AccessControl.ts:200) and connectedhomeip's SubjectDescriptor
+// (src/access/SubjectDescriptor.h:30-49 at 043d5633: fabricIndex SubjectDescriptor.h:33,
+// authMode SubjectDescriptor.h:36, subject SubjectDescriptor.h:41, cats SubjectDescriptor.h:44); a group's subject is matter.js's
 // Subject.Group (Subject.ts:40-45).
 //
 // The zero value is no subject ([datatype.AuthModeNone]) and fails closed at every
@@ -58,7 +57,8 @@ type Subject struct {
 	// not this node's to answer.
 	LocalNodeID datatype.NodeID
 	// FabricFiltered is the request's FabricFiltered flag: a fabric-scoped
-	// list is read down to Fabric's entries.
+	// list is read down to Fabric's entries, and an event of another fabric is
+	// left out ([FabricEvent]).
 	FabricFiltered bool
 	// Timed reports that the request runs inside a valid timed interaction:
 	// a TimedRequest preceded it on the exchange and its window has not

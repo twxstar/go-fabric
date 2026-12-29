@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
 // A port of matter.js packages/protocol/test/peer/PeerConnectionKickTest.ts at
-// db91886c: the kick timing parameters, the kick throttle, the per-origin
-// restart cooldown, the retransmission gate and the restart of one try.
+// 2fc8945be: the kick timing parameters, the kick throttle, the per-origin
+// restart cooldown and the restart of one try.
 //
 // matter.js models the closures in isolation; Go tests the closures of
 // client/peer: the throttle is connection.kick (matter.js's
-// QuietObservable), the cooldown restartAllowedLocked, the gate kickGate,
-// and the localAbort pattern is the per-try context of attemptOnce,
-// driven through a running connection process.
+// QuietObservable), the cooldown restartAllowedLocked, and the localAbort
+// pattern is the per-try context of attemptOnce, driven through a running
+// connection process.
 
 import (
 	"testing"
@@ -68,8 +68,8 @@ func kickRecorder(t *testing.T) (*harness, *connection, *[]string) {
 	h := newHarness(t, nil)
 	p, _ := h.set.For(testAddr)
 	received := &[]string{}
-	c := &connection{p: p, timing: h.set.Timing(), kickHandlers: map[*attempt]func(kickOrigin){}}
-	c.kickHandlers[&attempt{}] = func(o kickOrigin) { *received = append(*received, o.String()) }
+	c := &connection{p: p, timing: h.set.Timing()}
+	c.kicks.Set(&attempt{}, func(o kickOrigin) { *received = append(*received, o.String()) })
 	return h, c, received
 }
 
@@ -121,7 +121,7 @@ func TestPeerConnectionKickOrigin(t *testing.T) {
 		t.Parallel()
 		h, c, received := kickRecorder(t)
 		c.kick(kickDiscover)
-		h.clock.Advance(3*time.Second + time.Millisecond) // :152
+		h.clock.Advance(3*time.Second + time.Millisecond) // PeerConnectionKickTest.ts:150
 		c.kick(kickConnect)
 		if !equalStrings(*received, []string{"discover", "connect"}) {
 			t.Fatalf("received %v", *received)
@@ -185,7 +185,7 @@ func TestPeerConnectionKickRateLimiting(t *testing.T) {
 			[]step{{0, kickConnect, true}, {10 * time.Minute, kickConnect, true}},
 			[]string{"connect", "connect"},
 		},
-		{"uses independent thresholds for different origins", nil, []step{ // :236-254
+		{"uses independent thresholds for different origins", nil, []step{ // PeerConnectionKickTest.ts:235-257
 			{0, kickDiscover, true},
 			{10 * time.Minute, kickConnect, true},
 			{20 * time.Minute, kickDiscover, false},
@@ -198,7 +198,7 @@ func TestPeerConnectionKickRateLimiting(t *testing.T) {
 		},
 		{
 			"allows custom thresholds via PeerTimingParameters override",
-			&Timing{KickRestartCooldown: KickRestartCooldown{AddressChange: 60 * time.Second, Connect: 10 * time.Second}}, // :274-279
+			&Timing{KickRestartCooldown: KickRestartCooldown{AddressChange: 60 * time.Second, Connect: 10 * time.Second}}, // PeerConnectionKickTest.ts:275-282
 			[]step{{0, kickDiscover, true}, {30 * time.Second, kickDiscover, false}, {30 * time.Second, kickDiscover, true}},
 			[]string{"discover", "discover"},
 		},
@@ -223,7 +223,7 @@ func TestPeerConnectionKickRateLimiting(t *testing.T) {
 // kickOpen reports whether a kick may restart the first try's exchange x:
 // retransmitted often enough and a restart saving enough — the gate the
 // schedule's attempt applies (kickBlocker, InitialContactSchedule.ts:112-126
-// at effbe2151; matter.js #4794 moved it there from the connection, its
+// at 2fc8945be; matter.js #4794 moved it there from the connection, its
 // "kick gate" describe to InitialContactScheduleTest.ts).
 func kickOpen(x *exchange.Exchange) bool {
 	timing := DefaultTiming()
@@ -341,7 +341,7 @@ func TestPeerConnectionKickLocalAbort(t *testing.T) {
 		})
 		c, att, x := kickableTry(t, h, p)
 		ids := map[uint16]bool{uint16(x.ID()): true}
-		for range 2 { // :366, three tries, the first two restarted
+		for range 2 { // PeerConnectionKickTest.ts:332-359, three tries, the first two restarted
 			p.Kick()
 			ended(t, x, "a restarting kick")
 			h.sigma1(t, addr1)
@@ -358,8 +358,9 @@ func TestPeerConnectionKickLocalAbort(t *testing.T) {
 	})
 }
 
-// TestPeerConnectionKickObserver is the describe "Observable<[KickOrigin]>
-// type contract": a try's kick handler is registered for the try only.
+// TestPeerConnectionKickObserver is of the describe "Observable<[KickOrigin]>
+// type contract" the case a runtime can hold: a try's kick handler is
+// registered for the try only. The other checks an assignment of types.
 func TestPeerConnectionKickObserver(t *testing.T) {
 	t.Parallel()
 	t.Run("use() returns disposable that unregisters observer", func(t *testing.T) {
@@ -371,8 +372,7 @@ func TestPeerConnectionKickObserver(t *testing.T) {
 		registered := func() bool {
 			c.mu.Lock()
 			defer c.mu.Unlock()
-			_, ok := c.kickHandlers[att]
-			return ok
+			return c.kicks.Has(att)
 		}
 		if !registered() {
 			t.Fatal("the running try has no kick handler")

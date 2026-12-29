@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -65,15 +65,14 @@ func surfacePaths() []im.ConcreteAttributePath {
 	}
 }
 
-// TestSubscriptionPassMaterialisesEachEndpointOnce pins review E17,
-// finding 138 on the subscription side (plan-pr-d.md §5.3 B8): the
-// Subscribe request with its priming report, every later attribute
-// report, every event report with the attribute changes due with it, and
-// the flush report are one request each — one materialisation of the
-// endpoint's cluster servers per pass, so the subject check, the access
-// verdicts and the data of one report come from the same instances — and
-// the next pass materialises afresh, so no surface outlives its report.
-// Before the fix every dispatcher call of a pass materialised again.
+// TestSubscriptionPassMaterialisesEachEndpointOnce, on the subscription
+// side: the Subscribe request with its priming report, every later
+// attribute report, every event report with the attribute changes due
+// with it, and the flush report are one request each — one
+// materialisation of the endpoint's cluster servers per pass, so the
+// subject check, the access verdicts and the data of one report come
+// from the same instances — and the next pass materialises afresh, so no
+// surface outlives its report.
 func TestSubscriptionPassMaterialisesEachEndpointOnce(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -111,19 +110,18 @@ func TestSubscriptionPassMaterialisesEachEndpointOnce(t *testing.T) {
 		proto := message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeSubscribeRequest, ExchangeID: 1}
 		req := im.SubscribeRequest{AttributeRequests: surfacePaths(), MaxIntervalCeiling: 60}
 		pass("the Subscribe request and its priming report", func() {
-			if err := b.handleSubscribeRequest(context.Background(), peerAddr, hdr, proto, req); err != nil {
+			if err := b.handleSubscribeRequest(context.Background(), inbound{src: peerAddr, hdr: hdr, proto: proto}, req); err != nil {
 				t.Fatalf("handleSubscribeRequest: %v", err)
 			}
 		})
 		var subID uint32
-		b.reports.targetMap().Range(func(k, _ any) bool {
-			subID, _ = k.(uint32)
-			return false
-		})
+		for sub := range b.subscriptionManagerLocked().All() {
+			subID = sub.ID
+		}
 		if subID == 0 {
 			t.Fatal("no subscription was routed")
 		}
-		sub := &subscription.Subscription{ID: subID}
+		sub := b.subscriptionByID(subID)
 
 		for range 2 {
 			pass("an attribute report", func() { b.reportSubscription(context.Background(), sub, surfacePaths()) })

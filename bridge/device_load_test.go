@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
 import (
 	"context"
 	"testing"
+
+	"thingfabric.dev/go-fabric/cluster/wire"
 
 	"thingfabric.dev/go-fabric/cluster/spec"
 	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
@@ -22,8 +24,9 @@ import (
 // DeviceLoadStatus (0x000A, conformance "Rev >= v3"): attaching the cluster
 // to the root wires the bridge's counters, which count IM messages and
 // established subscriptions, and the current subscriptions per fabric.
-// Mirrors matter.js GeneralDiagnosticsServer.ts deviceLoadStatus. Found
-// missing by the CHIP conformance checker (TC-IDM-10.2).
+// Mirrors matter.js's deviceLoadStatus getter
+// (GeneralDiagnosticsServer.ts:625 at 2fc8945be); connectedhomeip's
+// TC-IDM-10.2 checks that the mandatory attribute is served.
 func TestDeviceLoadStatusIsWiredAndCounts(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -69,7 +72,7 @@ func TestDeviceLoadStatusIsWiredAndCounts(t *testing.T) {
 		if _, err := dec.Next(); err != nil {
 			t.Fatal(err)
 		}
-		m, err := decodeGenericTagMap(dec)
+		m, err := wire.DecodeGenericTagMap(dec)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -91,10 +94,10 @@ func contains[T ~uint32](ids []T, id T) bool {
 	return false
 }
 
-// TestDeviceLoadCountsPerFabric holds CurrentSubscriptionsForFabric
-// (R2-P6-test-0816): it counts the subscriptions whose session resolves to
-// the accessing fabric, CurrentSubscriptions counts all of them, and a read
-// without an accessing fabric (index 0) counts none for the fabric.
+// TestDeviceLoadCountsPerFabric holds CurrentSubscriptionsForFabric: it
+// counts the subscriptions whose session resolves to the accessing fabric,
+// CurrentSubscriptions counts all of them, and a read without an accessing
+// fabric (index 0) counts none for the fabric.
 func TestDeviceLoadCountsPerFabric(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}
@@ -125,8 +128,8 @@ func TestDeviceLoadCountsPerFabric(t *testing.T) {
 }
 
 // TestDeviceLoadClamps holds the saturation of DeviceLoadStatus's counts at
-// their fields' maxima (R2-P6-test-0816): a count past the maximum reads as
-// the maximum, not as its truncated low bits.
+// their fields' maxima: a count past the maximum reads as the maximum, not
+// as its truncated low bits.
 func TestDeviceLoadClamps(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

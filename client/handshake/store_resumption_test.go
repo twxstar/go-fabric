@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package handshake_test
 
@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"thingfabric.dev/go-fabric/client/exchange"
@@ -22,9 +24,8 @@ import (
 // the store's one row per peer with its session parameters and CATs, and a
 // row the responder wrote (no session parameters) is the client's record
 // too — matter.js keeps one record per peer for both roles
-// (SessionManager.ts:263, :988-1000; CaseClient.ts:128, :379;
-// CaseServer.ts:117, :217, :357 at db91886c; review II, R2-P5-port-06,
-// F-db021da0-19).
+// (SessionManager.ts:271, :996-1008; CaseClient.ts:128, :379;
+// CaseServer.ts:117, :226, :367 at 2fc8945be).
 func TestStoreResumptionOneRecordForBothRoles(t *testing.T) {
 	t.Parallel()
 	st := memstore.New()
@@ -56,7 +57,7 @@ func TestStoreResumptionOneRecordForBothRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The responder reads the client's record by id; the store holds its
-	// role, which keeps it out of the per-fabric cap (R2-P7-sec-01).
+	// role, which keeps it out of the per-fabric cap.
 	row, err := st.GetResumptionByID(context.Background(), written.ResumptionID)
 	if err != nil || row.FabricIndex != fi || row.PeerNodeID != 0xABCD || row.SessionParameters != params || !slices.Equal(row.CASEAuthTags, written.CaseAuthenticatedTags) || !row.Initiator {
 		t.Fatalf("store row %+v, %v", row, err)
@@ -106,9 +107,9 @@ func (*unopenedResumption) GetResumptionByPeer(context.Context, datatype.FabricI
 	return store.ResumptionRecord{}, store.ErrUnseal
 }
 
-func (u *unopenedResumption) RemoveResumption(context.Context, datatype.FabricIndex, datatype.NodeID) error {
+func (u *unopenedResumption) RemoveResumption(context.Context, datatype.FabricIndex, datatype.NodeID) (bool, error) {
 	u.removed++
-	return nil
+	return true, nil
 }
 
 // TestStoreResumptionDeletesARecordThatDoesNotOpen: forgetting a peer
@@ -131,8 +132,8 @@ func (*unopenedResumption) GetResumptionByID(context.Context, []byte) (store.Res
 }
 
 // TestStoreResumptionLookupReportsAStoreError: a lookup the store cannot
-// answer returns the store's error, not "no record" (review wave B, #7);
-// a missing record is found false with no error.
+// answer returns the store's error, not "no record"; a missing record is
+// found false with no error.
 func TestStoreResumptionLookupReportsAStoreError(t *testing.T) {
 	t.Parallel()
 	peer := exchange.PeerAddress{FabricIndex: 1, NodeID: 0xABCD}
@@ -149,5 +150,40 @@ func TestStoreResumptionLookupReportsAStoreError(t *testing.T) {
 	}
 	if _, ok, err := empty.FindByResumptionID(context.Background(), make([]byte, 16)); ok || err != nil {
 		t.Errorf("missing by id = %v, %v; want false, nil", ok, err)
+	}
+}
+
+// TestStoreResumptionDeleteReportsPresence: a delete says whether there was a
+// record, and of several at once one says so.
+func TestStoreResumptionDeleteReportsPresence(t *testing.T) {
+	t.Parallel()
+	ctx, st := t.Context(), memstore.New()
+	key := make([]byte, 65)
+	key[0] = 0x04
+	fi, err := st.AddFabric(ctx, store.FabricRecord{FabricID: 0x1002, NodeID: 0x2002, RootPublicKey: key, RootCert: []byte{0x15, 0x18}, VendorID: 0xFFF1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, peer := handshake.NewStoreResumption(st), exchange.PeerAddress{FabricIndex: fi, NodeID: 0xABCD}
+	if removed, err := rs.DeleteResumptionRecord(ctx, peer); removed || err != nil {
+		t.Errorf("without a record: %v, %v; want false, nil", removed, err)
+	}
+	if err := rs.SaveResumptionRecord(ctx, handshake.ResumptionRecord{Peer: peer, ResumptionID: make([]byte, 16), SharedSecret: make([]byte, 32)}); err != nil {
+		t.Fatal(err)
+	}
+	var reported atomic.Int32
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if removed, err := rs.DeleteResumptionRecord(ctx, peer); err != nil {
+				t.Error(err)
+			} else if removed {
+				reported.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if n := reported.Load(); n != 1 {
+		t.Errorf("%d deletes report the one record, want 1", n)
 	}
 }

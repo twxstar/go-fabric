@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package interaction
 
@@ -16,7 +16,7 @@ import (
 // TestServedSpanEndsOnPanic: the served span [Server.handle] defers the
 // abandon of ends failed with tracing.ErrPanicked when the serving
 // panics, the panic going on, and is not ended a second time after
-// [served.end] (review #812 L1).
+// [served.end].
 func TestServedSpanEndsOnPanic(t *testing.T) {
 	rec := tracetest.New(t)
 	port := tracing.New(rec)

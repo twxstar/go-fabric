@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
@@ -41,13 +41,12 @@ import (
 // SpeedSetting; a setting written while off follows the cluster's rules,
 // but the currents stay zero; On brings the currents back to the settings,
 // a null setting leaving its current as it is. This is chip's example
-// delegate (connectedhomeip 043d5633
-// examples/all-devices-app/all-devices-common/device/capabilities/fan-load/impl/LoggingFanDelegate.cpp:55-80
-// ApplyOnOffToFan, :233-237 a settings change while off, :260-276 the
+// delegate (LoggingFanDelegate.cpp of the all-devices app at 043d5633, lines
+// 55-80 ApplyOnOffToFan, 233-237 a settings change while off, 260-276 the
 // startup and change hooks), which TC-FAN-4.1 checks
 // (src/python_testing/TC_FAN_4_1.py:201-312). The coupling is the
 // device's, not the cluster server's: matter.js has none
-// (FanControlServer.ts:13-19 at effbe2151) and chip's FanControl server
+// (FanControlServer.ts:13-19 at 2fc8945be) and chip's FanControl server
 // leaves the currents to the application (FanControlCluster.h:199-200).
 type demoFan struct {
 	name string
@@ -250,13 +249,14 @@ func copyUint8(v *uint8) *uint8 {
 //
 // It serves Presets (PRES) in the shape of matter.js's CHIP test
 // thermostat (support/chip-testing/src/AllClustersTestInstance.ts:1087-1132
-// at db91886c): three preset types — UserDefined, Occupied, Unoccupied —
+// at 2fc8945be): three preset types — UserDefined, Occupied, Unoccupied —
 // of one preset each, Automatic and SupportsNames, NumberOfPresets 5, and
 // two presets shipped with the device ("UD", UserDefined; "Occ", Occupied,
 // built-in), kept in the daemon's store. TC-TSTAT-4.2 fills each scenario
-// once and counts null — "no name" — as a name that may not repeat within
-// a scenario, so a single scenario of five unnamed presets refuses its
-// step 13. No Occupancy: the endpoint has no occupancy sensor.
+// once. For that null has to count as a name like others, which only one
+// preset of a scenario can have; with five unnamed presets in a single
+// scenario step 13 of the case would be refused. No Occupancy: the endpoint
+// has no occupancy sensor.
 //
 // It serves the optional TemperatureSetpointHold (off: following its
 // program; with it TemperatureSetpointHoldDuration, null) and
@@ -276,10 +276,10 @@ func copyUint8(v *uint8) *uint8 {
 //
 // It serves ThermostatSuggestions (cluster/thermo suggestions.go), as
 // matter.js's ThermostatServer serves the feature
-// (packages/node/src/behaviors/thermostat/ThermostatServer.ts:2253-2285 at
-// db91886c, #setupSuggestions): five suggestions of its presets, on the
+// (packages/node/src/behaviors/thermostat/ThermostatServer.ts:2245-2277 at
+// 2fc8945be, #setupSuggestions): five suggestions of its presets, on the
 // host clock, synchronised from 2025 (ThermostatServer.ts:67, :689-691 at
-// effbe2151; owner decision 2026-12-20).
+// 2fc8945be).
 type demoThermostat struct {
 	name string
 	// schedules serves MatterScheduleConfiguration (--thermostat-schedules).
@@ -561,11 +561,12 @@ func (p *demoPump) reportEvent(ctx context.Context, event datatype.EventID) erro
 // activated-carbon filter (HepaFilterMonitoring and
 // ActivatedCarbonFilterMonitoring, both optional for the device type). The
 // filters start where matter.js's all-clusters test app starts them
-// (support/chip-testing/src/cluster/TestHEPAFilterMonitoringServer.ts and
-// TestActivatedCarbonFilterMonitoringServer.ts): 20 % left, degrading
-// downwards, one replacement product; the HEPA filter with the Warning
-// feature in Warning, the carbon filter without it in Critical. Replacing a
-// filter (ResetCondition) brings it back to 100 % and Ok.
+// (support/chip-testing/src/AllClustersTestInstance.ts:614-626, :809-821 at
+// 2fc8945be): 20 % left, degrading downwards, one replacement product; the
+// HEPA filter with the Warning feature in Warning, the carbon filter without
+// it in Critical. Replacing a filter (ResetCondition) brings it back to 100 %
+// and Ok (support/chip-testing/src/cluster/TestHEPAFilterMonitoringServer.ts:17-20,
+// TestActivatedCarbonFilterMonitoringServer.ts:17-20).
 type demoAirPurifier struct {
 	*demoFan
 }

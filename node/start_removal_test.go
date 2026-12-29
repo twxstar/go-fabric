@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -24,11 +24,11 @@ type removingAdvertiser struct {
 	remove func(ctx context.Context)
 }
 
-func (a *removingAdvertiser) Publish(ctx context.Context, svc mdns.Service) error {
+func (a *removingAdvertiser) Publish(ctx context.Context, svc mdns.Service, event mdns.BroadcastEvent) error {
 	if svc.ServiceType == mdns.ServiceTypeOperational {
 		a.once.Do(func() { a.remove(ctx) })
 	}
-	return a.Noop.Publish(ctx, svc)
+	return a.Noop.Publish(ctx, svc, event)
 }
 
 // TestLastFabricRemovedDuringStartReopensTheWindow: a commissioned node
@@ -93,14 +93,14 @@ type recordingAdvertiser struct {
 	live   map[string]bool
 }
 
-func (a *recordingAdvertiser) Publish(ctx context.Context, svc mdns.Service) error {
+func (a *recordingAdvertiser) Publish(ctx context.Context, svc mdns.Service, event mdns.BroadcastEvent) error {
 	if svc.ServiceType == mdns.ServiceTypeOperational {
 		a.once.Do(func() { a.remove(ctx) })
 		a.mu.Lock()
 		a.live[svc.InstanceName] = true
 		a.mu.Unlock()
 	}
-	return a.Noop.Publish(ctx, svc)
+	return a.Noop.Publish(ctx, svc, event)
 }
 
 func (a *recordingAdvertiser) Withdraw(ctx context.Context, instance, serviceType string) error {
@@ -114,8 +114,7 @@ func (a *recordingAdvertiser) Withdraw(ctx context.Context, instance, serviceTyp
 
 // TestFabricRemovedDuringStartLeavesNoOperationalRecord: a fabric removed
 // while Start publishes its operational record — the removal's withdraw
-// runs before the record is out — is not left published
-// (review II, R2-P2-fabric-05).
+// runs before the record is out — is not left published.
 func TestFabricRemovedDuringStartLeavesNoOperationalRecord(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

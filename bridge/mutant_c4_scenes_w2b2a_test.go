@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -13,10 +13,10 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// TestScenesAddSceneCarriesTheRequestW2B2a (C4): AddScene, read by hand
-// until the review of PR A (R4), decodes through its definition into the
-// generated request with every value it carries, as the other seven
-// ScenesManagement requests do (TestCoreRequestsDecodeByDefinition).
+// TestScenesAddSceneCarriesTheRequestW2B2a: AddScene, read by hand
+// earlier, decodes through its definition into the generated request
+// with every value it carries, as the other seven ScenesManagement
+// requests do (TestCoreRequestsDecodeByDefinition).
 func TestScenesAddSceneCarriesTheRequestW2B2a(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

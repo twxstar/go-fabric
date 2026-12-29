@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -34,7 +34,7 @@ func (s *payloadBoundServer) MatterInvoke(ctx context.Context, cmd datatype.Comm
 // TestInvokeCarriesTheExchangeMaxPayload: a command runs with the largest
 // payload one message of its exchange carries, matter.js
 // MessageExchange.maxPayloadSize (packages/protocol/src/protocol/MessageExchange.ts:478-482
-// at effbe2151): over UDP 1232 - 54 = 1178, over TCP the connection's
+// at 2fc8945be): over UDP 1232 - 54 = 1178, over TCP the connection's
 // largest message less 54.
 func TestInvokeCarriesTheExchangeMaxPayload(t *testing.T) {
 	t.Parallel()
@@ -48,7 +48,7 @@ func TestInvokeCarriesTheExchangeMaxPayload(t *testing.T) {
 			mustAttachRoot(t, b, []contract.ClusterServer{srv})
 			peerConn := memPeer(t, nw)
 			proto := buildProtocolHeader(im.InteractionModelProtocolID, im.OpcodeInvokeRequest)
-			if err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, encodeTimedTestInvokeRequest(t, false, path)), peerConn.LocalAddr()); err != nil {
+			if err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, encodeTimedTestInvokeRequest(t, false, path)), routeOf(peerConn.LocalAddr())); err != nil {
 				t.Fatalf("dispatch: %v", err)
 			}
 			if got := srv.bound.Load(); got != 1178 {
@@ -76,12 +76,12 @@ func TestInvokeCarriesTheExchangeMaxPayload(t *testing.T) {
 // TestInvokeMaxPayloadSizeFollowsThePeerBound: over a connection the bound
 // is the smaller of the connection's frame and the MaxTcpMessageSize the
 // session's peer stated, less the 54-byte message overhead (matter.js
-// MessageChannel.ts:86-92, MessageExchange.ts:478-482 at effbe2151), never
+// MessageChannel.ts:86-92, MessageExchange.ts:478-482 at 2fc8945be), never
 // below the UDP bound.
 func TestInvokeMaxPayloadSizeFollowsThePeerBound(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridgeWithSnapshotter(t, wbEmptySnapshotter)
-		if got := b.invokeMaxPayloadSize(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}, 1); got != 1178 {
+		if got := b.invokeMaxPayloadSize(routeOf(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}), 1); got != 1178 {
 			t.Fatalf("UDP route: %d, want 1178", got)
 		}
 		var c transport.Conn = &sizedConn{size: 64_000}
@@ -113,13 +113,13 @@ func TestInvokeMaxPayloadSizeFollowsThePeerBound(t *testing.T) {
 // MessageChannel.maxPayloadSize caps a TCP channel at
 // Session.peerMaxTcpMessageSize
 // (packages/protocol/src/protocol/MessageChannel.ts:86-92,
-// packages/protocol/src/session/Session.ts:237-239 at effbe2151), and
+// packages/protocol/src/session/Session.ts:237-239 at 2fc8945be), and
 // MessageExchange.maxPayloadSize subtracts the overhead
 // (MessageExchange.ts:478-482).
 func TestInitiatedExchangeMaxPayloadSizeFollowsThePeerBound(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridgeWithSnapshotter(t, wbEmptySnapshotter)
-		if got := (&initiatedSecureExchange{b: b, sessionID: 1, addr: &net.UDPAddr{IP: net.IPv6loopback, Port: 5540}}).MaxPayloadSize(); got != 1178 {
+		if got := (&initiatedSecureExchange{b: b, sessionID: 1, addr: routeOf(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540})}).MaxPayloadSize(); got != 1178 {
 			t.Fatalf("UDP route: %d, want 1178", got)
 		}
 		var c transport.Conn = &sizedConn{size: 64_000}

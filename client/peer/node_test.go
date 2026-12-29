@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package peer_test
 
@@ -27,13 +27,14 @@ import (
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/secure/mattercert"
 	"thingfabric.dev/go-fabric/tlv"
+	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/route"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
 
 // The node proofs commission a node.Node through bridge/bridgetest, which
-// imports this package: they live in the external test package (brief AJ
-// §5), with their own copies of the DNS-SD helpers of helpers_test.go.
+// imports this package: they live in the external test package, with
+// their own copies of the DNS-SD helpers of helpers_test.go.
 
 const (
 	nodePasscode uint32            = 20202021
@@ -115,8 +116,7 @@ func startNode(t *testing.T, adv mdns.Advertiser, listen string) (*node.Node, *n
 // loopbackOf is the loopback address of the same family for a socket bound
 // to the unspecified address ("[::]:port" -> "[::1]:port"): the
 // commissioner sends to it, and macOS refuses a datagram to [::] with
-// EHOSTUNREACH ("sendto: no route to host", nightly run 41816797999,
-// macos-latest) where Linux delivers it to loopback.
+// EHOSTUNREACH ("sendto: no route to host") where Linux delivers it to loopback.
 func loopbackOf(t *testing.T, addr string) string {
 	t.Helper()
 	ap, err := netip.ParseAddrPort(addr)
@@ -180,7 +180,7 @@ func newLiveSet(t *testing.T, names *discovery.Names, fabric handshake.Fabric, l
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = l.Serve(ctx, func(buf []byte, src *net.UDPAddr) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
+		_ = l.ServeOrdered(ctx, message.SessionOrderKey, func(buf []byte, src *net.UDPAddr, _ func()) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
 	}()
 	ls := &liveSet{mgr: mgr, resume: &handshake.MemoryResumptionStore{}, names: names}
 	c := peer.Context{

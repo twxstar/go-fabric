@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -23,6 +23,7 @@ import (
 	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/tlv"
 	"thingfabric.dev/go-fabric/transport/message"
+	"thingfabric.dev/go-fabric/transport/mrp"
 )
 
 // failingValueW625 is a host value whose EncodeTLV fails the way kind
@@ -34,8 +35,8 @@ type failingValueW625 struct{ kind string }
 var failingKindsW625 = []string{"one open", "two open", "panic", "zero elements", "two elements"}
 
 // unencodableKindW625 is a value of a type the attribute writer has no
-// encoding for (E6): it was served as null before, and now costs its path
-// as a failing encoder does.
+// encoding for: it was served as null before, and now costs its path as a
+// failing encoder does.
 const unencodableKindW625 = "unencodable type"
 
 // valueFailingKindsW625 are the ways an attribute value or an event
@@ -176,7 +177,7 @@ func answerAndDecodeW625(t *testing.T, b *Bridge, peerConn deadlineConn) <-chan 
 				if s.report, err = im.UnmarshalReportDataTLV(tlv.NewDecoder(got[hdrLen+protoLen:]), nil, nil); err != nil {
 					return
 				}
-				b.signalStatusResponseRX(hdr.SessionID, proto.ExchangeID, proto.Initiator, contract.StatusSuccess)
+				b.signalStatusResponseRX(mrp.ExchangeKey{SessionID: hdr.SessionID, ExchangeID: proto.ExchangeID, Initiator: proto.Initiator}, contract.StatusSuccess)
 			}
 			out <- s
 		}
@@ -251,7 +252,7 @@ func TestHostEncoderFailureCostsItsPathOnReadW625(t *testing.T) {
 					{Endpoint: 0, HasEndpoint: true, Cluster: 0x0006, HasCluster: true, Attribute: 0, HasAttribute: true},
 					{Endpoint: 0, HasEndpoint: true, Cluster: 0x0006, HasCluster: true, Attribute: 1, HasAttribute: true},
 				}}
-				if err := b.dispatchReadRequest(context.Background(), peerAddr, hdr, proto, b.Dispatcher(), req); err != nil {
+				if err := b.dispatchReadRequest(context.Background(), inbound{src: peerAddr, hdr: hdr, proto: proto}, b.Dispatcher(), req); err != nil {
 					t.Fatalf("dispatchReadRequest: %v", err)
 				}
 				rd := nextSentW625(t, sent, im.OpcodeReportData).report
@@ -288,7 +289,7 @@ func TestHostEncoderFailureCostsItsPathOnSubscribeW625(t *testing.T) {
 				hdr := &message.Header{SessionID: paseTestSessionID, MessageCounter: datatype.MessageCounter(600 + i)}
 				proto := message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeSubscribeRequest, ExchangeID: datatype.ExchangeID(0x6260 + i)}
 				req := im.SubscribeRequest{AttributeRequests: []im.ConcreteAttributePath{path, other}, MaxIntervalCeiling: 60}
-				if err := b.handleSubscribeRequest(context.Background(), peerAddr, hdr, proto, req); err != nil {
+				if err := b.handleSubscribeRequest(context.Background(), inbound{src: peerAddr, hdr: hdr, proto: proto}, req); err != nil {
 					t.Fatalf("handleSubscribeRequest: %v", err)
 				}
 				checkFailedAttributeW625(t, "priming", nextSentW625(t, sent, im.OpcodeReportData).report.Reports)
@@ -369,7 +370,7 @@ func TestHostEncoderFailureCostsItsCommandW625(t *testing.T) {
 				proto := message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeInvokeRequest, ExchangeID: datatype.ExchangeID(0x6270 + i), Initiator: true}
 				attachPASETestPeer(t, b)
 				hdr := &message.Header{SessionID: paseTestSessionID, MessageCounter: datatype.MessageCounter(700 + i), HasSourceNodeID: true, SourceNodeID: 0x1234}
-				if err := b.dispatchInvokeRequest(context.Background(), peerAddr, hdr, proto, failingInvokerW625{kind: kind}, req); err != nil {
+				if err := b.dispatchInvokeRequest(context.Background(), inbound{src: peerAddr, hdr: hdr, proto: proto}, failingInvokerW625{kind: kind}, req); err != nil {
 					t.Fatalf("dispatchInvokeRequest: %v", err)
 				}
 				buf := make([]byte, 1500)
@@ -508,7 +509,7 @@ func TestReadEventWhosePayloadFailsAtReportTimeW625(t *testing.T) {
 		hdr := &message.Header{SessionID: paseTestSessionID, MessageCounter: 800}
 		proto := message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeReadRequest, ExchangeID: 0x6280, Initiator: true}
 		req := im.ReadRequest{EventRequests: []im.ConcreteEventPath{{Endpoint: 1, HasEndpoint: true, Cluster: 0x003B, HasCluster: true}}}
-		if err := b.dispatchReadRequest(context.Background(), peerAddr, hdr, proto, failingInvokerW625{}, req); err != nil {
+		if err := b.dispatchReadRequest(context.Background(), inbound{src: peerAddr, hdr: hdr, proto: proto}, failingInvokerW625{}, req); err != nil {
 			t.Fatalf("dispatchReadRequest: %v", err)
 		}
 		evs := nextSentW625(t, sent, im.OpcodeReportData).report.EventReports
@@ -528,10 +529,10 @@ func TestReadEventWhosePayloadFailsAtReportTimeW625(t *testing.T) {
 	})
 }
 
-// TestAlwaysFailingValueIsNoChangeW625 (#625, review L4): a value whose
-// encoder always fails compares equal to itself, so the change filter
-// reports it once when it turns bad and not again on every check — no
-// FAILURE report, and no ERROR line, per tick.
+// TestAlwaysFailingValueIsNoChangeW625 (#625): a value whose encoder
+// always fails compares equal to itself, so the change filter reports
+// it once when it turns bad and not again on every check — no FAILURE
+// report, and no ERROR line, per tick.
 func TestAlwaysFailingValueIsNoChangeW625(t *testing.T) {
 	t.Parallel()
 	for _, kind := range valueFailingKindsW625 {
@@ -559,10 +560,10 @@ func TestAlwaysFailingValueIsNoChangeW625(t *testing.T) {
 	}
 }
 
-// TestFailingResponseInAChunkedBatchW625 (#625, review L4): a batch whose
-// responses need several messages, one of them failing, is chunked with
-// that command answered FAILURE on its request path with its CommandRef
-// and the others' responses delivered.
+// TestFailingResponseInAChunkedBatchW625 (#625): a batch whose responses
+// need several messages, one of them failing, is chunked with that
+// command answered FAILURE on its request path with its CommandRef and
+// the others' responses delivered.
 func TestFailingResponseInAChunkedBatchW625(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32

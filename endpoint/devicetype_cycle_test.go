@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package endpoint
 
@@ -11,10 +11,10 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestValidateDeviceTypesReturnsOnAParentCycle (review II,
-// R2-P1-req2-07): a topology whose endpoints name each other as parent
-// is validated, not walked forever — a part whose claim would make its
-// claimer its own descendant is not taken.
+// TestValidateDeviceTypesReturnsOnAParentCycle: a topology whose
+// endpoints name each other as parent is validated, not walked forever
+// — a part whose claim would make its claimer its own descendant is not
+// taken.
 func TestValidateDeviceTypesReturnsOnAParentCycle(t *testing.T) {
 	t.Parallel()
 	topo := &Topology{Endpoints: []*Endpoint{

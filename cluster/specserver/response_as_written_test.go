@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package specserver_test
 
@@ -50,19 +50,19 @@ func writeHand(enc *tlv.Encoder, tag tlv.Tag, v any) {
 	_ = enc.EndContainer()
 }
 
-// TestCheckResponseAsWritten (decision 343): a response in a hand-written
-// form is judged as its writer puts it on the wire — a mandatory field the
-// written bytes lack is FAILURE, the decoded generated form is judged as
-// CheckResponse judges it — and is not judged without a writer, when the
-// writer writes no structure, or when the decoder refuses a value.
+// TestCheckResponseAsWritten: a response in a hand-written form is judged
+// as its writer puts it on the wire — a mandatory field the written bytes
+// lack is FAILURE, the decoded generated form is judged as CheckResponse
+// judges it — and is not judged without a writer, when the writer writes
+// no structure, or when the decoder refuses a value.
 func TestCheckResponseAsWritten(t *testing.T) {
 	t.Parallel()
 	respCmd := spec.Command{
 		ID: 1, Name: "Resp", Direction: spec.Response, Conformance: op(schema.ConfMandatory),
 		Fields: []spec.Field{
 			{ID: 0, Name: "Code", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: op(schema.ConfMandatory)},
-			{ID: 1, Name: "Detail", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: spec.Conformance{
-				Text: "Req.Enable", Op: schema.ConfDot, Args: []spec.Conformance{name("Req"), name("Enable")},
+			{ID: 1, Name: "Detail", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: schema.Conformance{
+				Text: "Req.Enable", Op: schema.ConfDot, Args: []schema.Conformance{name("Req"), name("Enable")},
 			}},
 		},
 		Decode: func(n spec.Node) (any, error) {

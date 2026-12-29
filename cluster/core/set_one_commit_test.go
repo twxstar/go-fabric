@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -12,7 +12,7 @@ import (
 	"thingfabric.dev/go-fabric/internal/paritytest"
 )
 
-// TestSetAttributesOfOneAttributeIsOneCommit: one host set of one attribute is one commit (F-db91886c-10).
+// TestSetAttributesOfOneAttributeIsOneCommit: one host set of one attribute is one commit.
 func TestSetAttributesOfOneAttributeIsOneCommit(t *testing.T) {
 	t.Parallel()
 	paritytest.SetIsOneCommit(t, "*core.Binding", mustNew(core.NewBinding(core.BindingConfig{})), map[datatype.AttributeID]any{

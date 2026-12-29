@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package light
 
@@ -32,9 +32,9 @@ func requestOf[T any](fields any, name string) (T, error) {
 }
 
 // fieldMax is the bound of the constraint of field in the request of the
-// command called cmd, read from the generated definition (#176). It
-// panics when the definition carries no such bound: every call names a
-// bounded field ([TestFieldBoundsComeFromTheDefinition]).
+// command called cmd, read from the generated definition. It panics when
+// the definition carries no such bound: every call names a bounded field
+// ([TestFieldBoundsComeFromTheDefinition]).
 func fieldMax(cmd, field string) int64 {
 	fields := ccdef.Definition.CommandByName(cmd).Fields
 	return fields[slices.IndexFunc(fields, func(f spec.Field) bool { return f.Name == field })].Constraint.Max.Int
@@ -48,7 +48,7 @@ func checkMax(cmd, field string, v uint16) error {
 	return nil
 }
 
-// checkEnum refuses a value the enum does not define.
+// checkEnum refuses a value that is none of the enum's.
 func checkEnum[T ~uint8](cmd, field string, v T, defined ...T) error {
 	if !slices.Contains(defined, v) {
 		return spec.Errorf(contract.StatusConstraintError, "light: %s %s %d is not defined", cmd, field, v)

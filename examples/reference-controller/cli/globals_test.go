@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package cli
 
@@ -11,7 +11,7 @@ import (
 )
 
 // The global attributes resolve by name for any cluster, generated
-// definition or not, and a report names them (matter.js Global.ts:17-23).
+// definition or not, and a report names them (matter.js Global.ts:17-24).
 func TestGlobalAttributeNames(t *testing.T) {
 	for _, tc := range []struct {
 		path string

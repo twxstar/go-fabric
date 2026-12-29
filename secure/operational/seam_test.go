@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package operational
 
@@ -11,10 +11,10 @@ import (
 
 // TestSessionSeamOpenAtInstallsUnderTheChosenID: the fixture install puts
 // the session under the id it names, responder and initiator alike, and
-// refuses a nil manager (decision 160).
+// refuses a nil manager.
 func TestSessionSeamOpenAtInstallsUnderTheChosenID(t *testing.T) {
 	t.Parallel()
-	m := NewManager(newMinimalFakeStore())
+	m := NewManager()
 	for i, initiator := range []bool{false, true} {
 		id := uint16(0x0A01 + i)
 		e, err := openAt(m, datatype.SessionID(id), initiator, 1, 0x10, 0x20, 0x2000, nil, closeParityKeys(byte(i)))
@@ -35,10 +35,10 @@ func TestSessionSeamOpenAtInstallsUnderTheChosenID(t *testing.T) {
 
 // TestManagerCloseEntryClosesOnlyThatEntry: the close of an entry takes
 // it while it holds its id, and leaves alone a session or a stake that
-// holds that id by then (decision 159, Fable Q1 record).
+// holds that id by then.
 func TestManagerCloseEntryClosesOnlyThatEntry(t *testing.T) {
 	t.Parallel()
-	m := NewManager(newMinimalFakeStore())
+	m := NewManager()
 	var closed closedIDs
 	m.OnSessionClose(closed.add)
 	s, err := m.AllocateStake()

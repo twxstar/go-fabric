@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -21,9 +21,9 @@ import (
 // A handshake's state belongs to the initiator that began it: matter.js finds
 // the unsecured session by the initiator's node id and the exchange inside it
 // (packages/protocol/src/protocol/ExchangeManager.ts:307-311 and :400 at
-// db91886c). A message from another source node id that names the same
+// 2fc8945be). A message from another source node id that names the same
 // exchange id meets another handshake, and the first initiator's next message
-// still completes its own (review II, R2-P3-lan-dev-01).
+// still completes its own.
 
 func TestCASEHandshakeIsNotReachedByAnotherInitiatorOnItsExchange(t *testing.T) {
 	t.Parallel()
@@ -39,10 +39,12 @@ func TestCASEHandshakeIsNotReachedByAnotherInitiatorOnItsExchange(t *testing.T) 
 		ours := newCaseTestIdentity(t, 0xBBBB, 1, ipk)
 		var caseSessions, responders atomic.Int32
 		provider := NewPerExchangeCaseProvider(func() *CaseAdapter {
-			responder := sigma.NewResponder(ours, caseTestVerifier{}, datatype.SessionID(0x2000+responders.Add(1)))
-			responder.SetIdentityResolver(oneFabricResolver{ours: ours, rootPub: rootPub})
-			a := NewCaseAdapter(responder)
-			a.SetOnEstablished(func(sigma.Established) error { caseSessions.Add(1); return nil })
+			responder := sigma.ResponderConfig{
+				Identity: ours, Verifier: caseTestVerifier{}, SessionID: datatype.SessionID(0x2000 + responders.Add(1)),
+				Resolver: oneFabricResolver{ours: ours, rootPub: rootPub},
+			}
+			a := NewCaseAdapter(CaseConfig{Responder: responder})
+			a.setOnEstablished(func(sigma.Established) error { caseSessions.Add(1); return nil })
 			return a
 		})
 		r.b.AttachCaseHandlerProvider(provider)
@@ -100,8 +102,8 @@ func TestPASEHandshakeIsNotReachedByAnotherInitiatorOnItsExchange(t *testing.T) 
 		var paseSessions atomic.Int32
 		provider := NewPerExchangePaseProvider(func() *PaseAdapter {
 			a := newPaseAdapterWithVerifier(t)
-			a.SetPBKDFParams(iterations, salt, 1)
-			a.SetOnSessionEstablished(func([]byte, datatype.SessionID) error { paseSessions.Add(1); return nil })
+			a.setPBKDFParams(iterations, salt, 1)
+			a.setOnEstablished(func(PaseEstablished) error { paseSessions.Add(1); return nil })
 			return a
 		})
 		r.b.AttachPaseHandlerProvider(provider.Resolve)
@@ -156,7 +158,7 @@ func TestPASEHandshakeIsNotReachedByAnotherInitiatorOnItsExchange(t *testing.T) 
 }
 
 // onExchange is the key of a handshake on exchangeID whose initiator named
-// no node id — the key every test that predates [HandshakeKey] used.
+// no node id.
 func onExchange(exchangeID datatype.ExchangeID) HandshakeKey {
 	return HandshakeKey{ExchangeID: exchangeID}
 }

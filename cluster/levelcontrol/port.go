@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package levelcontrol
 
@@ -14,7 +14,7 @@ import (
 // The host port speaks the generated requests ([lvldef.LevelSource]); the
 // server's engine drives the same requests through source, whose four
 // WithOnOff methods take the plain request their payload shares
-// (element :101-113). portSource carries a host's port over; the module's
+// (element level-control.element.ts:101-113). portSource carries a host's port over; the module's
 // [NativeSource] implements both and is driven directly.
 
 // sourceOf returns the source the server drives for src: the module's own
@@ -69,28 +69,28 @@ func (s portSource) MoveToLevel(ctx context.Context, req lvldef.MoveToLevelReque
 	return s.p.MoveToLevel(ctx, req)
 }
 
-func (s portSource) MoveToLevelWithOnOff(ctx context.Context, req lvldef.MoveToLevelRequest) error {
-	return s.p.MoveToLevelWithOnOff(ctx, lvldef.MoveToLevelWithOnOffRequest(req))
-}
-
 func (s portSource) Move(ctx context.Context, req lvldef.MoveRequest) error {
 	return s.p.Move(ctx, req)
-}
-
-func (s portSource) MoveWithOnOff(ctx context.Context, req lvldef.MoveRequest) error {
-	return s.p.MoveWithOnOff(ctx, lvldef.MoveWithOnOffRequest(req))
 }
 
 func (s portSource) Step(ctx context.Context, req lvldef.StepRequest) error {
 	return s.p.Step(ctx, req)
 }
 
-func (s portSource) StepWithOnOff(ctx context.Context, req lvldef.StepRequest) error {
-	return s.p.StepWithOnOff(ctx, lvldef.StepWithOnOffRequest(req))
-}
-
 func (s portSource) Stop(ctx context.Context, req lvldef.StopRequest) error {
 	return s.p.Stop(ctx, req)
+}
+
+func (s portSource) MoveToLevelWithOnOff(ctx context.Context, req lvldef.MoveToLevelRequest) error {
+	return s.p.MoveToLevelWithOnOff(ctx, lvldef.MoveToLevelWithOnOffRequest(req))
+}
+
+func (s portSource) MoveWithOnOff(ctx context.Context, req lvldef.MoveRequest) error {
+	return s.p.MoveWithOnOff(ctx, lvldef.MoveWithOnOffRequest(req))
+}
+
+func (s portSource) StepWithOnOff(ctx context.Context, req lvldef.StepRequest) error {
+	return s.p.StepWithOnOff(ctx, lvldef.StepWithOnOffRequest(req))
 }
 
 func (s portSource) StopWithOnOff(ctx context.Context, req lvldef.StopRequest) error {
@@ -125,28 +125,28 @@ func (w nativeDriven) MoveToLevel(ctx context.Context, req lvldef.MoveToLevelReq
 	return w.moveToLevelDriven(ctx, req)
 }
 
-func (w nativeDriven) MoveToLevelWithOnOff(ctx context.Context, req lvldef.MoveToLevelRequest) error {
-	return w.moveToLevelWithOnOffDriven(ctx, req)
-}
-
 func (w nativeDriven) Move(ctx context.Context, req lvldef.MoveRequest) error {
 	return w.moveDriven(ctx, req)
-}
-
-func (w nativeDriven) MoveWithOnOff(ctx context.Context, req lvldef.MoveRequest) error {
-	return w.moveWithOnOffDriven(ctx, req)
 }
 
 func (w nativeDriven) Step(ctx context.Context, req lvldef.StepRequest) error {
 	return w.stepDriven(ctx, req)
 }
 
-func (w nativeDriven) StepWithOnOff(ctx context.Context, req lvldef.StepRequest) error {
-	return w.stepWithOnOffDriven(ctx, req)
-}
-
 func (w nativeDriven) Stop(ctx context.Context, req lvldef.StopRequest) error {
 	return w.stopDriven(ctx, req)
+}
+
+func (w nativeDriven) MoveToLevelWithOnOff(ctx context.Context, req lvldef.MoveToLevelRequest) error {
+	return w.moveToLevelWithOnOffDriven(ctx, req)
+}
+
+func (w nativeDriven) MoveWithOnOff(ctx context.Context, req lvldef.MoveRequest) error {
+	return w.moveWithOnOffDriven(ctx, req)
+}
+
+func (w nativeDriven) StepWithOnOff(ctx context.Context, req lvldef.StepRequest) error {
+	return w.stepWithOnOffDriven(ctx, req)
 }
 
 func (w nativeDriven) StopWithOnOff(ctx context.Context, req lvldef.StopRequest) error {
@@ -168,19 +168,9 @@ func (n *NativeSource) MoveToLevel(ctx context.Context, req lvldef.MoveToLevelRe
 	return n.moveToLevelDriven(ctx, req)
 }
 
-// MoveToLevelWithOnOff implements [lvldef.LevelSource].
-func (n *NativeSource) MoveToLevelWithOnOff(ctx context.Context, req lvldef.MoveToLevelWithOnOffRequest) error {
-	return n.moveToLevelWithOnOffDriven(ctx, lvldef.MoveToLevelRequest(req))
-}
-
 // Move implements [lvldef.LevelSource].
 func (n *NativeSource) Move(ctx context.Context, req lvldef.MoveRequest) error {
 	return n.moveDriven(ctx, req)
-}
-
-// MoveWithOnOff implements [lvldef.LevelSource].
-func (n *NativeSource) MoveWithOnOff(ctx context.Context, req lvldef.MoveWithOnOffRequest) error {
-	return n.moveWithOnOffDriven(ctx, lvldef.MoveRequest(req))
 }
 
 // Step implements [lvldef.LevelSource].
@@ -188,14 +178,24 @@ func (n *NativeSource) Step(ctx context.Context, req lvldef.StepRequest) error {
 	return n.stepDriven(ctx, req)
 }
 
-// StepWithOnOff implements [lvldef.LevelSource].
-func (n *NativeSource) StepWithOnOff(ctx context.Context, req lvldef.StepWithOnOffRequest) error {
-	return n.stepWithOnOffDriven(ctx, lvldef.StepRequest(req))
-}
-
 // Stop implements [lvldef.LevelSource].
 func (n *NativeSource) Stop(ctx context.Context, req lvldef.StopRequest) error {
 	return n.stopDriven(ctx, req)
+}
+
+// MoveToLevelWithOnOff implements [lvldef.LevelSource].
+func (n *NativeSource) MoveToLevelWithOnOff(ctx context.Context, req lvldef.MoveToLevelWithOnOffRequest) error {
+	return n.moveToLevelWithOnOffDriven(ctx, lvldef.MoveToLevelRequest(req))
+}
+
+// MoveWithOnOff implements [lvldef.LevelSource].
+func (n *NativeSource) MoveWithOnOff(ctx context.Context, req lvldef.MoveWithOnOffRequest) error {
+	return n.moveWithOnOffDriven(ctx, lvldef.MoveRequest(req))
+}
+
+// StepWithOnOff implements [lvldef.LevelSource].
+func (n *NativeSource) StepWithOnOff(ctx context.Context, req lvldef.StepWithOnOffRequest) error {
+	return n.stepWithOnOffDriven(ctx, lvldef.StepRequest(req))
 }
 
 // StopWithOnOff implements [lvldef.LevelSource].

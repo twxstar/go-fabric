@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package mdns
 
@@ -7,8 +7,10 @@ import (
 	"context"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,7 +51,7 @@ func TestResponderObserverReportsAnnouncementsAndQueries(t *testing.T) {
 	o := &observed{}
 	t.Cleanup(r.OnObserve(o.add))
 	svc := operationalFixture(port1)
-	if err := r.Publish(context.Background(), svc); err != nil {
+	if err := r.Publish(context.Background(), svc, EventStartup); err != nil {
 		t.Fatal(err)
 	}
 	clk.Advance(2 * time.Second)
@@ -70,9 +72,9 @@ func TestResponderObserverReportsAnnouncementsAndQueries(t *testing.T) {
 		t.Fatalf("queries %+v, want one for %s from %s", qs, qname, src)
 	}
 
-	w.setFail(func(*dns.Msg) reach { return reachFailed })
+	w.setFail(func(*dns.Msg) Reach { return ReachFailed })
 	r.ServiceConnected(svc.InstanceName, svc.ServiceType)
-	if err := r.Publish(context.Background(), operationalFixture(port1+1)); err != nil {
+	if err := r.Publish(context.Background(), operationalFixture(port1+1), EventStartup); err != nil {
 		t.Fatal(err)
 	}
 	clk.Advance(2 * time.Second)
@@ -98,7 +100,7 @@ func TestResponderObserverUnset(t *testing.T) {
 	stop := r.OnObserve(o.add)
 	stop()
 	stop()
-	if err := r.Publish(context.Background(), operationalFixture(port1)); err != nil {
+	if err := r.Publish(context.Background(), operationalFixture(port1), EventStartup); err != nil {
 		t.Fatal(err)
 	}
 	clk.Advance(2 * time.Second)
@@ -135,7 +137,7 @@ func TestResponderObserversOutsideTheLock(t *testing.T) {
 		mu.Unlock()
 		second.add(e)
 	}))
-	if err := r.Publish(context.Background(), operationalFixture(port1)); err != nil {
+	if err := r.Publish(context.Background(), operationalFixture(port1), EventStartup); err != nil {
 		t.Fatal(err)
 	}
 	clk.Advance(2 * time.Second)
@@ -147,7 +149,7 @@ func TestResponderObserversOutsideTheLock(t *testing.T) {
 	if len(order) < 2 || order[0] != "first" || order[1] != "second" {
 		t.Fatalf("order %v, want first then second", order)
 	}
-	if err := r.Publish(context.Background(), operationalFixture(port1+1)); err != nil {
+	if err := r.Publish(context.Background(), operationalFixture(port1+1), EventStartup); err != nil {
 		t.Fatalf("the responder after a panicking observer: %v", err)
 	}
 }
@@ -160,7 +162,7 @@ func TestResponderObserverInterfaceChange(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		addrs []string
-		want  string
+		want  InterfaceChange
 	}{
 		{"gained", []string{"10.0.0.2", "2001:db8:1::10", "2001:db8:2::10"}, ChangeGained},
 		{"lost", []string{"10.0.0.2"}, ChangeLost},
@@ -171,7 +173,7 @@ func TestResponderObserverInterfaceChange(t *testing.T) {
 			t.Cleanup(func() { _ = r.Close() })
 			o := &observed{}
 			t.Cleanup(r.OnObserve(o.add))
-			if err := r.Publish(context.Background(), operationalFixture(port1)); err != nil {
+			if err := r.Publish(context.Background(), operationalFixture(port1), EventStartup); err != nil {
 				t.Fatal(err)
 			}
 			clk.Advance(2 * time.Second)
@@ -183,5 +185,55 @@ func TestResponderObserverInterfaceChange(t *testing.T) {
 				t.Fatalf("changes %+v, want one %s on the interface", got, c.want)
 			}
 		})
+	}
+}
+
+// TestResponderObserverHearsOneEventAtATime: events of two goroutines are
+// told one after the other, in the order the responder produced them, and
+// while an observer is busy at most [maxObservedPending] wait for it.
+func TestResponderObserverHearsOneEventAtATime(t *testing.T) {
+	t.Parallel()
+	r, _, clk := newWiredResponder(map[int][]string{1: {dummyIP}})
+	t.Cleanup(func() { _ = r.Close() })
+	entered, release := make(chan struct{}), make(chan struct{})
+	var running, overlaps atomic.Int32
+	var names []string
+	first := true
+	t.Cleanup(r.OnObserve(func(e ResponderEvent) {
+		if running.Add(1) != 1 {
+			overlaps.Add(1)
+		}
+		defer running.Add(-1)
+		names = append(names, e.Interface)
+		if first {
+			first = false
+			close(entered)
+			<-release
+		}
+	}))
+	tell := func(name string) {
+		clk.Advance(0)
+		r.mu.Lock()
+		r.observeLocked(ResponderEvent{Kind: ResponderQuery, Interface: name})
+		r.unlock()
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); tell("0") }()
+	<-entered
+	for i := range maxObservedPending + 10 {
+		tell(strconv.Itoa(i + 1))
+	}
+	if n := running.Load(); n != 1 || overlaps.Load() != 0 {
+		t.Fatalf("%d observer calls at once, %d overlapped", n, overlaps.Load())
+	}
+	close(release)
+	<-done
+	want := make([]string, 1, 1+maxObservedPending)
+	want[0] = "0"
+	for i := range maxObservedPending {
+		want = append(want, strconv.Itoa(i+11))
+	}
+	if !slices.Equal(names, want) {
+		t.Fatalf("told %d events, the second %q, the last %q; want %d from 11 on", len(names), names[1], names[len(names)-1], len(want))
 	}
 }

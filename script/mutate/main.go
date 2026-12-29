@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package main is a mutation sampler: it measures whether the tests notice
 // a small, deliberate change to a production file.
@@ -9,10 +9,10 @@
 // Coverage says a line ran under a test; it does not say a test would fail
 // if the line were wrong. This program answers the second question for a
 // sample of the conditions a package decides on. It is the tool of the
-// review's mutation step (review II, C4, decisions 403, 512, 664, 685) and
-// runs on GitHub CI by manual dispatch (.github/workflows/mutate.yml), which
-// shards a package's files over a runner matrix. It is not a guard: nothing
-// fails on a survivor; a survivor is a finding a person reads.
+// review's mutation step and runs on GitHub CI by manual dispatch
+// (.github/workflows/mutate.yml), which shards a package's files over a
+// runner matrix. It is not a guard: nothing fails on a survivor; a survivor
+// is a finding a person reads.
 //
 // # What it mutates
 //
@@ -53,13 +53,13 @@
 // # Memory
 //
 // A mutant can turn a bounded loop into an unbounded one that allocates
-// on every turn: one was measured at 6 GB of resident memory after 3 s
-// (decision 693). With -maxrss above zero (default 3GiB), each go test
-// run starts in its own process group, and on Linux and macOS a watchdog
-// polls the summed resident memory of that group — the go tool, the
-// compiler and linker it spawns, and the test binary — every 200 ms; over
-// the limit it kills the whole group and the run is KILLED with the note
-// "memory". Elsewhere -maxrss has no effect.
+// on every turn: one was measured at 6 GB of resident memory after 3 s.
+// With -maxrss above zero (default 3GiB), each go test run starts in its
+// own process group, and on Linux and macOS a watchdog polls the summed
+// resident memory of that group — the go tool, the compiler and linker it
+// spawns, and the test binary — every 200 ms; over the limit it kills the
+// whole group and the run is KILLED with the note "memory". Elsewhere
+// -maxrss has no effect.
 //
 // # Disk
 //
@@ -180,9 +180,9 @@ func isGuard(x *ast.IfStmt) bool {
 
 // goTest runs `go test` on pkgs with the overlay and returns the verdict
 // and the note. Where [watchSupported] the run gets its own process group,
-// which the deadline kills whole, watchdog or not (P10S-sup-7502); with
-// maxRSS above zero [watchRSS] also kills the group once its resident
-// memory passes maxRSS: KILLED, note "memory".
+// which the deadline kills whole, watchdog or not; with maxRSS above zero
+// [watchRSS] also kills the group once its resident memory passes maxRSS:
+// KILLED, note "memory".
 func goTest(root, overlay string, pkgs []string, timeout time.Duration, maxRSS int64) (verdict, note string) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout+60*time.Second)
 	defer cancel()
@@ -316,6 +316,11 @@ func run(args []string, stderr io.Writer) int {
 		}
 		defer func() { _ = os.RemoveAll(d) }()
 		c.tmp = d
+	} else if fi, err := os.Stat(c.tmp); err != nil || !fi.IsDir() {
+		// Every mutant is written there: without the directory each would
+		// count as INVALID and the run would look like one.
+		logf(stderr, "mutate: -tmp %s is not a directory", c.tmp)
+		return 2
 	}
 	// The overlay names files by the path the go command resolves, which
 	// follows symbolic links (macOS's /var is /private/var): resolve them

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2025-2026 Project CHIP Authors, Apache-2.0.
 
 package closure_test
 
@@ -242,8 +242,8 @@ func TestClosureControlMoveToWithoutAPositionIsRefused(t *testing.T) {
 
 // TestClosureControlStopKeepsTheTarget pins that a stop changes MainState
 // only and keeps OverallTargetState, as connectedhomeip's HandleStop does
-// (ClosureControlCluster.cpp:531-551 at 6170af84; W3-club1-05); a
-// position on the way keeps it too, the target's own position clears it.
+// (ClosureControlCluster.cpp:536-556 at 043d5633); a position on the way
+// keeps it too, the target's own position clears it.
 func TestClosureControlStopKeepsTheTarget(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
@@ -330,15 +330,13 @@ func TestClosureControlSecureStateTracksFullyClosed(t *testing.T) {
 
 // TestClosureControlUnknownPositionIsNotMotion pins the two apart.
 //
-// A null Position means the drive's position is unknown — the spec says so
-// directly (matter.js closure-control.resource.ts:429-439: "If the closure
-// doesn't know accurately its current state the value null shall be used").
+// A null Position means the drive's position is unknown (matter.js
+// closure-control.resource.ts:429-439).
 // Whether the drive is MOVING is a separate attribute with a separate source:
 // the model's own motion signal, delivered through SetMainState.
 //
-// This used to assert that a null position implied Moving, which made a stuck
-// or unreferenced door report as perpetually in motion to Apple and Google
-// Home, with nothing able to correct it.
+// A server that derived Moving from a null position would report a stuck
+// or unreferenced door as perpetually in motion.
 func TestClosureControlUnknownPositionIsNotMotion(t *testing.T) {
 	t.Parallel()
 	s := mustServer(closure.NewControl(closure.ControlConfig{}))
@@ -363,9 +361,9 @@ func TestClosureControlUnknownPositionIsNotMotion(t *testing.T) {
 
 // TestClosureControlErrorListHonoursTheSpecConstraint pins the
 // "max 10[all]" constraint on CurrentErrorList: a longer list is refused
-// (review finding #15: not cut down in silence) and the list served
-// stays within the constraint, since a controller reading a
-// constraint-violating list may reject the whole report.
+// (not cut down in silence) and the list served stays within the
+// constraint, since a controller reading a constraint-violating list may
+// reject the whole report.
 func TestClosureControlErrorListHonoursTheSpecConstraint(t *testing.T) {
 	t.Parallel()
 	s := mustServer(closure.NewControl(closure.ControlConfig{}))
@@ -426,8 +424,10 @@ func TestClosureControlNoAttributeIsWritable(t *testing.T) {
 			t.Errorf("attribute 0x%04X accepted a write; every ClosureControl attribute is R V", id)
 			continue
 		}
-		// UNSUPPORTED_WRITE, not FAILURE: TC-ACE-2.2's write-access
-		// checker accepts nothing else for a read-only attribute.
+		// UNSUPPORTED_WRITE, not FAILURE: connectedhomeip's TC-ACE-2.2
+		// takes only UnsupportedWrite or UnsupportedAccess for a write to
+		// a read-only attribute (`Status.UnsupportedWrite`,
+		// TC_AccessChecker.py:460).
 		if sce, ok := errors.AsType[im.StatusCodeError](err); !ok || sce.MatterStatusCode() != contract.StatusUnsupportedWrite {
 			t.Errorf("attribute 0x%04X write refused with %v, want UNSUPPORTED_WRITE", id, err)
 		}
@@ -437,9 +437,8 @@ func TestClosureControlNoAttributeIsWritable(t *testing.T) {
 // TestClosureControlMoveToAcceptsTheBridgeTagMap pins the path a real
 // controller's MoveTo takes: the bridge decodes the payload through the
 // generated definition and hands the server the generated request
-// ([invokeWire]); a server refusing it would answer every MoveTo from
-// chip-tool or Apple Home with Failure while its own struct-driven tests
-// stay green.
+// ([invokeWire]); a server refusing it would answer every controller's
+// MoveTo with Failure while its own struct-driven tests stay green.
 func TestClosureControlMoveToAcceptsTheBridgeTagMap(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -496,9 +495,9 @@ func TestClosureControlMoveToTagMapWithoutAnyFieldIsMalformed(t *testing.T) {
 	}
 }
 
-// TestClosureControlHostSettersReturnTheirRefusal holds review finding
-// #15: an input a ClosureControl host setter cannot serve is its error,
-// and changes nothing.
+// TestClosureControlHostSettersReturnTheirRefusal: an input a
+// ClosureControl host setter cannot serve is its error, and changes
+// nothing.
 func TestClosureControlHostSettersReturnTheirRefusal(t *testing.T) {
 	t.Parallel()
 	s := mustServer(closure.NewControl(closure.ControlConfig{Features: fPS})) // Positioning alone: no VT, PD, CL, PT, MO

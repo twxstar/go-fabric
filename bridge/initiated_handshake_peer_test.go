@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -76,11 +76,10 @@ func responderDatagram(counter datatype.MessageCounter, destNodeID datatype.Node
 // node opens is answered by the responder it addressed — a message on its
 // exchange id that names another initiator belongs to another unsecured
 // session and does not reach it. matter.js finds the unsecured session of
-// a response by the destination node id it carries, "Responses include our
-// ephemeral initiator nodeId as destNodeId"
-// (packages/protocol/src/protocol/ExchangeManager.ts:305-311 at db91886c),
+// a response by the destination node id it carries
+// (packages/protocol/src/protocol/ExchangeManager.ts:305-311 at 2fc8945be),
 // and the exchange inside that session (:397-400); the responder side has
-// the same rule ([HandshakeKey], review II R2-P3-lan-dev-01).
+// the same rule ([HandshakeKey]).
 func TestInitiatedHandshakeTakesRepliesOfItsPeerOnly(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -94,7 +93,7 @@ func TestInitiatedHandshakeTakesRepliesOfItsPeerOnly(t *testing.T) {
 		other := message.ProtocolHeader{
 			Opcode: uint8(mrp.SCOpcodeStatusReport), ExchangeID: sigma1.ExchangeID, ProtocolID: mrp.SecureChannelProtocolID, NeedsAck: true,
 		}
-		if err := r.b.dispatch(ctx, responderDatagram(500, datatype.NodeID(sigma1Hdr.SourceNodeID^1), other, failure), r.peer.LocalAddr()); err != nil {
+		if err := r.b.dispatch(ctx, responderDatagram(500, datatype.NodeID(sigma1Hdr.SourceNodeID^1), other, failure), routeOf(r.peer.LocalAddr())); err != nil {
 			t.Fatalf("dispatch(StatusReport of another initiator): %v", err)
 		}
 		// The peer the handshake addressed answers with a Sigma2 that does
@@ -103,7 +102,7 @@ func TestInitiatedHandshakeTakesRepliesOfItsPeerOnly(t *testing.T) {
 			Opcode: uint8(mrp.SCOpcodeSigma2), ExchangeID: sigma1.ExchangeID, ProtocolID: mrp.SecureChannelProtocolID,
 			NeedsAck: true, HasAck: true, AckCounter: sigma1Hdr.MessageCounter,
 		}
-		if err := r.b.dispatch(ctx, responderDatagram(77, datatype.NodeID(sigma1Hdr.SourceNodeID), sigma2, []byte{0xFF}), r.peer.LocalAddr()); err != nil {
+		if err := r.b.dispatch(ctx, responderDatagram(77, datatype.NodeID(sigma1Hdr.SourceNodeID), sigma2, []byte{0xFF}), routeOf(r.peer.LocalAddr())); err != nil {
 			t.Fatalf("dispatch(Sigma2): %v", err)
 		}
 		select {
@@ -121,12 +120,12 @@ func TestInitiatedHandshakeTakesRepliesOfItsPeerOnly(t *testing.T) {
 }
 
 // TestCASEInitiatorRefusesAFailureStatusReport holds the success test of a
-// CASE initiator (R2-P6-fsm-0818): only the triple (general Success, Secure
-// Channel, SessionEstablishmentSuccess) is success. statusReportSuccess,
-// the check after Sigma3, answers ErrCaseRejected for any report off it —
-// a general failure with protocol code 0, another protocol's code 0, a
-// Secure Channel failure code under general Success — and a handshake
-// that gets such a report in place of its Sigma2 ends with ErrCaseRejected.
+// CASE initiator: only the triple (general Success, Secure Channel,
+// SessionEstablishmentSuccess) is success. statusReportSuccess, the check
+// after Sigma3, answers ErrCaseRejected for any report off it — a general
+// failure with protocol code 0, another protocol's code 0, a Secure Channel
+// failure code under general Success — and a handshake that gets such a
+// report in place of its Sigma2 ends with ErrCaseRejected.
 func TestCASEInitiatorRefusesAFailureStatusReport(t *testing.T) {
 	t.Parallel()
 	if err := statusReportSuccess(secureChannelReport(mrp.GeneralStatusSuccess, mrp.SecureChannelStatusSuccess)); err != nil {
@@ -154,7 +153,7 @@ func TestCASEInitiatorRefusesAFailureStatusReport(t *testing.T) {
 					Opcode: uint8(mrp.SCOpcodeStatusReport), ExchangeID: h.exchange.ExchangeID, ProtocolID: mrp.SecureChannelProtocolID,
 					NeedsAck: true, HasAck: true, AckCounter: h.sigma1.MessageCounter,
 				}
-				if err := r.b.dispatch(h.ctx, responderDatagram(77, datatype.NodeID(h.sigma1.SourceNodeID), proto, report), r.peer.LocalAddr()); err != nil {
+				if err := r.b.dispatch(h.ctx, responderDatagram(77, datatype.NodeID(h.sigma1.SourceNodeID), proto, report), routeOf(r.peer.LocalAddr())); err != nil {
 					t.Fatalf("dispatch(StatusReport): %v", err)
 				}
 				select {

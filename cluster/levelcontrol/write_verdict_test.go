@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package levelcontrol_test
 
@@ -38,10 +38,10 @@ func (l *laterHost) SetOnLevel(context.Context, *uint8) error {
 // no setter and answers unchanged, another reaches the setter and answers
 // changed — whatever the host's state reads when the setter returns.
 // matter.js notes a change, and runs a reactor, only for a value that
-// differs from the held one (packages/node/src/behavior/state/managed/
-// Datasource.ts:1692-1708 at db91886c, #noteIfChanged); its
+// differs from the held one (#noteIfChanged, Datasource.ts:1692-1711 at
+// 2fc8945be); its
 // LevelControlServer reacts to OnOff's onOff$Changed alone
-// (packages/node/src/behaviors/level-control/LevelControlServer.ts:253-255),
+// (packages/node/src/behaviors/level-control/LevelControlServer.ts:275-277),
 // not to a write of Options or OnLevel.
 func TestLevelWriteVerdictIsTheWrittenValueAgainstTheHeldOne(t *testing.T) {
 	t.Parallel()

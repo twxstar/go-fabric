@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/thermostat/SchedulesConfigurationTest.ts
 // at db91886c: the schedules and ScheduleTypes a thermostat is configured
@@ -10,16 +10,15 @@
 // refuses it in thermo.NewThermostat with thermo.ErrSchedules. A local write is
 // SetSchedules, a remote one the write of a fabrictest pair.
 //
-// Not ported here: js-runtime-only: "serves schedules a
-// behavior type supplies as its own default", "leaves the schedules a
-// behavior type supplies untouched" (a behavior type's defaults) and
-// "seeds from configuration, not from schedules a device stored before
-// the accessor existed" (a migration of matter.js's state field). Planned:
-// "starts with stored schedules that no longer meet the configured
-// limits" and "starts with more stored schedules and transitions than the
-// limits allow and raises the limits" — the Go server keeps the schedules
-// in memory or behind the host's SchedulePort; persisting them is a unit
-// of its own.
+// Not ported here: "serves schedules a behavior type supplies as its own
+// default" and "leaves the schedules a behavior type supplies untouched"
+// (a Go server has no behavior type's defaults), "seeds from configuration,
+// not from schedules a device stored before the accessor existed" (an older
+// state field of matter.js), "starts with stored schedules that no longer
+// meet the configured limits" and "starts with more stored schedules and
+// transitions than the limits allow and raises the limits" (the Go server
+// keeps the schedules in memory or behind the host's SchedulePort and
+// stores none).
 package thermo_test
 
 import (
@@ -33,7 +32,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 )
 
-// startupRefusal is SchedulesConfigurationTest.ts:30-43: the reason
+// startupRefusal is startupRefusals, SchedulesConfigurationTest.ts:29-42: the reason
 // thermo.NewThermostat refuses cfg, "" when it accepts it.
 func startupRefusal(t *testing.T, cfg thermo.ThermostatConfig) string {
 	t.Helper()
@@ -52,7 +51,7 @@ func TestParityMatterJS_SchedulesConfigurationTest(t *testing.T) {
 	t.Run("refuses to start with a configured schedule the write rules refuse", func(t *testing.T) {
 		t.Parallel()
 		invalid := newSchedule(scTransitions(newScheduleTransition(trMode(tdef.SystemModeAuto))))
-		if got := startupRefusal(t, schedulesConfig(5, []tdef.ScheduleStruct{invalid})); !strings.Contains(got, "must be omitted when it equals the schedule's SystemMode") {
+		if got := startupRefusal(t, schedulesConfig(5, []tdef.ScheduleStruct{invalid})); !strings.Contains(got, "is the schedule's own") {
 			t.Errorf("refusal %q, want the transition SystemMode rule", got)
 		}
 	})
@@ -72,9 +71,9 @@ func TestParityMatterJS_SchedulesConfigurationTest(t *testing.T) {
 			types  []tdef.ScheduleTypeStruct
 			reason string
 		}{
-			{"name a systemMode twice", []tdef.ScheduleTypeStruct{auto(tdef.ScheduleTypeFeaturesSupportsSetpoints), auto(tdef.ScheduleTypeFeaturesSupportsPresets)}, "more than once"},
-			{"name a systemMode other than Auto, Heat or Cool", []tdef.ScheduleTypeStruct{{SystemMode: tdef.SystemModeOff, NumberOfSchedules: 5, ScheduleTypeFeatures: tdef.ScheduleTypeFeaturesSupportsSetpoints}}, "may only name Auto, Heat or Cool"},
-			{"support neither presets nor setpoints", []tdef.ScheduleTypeStruct{auto(tdef.ScheduleTypeFeaturesSupportsNames)}, "supports neither presets nor setpoints"},
+			{"name a systemMode twice", []tdef.ScheduleTypeStruct{auto(tdef.ScheduleTypeFeaturesSupportsSetpoints), auto(tdef.ScheduleTypeFeaturesSupportsPresets)}, "two entries"},
+			{"name a systemMode other than Auto, Heat or Cool", []tdef.ScheduleTypeStruct{{SystemMode: tdef.SystemModeOff, NumberOfSchedules: 5, ScheduleTypeFeatures: tdef.ScheduleTypeFeaturesSupportsSetpoints}}, "none of Auto, Heat and Cool"},
+			{"support neither presets nor setpoints", []tdef.ScheduleTypeStruct{auto(tdef.ScheduleTypeFeaturesSupportsNames)}, "neither SupportsPresets nor SupportsSetpoints"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				t.Parallel()
@@ -115,16 +114,12 @@ func TestParityMatterJS_SchedulesConfigurationTest(t *testing.T) {
 func TestParityMatterJS_SchedulesConfigurationTest_Remote(t *testing.T) {
 	t.Run("declines a remote write outside an atomic write when the application configured no schedules", func(t *testing.T) {
 		p := schedulesThermostatPair(t, schedulesConfig(5, nil))
-		// Schedules carries quality T, so a client may only write it inside
-		// an atomic write.
 		statusesAre(t, p.writeSchedulesUnchecked(t, p.pair, []tdef.ScheduleStruct{newSchedule()}), contract.StatusInvalidInState, contract.StatusInvalidInState)
 		if got := p.srv.Schedules(); len(got) != 0 {
 			t.Fatalf("schedules %+v, want none", got)
 		}
 
-		// The same write inside an atomic write is accepted, so the refusal
-		// above is the atomicity rule rather than the endpoint failing to
-		// serve the attribute at all.
+		// Control: inside an atomic write.
 		p.atomic(t, p.pair, beginWrite, schedulesAttribute)
 		statusesAre(t, p.writeSchedulesUnchecked(t, p.pair, []tdef.ScheduleStruct{newSchedule()}), contract.StatusSuccess, contract.StatusSuccess)
 		p.atomic(t, p.pair, commitWrite, schedulesAttribute)

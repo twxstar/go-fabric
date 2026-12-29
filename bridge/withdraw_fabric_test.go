@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge_test
 
@@ -33,8 +33,8 @@ func activeOperationalInstances(noop *mdns.Noop) map[string]bool {
 // (compressedFabricID, nodeID) identity. A republish alone cannot retire
 // the record — the advertiser only re-announces what it still holds —
 // so RemoveFabric and a NodeID-changing UpdateNOC both need the explicit
-// withdraw. Mirrors matter.js DeviceAdvertiser.ts:80-107, :109-112 at
-// db91886c.
+// withdraw. Mirrors matter.js DeviceAdvertiser.ts:87-114, :116-119 at
+// 2fc8945be.
 func TestWithdrawFabric_RemovesAnnouncedOperationalRecord(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -120,15 +120,16 @@ type failingAdvertiser struct{ *mdns.Noop }
 
 var errAdvertiser = errors.New("advertiser refuses")
 
-func (*failingAdvertiser) Publish(context.Context, mdns.Service) error { return errAdvertiser }
+func (*failingAdvertiser) Publish(context.Context, mdns.Service, mdns.BroadcastEvent) error {
+	return errAdvertiser
+}
 
 func (*failingAdvertiser) Withdraw(context.Context, string, string) error { return errAdvertiser }
 
-// TestAnnounceAndWithdrawFabricReturnThePublisherError (review #2): a
-// publish or withdraw the advertiser refuses reaches the caller of
+// TestAnnounceAndWithdrawFabricReturnThePublisherError: a publish or
+// withdraw the advertiser refuses reaches the caller of
 // [bridge.Bridge.AnnounceFabric] and [bridge.Bridge.WithdrawFabric], as
-// [bridge.Bridge.AnnounceCommissioning]'s does; it is no longer a debug
-// line inside the bridge.
+// [bridge.Bridge.AnnounceCommissioning]'s does.
 func TestAnnounceAndWithdrawFabricReturnThePublisherError(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

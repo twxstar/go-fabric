@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -20,8 +20,8 @@ import (
 // TestSecureSessionClosedWhenItsCounterNearsExhaustion — a send that takes
 // the session's outbound counter to within 100 000 of the maximum ends the
 // session through the registry, as matter.js winds it down
-// (packages/protocol/src/session/NodeSession.ts:398-412); a session whose
-// counter is already used up is ended by the send that fails.
+// (packages/protocol/src/session/NodeSession.ts:472-490 at 2fc8945be); a
+// session whose counter is already used up is ended by the send that fails.
 func TestSecureSessionClosedWhenItsCounterNearsExhaustion(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -66,13 +66,13 @@ func TestSecureSessionClosedWhenItsCounterNearsExhaustion(t *testing.T) {
 	}
 }
 
-// TestRolloverCloseFlushesTheSessionsSubscriptions (review II,
-// R2-P2-dr-req-07): the close of a session whose counter nears exhaustion
-// first reports what the session's subscriptions owe, as matter.js's
-// #scheduleRolloverClose runs `closeSubscriptions(true)` — a flush through
-// the session — before the session closes
-// (packages/protocol/src/session/NodeSession.ts:406-410, :312-323). A
-// subscription of another session is not flushed.
+// TestRolloverCloseFlushesTheSessionsSubscriptions: the close of a session
+// whose counter nears exhaustion first reports what the session's
+// subscriptions owe, as matter.js's #scheduleRolloverClose runs
+// `closeSubscriptions(true)` — a flush through the session — before the
+// session closes (packages/protocol/src/session/NodeSession.ts:483-489,
+// :390-402 at 2fc8945be). A subscription of another session is not
+// flushed.
 func TestRolloverCloseFlushesTheSessionsSubscriptions(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

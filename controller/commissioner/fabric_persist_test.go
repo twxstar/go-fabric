@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package commissioner
 
@@ -43,7 +43,7 @@ func TestNewFabricLoadsOrMints(t *testing.T) {
 		t.Fatal(err)
 	}
 	if second.FabricID != first.FabricID || second.RootNodeID != first.RootNodeID || second.RootVendorID != 0xFFF1 ||
-		second.Label != fabricLabel || !bytes.Equal(second.IPK, first.IPK) || !bytes.Equal(second.Identity.NOC, first.Identity.NOC) ||
+		second.CurrentLabel() != fabricLabel || !bytes.Equal(second.IPK, first.IPK) || !bytes.Equal(second.Identity.NOC, first.Identity.NOC) ||
 		!second.key.Equal(first.key) || second.Identity.IPK != first.Identity.IPK {
 		t.Fatal("the loaded fabric differs from the minted one")
 	}
@@ -91,7 +91,7 @@ func TestNewFabricLoadsOrMints(t *testing.T) {
 // in a sqlite database (store.Store settings) commissions the node, is
 // closed, is opened again from the same database, and reads from the node
 // over CASE without commissioning it again — the node still trusts the
-// same root and root node id. Not parallel (brief AT §2).
+// same root and root node id. Not parallel.
 func TestFabricPersistsAcrossRestart(t *testing.T) {
 	_, addr := startNode(t, nil, "127.0.0.1:0")
 	path := filepath.Join(t.TempDir(), "controller.db")
@@ -119,7 +119,7 @@ func TestFabricPersistsAcrossRestart(t *testing.T) {
 
 	c, closeFirst := open()
 	dev := c.find(t)
-	res, err := c.com.Commission(ctx, Options{Fabric: c.fabric, Passcode: nodePasscode, NodeID: datatype.NodeID(commissionedNode), Addresses: udpAddrs(dev), DiscoveryData: &dev})
+	res, err := c.com.Commission(ctx, Options{OnAttestationFailure: unjudged, Fabric: c.fabric, Passcode: nodePasscode, NodeID: datatype.NodeID(commissionedNode), Addresses: udpAddrs(dev), DiscoveryData: &dev})
 	if err != nil {
 		t.Fatalf("Commission: %v", err)
 	}

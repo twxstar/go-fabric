@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package spec_test
 
@@ -166,12 +166,12 @@ func TestStateFrom(t *testing.T) {
 // octets is a named octet string a host may hold.
 type octets []byte
 
-// TestNullableEncodesEveryValueItHolds (review C-G2 M1): a non-null
-// spec.Nullable writes what a generated struct's nullable field holds —
-// a list of scalars, of structs, of nullables (a nil pointer element as
-// null), a named octet string, a pointer — as one element each; a value
-// no rule covers writes nothing, and spec.EncodeElement refuses it, as it
-// refuses a value of more than one element.
+// TestNullableEncodesEveryValueItHolds: a non-null spec.Nullable writes
+// what a generated struct's nullable field holds — a list of scalars, of
+// structs, of nullables (a nil pointer element as null), a named octet
+// string, a pointer — as one element each; a value no rule covers writes
+// nothing, and spec.EncodeWritten refuses it, as it refuses a value of
+// more than one element.
 func TestNullableEncodesEveryValueItHolds(t *testing.T) {
 	t.Parallel()
 	a := tlv.AnonymousTag()
@@ -213,8 +213,8 @@ func TestNullableEncodesEveryValueItHolds(t *testing.T) {
 			t.Errorf("%s: % X, want % X", c.name, got, want)
 		}
 		enc := tlv.NewEncoder()
-		if err := spec.EncodeElement(enc, a, c.v); err != nil {
-			t.Errorf("%s: EncodeElement: %v", c.name, err)
+		if err := spec.EncodeWritten(enc, a, c.v); err != nil {
+			t.Errorf("%s: EncodeWritten: %v", c.name, err)
 		}
 	}
 	for name, v := range map[string]spec.Encodable{
@@ -223,8 +223,8 @@ func TestNullableEncodesEveryValueItHolds(t *testing.T) {
 		"struct":       spec.ValueOf(struct{ A int }{1}),
 		"two elements": twoElements{},
 	} {
-		if err := spec.EncodeElement(tlv.NewEncoder(), a, v); !errors.Is(err, im.ErrUnencodableValue) {
-			t.Errorf("%s: EncodeElement %v, want ErrUnencodableValue", name, err)
+		if err := spec.EncodeWritten(tlv.NewEncoder(), a, v); !errors.Is(err, im.ErrUnencodableValue) {
+			t.Errorf("%s: EncodeWritten %v, want ErrUnencodableValue", name, err)
 		}
 	}
 }

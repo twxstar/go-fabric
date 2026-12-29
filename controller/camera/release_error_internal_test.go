@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera
 
@@ -10,7 +10,7 @@ import (
 
 // TestReleaseReturnsFailedEnds: an EndSession that fails is returned by
 // the owner's release and by the shutdown's stop, not only logged; the
-// session stays tracked, so the next attempt reaches it (review #151).
+// session stays tracked, so the next attempt reaches it.
 func TestReleaseReturnsFailedEnds(t *testing.T) {
 	t.Parallel()
 	errUnreachable := errors.New("device unreachable")

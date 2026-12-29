@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2026 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
-// White-box tests for commandFieldsReader, the individual decode* functions,
-// rewriteInvokeResponseCommand, and drainContainer.
+// White-box tests for commandFieldsReader, decodeByDefinition, and the
+// response commands of the core servers (wire.ResponseCommandOf).
 // Lives in package bridge to access unexported functions.
 
 import (
@@ -12,12 +12,13 @@ import (
 	"errors"
 	"testing"
 
+	"thingfabric.dev/go-fabric/cluster/wire"
+
 	admincommdef "thingfabric.dev/go-fabric/cluster/spec/administratorcommissioning"
 	opcredsdef "thingfabric.dev/go-fabric/cluster/spec/operationalcredentials"
 
 	gencommdef "thingfabric.dev/go-fabric/cluster/spec/generalcommissioning"
 
-	mattercore "thingfabric.dev/go-fabric/cluster/core"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	"thingfabric.dev/go-fabric/datatype"
 
@@ -47,154 +48,120 @@ func buildDecoderAfterStructOpen(build func(enc *tlv.Encoder)) *tlv.Decoder {
 	return dec
 }
 
-// ─── drainContainer ───────────────────────────────────────────────────────────
+// ─── wire.ResponseCommandOf ────────────────────────────────────────────
 
-func TestDrainContainer_Empty(t *testing.T) {
-	t.Parallel()
-	dec := buildDecoderAfterStructOpen(func(_ *tlv.Encoder) {}) // empty struct
-	if err := drainContainer(dec); err != nil {
-		t.Fatalf("drainContainer empty: %v", err)
-	}
-}
-
-func TestDrainContainer_WithFields(t *testing.T) {
-	t.Parallel()
-	dec := buildDecoderAfterStructOpen(func(enc *tlv.Encoder) {
-		enc.PutUint(tlv.ContextTag(0), 99)
-		enc.PutBool(tlv.ContextTag(1), true)
-	})
-	if err := drainContainer(dec); err != nil {
-		t.Fatalf("drainContainer with fields: %v", err)
-	}
-}
-
-func TestDrainContainer_Nested(t *testing.T) {
-	t.Parallel()
-	dec := buildDecoderAfterStructOpen(func(enc *tlv.Encoder) {
-		enc.StartArray(tlv.ContextTag(0))
-		enc.PutUint(tlv.AnonymousTag(), 1)
-		enc.PutUint(tlv.AnonymousTag(), 2)
-		_ = enc.EndContainer()
-	})
-	if err := drainContainer(dec); err != nil {
-		t.Fatalf("drainContainer nested: %v", err)
-	}
-}
-
-// ─── rewriteInvokeResponseCommand ────────────────────────────────────────────
-
-func TestRewriteInvokeResponseCommand_StatusOnly(t *testing.T) {
+func TestResponseCommandOf_StatusOnly(t *testing.T) {
 	t.Parallel()
 	ent := &im.InvokeResponseEntry{IsStatus: true}
 	ent.Path.Command = 0x00
-	rewriteInvokeResponseCommand(ent)
+	wire.ResponseCommandOf(ent)
 	if ent.Path.Command != 0x00 {
 		t.Errorf("status-only: command should stay 0x00, got 0x%02X", ent.Path.Command)
 	}
 }
 
-func TestRewriteInvokeResponseCommand_NilResponse(t *testing.T) {
+func TestResponseCommandOf_NilResponse(t *testing.T) {
 	t.Parallel()
 	ent := &im.InvokeResponseEntry{IsStatus: false, Response: nil}
 	ent.Path.Command = 0x07
-	rewriteInvokeResponseCommand(ent)
+	wire.ResponseCommandOf(ent)
 	if ent.Path.Command != 0x07 {
 		t.Errorf("nil response: command should stay 0x07, got 0x%02X", ent.Path.Command)
 	}
 }
 
-func TestRewriteInvokeResponseCommand_ArmFailSafeResponse(t *testing.T) {
+func TestResponseCommandOf_ArmFailSafeResponse(t *testing.T) {
 	t.Parallel()
 	ent := &im.InvokeResponseEntry{
 		IsStatus: false,
 		Response: gencommdef.ArmFailSafeResponse{},
 	}
 	ent.Path.Command = 0x00 // request command ID
-	rewriteInvokeResponseCommand(ent)
+	wire.ResponseCommandOf(ent)
 	if ent.Path.Command != 0x01 {
 		t.Errorf("ArmFailSafeResponse: want 0x01, got 0x%02X", ent.Path.Command)
 	}
 }
 
-func TestRewriteInvokeResponseCommand_SetRegulatoryConfigResponse(t *testing.T) {
+func TestResponseCommandOf_SetRegulatoryConfigResponse(t *testing.T) {
 	t.Parallel()
 	ent := &im.InvokeResponseEntry{
 		IsStatus: false,
 		Response: gencommdef.SetRegulatoryConfigResponse{},
 	}
 	ent.Path.Command = 0x02
-	rewriteInvokeResponseCommand(ent)
+	wire.ResponseCommandOf(ent)
 	if ent.Path.Command != 0x03 {
 		t.Errorf("SetRegulatoryConfigResponse: want 0x03, got 0x%02X", ent.Path.Command)
 	}
 }
 
-func TestRewriteInvokeResponseCommand_CommissioningCompleteResponse(t *testing.T) {
+func TestResponseCommandOf_CommissioningCompleteResponse(t *testing.T) {
 	t.Parallel()
 	ent := &im.InvokeResponseEntry{
 		IsStatus: false,
 		Response: gencommdef.CommissioningCompleteResponse{},
 	}
 	ent.Path.Command = 0x04
-	rewriteInvokeResponseCommand(ent)
+	wire.ResponseCommandOf(ent)
 	if ent.Path.Command != 0x05 {
 		t.Errorf("CommissioningCompleteResponse: want 0x05, got 0x%02X", ent.Path.Command)
 	}
 }
 
-func TestRewriteInvokeResponseCommand_AttestationResponse(t *testing.T) {
+func TestResponseCommandOf_AttestationResponse(t *testing.T) {
 	t.Parallel()
 	ent := &im.InvokeResponseEntry{
 		IsStatus: false,
 		Response: opcredsdef.AttestationResponse{},
 	}
 	ent.Path.Command = 0x00
-	rewriteInvokeResponseCommand(ent)
+	wire.ResponseCommandOf(ent)
 	if ent.Path.Command != 0x01 {
 		t.Errorf("AttestationResponse: want 0x01, got 0x%02X", ent.Path.Command)
 	}
 }
 
-func TestRewriteInvokeResponseCommand_CertificateChainResponse(t *testing.T) {
+func TestResponseCommandOf_CertificateChainResponse(t *testing.T) {
 	t.Parallel()
 	ent := &im.InvokeResponseEntry{
 		IsStatus: false,
-		Response: mattercore.CertificateChainResponse{},
+		Response: opcredsdef.CertificateChainResponse{},
 	}
 	ent.Path.Command = 0x02
-	rewriteInvokeResponseCommand(ent)
+	wire.ResponseCommandOf(ent)
 	if ent.Path.Command != 0x03 {
 		t.Errorf("CertificateChainResponse: want 0x03, got 0x%02X", ent.Path.Command)
 	}
 }
 
-func TestRewriteInvokeResponseCommand_CSRResponse(t *testing.T) {
+func TestResponseCommandOf_CSRResponse(t *testing.T) {
 	t.Parallel()
 	ent := &im.InvokeResponseEntry{
 		IsStatus: false,
 		Response: opcredsdef.CsrResponse{},
 	}
 	ent.Path.Command = 0x04
-	rewriteInvokeResponseCommand(ent)
+	wire.ResponseCommandOf(ent)
 	if ent.Path.Command != 0x05 {
 		t.Errorf("CSRResponse: want 0x05, got 0x%02X", ent.Path.Command)
 	}
 }
 
-func TestRewriteInvokeResponseCommand_NOCResponse(t *testing.T) {
+func TestResponseCommandOf_NOCResponse(t *testing.T) {
 	t.Parallel()
 	ent := &im.InvokeResponseEntry{
 		IsStatus: false,
-		Response: mattercore.NOCResponse{},
+		Response: opcredsdef.NocResponse{},
 	}
 	ent.Path.Command = 0x06
-	rewriteInvokeResponseCommand(ent)
+	wire.ResponseCommandOf(ent)
 	if ent.Path.Command != 0x08 {
 		t.Errorf("NOCResponse: want 0x08, got 0x%02X", ent.Path.Command)
 	}
 }
 
-func TestRewriteInvokeResponseCommand_UnknownResponseNoChange(t *testing.T) {
+func TestResponseCommandOf_UnknownResponseNoChange(t *testing.T) {
 	t.Parallel()
 	// An unrecognized response type should leave the command ID unchanged.
 	ent := &im.InvokeResponseEntry{
@@ -202,7 +169,7 @@ func TestRewriteInvokeResponseCommand_UnknownResponseNoChange(t *testing.T) {
 		Response: struct{ X int }{X: 42},
 	}
 	ent.Path.Command = 0xFF
-	rewriteInvokeResponseCommand(ent)
+	wire.ResponseCommandOf(ent)
 	if ent.Path.Command != 0xFF {
 		t.Errorf("unknown response: want 0xFF, got 0x%02X", ent.Path.Command)
 	}
@@ -303,17 +270,16 @@ func TestCommandFieldsReader_CommissioningComplete(t *testing.T) {
 }
 
 // TestCommandFieldsReader_MoveToLevelVariants_AbsentTransitionTime
-// verifies that both LevelControl command IDs that dispatch to the
-// generated definition — MoveToLevel (0x00) and MoveToLevelWithOnOff
-// (0x04) — decode a payload whose TransitionTime context tag 1 is
+// verifies that the LevelControl commands MoveToLevel (0x00) and
+// MoveToLevelWithOnOff (0x04) decode, through the generated definition,
+// a payload whose TransitionTime context tag 1 is
 // entirely ABSENT (no TLV Null placeholder) into the generated request
 // with TransitionTime null, its fallback (bridge/fields_definition.go
 // requestFallbacks) — a deliberate divergence recorded as
 // BD-Matter-LevelControl-LenientDecoders: matter.js refuses the absent
-// mandatory field (requestTlv.validate, CommandInvokeResponse.ts:486,
-// answered INVALID_COMMAND at :529-535 at db91886c), connectedhomeip reads
-// it as null (LevelControlCluster.cpp:371 at 043d5633). Whether the
-// dispatch path stays lenient is the owner's (review II, R2-P6-wire-1209).
+// mandatory field (requestTlv.validate, CommandInvokeResponse.ts:492,
+// answered INVALID_COMMAND at :535-541 at 2fc8945be), connectedhomeip reads
+// it as null (LevelControlCluster.cpp:371 at 043d5633).
 func TestCommandFieldsReader_MoveToLevelVariants_AbsentTransitionTime(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -363,13 +329,9 @@ func TestCommandFieldsReader_MoveToLevelVariants_AbsentTransitionTime(t *testing
 
 func TestCommandFieldsReader_UnknownCommand_GenericTagMap(t *testing.T) {
 	t.Parallel()
-	// An unknown cluster/command must NOT silently drop its fields —
-	// that was the production bug behind HmIP-BDT-style dimmers
-	// rejecting Apple's MoveToLevel because commandFieldsReader
-	// returned nil for every non-commissioning cluster, including
-	// LevelControl. The generic fallback now surfaces fields as a
-	// tag-keyed map so the dispatching cluster server has the
-	// payload available even before a typed decoder lands.
+	// An unknown cluster/command must NOT silently drop its fields: the
+	// generic fallback surfaces them as a tag-keyed map, so a cluster
+	// server without a definition has the payload.
 	enc := tlv.NewEncoder()
 	enc.StartStruct(tlv.AnonymousTag())
 	enc.PutUint(tlv.ContextTag(0), 123)
@@ -535,11 +497,6 @@ func TestCommandFieldsReader_SetRegulatoryConfig(t *testing.T) {
 	}
 }
 
-// ─── non-context-tag continue paths ──────────────────────────────────────────
-// Each decode* function has an `if el.Tag.Kind != TagKindContext { continue }`
-// guard. The tests below pass an anonymous-tag element first so that guard is
-// exercised, then the end-container so the function returns cleanly.
-
 // ─── MoveToLevel through the generated definition ─────────────────────────────
 
 // decodeMoveToLevel decodes MoveToLevel fields after the struct opener as
@@ -589,8 +546,8 @@ func TestDecodeMoveToLevelRequest_OverflowReturnsError(t *testing.T) {
 // TestDecodeMoveToLevelRequest_AllFields verifies that every
 // MoveToLevelRequest field (Level, TransitionTime, OptionsMask,
 // OptionsOverride) is decoded from its context tag. The Options bitmaps
-// must reach lightLevelServer.MatterInvoke intact for the ExecuteIfOff
-// gate (matter.js LevelControlServer.ts:720, :729-736 at db91886c), so the
+// must reach the LevelControl server intact for the ExecuteIfOff
+// gate (matter.js LevelControlServer.ts:852, :861-863 at 2fc8945be), so the
 // decoder needs to carry the full struct, not just the bare Level byte.
 func TestDecodeMoveToLevelRequest_AllFields(t *testing.T) {
 	t.Parallel()
@@ -619,8 +576,8 @@ func TestDecodeMoveToLevelRequest_AllFields(t *testing.T) {
 }
 
 // TestDecodeMoveToLevelRequest_NullTransitionTime verifies that a TLV-null
-// TransitionTime (the nullable §1.6.7.1 encoding for "use the default
-// transition time") decodes to a nil pointer rather than a spurious zero
+// TransitionTime (Matter Application Clusters §1.6.7.1: the server's own
+// transition time) decodes to a null Nullable rather than a spurious zero
 // value.
 func TestDecodeMoveToLevelRequest_NullTransitionTime(t *testing.T) {
 	t.Parallel()
@@ -643,11 +600,10 @@ func TestDecodeMoveToLevelRequest_NullTransitionTime(t *testing.T) {
 // TestDecodeMoveToLevelRequest_AbsentTransitionTime verifies that a
 // payload with the TransitionTime context tag 1 entirely ABSENT (not
 // TLV Null) decodes successfully on the dispatch path and leaves
-// TransitionTime nil — BD-Matter-LevelControl-LenientDecoders, a
+// TransitionTime null — BD-Matter-LevelControl-LenientDecoders, a
 // divergence from matter.js, which refuses the absent mandatory field
-// (CommandInvokeResponse.ts:486, :529-535 at db91886c); connectedhomeip
-// reads it as null (LevelControlCluster.cpp:371 at 043d5633). Review II,
-// R2-P6-wire-1209: the owner decides the dispatch path.
+// (CommandInvokeResponse.ts:492, :535-541 at 2fc8945be); connectedhomeip
+// reads it as null (LevelControlCluster.cpp:371 at 043d5633).
 func TestDecodeMoveToLevelRequest_AbsentTransitionTime(t *testing.T) {
 	t.Parallel()
 	dec := buildDecoderAfterStructOpen(func(enc *tlv.Encoder) {
@@ -674,119 +630,14 @@ func TestDecodeMoveToLevelRequest_AbsentTransitionTime(t *testing.T) {
 	}
 }
 
-// ─── decodeGenericTagMap type branches ───────────────────────────────────────
-
-// TestDecodeGenericTagMap_AllTypes verifies that all supported TLV types
-// (signed int, bool, float, UTF-8 string, null, octet string) are decoded
-// into the map with the expected Go type.
-func TestDecodeGenericTagMap_AllTypes(t *testing.T) {
-	t.Parallel()
-	dec := buildDecoderAfterStructOpen(func(enc *tlv.Encoder) {
-		enc.PutInt(tlv.ContextTag(0), -7)                    // signed int → int64
-		enc.PutBool(tlv.ContextTag(1), true)                 // bool → bool
-		enc.PutFloat32(tlv.ContextTag(2), 1.5)               // float → float64
-		enc.PutUTF8(tlv.ContextTag(3), "hello")              // UTF-8 → string
-		enc.PutNull(tlv.ContextTag(4))                       // null → nil
-		enc.PutOctets(tlv.ContextTag(5), []byte{0xAB, 0xCD}) // octets → []byte
-	})
-	m, err := decodeGenericTagMap(dec)
-	if err != nil {
-		t.Fatalf("decodeGenericTagMap: %v", err)
-	}
-	if m == nil {
-		t.Fatal("decodeGenericTagMap: returned nil map")
-	}
-
-	if v, ok := m[0].(int64); !ok || v != -7 {
-		t.Errorf("tag 0 (signed): want int64(-7), got %T(%v)", m[0], m[0])
-	}
-	if v, ok := m[1].(bool); !ok || !v {
-		t.Errorf("tag 1 (bool): want bool(true), got %T(%v)", m[1], m[1])
-	}
-	if _, ok := m[2].(float64); !ok {
-		t.Errorf("tag 2 (float): want float64, got %T", m[2])
-	}
-	if v, ok := m[3].(string); !ok || v != "hello" {
-		t.Errorf("tag 3 (string): want \"hello\", got %T(%v)", m[3], m[3])
-	}
-	if _, exists := m[4]; !exists {
-		t.Error("tag 4 (null): key not present in map")
-	}
-	if m[4] != nil {
-		t.Errorf("tag 4 (null): want nil, got %v", m[4])
-	}
-	if b, ok := m[5].([]byte); !ok || len(b) != 2 || b[0] != 0xAB {
-		t.Errorf("tag 5 (octets): want []byte{0xAB,0xCD}, got %T(%v)", m[5], m[5])
-	}
-}
-
-// TestDecodeGenericTagMap_NestedContainerDrained verifies that a nested
-// container (e.g. an array sub-field) is drained and does not break the
-// outer decode loop.
-func TestDecodeGenericTagMap_NestedContainerDrained(t *testing.T) {
-	t.Parallel()
-	dec := buildDecoderAfterStructOpen(func(enc *tlv.Encoder) {
-		// Nested array that should be drained.
-		enc.StartArray(tlv.ContextTag(0))
-		enc.PutUint(tlv.AnonymousTag(), 1)
-		enc.PutUint(tlv.AnonymousTag(), 2)
-		_ = enc.EndContainer()
-		// A real field after the nested container.
-		enc.PutUint(tlv.ContextTag(1), 42)
-	})
-	m, err := decodeGenericTagMap(dec)
-	if err != nil {
-		t.Fatalf("decodeGenericTagMap with nested container: %v", err)
-	}
-	// The nested container at tag 0 must have been drained (key absent).
-	if _, ok := m[0]; ok {
-		t.Error("tag 0 (nested container): should not appear in map")
-	}
-	// The field after the container must be present.
-	if v, ok := m[1].(uint64); !ok || v != 42 {
-		t.Errorf("tag 1 after nested container: want uint64(42), got %T(%v)", m[1], m[1])
-	}
-}
-
-// TestDecodeGenericTagMap_NonContextTagSkipped verifies that anonymous-tag
-// elements are silently skipped.
-func TestDecodeGenericTagMap_NonContextTagSkipped(t *testing.T) {
-	t.Parallel()
-	dec := buildDecoderAfterStructOpen(func(enc *tlv.Encoder) {
-		enc.PutUint(tlv.AnonymousTag(), 0xFF) // non-context tag → continue
-		enc.PutUint(tlv.ContextTag(0), 7)
-	})
-	m, err := decodeGenericTagMap(dec)
-	if err != nil {
-		t.Fatalf("decodeGenericTagMap: %v", err)
-	}
-	if v, ok := m[0].(uint64); !ok || v != 7 {
-		t.Errorf("tag 0: want uint64(7), got %T(%v)", m[0], m[0])
-	}
-}
-
-// TestDecodeGenericTagMap_Empty verifies that an empty container returns a
-// nil map (no allocation for empty command payloads).
-func TestDecodeGenericTagMap_Empty(t *testing.T) {
-	t.Parallel()
-	dec := buildDecoderAfterStructOpen(func(_ *tlv.Encoder) {})
-	m, err := decodeGenericTagMap(dec)
-	if err != nil {
-		t.Fatalf("decodeGenericTagMap empty: %v", err)
-	}
-	if m != nil {
-		t.Errorf("empty container: want nil map, got %v", m)
-	}
-}
-
-// ─── decode* error paths (dec.Next returns error on truncated TLV) ────────────
+// ─── decode error path (dec.Next returns an error on truncated TLV) ───────────
 
 // truncatedContextTagDec returns a Decoder positioned at a context-tag
 // uint1 element whose value byte is absent, causing dec.Next() to return
-// an error. Used to exercise the error branches in every decode* function.
+// an error.
 //
 // Byte layout: 0x24 (context-tag kind, TypeUnsignedInt1) | 0x00 (tag number)
-// — no following value byte, so readValue returns io.EOF.
+// — no following value byte, so readValue returns ErrTruncated.
 func truncatedContextTagDec() *tlv.Decoder {
 	return tlv.NewDecoder([]byte{0x24, 0x00})
 }
@@ -799,65 +650,10 @@ func TestDecodeMoveToLevelRequest_DecNextError(t *testing.T) {
 	}
 }
 
-func TestDecodeGenericTagMap_DecNextError(t *testing.T) {
-	t.Parallel()
-	_, err := decodeGenericTagMap(truncatedContextTagDec())
-	if err == nil {
-		t.Error("decodeGenericTagMap truncated: want error, got nil")
-	}
-}
-
-// TestDrainContainer_DecNextError verifies that drainContainer propagates a
-// decoder error encountered mid-drain.
-func TestDrainContainer_DecNextError(t *testing.T) {
-	t.Parallel()
-	err := drainContainer(truncatedContextTagDec())
-	if err == nil {
-		t.Error("drainContainer truncated: want error, got nil")
-	}
-}
-
-// TestDecodeGenericTagMap_NestedContainerDrainError verifies that an error
-// from drainContainer (nested container with truncated bytes) is propagated.
-func TestDecodeGenericTagMap_NestedContainerDrainError(t *testing.T) {
-	t.Parallel()
-	// Craft raw TLV bytes that look like:
-	//   0x36 0x00  — outer struct opener, context-tag 0 (IsContainer=true)
-	//   0x17       — struct opener, anonymous tag, IsContainer=true
-	//   (EOF)      — drainContainer will call dec.Next() and get io.EOF
-	//
-	// TLV control byte breakdown:
-	//   0x36 = bits[7:5]=001(Context), bits[4:0]=10110(TypeStruct) → context-tag struct
-	//   0x00 = tag number 0
-	//   0x17 = bits[7:5]=000(Anonymous), bits[4:0]=10111(TypeStruct) → anon struct open
-	//
-	// The decoder is already positioned at the outer struct's first element
-	// by skipping one element (the outer struct open itself is not present
-	// since we give the decoder the content). So the raw bytes below are
-	// the content bytes only — what decodeGenericTagMap reads.
-	//
-	// Simpler encoding: a context-tagged array opener (0x36, 0x00) followed
-	// by a truncated interior (no EndContainer, no data) — io.EOF inside drain.
-	//   0x36 = TagKindContext(001) | TypeStruct(10110) — struct as IsContainer
-	//   0x00 = context tag number 0
-	//   (EOF after the opener tag bytes — drainContainer immediately gets EOF)
-	raw := []byte{0x36, 0x00}
-	dec := tlv.NewDecoder(raw)
-	// decodeGenericTagMap calls dec.Next() → reads 0x36 and 0x00 (opens a
-	// context-tagged struct, IsContainer=true) → calls drainContainer(dec)
-	// → dec.Next() returns io.EOF (no more bytes) → drainContainer returns
-	// the error → decodeGenericTagMap wraps and returns it.
-	_, err := decodeGenericTagMap(dec)
-	if err == nil {
-		t.Error("decodeGenericTagMap nested container drain error: want error, got nil")
-	}
-}
-
 // TestCommandFieldsReader_OpenCommissioningWindow pins the typed decode of
 // AdministratorCommissioning.OpenCommissioningWindow (matter.js
-// administrator-commissioning.element.ts tags 0-4). Before it the command
-// reached the server as a tag map and answered INVALID_COMMAND; the CHIP
-// Python harness found it (TC-IDM-1.2 step 5).
+// administrator-commissioning.element.ts tags 0-4): the server takes the
+// generated request, not a tag map.
 func TestCommandFieldsReader_OpenCommissioningWindow(t *testing.T) {
 	t.Parallel()
 	verifier := bytes.Repeat([]byte{0xA5}, 97)
@@ -889,7 +685,7 @@ func TestCommandFieldsReader_OpenCommissioningWindow(t *testing.T) {
 
 	// A 13-bit discriminator decodes: it is the handler's INVALID_COMMAND
 	// after the Busy checks, not a constraint error here (matter.js
-	// AdministratorCommissioningServer.ts:42, :92-97 at db91886c).
+	// AdministratorCommissioningServer.ts:42, :92-97 at 2fc8945be).
 	enc = tlv.NewEncoder()
 	enc.StartStruct(tlv.AnonymousTag())
 	enc.PutUint(tlv.ContextTag(0), 600)

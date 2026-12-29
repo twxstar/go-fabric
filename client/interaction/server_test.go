@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
 import (
 	"bytes"
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,6 +19,7 @@ import (
 
 	"thingfabric.dev/go-fabric/contract"
 
+	"thingfabric.dev/go-fabric/client/exchange"
 	"thingfabric.dev/go-fabric/client/interaction"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	acdef "thingfabric.dev/go-fabric/cluster/spec/accesscontrol"
@@ -73,7 +76,7 @@ func (d *fakeDispatcher) Write(ctx context.Context, subject contract.Subject, p 
 }
 
 // CheckACL grants: the role's ACL is not what these tests are about, and
-// a dispatcher without a checker denies (review II, R2-P6-sec-0560).
+// a dispatcher without a checker denies.
 func (*fakeDispatcher) CheckACL(context.Context, contract.Subject, datatype.EndpointNumber, datatype.ClusterID, datatype.Privilege) contract.Status {
 	return contract.StatusSuccess
 }
@@ -87,12 +90,6 @@ func (d *fakeDispatcher) Invoke(ctx context.Context, subject contract.Subject, p
 	}
 	return im.InvokeResult{Path: p, Response: blob(d.sizes[uint32(p.Command)])}
 }
-
-// plainQualities marks no cluster Diagnostics and no attribute Fixed.
-type plainQualities struct{}
-
-func (plainQualities) DiagnosticsCluster(datatype.ClusterID) bool                   { return false }
-func (plainQualities) AttributeFixed(datatype.ClusterID, datatype.AttributeID) bool { return false }
 
 // serve builds the server of cfg over reg and installs it on s's manager.
 func serve(t *testing.T, s *scripted, reg *interaction.Subscriptions, cfg interaction.ServerConfig) {
@@ -122,13 +119,14 @@ func TestNewServerRefusesIncompleteComposition(t *testing.T) {
 // subscription is acknowledged and handed to Updated, a report for no or an
 // unknown subscription is answered InvalidSubscription by it — and a
 // SubscribeRequest or a StatusResponse is answered InvalidAction as without
-// a server. The SubscribeRequest case is a named divergence (by_design.md
+// a server. The SubscribeRequest case is a role's without a Serve hook,
+// the controller's, and a named divergence (by_design.md
 // BD-Matter-Controller-NoIMServer): matter.js's InteractionServer serves it.
 func TestServerHandsReportsToItsSubscriptions(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s, reg, c, _ := handlerRig(t)
-		serve(t, s, reg, interaction.ServerConfig{Dispatcher: &fakeDispatcher{sizes: map[uint32]int{20: 10}}, Qualities: plainQualities{}})
+		serve(t, s, reg, interaction.ServerConfig{Dispatcher: &fakeDispatcher{sizes: map[uint32]int{20: 10}}})
 		updates := make(chan *interaction.Report, 4)
 		subscribed(t, s, c, interaction.SubscribeRequest{
 			Attributes: []im.ConcreteAttributePath{onOff},
@@ -158,8 +156,8 @@ func TestServerHandsReportsToItsSubscriptions(t *testing.T) {
 func serverRig(t *testing.T, maxPaths int) (*scripted, *interaction.Subscriptions, *fakeDispatcher) {
 	t.Helper()
 	s, reg, _, _ := handlerRig(t)
-	d := &fakeDispatcher{sizes: map[uint32]int{0: 400, 1: 400, 2: 400, 3: 400, 9: oversized, 20: 10}}
-	serve(t, s, reg, interaction.ServerConfig{Dispatcher: d, MaxPathsPerInvoke: maxPaths, Qualities: plainQualities{}})
+	d := &fakeDispatcher{sizes: map[uint32]int{0: 400, 1: 400, 2: 400, 3: 400, 9: oversized, 10: 1500, 20: 10}}
+	serve(t, s, reg, interaction.ServerConfig{Dispatcher: d, MaxPathsPerInvoke: maxPaths})
 	return s, reg, d
 }
 
@@ -222,8 +220,7 @@ func decodeReport(t *testing.T, b []byte) im.ReportData {
 // decodeInvokeResponse decodes an InvokeResponse as a client does: the
 // response's fields as a node tree. wire.CommandFieldsReader is the
 // server's request reader; it refuses a response command's fields
-// (AddGroupResponse) with INVALID_COMMAND, which fails the response
-// (R2-C2-wire-0551, decision 531).
+// (AddGroupResponse) with INVALID_COMMAND, which fails the response.
 func decodeInvokeResponse(t *testing.T, b []byte) im.InvokeResponse {
 	t.Helper()
 	resp, err := im.UnmarshalInvokeResponseTLV(tlv.NewDecoder(b), func(_ im.CommandPath, dec *tlv.Decoder, el tlv.Element) (any, error) {
@@ -280,7 +277,7 @@ func TestServeRead(t *testing.T) {
 // controller's node id on the session's fabric, so a concrete path that
 // names another node is answered UnsupportedNode and read for nothing, as
 // the device side answers it (matter.js AttributeReadResponse.ts:205-208
-// at db91886c); a path that names the controller is read.
+// at 2fc8945be); a path that names the controller is read.
 func TestServeReadAnswersForItsOwnNodeOnly(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -348,10 +345,10 @@ func TestServeReadChunkRefused(t *testing.T) {
 
 // TestServeRefusals: an undecodable request is answered FAILURE, or the
 // status its decode error carries, and nothing when it is a Write or an
-// Invoke that asks to suppress its response — as the bridge answers it
-// (review II, R2-P6-par-0701); a read path with a wildcard cluster is
-// InvalidAction; a SubscribeRequest stays with the report-only handler; a
-// nil Dispatcher uninstalls the server.
+// Invoke that asks to suppress its response — as the bridge answers it; a
+// read path with a wildcard cluster is InvalidAction; without a Serve
+// hook a SubscribeRequest stays with the report-only handler; the
+// registry's own handler, registered again, takes the server's place.
 func TestServeRefusals(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -392,7 +389,7 @@ func TestServeRefusals(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					plain, _, err := s.peer.Decrypt(&hdr, hdr.NonceSecurityFlags(), b[hl:])
+					plain, _, err := s.peer.Decrypt(&hdr, b[hl:])
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -451,8 +448,7 @@ func TestServeWrite(t *testing.T) {
 // sent in two chunks — is refused whole with FAILURE at its first chunk:
 // nothing of it reaches the dispatcher, so the list stays as it was rather
 // than at its first chunk. The server answers one WriteRequest per
-// exchange until ADR 0032's single session layer (review II,
-// F-db021da0-51).
+// exchange until ADR 0032's single session layer.
 func TestServeChunkedWriteRefusedWhole(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -478,10 +474,10 @@ func TestServeChunkedWriteRefusedWhole(t *testing.T) {
 // answered with that status in a StatusResponse, the element before it
 // written, nothing after it; a suppressed one with nothing. matter.js
 // throws the StatusResponseError out of AttributeWriteResponse.process
-// (packages/protocol/src/action/server/AttributeWriteResponse.ts:66-73 at
-// db91886c) and the messenger answers it as a StatusResponse unless the
-// request suppressed its response (InteractionMessenger.ts:459-461,
-// :318-323 at db91886c), as the device side does
+// (packages/protocol/src/action/server/AttributeWriteResponse.ts:62-96, :426-431 at
+// 2fc8945be) and the messenger answers it as a StatusResponse unless the
+// request suppressed its response (InteractionMessenger.ts:472-474,
+// :331-336), as the device side does
 // ([im.WriteResponse.Status]).
 func TestServeWriteEndedAtAnElement(t *testing.T) {
 	t.Parallel()
@@ -569,7 +565,7 @@ func (d *blockingDispatcher) Invoke(ctx context.Context, subject contract.Subjec
 // request for the served endpoints is not dispatched — matter.js's
 // InteractionServer ignores anything newly incoming then — and
 // BlockNewActivity waits for a served request already running, as it
-// waits for a report (review II, R2-P1-net-04).
+// waits for a report.
 func TestServeBlockedAndAwaited(t *testing.T) {
 	t.Parallel()
 	t.Run("a request after BlockNewActivity is not dispatched", func(t *testing.T) {
@@ -598,7 +594,7 @@ func TestServeBlockedAndAwaited(t *testing.T) {
 				entered:        make(chan struct{}),
 				release:        make(chan struct{}),
 			}
-			serve(t, s, reg, interaction.ServerConfig{Dispatcher: d, MaxPathsPerInvoke: 1, Qualities: plainQualities{}})
+			serve(t, s, reg, interaction.ServerConfig{Dispatcher: d, MaxPathsPerInvoke: 1})
 			s.push(t, 0x7253, im.OpcodeInvokeRequest, invokeRequest(t, false, false, 20))
 			<-d.entered
 			blocked := make(chan error, 1)
@@ -658,10 +654,40 @@ func TestServeInvokeChunked(t *testing.T) {
 	})
 }
 
+// TestServeInvokeLargeResponse: a response above the session's payload size
+// that a datagram still carries is sent whole, alone in its message — as the
+// bridge's server and matter.js send it — and not replaced by
+// ResourceExhausted, whether its command came alone or in a batch.
+func TestServeInvokeLargeResponse(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s, _, _ := serverRig(t, 8)
+		s.push(t, 0x7251, im.OpcodeInvokeRequest, invokeRequest(t, false, false, 10))
+		m := expectOpcode(t, s, im.OpcodeInvokeResponse)
+		if resp := decodeInvokeResponse(t, m.payload); len(resp.Responses) != 1 || resp.Responses[0].IsStatus || len(m.payload) < 1500 {
+			t.Fatalf("a lone response of 1500 bytes: %d bytes on the wire, %+v", len(m.payload), resp.Responses)
+		}
+		s.ackPushed(t, m)
+
+		s.push(t, 0x7252, im.OpcodeInvokeRequest, invokeRequest(t, false, false, 0, 10))
+		m = expectOpcode(t, s, im.OpcodeInvokeResponse)
+		if resp := decodeInvokeResponse(t, m.payload); !resp.MoreChunkedMessages || len(resp.Responses) != 1 {
+			t.Fatalf("the first message of the batch: %+v", resp)
+		}
+		s.continueOn(t, m, im.OpcodeStatusResponse, statusResponse(t, contract.StatusSuccess))
+		m = expectOpcode(t, s, im.OpcodeInvokeResponse)
+		if resp := decodeInvokeResponse(t, m.payload); resp.MoreChunkedMessages || len(resp.Responses) != 1 || resp.Responses[0].IsStatus {
+			t.Fatalf("the large response of the batch: %+v", resp)
+		}
+		s.ackPushed(t, m)
+	})
+}
+
 // TestServeTimed: a TimedRequest is answered Success and the write or
-// invoke it announces runs timed; anything else after it is
-// InvalidAction; a window that closes without a request ends the
-// exchange.
+// invoke it announces runs timed; another message after it is
+// InvalidAction, a request that is not marked timed TimedRequestMismatch;
+// after a window that closed without a request the server still answers a
+// read on another exchange.
 func TestServeTimed(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -748,19 +774,18 @@ func (d *lazyDispatcher) AttributePathStatus(_ context.Context, subject contract
 	return contract.StatusSuccess
 }
 
-// TestServeReadGeneratesChunkByChunk (review II, decision 44,
-// R2-P5-write-08): a served read whose report exceeds one message is
-// generated as it is sent — the first chunk goes out before the paths
-// behind it are read, the next only after the peer's StatusResponse — and
-// each path is read once. matter.js fills a message from the read
-// response's generator and awaits the chunk's send before it pulls
-// further (InteractionMessenger.ts:471-511, :556 at db91886c).
+// TestServeReadGeneratesChunkByChunk: a served read whose report exceeds
+// one message is generated as it is sent — the first chunk goes out
+// before the paths behind it are read, the next only after the peer's
+// StatusResponse — and each path is read once. matter.js fills a message
+// from the read response's generator and awaits the chunk's send before
+// it pulls further (InteractionMessenger.ts:484-524, :569 at 2fc8945be).
 func TestServeReadGeneratesChunkByChunk(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s, reg, _, _ := handlerRig(t)
 		d := &lazyDispatcher{fakeDispatcher: &fakeDispatcher{sizes: map[uint32]int{0: 400, 1: 400, 2: 400, 3: 400, 4: 400, 5: 400}}}
-		serve(t, s, reg, interaction.ServerConfig{Dispatcher: d, Qualities: plainQualities{}})
+		serve(t, s, reg, interaction.ServerConfig{Dispatcher: d})
 		s.push(t, 0x7401, im.OpcodeReadRequest, readRequest(t, 0, 1, 2, 3, 4, 5))
 		reports := 0
 		for chunk := 0; ; chunk++ {
@@ -789,7 +814,7 @@ func TestServeReadGeneratesChunkByChunk(t *testing.T) {
 // that is not CASE — a commissionee's PASE session carries no fabric, and
 // a session that names no peer node has no subject — is answered
 // UnsupportedAccess before anything is dispatched, whatever the
-// dispatcher's ACL would say (review II, R2-P6-acl-2108; W5 B7 L3).
+// dispatcher's ACL would say.
 func TestServeRefusesANonCASESession(t *testing.T) {
 	t.Parallel()
 	for _, sess := range []struct {
@@ -820,7 +845,7 @@ func testServeRefusesOn(t *testing.T, session string, fabric datatype.FabricInde
 				reg.Register(s.mgr)
 				t.Cleanup(func() { s.mgr.SetProtocolHandler(im.InteractionModelProtocolID, nil) })
 				d := &fakeDispatcher{sizes: map[uint32]int{20: 10}}
-				serve(t, s, reg, interaction.ServerConfig{Dispatcher: d, Qualities: plainQualities{}})
+				serve(t, s, reg, interaction.ServerConfig{Dispatcher: d})
 				s.push(t, 0x7301, req.opcode, req.payload(t))
 				expectStatus(t, s, contract.StatusUnsupportedAccess)
 				d.mu.Lock()
@@ -831,4 +856,98 @@ func testServeRefusesOn(t *testing.T, session string, fabric datatype.FabricInde
 			})
 		})
 	}
+}
+
+// TestServeHandsOver: a request goes to the role's own server, the
+// request as it arrived and the exchange it arrived on; the exchange closes
+// once the hook returned, an error of the hook answered with nothing more.
+// matter.js's one server serves it on every session
+// (packages/node/src/node/server/InteractionServer.ts:240-268 at 2fc8945be).
+func TestServeHandsOver(t *testing.T) {
+	t.Parallel()
+	request := func(t *testing.T) []byte {
+		t.Helper()
+		sub := im.SubscribeRequest{MaxIntervalCeiling: 10, AttributeRequests: []im.ConcreteAttributePath{servedAttr(20)}}
+		return encode(t, func(e *tlv.Encoder) { sub.MarshalTLV(e) })
+	}
+	type call struct {
+		session *exchange.Session
+		payload []byte
+	}
+	rig := func(t *testing.T, s *scripted, answer error) (*interaction.Subscriptions, *[]call) {
+		t.Helper()
+		var calls []call
+		reg := interaction.NewSubscriptions(interaction.SubscriptionsConfig{Clock: s.clock})
+		serve(t, s, reg, interaction.ServerConfig{Dispatcher: &fakeDispatcher{}, Serve: func(ctx context.Context, x *exchange.Exchange, _ uint8, payload []byte) error {
+			calls = append(calls, call{x.Session(), slices.Clone(payload)})
+			if refused := answer; refused != nil {
+				answer = nil // the next request is served
+				return refused
+			}
+			return x.Send(ctx, im.OpcodeSubscribeResponse, []byte{0x15, 0x18}, exchange.SendOptions{ExpectAckOnly: true})
+		}})
+		return reg, &calls
+	}
+	t.Run("served", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			s := newScripted(t)
+			_, calls := rig(t, s, nil)
+			payload := request(t)
+			s.push(t, 0x7601, im.OpcodeSubscribeRequest, payload)
+			s.ackPushed(t, expectOpcode(t, s, im.OpcodeSubscribeResponse))
+			synctest.Wait()
+			if len(*calls) != 1 || (*calls)[0].session != s.session || !bytes.Equal((*calls)[0].payload, payload) {
+				t.Fatalf("the hook got %+v, want the request once on its session", *calls)
+			}
+		})
+	})
+	t.Run("an error is answered with nothing more", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			s := newScripted(t)
+			_, calls := rig(t, s, errors.New("test: refused"))
+			s.push(t, 0x7602, im.OpcodeSubscribeRequest, request(t))
+			synctest.Wait()
+			s.push(t, 0x7603, im.OpcodeSubscribeRequest, request(t))
+			s.ackPushed(t, expectOpcode(t, s, im.OpcodeSubscribeResponse)) // the next answer, nothing before it
+			synctest.Wait()
+			if len(*calls) != 2 {
+				t.Fatalf("%d calls", len(*calls))
+			}
+		})
+	})
+	t.Run("a session without a CASE subject", func(t *testing.T) {
+		t.Parallel()
+		for _, subject := range []struct {
+			fabric datatype.FabricIndex
+			node   datatype.NodeID
+		}{{0, 0x2222}, {1, 0}} {
+			synctest.Test(t, func(t *testing.T) {
+				s := newScriptedFor(t, nil, subject.fabric, subject.node)
+				_, calls := rig(t, s, nil)
+				s.push(t, 0x7604, im.OpcodeSubscribeRequest, request(t))
+				expectStatus(t, s, contract.StatusUnsupportedAccess)
+				synctest.Wait()
+				if len(*calls) != 0 {
+					t.Fatalf("fabric %d, node %#x reached the hook", subject.fabric, subject.node)
+				}
+			})
+		}
+	})
+	t.Run("after BlockNewActivity", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			s := newScripted(t)
+			reg, calls := rig(t, s, nil)
+			if err := reg.BlockNewActivity(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			s.push(t, 0x7605, im.OpcodeSubscribeRequest, request(t))
+			synctest.Wait()
+			if len(*calls) != 0 {
+				t.Fatal("a request after BlockNewActivity reached the hook")
+			}
+		})
+	})
 }

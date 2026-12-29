@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package levelcontrol_test
 
@@ -15,8 +15,8 @@ import (
 
 // TestRestoreAppliesStartUpCurrentLevelWhereNewDid: a restored
 // StartUpCurrentLevel is applied to CurrentLevel as New applies it
-// (LevelControlServer.ts:205-245), not under the Aggregator, and a value
-// the server refuses fails the restore.
+// (initializeLighting, LevelControlServer.ts:209-246), not under the
+// Aggregator, and a value the server refuses fails the restore.
 func TestRestoreAppliesStartUpCurrentLevelWhereNewDid(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())

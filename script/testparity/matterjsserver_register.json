@@ -1,6 +1,178 @@
 {
   "entries": [
     {
+      "path": "packages/custom-clusters/test/ClusterExtensionTest.ts",
+      "status": "ported",
+      "go": [
+        "cluster/spec/specjson:TestExtensionElementsAreTyped",
+        "cluster/spec:TestRegisterExtensionRefuses",
+        "cluster/spec/specjson:TestExtensionAccepts"
+      ],
+      "left": [
+        {
+          "it": "adds the WAGO attributes to the Window Covering cluster as optional writable attributes",
+          "class": "host-server",
+          "reason": "the WAGO and Apple extensions are go-fabric-server's, which has the test"
+        },
+        {
+          "it": "adds the Apple Adaptive Temperature attributes to the Thermostat cluster as optional attributes",
+          "class": "host-server",
+          "reason": "the WAGO and Apple extensions are go-fabric-server's, which has the test"
+        },
+        {
+          "it": "marks the Apple Thermostat attributes that devices report as null as nullable",
+          "class": "host-server",
+          "reason": "the WAGO and Apple extensions are go-fabric-server's, which has the test"
+        },
+        {
+          "it": "refers to the Apple Thermostat structs by name",
+          "class": "host-server",
+          "reason": "the WAGO and Apple extensions are go-fabric-server's, which has the test"
+        },
+        {
+          "it": "decodes the fields of the Apple Thermostat structs",
+          "class": "host-server",
+          "reason": "the WAGO and Apple extensions are go-fabric-server's, which has the test"
+        },
+        {
+          "it": "rejects an unknown cluster",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-ClusterExtensions: an extension stands beside the cluster's definition, which need not be linked in when it is registered"
+        },
+        {
+          "it": "offers the requests, and not the response, as invokable commands",
+          "class": "js-runtime-only",
+          "reason": "ClusterType.commands builds the invokable methods of a TypeScript client type"
+        },
+        {
+          "it": "rejects a cluster that is already in use",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-ClusterExtensions: the definition is never changed, so it does not matter whether it is in use"
+        },
+        {
+          "it": "rejects an attribute name that only differs in case",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-ClusterExtensions: elements are looked up by id, a name decides nothing"
+        },
+        {
+          "it": "rejects a command name that only differs in case",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-ClusterExtensions: elements are looked up by id, a name decides nothing"
+        },
+        {
+          "it": "rejects commands with the same name within one extension",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-ClusterExtensions: elements are looked up by id, a name decides nothing"
+        },
+        {
+          "it": "rejects a request whose response does not exist",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-ClusterExtensions: the lookup of the command reports the missing response (specjson.KindResponse), the registration does not"
+        },
+        {
+          "it": "rejects a request whose response names a request",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-ClusterExtensions: the lookup of the command reports the missing response (specjson.KindResponse), the registration does not"
+        },
+        {
+          "it": "adds nothing when the response of a request does not exist",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-ClusterExtensions: the lookup of the command reports the missing response (specjson.KindResponse), the registration does not"
+        },
+        {
+          "it": "adds the datatypes of an extension",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "accepts the highest command field ID",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects a command field ID in the global range",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects a datatype name that the cluster already has",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects datatypes with the same name within one extension",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "adds no attribute or datatype at all when a datatype is invalid",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects an attribute that defines a struct inline",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects an attribute that is an inline struct without fields",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects a command field that defines a struct inline",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects an attribute type that is not a known datatype, and adds nothing",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects a datatype field type that is not a known datatype",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects a struct field without ID or with an ID in the global range",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects a global field ID in a datatype derived from another struct",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects a datatype without type",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects a datatype name of the global model",
+          "class": "js-runtime-only",
+          "reason": "a check of the source's registration function on a model a host builds by hand; here an extension is generated from the resolved model, and what the function refuses cannot come out of the generator"
+        },
+        {
+          "it": "rejects attributes that conflict within one extension",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-ClusterExtensions: elements are looked up by id, a name decides nothing; two of one id are refused (cluster/spec:TestRegisterExtensionRefuses)"
+        }
+      ],
+      "reason": "The lookup of an added attribute, request and response, and the refused ids; the two vendors' extensions are the host's, and the source's checks of a hand-built model are left.",
+      "snapshotSha": "1c27e22e9d59bb64a195b3dbaf95bacc9a83999e"
+    },
+    {
+      "path": "packages/custom-clusters/test/UnitTestingClusterTest.ts",
+      "status": "ported",
+      "go": [
+        "cluster/custom/unittesting:TestUnitTestingClusterParityMatterjsServer"
+      ],
+      "reason": "The UnitTesting definition's four writable attributes. The definition is matter.js's (unit-testing-cluster.ts); what matterjs-server's states otherwise is not in the test.",
+      "snapshotSha": "aa3849200ff7cbf1157e0dabec57c054e293e540"
+    },
+    {
       "path": "packages/ws-client/test/TopologyUtilsTest.ts",
       "status": "ported",
       "go": [
@@ -387,7 +559,9 @@
         "controller/camera:TestSliceDEvictionOrderParityMatterjsServer",
         "controller/camera:TestSliceDStreamListReadAfterExistingStreamParityMatterjsServer",
         "controller/camera:TestSliceDDeallocateNotFoundWhileMakingRoomParityMatterjsServer",
-        "controller/camera:TestSliceDUntrackedSessionEndsParityMatterjsServer"
+        "controller/camera:TestSliceDUntrackedSessionEndsParityMatterjsServer",
+        "controller/camera:TestSliceAOfferDecodeLimitsParityMatterjsServer",
+        "controller/camera:TestSliceAEncodersPinnedParityMatterjsServer"
       ],
       "left": [
         {
@@ -423,11 +597,11 @@
         {
           "it": "lets an abandoned deallocate drop a lease that was only reused since, not allocated again",
           "class": "by-design",
-          "reason": "BD-matterjs-server-CameraStreamManagement (review II, R2-P6-conc-2210, decision 207): the give-back chain runs within the cleanup budget and is cut, not abandoned, so its late answer drops no lease; the camera's report that no longer names the stream does — controller/camera:TestSliceDDeviceCleanupBudgetParityMatterjsServer \"keeps a lease a cut deallocate left until the camera's report no longer names the stream\""
+          "reason": "BD-matterjs-server-CameraStreamManagement: the give-back chain runs within the cleanup budget and is cut, not abandoned, so its late answer drops no lease; the camera's report that no longer names the stream does — controller/camera:TestSliceDDeviceCleanupBudgetParityMatterjsServer \"keeps a lease a cut deallocate left until the camera's report no longer names the stream\""
         }
       ],
-      "reason": "All 421 cases against the manager over a fake camera (manager*.go): the ladders, the sessions with their registry, the snapshots, the leases and the cleanup budget on the fake clock; the left rows are JavaScript-only mechanisms (Observable listener isolation, assertions on matter.js's Logger) and one by-design divergence of the cleanup budget.",
-      "snapshotSha": "56f452c0535ca2bfc1d69af935636eb1dbc20aef"
+      "reason": "All 436 cases against the manager over a fake camera (manager*.go): the ladders, the sessions with their registry, the snapshots, the leases and the cleanup budget on the fake clock; the left rows are JavaScript-only mechanisms (Observable listener isolation, assertions on matter.js's Logger) and one by-design divergence of the cleanup budget.",
+      "snapshotSha": "08472905c6d87a2a993dca89c7cc004ba147d53d"
     },
     {
       "path": "packages/ws-controller/test/CameraVideoAllocateTest.ts",
@@ -436,8 +610,8 @@
         "controller/camera:TestVideoAllocateFakeCameraParityMatterjsServer",
         "controller/camera:TestVideoAllocateFixedProfilesParityMatterjsServer"
       ],
-      "reason": "All 24 cases: the video allocate ladder of the manager against the fake camera with the fixed profiles a tested camera showed, the probes of the fake included.",
-      "snapshotSha": "4506f229c6a033503cd407378205c3dd183fe51f"
+      "reason": "All 26 cases: the video allocate ladder of the manager against the fake camera with the fixed profiles a tested camera showed, the probes of the fake included.",
+      "snapshotSha": "94709b79a8f1ee882a203a6642afe1f85ce00d8e"
     },
     {
       "path": "packages/ws-controller/test/CameraWireContractTest.ts",
@@ -445,6 +619,60 @@
       "class": "host-server",
       "reason": "The camera_* wire contract of matterjs-server's WebSocket API: go-fabric-server's, which maps it onto this module's API (its issue 40).",
       "snapshotSha": "9cd2baf63571e3989f1fe164601a0bca64dbf4de"
+    },
+    {
+      "path": "packages/ws-controller/test/CustomClusterPollerTest.ts",
+      "status": "ported",
+      "go": [
+        "controller/refresh:TestServiceParityMatterjsServer",
+        "controller/refresh:TestVendorRule"
+      ],
+      "left": [
+        {
+          "it": "does not return from stop() while a read is still in flight",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-AttributeRefresh: Close ends the read under way and returns after it"
+        }
+      ],
+      "reason": "The polling cases on controller/refresh's service, with a rule at the reference's times; the selection cases on a rule for a vendor cluster the test defines, as a host writes one.",
+      "snapshotSha": "2363d6b4c381d4f1c9d922ff729e13764ba30f71"
+    },
+    {
+      "path": "packages/ws-controller/test/HostTimeZoneTest.ts",
+      "status": "ported",
+      "go": [
+        "controller/timesync:TestSegmentsParityMatterjsServer",
+        "controller/timesync:TestPlanOfParityMatterjsServer",
+        "controller/timesync:TestNextChangeParityMatterjsServer"
+      ],
+      "left": [
+        {
+          "it": "returns the total offset including DST",
+          "class": "js-runtime-only",
+          "reason": "the offset of an instant is time.Time.Zone's; the reference derives it from Intl.DateTimeFormat"
+        },
+        {
+          "it": "floors sub-second instants and handles a negative epoch",
+          "class": "js-runtime-only",
+          "reason": "the offset of an instant is time.Time.Zone's; the reference derives it from Intl.DateTimeFormat"
+        },
+        {
+          "it": "returns a non-empty IANA zone string",
+          "class": "js-runtime-only",
+          "reason": "the host names its time.Location (timesync.Source); nothing is resolved"
+        }
+      ],
+      "reason": "The segments, the plan of regimes and DST windows, and the next change, over Go's zone data.",
+      "snapshotSha": "cebb4b2eea4075862f65e17b91a6c003b517487c"
+    },
+    {
+      "path": "packages/ws-controller/test/LongIdleTimeTest.ts",
+      "status": "ported",
+      "go": [
+        "controller/client:TestLongIdleTimeOperatingParityMatterjsServer"
+      ],
+      "reason": "Properties.LongIdleTimeOperating, which matter.js computes the same way.",
+      "snapshotSha": "67bcfe951fa69c8dbe9cf42f9bf6298fc8b7b424"
     },
     {
       "path": "packages/ws-controller/test/MatterCameraDeviceIoTest.ts",
@@ -476,7 +704,7 @@
         }
       ],
       "reason": "toCameraState and the invoke routing over fakes; the image reads on fabrictest with a camera and a snapshot camera. One case is missing: no device type of the module serves the WebRTC provider without AV stream management.",
-      "snapshotSha": "4982d64c2ec3a967908bc7c7feb570d34c7fb99a"
+      "snapshotSha": "2c50f8b107b9717d05b2f3e9a33889cd5aeee0ac"
     },
     {
       "path": "packages/ws-controller/test/MatterControllerCameraStreamsTest.ts",
@@ -536,6 +764,22 @@
       "snapshotSha": "c7414f2618576185fadb1ebd5e23b5133b3ec8f2"
     },
     {
+      "path": "packages/ws-controller/test/NodeProcessorTest.ts",
+      "status": "ported",
+      "go": [
+        "controller/internal/nodecycle:TestCycleParityMatterjsServer"
+      ],
+      "left": [
+        {
+          "it": "does not await a long idle time batch on stop()",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-TimeSync: Close ends the waits and the pushes of long-idle-time nodes and returns after them; the reference cannot end such a wait and leaves it running"
+        }
+      ],
+      "reason": "All other cases on the cycle the time service and the re-read share.",
+      "snapshotSha": "6b391bac1d0d93321aedb20af5375f8d0b2eea48"
+    },
+    {
       "path": "packages/ws-controller/test/OverlayPolicyTest.ts",
       "status": "ported",
       "go": [
@@ -557,7 +801,7 @@
         "controller/camera:TestWithoutTalkbackParityMatterjsServer",
         "controller/camera:TestAnswerWithinOfferedDirectionsParityMatterjsServer"
       ],
-      "reason": "All 83 cases over the Go reading of sdp-transform's grammar (the m-line, a=rtpmap, a=fmtp, the direction and a=bundle-only lines), the H.264 and H.265 level tables, withoutTalkback and answerWithinOfferedDirections.",
+      "reason": "All 83 cases over the module's reader of an SDP text (the m-line, a=rtpmap, a=fmtp, the direction and a=bundle-only lines), the H.264 and H.265 level tables, withoutTalkback and answerWithinOfferedDirections.",
       "snapshotSha": "6a62f6832ece4c940ff1851689ecc02ee0f1903d"
     },
     {
@@ -673,10 +917,161 @@
         "controller/camera:TestFreeEncodedPixelRateParityMatterjsServer",
         "controller/camera:TestSatisfiesAudioCallerBoundsParityMatterjsServer",
         "controller/camera:TestChooseEvictionVictimParityMatterjsServer",
-        "controller/camera:TestComputeAudioEnvelopeParityMatterjsServer"
+        "controller/camera:TestComputeAudioEnvelopeParityMatterjsServer",
+        "controller/camera:TestRequestVideoLimitsParityMatterjsServer",
+        "controller/camera:TestCeilingBeforeOfferParityMatterjsServer",
+        "controller/camera:TestCodedFrameParityMatterjsServer",
+        "controller/camera:TestEncodersPinnedParityMatterjsServer"
       ],
-      "reason": "All 124 cases of the stream policy; the two trade-off-point orders of the bit rate floor run as subtests of one Go test.",
-      "snapshotSha": "c28e500ec75811c295936ec0a64a390826733a55"
+      "reason": "All 163 cases of the stream policy; the two trade-off-point orders of the bit rate floor run as subtests of one Go test.",
+      "snapshotSha": "faa42d0c973258101436538c54bd0584a59cc538"
+    },
+    {
+      "path": "packages/ws-controller/test/ThreadDetailsPollerTest.ts",
+      "status": "ported",
+      "go": [
+        "controller/refresh:TestThreadTablesParityMatterjsServer",
+        "controller/refresh:TestServiceParityMatterjsServer"
+      ],
+      "left": [
+        {
+          "it": "does not return from stop() while a read is still in flight",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-AttributeRefresh: Close ends the read under way and returns after it"
+        }
+      ],
+      "reason": "The selection on refresh.ThreadTables; the polling cases, most of them the custom cluster poller's too, on the one service.",
+      "snapshotSha": "ce8f6203387f5fd429b1ca76bc9d6cea36ed2dca"
+    },
+    {
+      "path": "packages/ws-controller/test/ThreadDiagnosticsServiceTest.ts",
+      "status": "ported",
+      "go": [
+        "thread/netdiag:TestFetchAndCache",
+        "thread/netdiag:TestFetchWithoutSource",
+        "thread/netdiag:TestFetchOfAFailingSource",
+        "thread/netdiag:TestFetchShared",
+        "thread/netdiag:TestFetchOfASlowSource",
+        "thread/netdiag:TestBorderRouterIsAskedWhenItAppears",
+        "thread/netdiag:TestRefreshAll",
+        "thread/netdiag:TestNoTransportNoService",
+        "thread/netdiag:TestFetchRefusesAnInvalidNetwork",
+        "thread/netdiag:TestClose",
+        "thread/otbr:TestTransportProbes"
+      ],
+      "left": [
+        {
+          "it": "uses REST-only for an undialable BR even when credentials exist (skips MeshCoP)",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "prefers CoAP (hybrid) when a network has both credentials and a REST capability",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "detailTransport 'rest' forces the REST path even when credentials exist",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "bootstraps credentials from REST for a dialable BR with none, then uses MeshCoP",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "skips REST credential bootstrap when credentials already exist",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "falls back to REST-only when the REST credential bootstrap yields no credentials",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "re-attempts the REST credential bootstrap on a forced refresh",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "coalesces concurrent credential bootstraps into a single dataset fetch",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "maps a CommissionerRejectedError to petition_rejected and still closes the handle",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "maps a CommissionerTimeoutError to timeout",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "fetch falls back to MeshCoP when no REST cap is registered (eager probe missed or returned null)",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "first-batch resolves with meshcop_no_responses_yet when no arrivals before firstBatchMs",
+          "class": "device-ble-thread",
+          "reason": "MeshCoP and its credentials, which stay out of the module (ADR 0027 decision 5)."
+        },
+        {
+          "it": "probe skips link-local addresses",
+          "class": "by-design",
+          "reason": "An address is probed where the transport's policy allows it, a link-local one with its interface among them (notes/parity/by_design.md BD-matterjs-server-ThreadDiagnostics)."
+        }
+      ],
+      "reason": "The service over a transport of the test: cache, lifetime, shared and forced collections, the partial batches of a slow source, the reasons, the probe of a border router that appears.",
+      "snapshotSha": "bb8379319933ebeeb6a0b536f156ba0f769e6338"
+    },
+    {
+      "path": "packages/ws-controller/test/TimeSyncCommandsTest.ts",
+      "status": "ported",
+      "go": [
+        "controller/timesync:TestPushParityMatterjsServer",
+        "controller/timesync:TestTargetParityMatterjsServer"
+      ],
+      "reason": "The commands of a push, and the list sizes read of the node.",
+      "snapshotSha": "33e5a32561908496bf39e973c0a3f8f1ec78985f"
+    },
+    {
+      "path": "packages/ws-controller/test/TimeSyncManagerTest.ts",
+      "status": "ported",
+      "go": [
+        "controller/internal/timekeeper:TestDelaysParityMatterjsServer",
+        "controller/internal/timekeeper:TestKeeperParityMatterjsServer",
+        "controller:TestTimeServiceNodesParityMatterjsServer",
+        "controller/timesync:TestTargetParityMatterjsServer"
+      ],
+      "left": [
+        {
+          "it": "treats a non-finite instant as no change in view",
+          "class": "js-runtime-only",
+          "reason": "a time.Duration is always finite"
+        },
+        {
+          "it": "keeps syncing and rescheduling when the lookup throws",
+          "class": "js-runtime-only",
+          "reason": "the lookup reads a loaded time.Location and cannot fail"
+        },
+        {
+          "it": "does not await an in-flight sync of a long idle time node",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-TimeSync: Close ends the waits and the pushes of long-idle-time nodes and returns after them; the reference cannot end such a wait and leaves it running"
+        },
+        {
+          "it": "does not await an in-flight sync of a long idle time node that unregistered",
+          "class": "by-design",
+          "reason": "BD-matterjs-server-TimeSync: Close ends the waits and the pushes of long-idle-time nodes and returns after them; the reference cannot end such a wait and leaves it running"
+        }
+      ],
+      "reason": "The service's keeper, the predicates over the node's attributes, and the node's registration by its cluster.",
+      "snapshotSha": "70330540be177dce486753425a84584d5b656cc9"
     },
     {
       "path": "packages/ws-controller/test/VideoWindowSearchTest.ts",
@@ -688,17 +1083,18 @@
         "controller/camera:TestVideoWindowSearchBudgetParityMatterjsServer",
         "controller/camera:TestVideoWindowSearchCertificationParityMatterjsServer",
         "controller/camera:TestVideoWindowSearchParityMatterjsServer",
-        "controller/camera:TestFirstVideoWindowParityMatterjsServer"
+        "controller/camera:TestFirstVideoWindowParityMatterjsServer",
+        "controller/camera:TestVideoWindowSearchFrameSizesParityMatterjsServer"
       ],
-      "reason": "All 35 cases with the test's walk driver over the Go window search.",
-      "snapshotSha": "71366af59a2b9321a245af33273feb2dc86d77f5"
+      "reason": "All 45 cases with the test's walk driver over the Go window search.",
+      "snapshotSha": "2a4e7b1f137a65a5c7cdf080bcc8754459a0ed65"
     },
     {
       "path": "packages/ws-controller/test/WebRtcCallbackBridgeTest.ts",
       "status": "excluded",
       "class": "host-server",
-      "reason": "The bridge from matter.js's requestor callbacks to the WebSocket events: go-fabric-server's; the module's requestor signals reach the service through controller/camera (wave C).",
-      "snapshotSha": "4f82aaf875180f1f7bdd8654fd44596adc369b63"
+      "reason": "The bridge from matter.js's requestor callbacks to the WebSocket events: go-fabric-server's; the module's requestor signals reach the service through controller/camera.",
+      "snapshotSha": "6dfb0c94b53903bfd0a00c0a087bd038be08a118"
     },
     {
       "path": "packages/ws-controller/test/WebRtcProviderArgumentsTest.ts",
@@ -796,7 +1192,7 @@
           "reason": "JSON key spelling in the refusal (go-fabric-server controllerapi:TestProviderPayloadParityMatterjsServer)"
         }
       ],
-      "reason": "The 14 cases of the cluster's model, on the typed requests of the raw route (PR D, E15 #53): a logged warning is a notice of the result. The refusal case of both routes holds validateICEServer, the one ICE server check of a start and a raw offer; the stream manager's own start is CameraStreamManagerTest's (wave C). The ice_candidates cases are held against CheckProviderRequest, the check a host makes when the command arrives (issue 748). The 17 cases of the client's JSON payload are go-fabric-server's, ported by its controllerapi:TestProviderPayloadParityMatterjsServer.",
+      "reason": "The 14 cases of the cluster's model, on the typed requests of the raw route (PR D, E15 #53): a logged warning is a notice of the result. The refusal case of both routes holds validateICEServer, the one ICE server check of a start and a raw offer; the stream manager's own start is CameraStreamManagerTest's. The ice_candidates cases are held against CheckProviderRequest, the check a host makes when the command arrives (issue 748). The 17 cases of the client's JSON payload are go-fabric-server's, ported by its controllerapi:TestProviderPayloadParityMatterjsServer.",
       "snapshotSha": "bc872cd6b5b0a74b5d67e568d847d70b14d2dff6"
     },
     {
@@ -804,10 +1200,11 @@
       "status": "ported",
       "go": [
         "controller/camera:TestProviderDeviceParityMatterjsServer",
-        "controller/camera:TestProviderSessionsClockParityMatterjsServer"
+        "controller/camera:TestProviderSessionsClockParityMatterjsServer",
+        "controller/camera:TestCameraAnswerBeforeTheResponseParityMatterjsServer"
       ],
-      "reason": "All 11 cases: seven against a camera device with cluster/camera's Provider on fabrictest (the restart is a device restart, the added endpoint an Aggregator.Add), the four clock cases against the session layer with fake nodes, since the module's device root serves no TimeSynchronization to refuse on.",
-      "snapshotSha": "7755b13a8ae651c08431ef663ac97bc0a29fad96"
+      "reason": "All 13 cases: seven against a camera device with cluster/camera's Provider on fabrictest (the restart is a device restart, the added endpoint an Aggregator.Add), the four clock cases against the session layer with fake nodes, since the module's device root serves no TimeSynchronization to refuse on, and the two early Answers against the served requestor.",
+      "snapshotSha": "fede306093118b51042ecf598431c1f3427149a9"
     },
     {
       "path": "packages/ws-controller/test/WebRtcProviderSessionWatchTest.ts",
@@ -825,10 +1222,11 @@
         "controller/camera:TestProviderSessionsWatchParityMatterjsServer",
         "controller/camera:TestProviderSessionsEstablishParityMatterjsServer",
         "controller/camera:TestProviderSessionsClockParityMatterjsServer",
-        "controller/camera:TestProviderSessionsAbandonParityMatterjsServer"
+        "controller/camera:TestProviderSessionsAbandonParityMatterjsServer",
+        "controller/camera:TestSignalHoldParityMatterjsServer"
       ],
-      "reason": "All 22 cases against the service's session layer, watch and signal routing with fake nodes and a fake requestor; attributeChanged is a changed CurrentSessions in the image at the batch end, the event filter is isStartUp.",
-      "snapshotSha": "2c8374c2bfd42cc178cbf70e75ad7e6327039227"
+      "reason": "All 23 cases against the service's session layer, watch and signal routing with fake nodes and a fake requestor; attributeChanged is a changed CurrentSessions in the image at the batch end, the event filter is isStartUp.",
+      "snapshotSha": "918769ac973ef5da585bc77db02d28f2fd60c1d7"
     },
     {
       "path": "packages/ws-controller/test/WebRtcSessionStreamsTest.ts",
@@ -839,7 +1237,8 @@
         "controller/camera:TestSessionStreamsTrackableParityMatterjsServer",
         "controller/camera:TestSessionStreamsEstablishParityMatterjsServer",
         "controller/camera:TestSessionStreamsRecordedOffersParityMatterjsServer",
-        "controller/camera:TestSessionStreamsTrackedSessionOfParityMatterjsServer"
+        "controller/camera:TestSessionStreamsTrackedSessionOfParityMatterjsServer",
+        "controller/camera:TestSignalHoldParityMatterjsServer"
       ],
       "left": [
         {
@@ -893,8 +1292,8 @@
           "reason": "a JavaScript value the typed Go fields cannot hold: a non-numeric, fractional, negative, NaN or out-of-uint16 id or list"
         }
       ],
-      "reason": "The session layer's stream fields, trackability, establish with its recorded offers, and the requestor lookup, over typed requests.",
-      "snapshotSha": "545b9556d5be11ccd58351411085f02d46c466e3"
+      "reason": "The session layer's stream fields, trackability, establish with its recorded offers, and the requestor lookup, over typed requests; the signal hold is noted by a recording requestor.",
+      "snapshotSha": "6eee3794995d2a56c7c1fe8099c004a629e6a656"
     }
   ]
 }

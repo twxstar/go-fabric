@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package sqlitestore_test
 
@@ -22,8 +22,8 @@ import (
 	"thingfabric.dev/go-fabric/store"
 )
 
-// The store must satisfy the port it exists to implement; a signature drift
-// on either side is a compile error rather than a test failure.
+// The store must satisfy the port it exists to implement; when a signature
+// drifts on either side, this does not compile.
 var _ endpoint.Store = (*sqlitestore.Store)(nil)
 
 // openAt opens (creating on first use) a database at path with the schema
@@ -174,8 +174,7 @@ func assembleTwice(t *testing.T, s endpoint.Store, key endpoint.SourceKey) (boot
 }
 
 // lamp is an OnOffLight source: the assembler refuses a Spec with no
-// Source, Measurement or PowerSource, which would serve nothing
-// (R2-C2-err-0453, decision 528).
+// Source, Measurement or PowerSource, which would serve nothing.
 type lamp struct{ onoff *onoff.Server }
 
 func (lamp) MatterDeviceType() datatype.DeviceTypeID { return 0x0100 }

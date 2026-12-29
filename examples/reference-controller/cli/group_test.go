@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package cli
 
@@ -10,6 +10,7 @@ import (
 	"thingfabric.dev/go-fabric/cluster/spec"
 	groupsdef "thingfabric.dev/go-fabric/cluster/spec/groups"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/tlv"
 )
 
@@ -36,9 +37,9 @@ func addGroupFields(t *testing.T, members ...[2]uint64) spec.Node {
 	return n
 }
 
-// TestAddGroupOKJudgesByTag holds R2-P6-wire-2609: the AddGroupResponse
-// is read by its members' tags — GroupId listed first does not pass for
-// the Status — and an answer without the response command fails.
+// TestAddGroupOKJudgesByTag: the AddGroupResponse is read by its
+// members' tags — GroupId listed first does not pass for the Status —
+// and an answer without the response command fails.
 func TestAddGroupOKJudgesByTag(t *testing.T) {
 	ok := func(fields spec.Node) interaction.Result {
 		return interaction.Result{Command: groupsdef.CmdAddGroupResponse, HasFields: true, Fields: fields}
@@ -58,5 +59,33 @@ func TestAddGroupOKJudgesByTag(t *testing.T) {
 	}
 	if err := addGroupOK(interaction.Result{Status: contract.StatusSuccess}, 257); err == nil {
 		t.Error("a status without the response command passed")
+	}
+}
+
+// TestGroupAddress: every member listens on the address the controller sends
+// to, or the group is refused before a node is written to.
+func TestGroupAddress(t *testing.T) {
+	both := member{id: 1, groupcast: true, perGroup: true}
+	sharedOnly := member{id: 2, groupcast: true}
+	groupsOnly := member{id: 3}
+	const refused = controller.GroupAddressPolicy(0xFF)
+	for _, c := range []struct {
+		arg     string
+		members []member
+		want    controller.GroupAddressPolicy
+	}{
+		{addressAuto, nil, controller.GroupAddressPerGroup},
+		{addressAuto, []member{both, groupsOnly}, controller.GroupAddressPerGroup},
+		{addressAuto, []member{both, sharedOnly}, controller.GroupAddressIANA},
+		{addressAuto, []member{groupsOnly, sharedOnly}, refused},
+		{addressGroup, []member{both, groupsOnly}, controller.GroupAddressPerGroup},
+		{addressGroup, []member{both, sharedOnly}, refused},
+		{addressIANA, []member{both, sharedOnly}, controller.GroupAddressIANA},
+		{addressIANA, []member{both, groupsOnly}, refused},
+	} {
+		got, err := groupAddress(c.arg, c.members)
+		if (err != nil) != (c.want == refused) || err == nil && got != c.want {
+			t.Errorf("--address %s, members %+v: %v, %v; want %v", c.arg, c.members, got, err, c.want)
+		}
 	}
 }

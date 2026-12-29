@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package dcl
 
 // A port of matter.js packages/protocol/test/dcl/DclCrlAuthenticationTest.ts
-// at 862ad75f: the CRL authentication of DclCertificateService.isRevoked
-// (Matter Core §6.2.6.1) — signer forms, vendor and product, the CRL
-// checks, the authority name, partitions, retrying and ML-DSA.
+// at 2fc8945be: the CRL authentication of DclCertificateService.isRevoked
+// (Matter Core §6.2.4.1) — signer forms, vendor and product, the CRL
+// checks, the authority name, partitions and retrying. Not ported:
+// describe("ML-DSA"), DclCrlAuthenticationTest.ts:1263-1327, whose cases turn
+// on the forward feature pqc-phase-1.
 //
 // The Go surface is CertificateStore.IsRevoked over the shared fakeDCL
 // (loopback, as the package's other revocation tests): a matter.js
 // `revoked(skid, points, serial, trusted)` is dclCrlRevoked, MockFetch's
-// call log is fakeDCL.hit. Certificates and CRLs are built as the test's
-// issue() and TestHelpers.ts's buildSignedTestCrl build them — UTF8String
-// names, one attribute per RDN — by hand, since crypto/x509 cannot state
-// a foreign issuer name, a forged signature or a malformed CRL.
+// call log is fakeDCL.hit. Certificates and CRLs state what the test's
+// issue() and TestHelpers.ts's buildSignedTestCrl make them state. Names
+// (UTF8String, one attribute per RDN) and CRLs are built by hand, since
+// crypto/x509 writes no malformed CRL.
 
 import (
 	"context"
@@ -36,9 +38,10 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/datatype"
+	dertree "thingfabric.dev/go-fabric/internal/der"
 )
 
-// DclCrlAuthenticationTest.ts:33-34.
+// DclCrlAuthenticationTest.ts:36-37.
 const (
 	dclCrlRevokedSerial = "01AB"
 	dclCrlOtherRevoked  = "02CD"
@@ -48,6 +51,8 @@ const (
 type dclCrlIDs struct {
 	vid *datatype.VendorID
 	pid *uint16
+	// vidText states the vendor id as this text instead of vid.
+	vidText string
 }
 
 // dclCrlTLV is one DER TLV.
@@ -86,7 +91,7 @@ func dclCrlAttr(oidHex, value string, tag byte) []byte {
 	return dclCrlTLV(0x31, dclCrlSeq(dclCrlOID(oidHex), dclCrlTLV(tag, []byte(value))))
 }
 
-// dclCrlName is nameOf (DclCrlAuthenticationTest.ts:47-53) as DER: the
+// dclCrlName is nameOf (DclCrlAuthenticationTest.ts:51-60) as DER: the
 // common name and the ids as UTF8String, or the common name alone as
 // PrintableString when printable (X520.CommonName(…, true)).
 func dclCrlName(cn string, ids dclCrlIDs, printable bool) []byte {
@@ -95,8 +100,12 @@ func dclCrlName(cn string, ids dclCrlIDs, printable bool) []byte {
 		tag = derPrintableString
 	}
 	rdns := [][]byte{dclCrlAttr("550403", cn, tag)}
-	if ids.vid != nil {
-		rdns = append(rdns, dclCrlAttr("2b0601040182a27c0201", fmt.Sprintf("%04X", *ids.vid), derUTF8String))
+	vidText := ids.vidText
+	if vidText == "" && ids.vid != nil {
+		vidText = fmt.Sprintf("%04X", *ids.vid)
+	}
+	if vidText != "" {
+		rdns = append(rdns, dclCrlAttr("2b0601040182a27c0201", vidText, derUTF8String))
 	}
 	if ids.pid != nil {
 		rdns = append(rdns, dclCrlAttr("2b0601040182a27c0202", fmt.Sprintf("%04X", *ids.pid), derUTF8String))
@@ -104,14 +113,14 @@ func dclCrlName(cn string, ids dclCrlIDs, printable bool) []byte {
 	return dclCrlSeq(rdns...)
 }
 
-// dclCrlSigner is TestCrlSigner (TestHelpers.ts:151-156).
+// dclCrlSigner is TestCrlSigner (TestHelpers.ts:155-160).
 type dclCrlSigner struct {
 	key        crypto.Signer // *ecdsa.PrivateKey or *mldsa.PrivateKey
 	skid       []byte
 	subjectDER []byte
 }
 
-// dclCrlIssued is Issued (DclCrlAuthenticationTest.ts:38-45).
+// dclCrlIssued is Issued (DclCrlAuthenticationTest.ts:42-49).
 type dclCrlIssued struct {
 	der  []byte
 	key  *ecdsa.PrivateKey
@@ -124,7 +133,8 @@ func (c dclCrlIssued) crlSigner() dclCrlSigner {
 	return dclCrlSigner{key: c.key, skid: c.skid, subjectDER: dclCrlName(c.name, c.ids, false)}
 }
 
-// dclCrlIssueOptions are issue()'s options (:61-78).
+// dclCrlIssueOptions are issue()'s options (DclCrlAuthenticationTest.ts:68-89
+// at 2fc8945be).
 type dclCrlIssueOptions struct {
 	issuer             *dclCrlIssued
 	ca                 bool
@@ -132,14 +142,17 @@ type dclCrlIssueOptions struct {
 	key, signingKey    *ecdsa.PrivateKey
 	vid                *datatype.VendorID
 	pid                *uint16
+	vidText            string // vendorIdText
 	withoutCRLSign     bool
 	withoutKeyCertSign bool
 	issuerName         string
 	serial             int64
+
+	withoutBasicConstraints bool
 }
 
-// dclCrlIssue is issue() (:59-114): an EC certificate, self-signed without
-// an issuer.
+// dclCrlIssue is issue() (DclCrlAuthenticationTest.ts:66-131 at 2fc8945be): an
+// EC certificate, self-signed without an issuer.
 func dclCrlIssue(t *testing.T, name string, o dclCrlIssueOptions) dclCrlIssued {
 	t.Helper()
 	key := o.key
@@ -147,7 +160,7 @@ func dclCrlIssue(t *testing.T, name string, o dclCrlIssueOptions) dclCrlIssued {
 		key, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	}
 	skid := keyID(&key.PublicKey)
-	ids := dclCrlIDs{o.vid, o.pid}
+	ids := dclCrlIDs{vid: o.vid, pid: o.pid, vidText: o.vidText}
 	issuerName, issuerIDs, akid, signKey := name, ids, skid, key
 	if o.issuer != nil {
 		issuerName, issuerIDs, akid, signKey = o.issuer.name, o.issuer.ids, o.issuer.skid, o.issuer.key
@@ -179,11 +192,12 @@ func dclCrlIssue(t *testing.T, name string, o dclCrlIssueOptions) dclCrlIssued {
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(serial),
 		RawSubject:   dclCrlName(name, ids, false),
-		// A day either side of the store's clock (:94).
+		// A day either side of the store's clock
+		// (DclCrlAuthenticationTest.ts:105 at 2fc8945be).
 		NotBefore:             time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC),
 		NotAfter:              time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC),
 		KeyUsage:              usage,
-		BasicConstraintsValid: true,
+		BasicConstraintsValid: !o.withoutBasicConstraints,
 		IsCA:                  o.ca,
 		SubjectKeyId:          skid,
 		SignatureAlgorithm:    x509.ECDSAWithSHA256,
@@ -207,9 +221,10 @@ func dclCrlIssue(t *testing.T, name string, o dclCrlIssueOptions) dclCrlIssued {
 	return dclCrlIssued{der: der, key: key, skid: skid, name: name, ids: ids}
 }
 
-// The signature algorithm identifiers: X962.EcdsaWithSHA256, ecdsa-with-
-// SHA384 (:462) and MlDsa.AlgorithmIdentifier (MlDsa.ts:68-76). Its OIDs
-// are the PARAMETERS table (MlDsa.ts:30-35).
+// The signature algorithm identifiers: ecdsa-with-SHA256, ecdsa-with-SHA384
+// (DclCrlAuthenticationTest.ts:554 at 2fc8945be) and ML-DSA-44
+// (AlgorithmIdentifier, MlDsa.ts:79-81, with the OIDs of PARAMETERS,
+// MlDsa.ts:37-42).
 var (
 	dclCrlECDSAWithSHA256 = dclCrlSeq(dclCrlOID("2a8648ce3d040302"))
 	dclCrlECDSAWithSHA384 = dclCrlSeq(dclCrlOID("2a8648ce3d040303"))
@@ -225,8 +240,38 @@ func dclCrlExtension(oidHex string, critical bool, value []byte) []byte {
 	return dclCrlSeq(append(parts, dclCrlTLV(derOctetString, value))...)
 }
 
-// dclCrlOptions are buildSignedTestCrl's options (TestHelpers.ts:180-196).
+// dclCrlUTCTime is the tag of a UTCTime.
+const dclCrlUTCTime = dertree.TagUTCTime
+
+// dclCrlTime is a time field of a CRL: the test's default when zero, no field
+// at all (matter.js's null), at, or a UTCTime of the content raw.
+type dclCrlTime struct {
+	at   time.Time
+	none bool
+	raw  string
+}
+
+func dclCrlAt(at time.Time) dclCrlTime { return dclCrlTime{at: at} }
+
+// tlv is the field with def as its default, as DerCodec.encode writes a Date
+// between 1950 and 2049; nil when there is none.
+func (d dclCrlTime) tlv(def string) []byte {
+	switch {
+	case d.none:
+		return nil
+	case d.raw != "":
+		return dclCrlTLV(dclCrlUTCTime, []byte(d.raw))
+	case d.at.IsZero():
+		return dclCrlTLV(dclCrlUTCTime, []byte(def))
+	}
+	return dclCrlTLV(dclCrlUTCTime, []byte(d.at.UTC().Format("060102150405Z")))
+}
+
+// dclCrlOptions are buildSignedTestCrl's options (TestHelpers.ts:184-205 at
+// 2fc8945be).
 type dclCrlOptions struct {
+	thisUpdate, nextUpdate dclCrlTime
+
 	issuerDN              []byte
 	distributionPoints    []string
 	distributionPointWeak bool // distributionPointCritical: false
@@ -241,7 +286,8 @@ type dclCrlOptions struct {
 	perEntry        [][][]byte
 }
 
-// dclCrlBuild is buildSignedTestCrl and crlTbs (TestHelpers.ts:176-296).
+// dclCrlBuild is buildSignedTestCrl and crlTbs (TestHelpers.ts:180-306 at
+// 2fc8945be).
 func dclCrlBuild(t *testing.T, signer dclCrlSigner, serials []string, o dclCrlOptions) []byte {
 	t.Helper()
 	alg := o.signatureAlgorithm
@@ -269,8 +315,10 @@ func dclCrlBuild(t *testing.T, signer dclCrlSigner, serials []string, o dclCrlOp
 	if issuer == nil {
 		issuer = signer.subjectDER
 	}
-	utc := func(s string) []byte { return dclCrlTLV(derUTCTime, []byte(s)) }
-	tbsParts := [][]byte{dclCrlTLV(derInteger, []byte{1}), tbsAlg, issuer, utc("250101000000Z"), utc("260101000000Z")}
+	tbsParts := [][]byte{
+		dclCrlTLV(derInteger, []byte{1}), tbsAlg, issuer,
+		o.thisUpdate.tlv("250101000000Z"), o.nextUpdate.tlv("260101000000Z"),
+	}
 	if len(serials) > 0 {
 		entries := make([][]byte, 0, len(serials))
 		for i, s := range serials {
@@ -278,7 +326,7 @@ func dclCrlBuild(t *testing.T, signer dclCrlSigner, serials []string, o dclCrlOp
 			if err != nil {
 				t.Fatal(err)
 			}
-			entry := [][]byte{dclCrlTLV(derInteger, serial), utc("250101000000Z")}
+			entry := [][]byte{dclCrlTLV(derInteger, serial), dclCrlTLV(dclCrlUTCTime, []byte("250101000000Z"))}
 			entryExts := o.entryExtensions
 			if o.perEntry != nil {
 				entryExts = o.perEntry[i]
@@ -309,7 +357,7 @@ func dclCrlBuild(t *testing.T, signer dclCrlSigner, serials []string, o dclCrlOp
 	return dclCrlSeq(tbs, alg, dclCrlTLV(derBitString, append([]byte{o.signaturePadding}, signature...)))
 }
 
-// dclCrlPoint is Point (DclCrlAuthenticationTest.ts:118-130); path is the
+// dclCrlPoint is Point (DclCrlAuthenticationTest.ts:135-147); path is the
 // CRL's path on the fake ledger, "/<index>.crl" when empty.
 type dclCrlPoint struct {
 	signer     []byte
@@ -322,7 +370,8 @@ type dclCrlPoint struct {
 	crl        []byte
 }
 
-// dclCrlTrusted is a trust-store entry serve() adds (:159).
+// dclCrlTrusted is a trust-store entry serve() adds
+// (DclCrlAuthenticationTest.ts:176 at 2fc8945be).
 type dclCrlTrusted struct {
 	der  []byte
 	kind Kind
@@ -341,9 +390,25 @@ func dclCrlPath(p dclCrlPoint, i int) string {
 	return fmt.Sprintf("/%d.crl", i)
 }
 
-// dclCrlServe is serve() (:156-198): the ledger's points for issuerSKID,
-// their CRLs, and a store trusting trusted.
+// dclCrlServe is serve() (DclCrlAuthenticationTest.ts:173-240 at 2fc8945be):
+// the ledger's points for issuerSKID, their CRLs, and a store trusting
+// trusted.
 func dclCrlServe(t *testing.T, f *fakeDCL, issuerSKID []byte, points []dclCrlPoint, trusted ...dclCrlTrusted) *CertificateStore {
+	t.Helper()
+	log := &logRecorder{}
+	s := dclCrlServeWith(t, f, CertificateOptions{Clock: newManualClock(), Logger: slog.New(log)}, issuerSKID, points, trusted...)
+	// Why a point was ignored, for `go test -v`.
+	t.Cleanup(func() {
+		if all := log.all(); all != "" {
+			t.Log(all)
+		}
+	})
+	return s
+}
+
+// dclCrlServeWith is [dclCrlServe] with the store's options; the ledger's
+// client and the update interval are set here.
+func dclCrlServeWith(t *testing.T, f *fakeDCL, opts CertificateOptions, issuerSKID []byte, points []dclCrlPoint, trusted ...dclCrlTrusted) *CertificateStore {
 	t.Helper()
 	skid := hexUpper(issuerSKID)
 	f.json("/dcl/pki/root-certificates", 200, map[string]any{
@@ -381,18 +446,12 @@ func dclCrlServe(t *testing.T, f *fakeDCL, issuerSKID []byte, points []dclCrlPoi
 			"issuerSubjectKeyID": skid, "points": raw, "schemaVersion": 0,
 		},
 	})
-	log := &logRecorder{}
-	s := openStore(t, CertificateOptions{Client: f.client(), Clock: newManualClock(), UpdateInterval: -1, Logger: slog.New(log)})
-	// Why a point was ignored, for `go test -v`.
-	t.Cleanup(func() {
-		if all := log.all(); all != "" {
-			t.Log(all)
-		}
-	})
+	opts.Client, opts.UpdateInterval = f.client(), -1
+	s := openStore(t, opts)
 	for _, tr := range trusted {
-		// AddCertificate refuses a CD signer the CSA did not issue, so such
-		// an entry arrives unverified, as matter.js seeds it
-		// (DclCrlAuthenticationTest.ts at db91886c, the cdSigners seed).
+		// The certificate is written to the store past AddCertificate, whose
+		// check it does not pass; matter.js's test uses a seed for that
+		// (DclCrlAuthenticationTest.ts:208-231 at 2fc8945be).
 		if tr.kind == KindCDSigner {
 			c, err := parseTrustStoreCertificate(tr.der, KindCDSigner)
 			if err != nil {
@@ -416,18 +475,15 @@ func dclCrlIsRevoked(t *testing.T, s *CertificateStore, skid []byte, serial stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	var dn string
-	if issuerDN != nil {
-		dn = hexUpper(issuerDN)
-	}
-	revoked, err := s.IsRevoked(context.Background(), skid, b, dn)
+	revoked, err := s.IsRevoked(context.Background(), skid, b, issuerDN)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return revoked
 }
 
-// dclCrlRevoked is revoked() (:200-207) with the default serial.
+// dclCrlRevoked is revoked() (DclCrlAuthenticationTest.ts:242-249 at
+// 2fc8945be) with the default serial.
 func dclCrlRevoked(t *testing.T, skid []byte, points []dclCrlPoint, trusted ...dclCrlTrusted) bool {
 	t.Helper()
 	s := dclCrlServe(t, newFakeDCL(t), skid, points, trusted...)
@@ -441,7 +497,7 @@ func dclCrlWant(t *testing.T, got, want bool) {
 	}
 }
 
-// crlBy (:209-210).
+// dclCrlBy is crlBy (DclCrlAuthenticationTest.ts:251-252 at 2fc8945be).
 func dclCrlBy(t *testing.T, signer dclCrlSigner, o dclCrlOptions, serials ...string) []byte {
 	t.Helper()
 	if serials == nil {
@@ -451,7 +507,7 @@ func dclCrlBy(t *testing.T, signer dclCrlSigner, o dclCrlOptions, serials ...str
 }
 
 // TestDclCrlAuthenticationSignerForms is describe("signer forms
-// (§11.23.11.6)") (:212-373).
+// (§11.23.11.6)") (DclCrlAuthenticationTest.ts:254-449 at 2fc8945be).
 func TestDclCrlAuthenticationSignerForms(t *testing.T) {
 	t.Parallel()
 	paa := dclCrlIssue(t, "Test PAA", dclCrlIssueOptions{ca: true})
@@ -503,6 +559,17 @@ func TestDclCrlAuthenticationSignerForms(t *testing.T) {
 		delegate := dclCrlIssue(t, "PAA CRL signer", dclCrlIssueOptions{issuer: &paa, issuerName: "Not the PAA"})
 		dclCrlWant(t, dclCrlRevoked(t, paa.skid, []dclCrlPoint{{signer: delegate.der, isPAA: true, crl: by(t, delegate)}}, dclCrlPAA(paa.der)), false)
 	})
+	t.Run("accepts a PAA-delegated signer without basic constraints", func(t *testing.T) {
+		t.Parallel()
+		delegate := dclCrlIssue(t, "PAA CRL signer", dclCrlIssueOptions{issuer: &paa, withoutBasicConstraints: true})
+		dclCrlWant(t, dclCrlRevoked(t, paa.skid, []dclCrlPoint{{signer: delegate.der, isPAA: true, crl: by(t, delegate)}}, dclCrlPAA(paa.der)), true)
+	})
+	t.Run("ignores a PAA-delegated signer whose PAA may not sign certificates", func(t *testing.T) {
+		t.Parallel()
+		restricted := dclCrlIssue(t, "Restricted PAA", dclCrlIssueOptions{ca: true, withoutKeyCertSign: true})
+		delegate := dclCrlIssue(t, "PAA CRL signer", dclCrlIssueOptions{issuer: &restricted})
+		dclCrlWant(t, dclCrlRevoked(t, restricted.skid, []dclCrlPoint{{signer: delegate.der, isPAA: true, crl: by(t, delegate)}}, dclCrlPAA(restricted.der)), false)
+	})
 	t.Run("accepts a PAA-delegated signer that shares its PAA's name", func(t *testing.T) {
 		t.Parallel()
 		delegate := dclCrlIssue(t, paa.name, dclCrlIssueOptions{issuer: &paa})
@@ -542,6 +609,11 @@ func TestDclCrlAuthenticationSignerForms(t *testing.T) {
 		pai := dclCrlIssue(t, "Test PAI", dclCrlIssueOptions{issuer: &paa, ca: true, vid: vid})
 		dclCrlWant(t, dclCrlRevoked(t, pai.skid, []dclCrlPoint{{signer: pai.der, crl: by(t, pai)}}, dclCrlPAA(paa.der)), true)
 	})
+	t.Run("ignores a PAI signing its own CRL that violates the PAI profile", func(t *testing.T) {
+		t.Parallel()
+		pai := dclCrlIssue(t, "Test PAI", dclCrlIssueOptions{issuer: &paa, ca: true, vid: vid, withoutKeyCertSign: true})
+		dclCrlWant(t, dclCrlRevoked(t, pai.skid, []dclCrlPoint{{signer: pai.der, crl: by(t, pai)}}, dclCrlPAA(paa.der)), false)
+	})
 	t.Run("ignores a PAI that does not chain to an approved PAA", func(t *testing.T) {
 		t.Parallel()
 		strangerPAA := dclCrlIssue(t, "Stranger PAA", dclCrlIssueOptions{ca: true})
@@ -560,6 +632,12 @@ func TestDclCrlAuthenticationSignerForms(t *testing.T) {
 		delegate := dclCrlIssue(t, "PAI CRL signer", dclCrlIssueOptions{issuer: &pai})
 		dclCrlWant(t, dclCrlRevoked(t, pai.skid, []dclCrlPoint{{signer: delegate.der, delegator: pai.der, crl: by(t, delegate)}}, dclCrlPAA(paa.der)), true)
 	})
+	t.Run("accepts a signer a PAI delegated without basic constraints", func(t *testing.T) {
+		t.Parallel()
+		pai := dclCrlIssue(t, "Test PAI", dclCrlIssueOptions{issuer: &paa, ca: true, vid: vid})
+		delegate := dclCrlIssue(t, "PAI CRL signer", dclCrlIssueOptions{issuer: &pai, withoutBasicConstraints: true})
+		dclCrlWant(t, dclCrlRevoked(t, pai.skid, []dclCrlPoint{{signer: delegate.der, delegator: pai.der, crl: by(t, delegate)}}, dclCrlPAA(paa.der)), true)
+	})
 	t.Run("ignores a PAI-delegated signer given without its delegator", func(t *testing.T) {
 		t.Parallel()
 		pai := dclCrlIssue(t, "Test PAI", dclCrlIssueOptions{issuer: &paa, ca: true, vid: vid})
@@ -568,8 +646,9 @@ func TestDclCrlAuthenticationSignerForms(t *testing.T) {
 	})
 	t.Run("ignores a delegator that is not a PAI", func(t *testing.T) {
 		t.Parallel()
-		// Issued by the approved PAA, so only its missing CA flag
-		// disqualifies it (:343).
+		// The approved PAA issued it, but it is no CA ("ignores a delegator that
+		// violates the PAI profile by not being a CA",
+		// DclCrlAuthenticationTest.ts:418-427 at 2fc8945be).
 		notPAI := dclCrlIssue(t, "Not a PAI", dclCrlIssueOptions{issuer: &paa, vid: vid})
 		delegate := dclCrlIssue(t, "PAI CRL signer", dclCrlIssueOptions{issuer: &notPAI})
 		dclCrlWant(t, dclCrlRevoked(t, notPAI.skid, []dclCrlPoint{{signer: delegate.der, delegator: notPAI.der, crl: by(t, delegate)}}, dclCrlPAA(paa.der)), false)
@@ -590,7 +669,7 @@ func TestDclCrlAuthenticationSignerForms(t *testing.T) {
 }
 
 // TestDclCrlAuthenticationVendorAndProduct is describe("vendor and product
-// (steps 3 and 4)") (:375-426).
+// (steps 3 and 4)") (DclCrlAuthenticationTest.ts:451-518 at 2fc8945be).
 func TestDclCrlAuthenticationVendorAndProduct(t *testing.T) {
 	t.Parallel()
 	paa := dclCrlIssue(t, "Test PAA", dclCrlIssueOptions{ca: true})
@@ -603,6 +682,16 @@ func TestDclCrlAuthenticationVendorAndProduct(t *testing.T) {
 		t.Parallel()
 		vendorPAA := dclCrlIssue(t, "Vendor PAA", dclCrlIssueOptions{ca: true, vid: new(datatype.VendorID(0xFFF2))})
 		dclCrlWant(t, dclCrlRevoked(t, vendorPAA.skid, []dclCrlPoint{{signer: vendorPAA.der, isPAA: true, vid: u16(0xFFF1), crl: by(t, vendorPAA)}}, dclCrlPAA(vendorPAA.der)), false)
+	})
+	t.Run("ignores a PAA-delegated signer whose VendorID is malformed", func(t *testing.T) {
+		t.Parallel()
+		delegate := dclCrlIssue(t, "PAA CRL signer", dclCrlIssueOptions{issuer: &paa, vidText: "fff1"})
+		dclCrlWant(t, dclCrlRevoked(t, paa.skid, []dclCrlPoint{{signer: delegate.der, isPAA: true, vid: u16(0xFFF1), crl: by(t, delegate)}}, dclCrlPAA(paa.der)), false)
+	})
+	t.Run("ignores a PAI signer whose VendorID is malformed", func(t *testing.T) {
+		t.Parallel()
+		pai := dclCrlIssue(t, "Test PAI", dclCrlIssueOptions{issuer: &paa, ca: true, vidText: "fff1"})
+		dclCrlWant(t, dclCrlRevoked(t, pai.skid, []dclCrlPoint{{signer: pai.der, vid: u16(0xFFF1), crl: by(t, pai)}}, dclCrlPAA(paa.der)), false)
 	})
 	t.Run("ignores a PAI without a VendorID", func(t *testing.T) {
 		t.Parallel()
@@ -635,7 +724,8 @@ func TestDclCrlAuthenticationVendorAndProduct(t *testing.T) {
 	}
 }
 
-// TestDclCrlAuthenticationCRLChecks is describe("CRL checks") (:428-487).
+// TestDclCrlAuthenticationCRLChecks is describe("CRL checks")
+// (DclCrlAuthenticationTest.ts:520-579 at 2fc8945be).
 func TestDclCrlAuthenticationCRLChecks(t *testing.T) {
 	t.Parallel()
 	paa := dclCrlIssue(t, "Test PAA", dclCrlIssueOptions{ca: true})
@@ -672,7 +762,7 @@ func TestDclCrlAuthenticationCRLChecks(t *testing.T) {
 			false,
 		},
 		{
-			// ecdsa-with-SHA384 stated, while the key signs with SHA-256 (:461).
+			// DclCrlAuthenticationTest.ts:552-556 at 2fc8945be.
 			"ignores a CRL whose signature algorithm is neither ecdsa-with-SHA256 nor ML-DSA (step 8)", paa.crlSigner(),
 			dclCrlOptions{signatureAlgorithm: dclCrlECDSAWithSHA384},
 			false,
@@ -697,8 +787,9 @@ func TestDclCrlAuthenticationCRLChecks(t *testing.T) {
 	}
 }
 
-// dclCrlCertificateIssuer is certificateIssuer() (:510-519): a
-// certificateIssuer entry extension naming commonName names times.
+// dclCrlCertificateIssuer is certificateIssuer()
+// (DclCrlAuthenticationTest.ts:602-611 at 2fc8945be): a certificateIssuer
+// entry extension naming commonName names times.
 func dclCrlCertificateIssuer(commonName string, critical bool, names int) []byte {
 	gn := make([]byte, 0, 64*names)
 	for range names {
@@ -707,8 +798,8 @@ func dclCrlCertificateIssuer(commonName string, critical bool, names int) []byte
 	return dclCrlExtension(oidCertificateIssuerEntry, critical, dclCrlSeq(gn))
 }
 
-// TestDclCrlAuthenticationAuthorityName is describe("authority name (steps
-// 9 and 10)") (:489-574).
+// TestDclCrlAuthenticationAuthorityName is describe("authority name (steps 9
+// and 10)") (DclCrlAuthenticationTest.ts:581-666 at 2fc8945be).
 func TestDclCrlAuthenticationAuthorityName(t *testing.T) {
 	t.Parallel()
 	paa := dclCrlIssue(t, "Test PAA", dclCrlIssueOptions{ca: true})
@@ -738,8 +829,7 @@ func TestDclCrlAuthenticationAuthorityName(t *testing.T) {
 	}{{"is not critical", false, 1}, {"names more than one issuer", true, 2}} {
 		t.Run("ignores a CRL whose certificateIssuer "+tc.description+" (RFC 5280 §5.3.3)", func(t *testing.T) {
 			t.Parallel()
-			// Naming the authority itself, so only the malformed shape can
-			// refuse the CRL (:526).
+			// DclCrlAuthenticationTest.ts:617-623 at 2fc8945be.
 			crl := dclCrlBy(t, paa.crlSigner(), dclCrlOptions{entryExtensions: [][]byte{dclCrlCertificateIssuer(paa.name, tc.critical, tc.names)}})
 			dclCrlWant(t, dclCrlRevoked(t, paa.skid, []dclCrlPoint{{signer: paa.der, isPAA: true, crl: crl}}, dclCrlPAA(paa.der)), false)
 		})
@@ -748,7 +838,7 @@ func TestDclCrlAuthenticationAuthorityName(t *testing.T) {
 		t.Parallel()
 		crl := dclCrlBy(t, paa.crlSigner(), dclCrlOptions{perEntry: [][][]byte{{dclCrlCertificateIssuer("Someone else", true, 1)}, nil}},
 			dclCrlOtherRevoked, dclCrlRevokedSerial)
-		// The first entry's issuer carries over to the second (:540).
+		// DclCrlAuthenticationTest.ts:626-637 at 2fc8945be.
 		dcl := serve(t, crl)
 		dclCrlWant(t, dclCrlIsRevoked(t, dcl, paa.skid, dclCrlOtherRevoked, nil), false)
 		dclCrlWant(t, dclCrlIsRevoked(t, dcl, paa.skid, dclCrlRevokedSerial, nil), false)
@@ -773,11 +863,11 @@ func TestDclCrlAuthenticationAuthorityName(t *testing.T) {
 }
 
 // TestDclCrlAuthenticationForeignEntry is it("ignores an entry for another
-// issuer in the response (§11.23.11.7)") (:576-586).
+// issuer in the response (§11.23.11.7)") (DclCrlAuthenticationTest.ts:668-678
+// at 2fc8945be).
 func TestDclCrlAuthenticationForeignEntry(t *testing.T) {
 	t.Parallel()
 	paa := dclCrlIssue(t, "Test PAA", dclCrlIssueOptions{ca: true})
-	// A genuine CRL of the other issuer, returned for the wrong lookup.
 	other := dclCrlIssue(t, "Other PAA", dclCrlIssueOptions{ca: true})
 	dcl := dclCrlServe(t, newFakeDCL(t), paa.skid,
 		[]dclCrlPoint{{signer: other.der, isPAA: true, issuerSKID: other.skid, crl: dclCrlBy(t, other.crlSigner(), dclCrlOptions{})}},
@@ -785,8 +875,8 @@ func TestDclCrlAuthenticationForeignEntry(t *testing.T) {
 	dclCrlWant(t, dclCrlIsRevoked(t, dcl, paa.skid, dclCrlRevokedSerial, nil), false)
 }
 
-// TestDclCrlAuthenticationPartitions is describe("partitioned revocation
-// lists (step 7.2)") (:588-631).
+// TestDclCrlAuthenticationPartitions is describe("partitioned revocation lists
+// (step 7.2)") (DclCrlAuthenticationTest.ts:680-723 at 2fc8945be).
 func TestDclCrlAuthenticationPartitions(t *testing.T) {
 	t.Parallel()
 	paa := dclCrlIssue(t, "Test PAA", dclCrlIssueOptions{ca: true})
@@ -847,7 +937,8 @@ func TestDclCrlAuthenticationPartitions(t *testing.T) {
 	})
 }
 
-// TestDclCrlAuthenticationRetrying is describe("retrying") (:633-701).
+// TestDclCrlAuthenticationRetrying is describe("retrying")
+// (DclCrlAuthenticationTest.ts:1164-1232 at 2fc8945be).
 func TestDclCrlAuthenticationRetrying(t *testing.T) {
 	t.Parallel()
 	paa := dclCrlIssue(t, "Test PAA", dclCrlIssueOptions{ca: true})
@@ -857,7 +948,7 @@ func TestDclCrlAuthenticationRetrying(t *testing.T) {
 			_, _ = w.Write([]byte(body))
 		})
 	}
-	// crlDownloads (:634-635).
+	// crlDownloads (DclCrlAuthenticationTest.ts:1165-1166 at 2fc8945be).
 	downloads := func(f *fakeDCL, paths ...string) int {
 		n := 0
 		for _, p := range paths {
@@ -939,9 +1030,10 @@ func TestDclCrlAuthenticationRetrying(t *testing.T) {
 	})
 }
 
-// dclCrlDelegatedMLDSASigner is delegatedMlDsaCrlSigner() (:704-730): an
-// ML-DSA-44 CRL signer the EC PAA delegated, and a CRL it signed. crypto/
-// x509 marshals no ML-DSA key, so the certificate is built by hand.
+// dclCrlDelegatedMLDSASigner is delegatedMlDsaCrlSigner()
+// (DclCrlAuthenticationTest.ts:1235-1261 at 2fc8945be): the EC PAA's delegate
+// with an ML-DSA-44 key, and its CRL. crypto/x509 marshals no ML-DSA key, so
+// the certificate is built by hand.
 func dclCrlDelegatedMLDSASigner(t *testing.T, paa dclCrlIssued) (der, crl []byte) {
 	t.Helper()
 	key, err := mldsa.GenerateKey(mldsa.MLDSA44())
@@ -952,7 +1044,7 @@ func dclCrlDelegatedMLDSASigner(t *testing.T, paa dclCrlIssued) (der, crl []byte
 	sum := sha1.Sum(pub) //nolint:gosec // see the import
 	skid := sum[:]
 	const name = "PQC Delegated CRL Signer"
-	utc := func(s string) []byte { return dclCrlTLV(derUTCTime, []byte(s)) }
+	utc := func(s string) []byte { return dclCrlTLV(dclCrlUTCTime, []byte(s)) }
 	ext := dclCrlExtension
 	tbs := dclCrlSeq(
 		dclCrlTLV(derContext0, dclCrlTLV(derInteger, []byte{2})),
@@ -981,11 +1073,12 @@ func dclCrlDelegatedMLDSASigner(t *testing.T, paa dclCrlIssued) (der, crl []byte
 }
 
 // TestDclCrlAuthenticationMLDSAForwardFeaturesOff is describe("ML-DSA while
-// forward Matter features are off") (:798-810): the port admits no ML-DSA
-// (PQC Phase 1), as matter.js with its forward features off. Both refuse
-// the signer at step 2: matter.js's Paa.fromAsn1 raises
-// MlDsaAttestationDisabledError (AttestationCertificates.ts:30-38), the
-// port's parseCert its 600-byte limit, which no ML-DSA certificate fits.
+// forward Matter features are off") (DclCrlAuthenticationTest.ts:1329-1341 at
+// 2fc8945be): the port admits no ML-DSA (PQC Phase 1), as matter.js with its
+// forward features off. Both refuse the signer at step 2: matter.js's
+// Paa.fromAsn1 raises MlDsaAttestationDisabledError
+// (AttestationCertificates.ts:50-63, :83-89), the port's
+// attestcert.Parse its ErrMLDSADisabled.
 func TestDclCrlAuthenticationMLDSAForwardFeaturesOff(t *testing.T) {
 	t.Parallel()
 	paa := dclCrlIssue(t, "Test PAA", dclCrlIssueOptions{ca: true})

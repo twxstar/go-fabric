@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -50,7 +50,7 @@ func TestFilterPayloadsMatchMatterJS(t *testing.T) {
 				// ResetCondition has no fields: it decodes through the
 				// definition (a stray field would be refused) to no payload,
 				// as matter.js's TlvNoArguments decodes to nothing
-				// (packages/types/src/tlv/TlvVoid.ts:20-22 at effbe2151).
+				// (packages/types/src/tlv/TlvVoid.ts:20-22 at 2fc8945be).
 				if got := decodeCommandFields(t, f.Cluster, hepa.CmdResetCondition, f.BytesHex); got != nil {
 					t.Fatalf("decoded %T, want no payload", got)
 				}

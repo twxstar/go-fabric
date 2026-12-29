@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -27,8 +27,8 @@ func TestBasicInfo_OtaNodeInformation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := bi.OtaNodeInformation()
-	want := core.OtaNodeInformation{VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: 1, SoftwareVersionString: "1", HardwareVersion: 3, Location: "DE"}
+	got := bi.OTANodeInformation()
+	want := core.OTANodeInformation{VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: 1, SoftwareVersionString: "1", HardwareVersion: 3, Location: "DE"}
 	if got != want {
 		t.Fatalf("%+v, want %+v", got, want)
 	}
@@ -50,12 +50,12 @@ func TestBasicInfo_OtaNodeInformation(t *testing.T) {
 	}
 }
 
-// TestSetSoftwareVersionReportsWhatChanged (N-flake-1): a host's
-// SetSoftwareVersion reports SoftwareVersion and SoftwareVersionString to
-// the change listeners with the host's origin, each only when it differs,
-// and advances the version once; the values held report nothing and leave
-// the version. Mirrors matter.js ServerBehaviorBacking.ts:168-173 and
-// Datasource.ts:1672-1673, :1692-1697 at db91886c.
+// TestSetSoftwareVersionReportsWhatChanged: a host's SetSoftwareVersion
+// reports SoftwareVersion and SoftwareVersionString to the change
+// listeners with the host's origin, each only when it differs, and
+// advances the version once; the values held report nothing and leave the
+// version. Mirrors matter.js ServerBehaviorBacking.ts:167-172 and
+// Datasource.ts:1672-1673, :1692-1697 at 2fc8945be.
 func TestSetSoftwareVersionReportsWhatChanged(t *testing.T) {
 	t.Parallel()
 	bi, err := core.NewBasicInformation(core.BasicInformationConfig{

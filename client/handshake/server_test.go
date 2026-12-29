@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package handshake_test
 
@@ -12,6 +12,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,6 +35,7 @@ const controllerNodeID datatype.NodeID = 0x0000_0000_0001_1111
 // second manager acting as the node that opens CASE to it, both holding
 // identities a bridgetest CA minted on one fabric.
 type responderRig struct {
+	onResolve  atomic.Pointer[func()]
 	server     *handshake.CASEServer
 	serverMgr  *exchange.Manager
 	serverRec  *recorder
@@ -56,6 +58,9 @@ type responderRig struct {
 	// findErr, when set, is what the responder's store answers a lookup
 	// by resumption id with; logs holds the responder's log.
 	findErr atomic.Pointer[error]
+	// saveErr, when set, is what the responder's store answers a save
+	// with, saving nothing.
+	saveErr atomic.Pointer[error]
 	logs    lockedBuffer
 }
 
@@ -85,8 +90,8 @@ func newResponderRig(t *testing.T) *responderRig {
 	r.serverMgr, r.serverRec = newManager(t)
 	r.serverAddr = r.serverRec.l.LocalAddr()
 	server, err := handshake.NewCASEServer(r.serverMgr, handshake.CASEServerConfig{
-		Fabrics:    handshake.FabricList{fabricOf(t, c, controllerNodeID, 1)},
-		Resumption: savingStore{r.store, r.saved, &r.findErr},
+		Fabrics:    hookedFabrics{handshake.FabricList{fabricOf(t, c, controllerNodeID, 1)}, &r.onResolve},
+		Resumption: savingStore{r.store, r.saved, &r.findErr, &r.saveErr},
 		Logger:     slog.New(slog.NewTextHandler(&r.logs, nil)),
 		OnSession: func(s *exchange.Session, fabricIndex datatype.FabricIndex) {
 			if fabricIndex != 1 || s.FabricIndex() != 1 {
@@ -110,6 +115,20 @@ func newResponderRig(t *testing.T) *responderRig {
 	return r
 }
 
+// hookedFabrics runs onResolve, when set, before a Sigma1's destination is looked up:
+// after the Sigma1 was taken and before its answer is made.
+type hookedFabrics struct {
+	handshake.FabricResolver
+	onResolve *atomic.Pointer[func()]
+}
+
+func (f hookedFabrics) FabricForDestination(destinationID [32]byte, initiatorRandom [sigma.RandomSize]byte) (handshake.Fabric, bool) {
+	if fn := f.onResolve.Load(); fn != nil {
+		(*fn)()
+	}
+	return f.FabricResolver.FabricForDestination(destinationID, initiatorRandom)
+}
+
 // open runs the node's CASE to the controller.
 func (r *responderRig) open(ctx context.Context, fabric handshake.Fabric) (*exchange.Session, bool, error) {
 	return handshake.CASE(ctx, r.nodeMgr, route.FromUDPAddr(r.serverAddr), fabric, controllerNodeID, handshake.CASEOptions{Resumption: r.nodeStore})
@@ -117,8 +136,8 @@ func (r *responderRig) open(ctx context.Context, fabric handshake.Fabric) (*exch
 
 // accepted returns the next session the responder handed over, once its
 // record is saved too: the responder hands a session over as it is
-// established and saves its record after (CaseServer.ts:331, :357 at
-// db91886c), so a test that resumes next waits for both.
+// established and saves its record after (CaseServer.ts:341, :367 at
+// 2fc8945be), so a test that resumes next waits for both.
 func (r *responderRig) accepted(t *testing.T) *exchange.Session {
 	t.Helper()
 	var s *exchange.Session
@@ -143,6 +162,7 @@ type savingStore struct {
 	*handshake.MemoryResumptionStore
 	saved   chan<- struct{}
 	findErr *atomic.Pointer[error]
+	saveErr *atomic.Pointer[error]
 }
 
 // FindByResumptionID implements handshake.ResumptionStore: the rig's
@@ -156,7 +176,12 @@ func (s savingStore) FindByResumptionID(ctx context.Context, id []byte) (handsha
 
 // SaveResumptionRecord implements handshake.ResumptionStore.
 func (s savingStore) SaveResumptionRecord(ctx context.Context, rec handshake.ResumptionRecord) error {
-	err := s.MemoryResumptionStore.SaveResumptionRecord(ctx, rec)
+	var err error
+	if failure := s.saveErr.Load(); failure != nil {
+		err = *failure
+	} else {
+		err = s.MemoryResumptionStore.SaveResumptionRecord(ctx, rec)
+	}
 	select {
 	case s.saved <- struct{}{}:
 	default:
@@ -191,9 +216,9 @@ func statusCount(reports []mrp.StatusReport, general mrp.GeneralStatusCode, code
 }
 
 // TestCASEServerFullAndResumed: the node opens CASE to the controller —
-// a full handshake (Sigma1, Sigma2, Sigma3, Success; CaseServer.ts:224-347),
+// a full handshake (Sigma1, Sigma2, Sigma3, Success; CaseServer.ts:231-370),
 // then a second one resumed from the record both sides saved
-// (Sigma2_Resume, the initiator's Success; :148-222). Both sessions reach
+// (Sigma2_Resume, the initiator's Success; :157-229). Both sessions reach
 // OnSession, carry traffic in both directions, and the record moves to the
 // resumption id Sigma2_Resume issued.
 func TestCASEServerFullAndResumed(t *testing.T) {
@@ -226,8 +251,8 @@ func TestCASEServerFullAndResumed(t *testing.T) {
 	if byID, ok, _ := r.store.FindByResumptionID(context.Background(), rec.ResumptionID); !ok || byID.Peer != rec.Peer {
 		t.Fatalf("FindByResumptionID = %+v, %v", byID, ok)
 	}
-	// Each side saves its record in its own role (R2-P7-sec-01): the
-	// responder's is not the initiator's, the node's client's is.
+	// Each side saves its record in its own role: the responder's is not
+	// the initiator's, the node's client's is.
 	if rec.Initiator || !nodeRec.Initiator {
 		t.Fatalf("roles after the full handshake: server Initiator %v, node %v; want false, true", rec.Initiator, nodeRec.Initiator)
 	}
@@ -265,8 +290,9 @@ func TestCASEServerFullAndResumed(t *testing.T) {
 }
 
 // TestCASEServerUnknownFabric: a Sigma1 whose destination id names no
-// fabric of ours is answered with NoSharedTrustRoots (FabricManager.ts:333,
-// CaseServer.ts:88-90); the node sees the peer's status, a transient error.
+// fabric of ours is answered with NoSharedTrustRoots (FabricNotFoundError,
+// FabricManager.ts:381; CaseServer.ts:90-92); the node sees the peer's
+// status, a transient error.
 func TestCASEServerUnknownFabric(t *testing.T) {
 	t.Parallel()
 	r := newResponderRig(t)
@@ -288,35 +314,69 @@ func TestCASEServerUnknownFabric(t *testing.T) {
 // send and returns; the unsecured session closes either way (Serve's
 // doc). The node's retransmitted Sigma1 runs the handshake again,
 // since a Sigma1 that matched no fabric is not remembered, and its
-// StatusReport reaches the node. Before this test the failed send was
-// reached only when a test's cleanup closed the server while it waited
-// for the node's acknowledgement — on a loaded runner not always, which
-// moved the package's coverage below its floor.
+// StatusReport reaches the node. The test reaches the failed send in every
+// run and fails when no StatusReport was refused. The socket refuses the
+// standalone acknowledgements too, which would end the retransmission.
 func TestCASEServerStatusReportThatCannotLeave(t *testing.T) {
 	t.Parallel()
-	r := newResponderRig(t)
-	var refused atomic.Bool
-	r.serverRec.setRefuse(func(d []byte) error {
-		if op, _, ok := unsecuredMessage(d); ok && op == mrp.SCOpcodeStatusReport && refused.CompareAndSwap(false, true) {
-			return errors.New("send refused by the socket")
-		}
-		return nil
-	})
-	other := bridgetest.Dial(t, "127.0.0.1:5540", bridgetest.Options{Passcode: testPasscode, FabricID: testFabricID + 1, NodeID: testNodeID, Seed: 13})
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	_, _, err := r.open(ctx, fabricOf(t, other, testNodeID, 1))
-	if !refused.Load() {
-		t.Fatal("no StatusReport was refused: the test did not run the path it names")
-	}
-	var se *exchange.StatusReportError
-	if !errors.As(err, &se) || mrp.SecureChannelStatusCode(se.Report.Protocol) != mrp.SecureChannelStatusNoSharedTrustRoots {
-		t.Fatalf("CASE to a foreign fabric after a refused StatusReport = %v, want NoSharedTrustRoots", err)
+	for name, slow := range map[string]bool{"report at once": false, "report after the acknowledgement was due": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newResponderRig(t)
+			refused, ackDue := refuseFirst(r.serverRec, mrp.SCOpcodeStatusReport)
+			other := bridgetest.Dial(t, "127.0.0.1:5540", bridgetest.Options{Passcode: testPasscode, FabricID: testFabricID + 1, NodeID: testNodeID, Seed: 13})
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if slow {
+				r.resolveAfter(ctx, ackDue)
+			}
+			_, _, err := r.open(ctx, fabricOf(t, other, testNodeID, 1))
+			if !refused.Load() {
+				t.Fatal("no StatusReport was refused: the test did not run the path it names")
+			}
+			var se *exchange.StatusReportError
+			if !errors.As(err, &se) || mrp.SecureChannelStatusCode(se.Report.Protocol) != mrp.SecureChannelStatusNoSharedTrustRoots {
+				t.Fatalf("CASE to a foreign fabric after a refused StatusReport = %v, want NoSharedTrustRoots; the controller sent %v, the node %v", err, r.serverRec.opcodesSent(), r.nodeRec.opcodesSent())
+			}
+		})
 	}
 }
 
+// refuseFirst has the socket of rec refuse the first unsecured message with opcode
+// and every standalone acknowledgement: the peer's message counts as unanswered and
+// goes on being retransmitted, however long the answer took. refused tells that the
+// message was refused, ackDue closes with the first refused acknowledgement.
+func refuseFirst(rec *recorder, opcode mrp.SCOpcode) (refused *atomic.Bool, ackDue <-chan struct{}) {
+	refused = &atomic.Bool{}
+	due := make(chan struct{})
+	var once sync.Once
+	rec.setRefuse(func(d []byte) error {
+		op, _, ok := unsecuredMessage(d)
+		switch {
+		case ok && op == mrp.StandaloneAckOpcode:
+			once.Do(func() { close(due) })
+		case !ok || op != opcode || !refused.CompareAndSwap(false, true):
+			return nil
+		}
+		return errors.New("send refused by the socket")
+	})
+	return refused, due
+}
+
+// resolveAfter holds the responder's answers to a Sigma1 until done closes or ctx ends.
+func (r *responderRig) resolveAfter(ctx context.Context, done <-chan struct{}) {
+	wait := func() {
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+	}
+	r.onResolve.Store(&wait)
+}
+
 // TestCASEServerBadSigma3: a Sigma3 whose signature does not verify ends
-// the handshake with InvalidParam (CaseServer.ts:309, :93); no session.
+// the handshake with InvalidParam (CaseServer.ts:317, :94-95 at
+// 2fc8945be); no session.
 func TestCASEServerBadSigma3(t *testing.T) {
 	t.Parallel()
 	r := newResponderRig(t)
@@ -347,7 +407,7 @@ func TestCASEServerBadSigma3(t *testing.T) {
 
 // TestCASEServerResumeMICFallsBack: a resuming Sigma1 whose MIC does not
 // decrypt with the record's secret falls back to the full handshake
-// silently (CaseServer.ts:161-170).
+// silently (CaseServer.ts:170-179).
 func TestCASEServerResumeMICFallsBack(t *testing.T) {
 	t.Parallel()
 	r := newResponderRig(t)
@@ -381,12 +441,9 @@ func TestCASEServerResumeMICFallsBack(t *testing.T) {
 // responder of a resumption holds the session in its manager before its
 // Sigma2_Resume leaves, so the initiator's first message on the session,
 // which may follow Sigma2_Resume at once, finds it. Registered after the
-// send, that message met no session when the responder's goroutine was
-// slow to return from the send, and was dropped: over TCP for good, the
-// camera's first signal over its own CASE session after a restart waited
-// out its 35 s response timeout (TestServiceOnTheFabric under load). The
-// check reads the manager as the datagram goes to the socket, so it does
-// not depend on scheduling.
+// send, that message could meet no session and be dropped — over TCP,
+// which does not retransmit, for good. The check reads the manager as the
+// datagram goes to the socket, so it does not depend on scheduling.
 func TestCASEServerRegistersTheResumedSessionBeforeSigma2Resume(t *testing.T) {
 	t.Parallel()
 	r := newResponderRig(t)
@@ -438,7 +495,8 @@ func TestCASEServerRegistersTheResumedSessionBeforeSigma2Resume(t *testing.T) {
 }
 
 // TestCASEServerResumptionPairRequired: a Sigma1 with a resumption id but
-// no resume MIC is refused with InvalidParam (CaseServer.ts:108-111).
+// no resume MIC is refused with InvalidParam (UnexpectedDataError,
+// CaseServer.ts:111-112).
 func TestCASEServerResumptionPairRequired(t *testing.T) {
 	t.Parallel()
 	r := newResponderRig(t)
@@ -487,8 +545,8 @@ func TestCASEServerClose(t *testing.T) {
 // TestCASEServerHoldsAtMostFiveSessionsPerPeer: the sessions one peer
 // establishes with the responder are capped at five, the least recently
 // used closed without a CloseSession on the wire — matter.js
-// SessionManager.ts:206 MAX_SESSIONS_PER_PEER and :779-810
-// #evictExcessSessionsFor at db91886c. The newest session survives.
+// SessionManager.ts:214 MAX_SESSIONS_PER_PEER and :787-818
+// #evictExcessSessionsFor at 2fc8945be. The newest session survives.
 func TestCASEServerHoldsAtMostFiveSessionsPerPeer(t *testing.T) {
 	t.Parallel()
 	r := newResponderRig(t)
@@ -513,16 +571,15 @@ func TestCASEServerHoldsAtMostFiveSessionsPerPeer(t *testing.T) {
 	}
 }
 
-// TestCASEServerHandsTheSessionOverAsItIsEstablished (F-b25ed960-44, cut
-// C): the responder hands a session over ([handshake.CASEServerConfig]
-// OnSession) inside its establishment, before what the establishment sets
-// off — the per-peer cap's eviction of the peer's least recently used
-// session — runs, for a resumed and a full handshake alike: no effect of
-// the establishment is observable while the peer does not hold the
-// session yet. matter.js adopts the session on the established set's
-// added event and queues the eviction
-// (packages/protocol/src/session/SessionManager.ts:764-768, :1266-1284,
-// packages/protocol/src/peer/PeerSet.ts:104 at db91886c).
+// TestCASEServerHandsTheSessionOverAsItIsEstablished: the responder hands
+// a session over ([handshake.CASEServerConfig] OnSession) inside its
+// establishment, before what the establishment sets off — the per-peer
+// cap's eviction of the peer's least recently used session — runs, for a
+// resumed and a full handshake alike: no effect of the establishment is
+// observable while the peer does not hold the session yet. matter.js
+// adopts the session on the established set's added event and queues the
+// eviction (packages/protocol/src/session/SessionManager.ts:772-776,
+// :1274-1292, packages/protocol/src/peer/PeerSet.ts:104 at 2fc8945be).
 func TestCASEServerHandsTheSessionOverAsItIsEstablished(t *testing.T) {
 	t.Parallel()
 	for _, resumed := range []bool{true, false} {
@@ -563,5 +620,54 @@ func TestCASEServerHandsTheSessionOverAsItIsEstablished(t *testing.T) {
 				t.Fatal("the establishment's eviction ran before the session was handed over")
 			}
 		})
+	}
+}
+
+// TestCASEServerSlowerThanTheStandaloneAck: a responder that takes longer for its
+// Sigma2 than an acknowledgement may wait sends the acknowledgement of the Sigma1 on
+// its own and the Sigma2 right behind it, without one. The initiator handles them in
+// that order, however long the first takes: a Sigma2 handled first is dropped for the
+// acknowledgement it lacks and its retransmissions count as duplicates, so the
+// handshake would never end.
+func TestCASEServerSlowerThanTheStandaloneAck(t *testing.T) {
+	t.Parallel()
+	r := newResponderRig(t)
+	acked, sentAgain, handled := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var ackOnce, holdOnce, handledOnce sync.Once
+	var sigma2s atomic.Int32
+	r.serverRec.setHook(func(d []byte) {
+		switch op, _, ok := unsecuredMessage(d); {
+		case !ok:
+		case op == mrp.StandaloneAckOpcode:
+			ackOnce.Do(func() { close(acked) })
+		case op == mrp.SCOpcodeSigma2:
+			if sigma2s.Add(1) == 2 {
+				close(sentAgain)
+			}
+		}
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	r.resolveAfter(ctx, acked)
+	// The acknowledgement is held until the Sigma2 behind it was sent a second
+	// time: the first one arrived long ago and nobody has handled it.
+	r.nodeRec.setBeforeHandle(func(d []byte) {
+		switch op, _, ok := unsecuredMessage(d); {
+		case !ok:
+		case op == mrp.StandaloneAckOpcode:
+			holdOnce.Do(func() { // a later one acknowledges the Sigma3
+				select {
+				case <-sentAgain:
+				case <-handled:
+					t.Error("the Sigma2 was handled before the acknowledgement that came first")
+				case <-ctx.Done():
+				}
+			})
+		case op == mrp.SCOpcodeSigma2:
+			handledOnce.Do(func() { close(handled) })
+		}
+	})
+	if _, _, err := r.open(ctx, r.nodeFabric); err != nil {
+		t.Fatalf("CASE with a responder slower than the standalone acknowledgement: %v; the responder sent %v, the initiator %v", err, r.serverRec.opcodesSent(), r.nodeRec.opcodesSent())
 	}
 }

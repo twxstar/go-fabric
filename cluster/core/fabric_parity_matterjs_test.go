@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -10,7 +10,7 @@ package core_test
 // matter.js calls Fabric.setLabel; the Go label is set by the
 // UpdateFabricLabel command of the Operational Credentials server on the
 // invoking session's fabric. A rejection is IM ConstraintError there, the
-// status of matter.js's request validation (ValidationError.ts:16-22).
+// status of matter.js's request validation (ValidationError.ts:16-26).
 
 import (
 	"context"
@@ -41,7 +41,7 @@ func fabricTestSetLabel(t *testing.T, label string) (string, error) {
 	}
 	resp, ierr := oc.MatterInvoke(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx}), 0x09, opcredsdef.UpdateFabricLabelRequest{Label: label})
 	if ierr == nil {
-		if noc, ok := resp.(core.NOCResponse); !ok || noc.StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+		if noc, ok := nocAnswerOf(resp); !ok || noc.StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 			t.Fatalf("UpdateFabricLabel(%q) = %#v, want OK", label, resp)
 		}
 	}
@@ -81,9 +81,9 @@ func TestFabricSetLabel(t *testing.T) {
 		}
 	})
 
-	// FabricTest.ts:140-144 at effbe2151 (#4995): 11 × "日" is 33 bytes in
-	// UTF-8 but 11 characters. This module counted the label's bytes
-	// already (BD-chip-FabricLabelBytes).
+	// FabricTest.ts:140-144 at 2fc8945be (matter.js #4995): 11 × "日" is 11 characters
+	// and three times as many bytes in UTF-8. This module counts the label's bytes
+	// (BD-chip-FabricLabelBytes).
 	t.Run("rejects a label of fewer than 32 characters that exceeds 32 bytes", func(t *testing.T) {
 		t.Parallel()
 		got, err := fabricTestSetLabel(t, strings.Repeat("日", 11))

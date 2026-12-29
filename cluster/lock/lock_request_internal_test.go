@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package lock
 
@@ -11,10 +11,9 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 )
 
-// TestLockRequestReadsBothFormsAndRefusesANilPointer (review of PR A, L3
-// of reviewer 3): lockRequest reads a lock command's generated request by
-// value and by pointer, and a typed nil pointer is refused INVALID_COMMAND
-// instead of dereferenced.
+// TestLockRequestReadsBothFormsAndRefusesANilPointer: lockRequest reads a
+// lock command's generated request by value and by pointer, and a typed
+// nil pointer is refused INVALID_COMMAND instead of dereferenced.
 func TestLockRequestReadsBothFormsAndRefusesANilPointer(t *testing.T) {
 	t.Parallel()
 	pin := []byte("1234")

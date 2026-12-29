@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package specserver_test
 
@@ -16,13 +16,13 @@ import (
 	"thingfabric.dev/go-fabric/internal/specbase"
 )
 
-// TestChangesOmittedIsNotReported (review II, Fable read 5b-write F6): a
-// change of a changes-omitted attribute ("C") advances the version and is
-// told to the change listeners, and is left out of the report listeners'
-// broadcast; a plain attribute changed with it is reported. matter.js
-// filters the suppressed names out before broadcastChanges
-// (packages/node/src/behavior/internal/ServerBehaviorBacking.ts:168-173 at
-// db91886c).
+// TestChangesOmittedIsNotReported: a change of a changes-omitted attribute
+// ("C") advances the version and is told to the change listeners, and is
+// left out of the report listeners' broadcast; a plain attribute changed
+// with it is reported. matter.js filters the suppressed names out before
+// broadcastChanges
+// (packages/node/src/behavior/internal/ServerBehaviorBacking.ts:167-172 at
+// 2fc8945be).
 func TestChangesOmittedIsNotReported(t *testing.T) {
 	t.Parallel()
 	srv, err := specserver.New(eth.Definition, specserver.Selection{

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package filter_test
 
@@ -16,7 +16,7 @@ import (
 )
 
 // TestSetAttributesIsOneCommit: one host set of Condition and
-// ChangeIndication is one commit (F-db91886c-10).
+// ChangeIndication is one commit.
 func TestSetAttributesIsOneCommit(t *testing.T) {
 	t.Parallel()
 	srv, err := filter.NewHepaFilterMonitoring(filter.Config{

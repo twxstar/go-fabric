@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package fabrictest_test
 
@@ -17,7 +17,7 @@ import (
 // TestSubscriptionsActiveGauge: the node's subscriptions.active gauge
 // follows every subscription a controller establishes — the observer of
 // the count a host attaches through node.Config.Metrics instead of polling
-// Node.Subscriptions().Active() (brief CJ §1.17).
+// Node.Subscriptions().Active().
 func TestSubscriptionsActiveGauge(t *testing.T) {
 	t.Parallel()
 	m := fabrictest.NewMetrics()

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns
 
 // A port of matter.js packages/protocol/test/mdns/MdnsServerTest.ts at
-// 862ad75f against the responder's answer engine: the same record
+// 2fc8945be against the responder's answer engine: the same record
 // fixtures, the same queries, the same responses, the same unicast,
 // suppression and splitting decisions. The "Host name" group runs against
 // the module's own host-name choice (hostNameChooser), the rule
@@ -28,10 +28,10 @@ const (
 	dummyIP    = "1.2.3.4"
 )
 
-// dummySource is the querier, DUMMY_IP on INTERFACE_NAME (:37-39).
+// dummySource is the querier, DUMMY_IP on INTERFACE_NAME (MdnsServerTest.ts:45-47).
 var dummySource = &net.UDPAddr{IP: net.ParseIP(dummyIP), Port: 5353}
 
-// The "foo" generator of the beforeEach (:73-78).
+// The "foo" generator of the beforeEach (MdnsServerTest.ts:96-101).
 func fooPTR() dns.RR { return ptrRR(dummyQName, "abcd") }
 func fooSRV() dns.RR { return srvRec(dummyQName, 1234, "abcd.local") }
 func fooTXT() dns.RR { return txtRR(dummyQName, "A=1", "B=2") }
@@ -91,7 +91,7 @@ func TestMdnsServerRespondsToStandardQueries(t *testing.T) {
 			got := w.take()
 			expectSent(t, got, 1)
 			// A PTR or SRV question gets the rest of the set except the
-			// PTRs as additionals; an A question none (MdnsServer.ts:130-136).
+			// PTRs as additionals; an A question none (InterfaceResponder.ts:910-916).
 			var additional []dns.RR
 			switch c.qtype {
 			case dns.TypePTR:
@@ -155,8 +155,8 @@ func TestMdnsServerCacheFlushBit(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newServerFixture()
 		setRecords(r, "foo", fooPTR(), flushed(fooSRV()))
-		// A unicast request is answered by multicast unless the records
-		// went out as multicast recently, so establish that first.
+		// There has to be a recent multicast for the unicast answer to be
+		// possible.
 		deliver(t, r, anyQuery(), 1, dummySource)
 		clk.Advance(time.Second)
 		w.take()
@@ -255,7 +255,7 @@ func TestMdnsServerHandleDuplicateMessages(t *testing.T) {
 		expectSent(t, w.take(), 0)
 	})
 	// "server defers an additional record multicast less than a second
-	// ago" (MdnsServerTest.ts:841-922 at db91886c): the ANY answer leaves
+	// ago" (MdnsServerTest.ts:841-922 at 2fc8945be): the ANY answer leaves
 	// the A record out while its second runs and sends it alone, as the
 	// deferred answer, once the second has passed.
 	t.Run("server defers an additional record multicast less than a second ago", func(t *testing.T) {
@@ -279,7 +279,7 @@ func TestMdnsServerHandleDuplicateMessages(t *testing.T) {
 
 func TestMdnsServerRespondsAsUnicast(t *testing.T) {
 	t.Parallel()
-	// QUERY and RESPONSE (:935-961): an ANY question with the QU bit.
+	// QUERY and RESPONSE (MdnsServerTest.ts:926-952): an ANY question with the QU bit.
 	qu := func() *dns.Msg { return queryMsg([]dns.Question{question(dummyQName, dns.TypeANY, true)}) }
 	qm := func() *dns.Msg { return queryMsg([]dns.Question{question(dummyQName, dns.TypeANY, false)}) }
 	expect := func(t *testing.T, got []sentPacket, unicast bool) {
@@ -291,17 +291,26 @@ func TestMdnsServerRespondsAsUnicast(t *testing.T) {
 		}
 		expectResponse(t, got[0], 1, dst, []dns.RR{fooPTR(), fooSRV(), fooTXT()}, []dns.RR{fooA()})
 	}
+	// expectBoth is matter.js's assertion on the multicast, and this module's
+	// on the copy the query's source gets beside it, which matter.js does not
+	// send (BD-Matter-MdnsQUAnsweredToSender).
+	expectBoth := func(t *testing.T, got []sentPacket) {
+		t.Helper()
+		multicast, direct := splitSent(got)
+		expect(t, multicast, false)
+		expect(t, direct, true)
+	}
 	t.Run("server responds to an ANY query as multicast if requested via unicast but records were never sent before", func(t *testing.T) {
 		t.Parallel()
 		r, w, _ := newServerFixture()
 		deliver(t, r, qu(), 1, dummySource)
-		expect(t, w.take(), false)
+		expectBoth(t, w.take())
 	})
 	t.Run("server responds to an ANY query as multicast when unicast is requested after a previous unicast query with less than 1/4 of TTL remaining", func(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newServerFixture()
 		deliver(t, r, qu(), 1, dummySource)
-		expect(t, w.take(), false)
+		expectBoth(t, w.take())
 		clk.Advance(29 * time.Second) // less than 1/4 of ttl
 		deliver(t, r, qu(), 1, dummySource)
 		expect(t, w.take(), true)
@@ -310,10 +319,10 @@ func TestMdnsServerRespondsAsUnicast(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newServerFixture()
 		deliver(t, r, qu(), 1, dummySource)
-		expect(t, w.take(), false)
+		expectBoth(t, w.take())
 		clk.Advance(31 * time.Second) // more than 1/4 of ttl
 		deliver(t, r, qu(), 1, dummySource)
-		expect(t, w.take(), false)
+		expectBoth(t, w.take())
 	})
 	t.Run("server responds to an ANY query as multicast even if requested as unicast and after a multicast query with more than 1/4 of ttl when earlier sent as multicast", func(t *testing.T) {
 		t.Parallel()
@@ -325,12 +334,12 @@ func TestMdnsServerRespondsAsUnicast(t *testing.T) {
 		expect(t, w.take(), true)
 		clk.Advance(11 * time.Second) // more than 1/4 of ttl since the multicast
 		deliver(t, r, qu(), 1, dummySource)
-		expect(t, w.take(), false)
+		expectBoth(t, w.take())
 	})
 }
 
 // twelve or sixteen distinct "foo" quadruples, as MdnsServerTest.ts at
-// db91886c builds them (:1054-1071, :1110-1127): PTR to abcd<i+10>, SRV
+// 2fc8945be builds them (:1054-1071, :1110-1127): PTR to abcd<i+10>, SRV
 // on port 1234+i, TXT A=<i+10>, A 1.2.3.<i+10> — distinct records, since
 // an answer carries each record once.
 func quadruples(n int) (records, answers, additional []dns.RR) {
@@ -348,7 +357,7 @@ func quadruples(n int) (records, answers, additional []dns.RR) {
 
 func TestMdnsServerSplitsResponse(t *testing.T) {
 	t.Parallel()
-	// :1048-1101: every answer in the first packet, the additional records
+	// MdnsServerTest.ts:1048-1101: every answer in the first packet, the additional records
 	// spilled into the second.
 	t.Run("include as many answers as possible and spill remaining additionalRecords into a follow-up packet", func(t *testing.T) {
 		t.Parallel()
@@ -365,7 +374,7 @@ func TestMdnsServerSplitsResponse(t *testing.T) {
 			t.Error("the second packet carries no additional record")
 		}
 	})
-	// :1103-1157: the answers across two packets, every additional record
+	// MdnsServerTest.ts:1103-1155: the answers across two packets, every additional record
 	// in the last.
 	t.Run("split answers into multiple responses and add additional records in last one", func(t *testing.T) {
 		t.Parallel()
@@ -448,10 +457,11 @@ func TestMdnsServerUnknownNameQueryRejection(t *testing.T) {
 		expectSent(t, got, 1)
 		expectResponse(t, got[0], 1, nil, []dns.RR{fooSRV(), fooTXT()}, []dns.RR{fooA()})
 	})
-	// The two cases matter.js 6bb37615c added (MdnsServerTest.ts at
-	// effbe2151): each part of a truncated query extends the wait
-	// 400–500 ms, and the query is answered at the latest 2 s after its
-	// first part (MdnsServer.ts:36-37, :548-557).
+	// The two cases of the wait for a truncated query with further parts
+	// (MdnsServerTest.ts:1506-1556 at 2fc8945be): it waits 400–500 ms after
+	// each of its parts, and no longer than 2 s in all
+	// (TRUNCATED_QUERY_MAX_WAIT, MdnsServer.ts:36-37; delay,
+	// MdnsServer.ts:548-557).
 	t.Run("extends the wait for a truncated query with each further part and merges its known answers", func(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newServerFixture()
@@ -535,8 +545,10 @@ func (h levelRecorder) Handle(_ context.Context, r slog.Record) error {
 func (h levelRecorder) WithAttrs([]slog.Attr) slog.Handler { return h }
 func (h levelRecorder) WithGroup(string) slog.Handler      { return h }
 
-// The "Close" group (:1624-1668): after Close a broadcast sends nothing,
-// and the goodbyes Close sends log nothing above debug.
+// The first case of the "Close" group (MdnsServerTest.ts:3165-3236): after
+// Close a broadcast sends nothing and logs nothing above debug. The second
+// subtest, the goodbyes Close itself sends, is no case of the group; its other
+// two cases are in mdns_server_deferred_parity_matterjs_test.go.
 func TestMdnsServerClose(t *testing.T) {
 	t.Parallel()
 	expectQuiet := func(t *testing.T, levels []slog.Level) {
@@ -573,7 +585,7 @@ func TestMdnsServerClose(t *testing.T) {
 		}
 		// The goodbye of "foo": its records with TTL 0, the cache-flush
 		// bit on the unique ones whose set is left empty
-		// (InterfaceResponder.ts:503-507 at db91886c).
+		// (InterfaceResponder.ts:503-507 at 2fc8945be).
 		got := w.take()
 		expectSent(t, got, 1)
 		expectResponse(t, got[0], 1, nil, goodbyeOf([]dns.RR{fooPTR(), fooSRV(), fooTXT(), fooA()}), nil)
@@ -581,10 +593,12 @@ func TestMdnsServerClose(t *testing.T) {
 	})
 }
 
-// The "Host name" group (MdnsServerTest.ts:1670-1836) runs against the
+// The "Host name" group (MdnsServerTest.ts:3238-3942) runs against the
 // host-name choice of [defaultHostName]: one name, the SRV target of every
-// service on every interface. Every matter.js MockNetwork interface is up
-// and multicast-capable; "lo" is excluded by its zero MAC, as there.
+// service on every interface. Four of its cases are here. The test's
+// interfaces are up and multicast-capable, which matter.js does not ask for;
+// "lo" is excluded by its zero MAC, as there (#chooseHostname,
+// MdnsServer.ts:461-489).
 func TestMdnsServerHostName(t *testing.T) {
 	t.Parallel()
 	up := net.FlagUp | net.FlagMulticast
@@ -595,7 +609,7 @@ func TestMdnsServerHostName(t *testing.T) {
 		}
 		return hostNameIface{flags: up, mac: hw, addrs: addrs}
 	}
-	// beforeEach, :1749-1754.
+	// beforeEach, MdnsServerTest.ts:3370-3382.
 	lo, eth0, docker0 := iface("00:00:00:00:00:00", 1), iface("aa:bb:cc:dd:ee:01", 1), iface("aa:bb:cc:dd:ee:02", 1)
 	standard := func() []hostNameIface { return []hostNameIface{lo, eth0, docker0} }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -34,13 +34,12 @@ func (s *holdACLStoreA1) ListACL(ctx context.Context, f datatype.FabricIndex) ([
 	return rows, err
 }
 
-// TestAccessControlReadMarkDoesNotOutliveADropA1 (R5-conc-5004, decision
-// 681): an Acl read that saw a fabric's rows, held by the store while the
-// fabric is removed and its drop runs to the end, does not mark the
-// fabric again behind the drop — the drop advanced the fabric's drop
-// epoch the read noted before its list: a second drop of the fabric
-// reports nothing. The read does not hold writeMu, so the drop does not
-// wait for it.
+// TestAccessControlReadMarkDoesNotOutliveADropA1: an Acl read that saw a
+// fabric's rows, held by the store while the fabric is removed and its
+// drop runs to the end, does not mark the fabric again behind the drop —
+// the drop advanced the fabric's drop epoch the read noted before its
+// list: a second drop of the fabric reports nothing. The read does not
+// hold writeMu, so the drop does not wait for it.
 func TestAccessControlReadMarkDoesNotOutliveADropA1(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -60,7 +59,7 @@ func TestAccessControlReadMarkDoesNotOutliveADropA1(t *testing.T) {
 	readDone := make(chan struct{})
 	go func() {
 		defer close(readDone)
-		a.MatterRead(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: f, FabricFiltered: true}), accessControlAttrACL)
+		a.MatterRead(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: f, FabricFiltered: true}), acldef.AttrAcl)
 	}()
 	<-st.entered // the read holds the rows it saw
 	st.removeFabric(uint8(f))
@@ -72,7 +71,7 @@ func TestAccessControlReadMarkDoesNotOutliveADropA1(t *testing.T) {
 	<-dropDone // the drop ran while the read held its rows
 	close(st.release)
 	<-readDone
-	if got := heard.take(); !slices.Equal(got, []datatype.AttributeID{accessControlAttrACL}) {
+	if got := heard.take(); !slices.Equal(got, []datatype.AttributeID{acldef.AttrAcl}) {
 		t.Fatalf("the drop reported %v, want [Acl]", got)
 	}
 
@@ -88,9 +87,9 @@ func TestAccessControlReadMarkDoesNotOutliveADropA1(t *testing.T) {
 	}
 }
 
-// TestAccessControlLocalEntryMarksItsFabricA1 (R5-par-5003): an entry a
-// local actor appends with EnsureEntry to a fabric that held no Acl rows
-// marks the fabric: its removal is reported as the Acl shrinking, and the
+// TestAccessControlLocalEntryMarksItsFabricA1: an entry a local actor
+// appends with EnsureEntry to a fabric that held no Acl rows marks the
+// fabric: its removal is reported as the Acl shrinking, and the
 // DataVersion moved at the append.
 func TestAccessControlLocalEntryMarksItsFabricA1(t *testing.T) {
 	t.Parallel()
@@ -114,17 +113,17 @@ func TestAccessControlLocalEntryMarksItsFabricA1(t *testing.T) {
 	if err := a.MatterDropFabric(ctx, f); err != nil {
 		t.Fatal(err)
 	}
-	if got := heard.take(); !slices.Equal(got, []datatype.AttributeID{accessControlAttrACL}) {
+	if got := heard.take(); !slices.Equal(got, []datatype.AttributeID{acldef.AttrAcl}) {
 		t.Errorf("the removal of a fabric holding only the node's own entry reported %v, want [Acl]", got)
 	}
 }
 
-// TestAccessControlReadMarkDoesNotOutliveAnEmptyWriteP8G (R5-conc-5004,
-// gate re-read N1): an Acl read that saw a fabric's rows, held by the
-// store while a write replaces the fabric's list with an empty one, does
-// not mark the fabric again behind the write — clearing the mark advances
-// the fabric's epoch the read noted. The fabric's later drop then reports
-// no Acl shrink and leaves the DataVersion alone (R4-par-4051).
+// TestAccessControlReadMarkDoesNotOutliveAnEmptyWriteP8G: an Acl read
+// that saw a fabric's rows, held by the store while a write replaces the
+// fabric's list with an empty one, does not mark the fabric again behind
+// the write — clearing the mark advances the fabric's epoch the read
+// noted. The fabric's later drop then reports no Acl shrink and leaves
+// the DataVersion alone.
 func TestAccessControlReadMarkDoesNotOutliveAnEmptyWriteP8G(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -144,10 +143,10 @@ func TestAccessControlReadMarkDoesNotOutliveAnEmptyWriteP8G(t *testing.T) {
 	readDone := make(chan struct{})
 	go func() {
 		defer close(readDone)
-		a.MatterRead(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: f, FabricFiltered: true}), accessControlAttrACL)
+		a.MatterRead(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: f, FabricFiltered: true}), acldef.AttrAcl)
 	}()
 	<-st.entered // the read holds the rows it saw
-	if _, err := a.MatterWrite(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: f, FabricFiltered: true}), accessControlAttrACL, []acldef.AccessControlEntryStruct{}); err != nil {
+	if _, err := a.MatterWrite(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: f, FabricFiltered: true}), acldef.AttrAcl, []acldef.AccessControlEntryStruct{}); err != nil {
 		t.Fatalf("empty Acl write: %v", err)
 	}
 	close(st.release)

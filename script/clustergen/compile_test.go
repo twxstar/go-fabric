@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"thingfabric.dev/go-fabric/script/headercheck/fileheader"
 )
 
 // fixtureClusters are the generated packages of the clusters
@@ -25,9 +27,7 @@ var fixtureClusters = []string{
 // generated codecs: the fixture's bytes decode with the definition's
 // decoder for the element, and the decoded value encodes back to the same
 // bytes.
-const fixtureTest = `// SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
-
+const fixtureTest = fileheader.Own + `
 package fixtures_test
 
 import (
@@ -122,8 +122,8 @@ func TestMatterJSFixtures(t *testing.T) {
 //
 // The scratch packages are this module's packages: a generated package
 // binds its typed server through the module's internal seam
-// (internal/wrapseam, review finding #102), which a package of another
-// module may not import. They reach the go tool through an overlay under
+// (internal/wrapseam), which a package of another module may not import.
+// They reach the go tool through an overlay under
 // script/clustergen/testdata/gentest — files the go tool reads from the
 // scratch directory and that never exist in the checkout, so a test that
 // walks the tree in parallel never sees them. The go tool cannot vet a

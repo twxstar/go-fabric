@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package alarm_test
 
@@ -138,7 +138,7 @@ func TestSetBeforeWriteVetoesTheSensitivityWrite(t *testing.T) {
 		return veto
 	})
 	before := srv.MatterDataVersion()
-	// The level the device holds (High) reaches no veto (R2-P5-apispec-02).
+	// The level the device holds (High) reaches no veto.
 	if _, err := srv.MatterWrite(ctx, smokedef.AttrSmokeSensitivityLevel, uint64(smokedef.SensitivityHigh)); err != nil || seenAttr != 0 {
 		t.Fatalf("a write of the held level: %v, veto heard 0x%X", err, seenAttr)
 	}

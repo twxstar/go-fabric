@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package im
 
@@ -11,7 +11,7 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// EventPathIB tag numbers (Matter Core Spec §10.6.6 EventPathIB).
+// EventPathIB tag numbers (Matter Core Spec §10.6.8 EventPathIB).
 const (
 	tagEventPathNode     uint8 = 0
 	tagEventPathEndpoint uint8 = 1
@@ -23,9 +23,10 @@ const (
 // EventDataIB tag numbers (Matter Core Spec §10.6.9, table 80).
 // Mirrors matter.js `packages/types/src/protocol/types/TlvEventData.ts`.
 // The previous (incorrect) layout used tag=3 for SystemTimestamp, tag=4 for
-// EpochTimestamp, and tag=5 for Data — chip-tool's `EventDataIB.Parser`
-// at `src/app/MessageDef/Parser.h:123` decodes by tag-position-into-type
-// and fails the EventDataIB with `CHIP Error 0x26: Wrong TLV type` the
+// EpochTimestamp, and tag=5 for Data — chip-tool's EventDataIB::Parser
+// finds a member by its tag and refuses one of another type
+// (`src/app/MessageDef/Parser.h:113-123` at 043d5633), so it
+// fails the EventDataIB with `CHIP Error 0x26: Wrong TLV type` the
 // moment it reads the wrong wire shape at tag 5 (expects uint64 for
 // DeltaEpochTimestamp, gets a TLV null/struct from the data writer).
 const (
@@ -39,19 +40,19 @@ const (
 	tagEventDataData                 uint8 = 7
 )
 
-// EventStatusIB tag numbers (Matter Core Spec §10.6.6.2).
+// EventStatusIB tag numbers (Matter Core Spec §10.6.15).
 const (
 	tagEventStatusPath   uint8 = 0
 	tagEventStatusStatus uint8 = 1
 )
 
-// EventReportIB tag numbers (Matter Core Spec §10.6.6).
+// EventReportIB tag numbers (Matter Core Spec §10.6.10).
 const (
 	tagEventReportStatus uint8 = 0
 	tagEventReportData   uint8 = 1
 )
 
-// EventPriority is the Matter §10.6.6.1 priority enum.
+// EventPriority is the Matter §7.14.1.3 priority enum.
 type EventPriority uint8
 
 const (
@@ -81,7 +82,7 @@ type ConcreteEventPath struct {
 	// urgent path covers waits for the subscription's next report. The
 	// event's priority plays no part (matter.js
 	// packages/node/src/node/server/ServerSubscription.ts:404-412 at
-	// db91886c).
+	// 2fc8945be).
 	IsUrgent bool
 }
 
@@ -133,8 +134,8 @@ func (p ConcreteEventPath) MarshalTLV(enc *tlv.Encoder, tag tlv.Tag) {
 // EventReport is one (path, value | status) tuple inside the
 // EventReports array of a ReportDataMessage.
 //
-// Mirrors matter.js packages/protocol/src/action/server/EventReadResponse.ts
-// (EventReadResponse.#asValue / EventReadResponse.#asStatus) — the two
+// Mirrors matter.js packages/protocol/src/action/server/EventReadResponse.ts:397,
+// :412 at 2fc8945be (#asStatus, #asValue) — the two
 // constructors that produce the ReadResult.EventValue / EventStatus shapes
 // that the IM layer eventually encodes into EventDataIB / EventStatusIB.
 type EventReport struct {
@@ -145,6 +146,12 @@ type EventReport struct {
 	Data      AttributeValue
 	Status    StatusIB
 	IsStatus  bool
+
+	// Fabric is the fabric the event states, while HasFabric
+	// ([EventRecord].Fabric). It decides who is told and is not encoded; a
+	// received report leaves it unset, its payload names the fabric.
+	Fabric    datatype.FabricIndex
+	HasFabric bool
 
 	// Received is what [UnmarshalReportDataTLV] read of a received
 	// EventDataIB beyond the fields above; nil on an event this node
@@ -223,8 +230,7 @@ func readEventPathFields(dec *tlv.Decoder) (ConcreteEventPath, error) {
 		if err := contextMember(el); err != nil {
 			return ConcreteEventPath{}, fmt.Errorf("%w: %w", ErrInvalidPath, err)
 		}
-		// Type- and range-checked, never masked (review 2026-11
-		// W2-wire-03): matter.js
+		// Type- and range-checked, never masked: matter.js
 		// packages/types/src/protocol/types/TlvEventPath.ts:18-21 (bounded
 		// TlvEndpointNumber / TlvClusterId / TlvEventId); chip
 		// src/app/MessageDef/EventPathIB.cpp:160 ParsePath.
@@ -265,24 +271,24 @@ func (rep EventReport) marshal(enc *tlv.Encoder, valueWriter EventDataWriter) {
 		_ = enc.EndContainer()
 	} else {
 		enc.StartStruct(tlv.ContextTag(tagEventReportData))
-		// IsUrgent is a SubscribeRequest path qualifier; it MUST NOT appear in
+		// IsUrgent is a SubscribeRequest path qualifier; it must not appear in
 		// an EventDataIB path. Mirrors matter.js
 		// packages/protocol/src/interaction/AttributeDataEncoder.ts:137 at
-		// db91886c (#3988, Matter §8.9.3.4), which deletes isUrgent before
+		// 2fc8945be (#3988, Matter §8.9.3.4), which deletes isUrgent before
 		// encoding the data path.
 		dataPath := rep.Path
 		dataPath.IsUrgent = false
 		dataPath.MarshalTLV(enc, tlv.ContextTag(tagEventDataPath))
 		// EventNumber and EpochTimestamp at the smallest fitting width.
 		// Mirrors matter.js packages/types/src/protocol/types/TlvEventData.ts:20,22
-		// at effbe2151 (TlvEventNumber / TlvPosixMs, both TlvUInt64, whose
+		// at 2fc8945be (TlvEventNumber / TlvPosixMs, both TlvUInt64, whose
 		// length follows the value — TlvNumber.ts:295-299); chip reads the
 		// two through TLVReader::Get(uint64_t&), which takes any unsigned
 		// width (src/app/MessageDef/EventDataIB.cpp:169-177,
-		// src/lib/core/TLVReader.cpp:240-255 at 6170af84).
-		enc.PutUint64(tlv.ContextTag(tagEventDataNumber), uint64(rep.Number))
+		// src/lib/core/TLVReader.cpp:243-258 at 043d5633).
+		enc.PutUint(tlv.ContextTag(tagEventDataNumber), uint64(rep.Number))
 		enc.PutUint(tlv.ContextTag(tagEventDataPriority), uint64(rep.Priority))
-		enc.PutUint64(tlv.ContextTag(tagEventDataEpochTimestamp), rep.Timestamp)
+		enc.PutUint(tlv.ContextTag(tagEventDataEpochTimestamp), rep.Timestamp)
 		// Tag 7 carries the cluster-specific event payload (TlvAny).
 		// Omit entirely when there is no payload — matter.js treats the
 		// field as optional and an explicit `null` at tag 7 is still

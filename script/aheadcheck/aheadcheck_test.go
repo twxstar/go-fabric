@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // The fixture tests build a matter.js stand-in as a git repository in a
 // temporary directory (the marker text present, then removed) and run the
@@ -468,7 +468,7 @@ func TestClassMarkerWrongAtThePin(t *testing.T) {
 
 // TestReadFailureIsExitTwo: a read that fails for a reason other than a
 // path absent at the revision — a lazy blob fetch that failed — makes the
-// run exit 2, not a finding (R2-P6-err-2812).
+// run exit 2, not a finding.
 func TestReadFailureIsExitTwo(t *testing.T) {
 	rows, err := parseRegister(registerHeading + "\n\n| Entry | marker file | marker text |\n| --- | --- | --- |\n" +
 		"| A | `a.ts` | `\"x\"` |\n")

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -45,7 +45,7 @@ func TestStatusDefIsTheSnapshotStatus(t *testing.T) {
 
 // TestModuleDatatypesAreNotDeclared: a cluster whose fields name the
 // global "status" types them contract.Status and declares no Status type
-// of its own (WC-C6-GEN-1).
+// of its own.
 func TestModuleDatatypesAreNotDeclared(t *testing.T) {
 	t.Parallel()
 	snap := testSnapshot(t)

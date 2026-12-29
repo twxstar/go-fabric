@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
@@ -64,7 +64,7 @@ func newDemoNativeDimmer(name string) *nativeDimmer {
 
 // device builds the DimmableLight with the light's LevelControl, Lighting
 // feature on (DimmableLight requires LT on LevelControl,
-// dimmable-light.element.ts:19-33), as the host's server; OnOff is the
+// dimmable-light.element.ts:33-34), as the host's server; OnOff is the
 // device layer's default server, followed so a switch-on applies OnLevel
 // as a dimmer's does.
 func (d *nativeDimmer) device(ctx context.Context, opts device.Options) (*device.Device, error) {
@@ -154,7 +154,7 @@ func (d *nativeDimmer) SetOnOff(ctx context.Context, on bool) error {
 }
 
 // setOn switches the lamp; switching on applies OnLevel when one is set
-// (matter.js LevelControlServer.ts:786-797 handleOnOffChange at effbe2151).
+// (matter.js LevelControlServer.ts:786-797 handleOnOffChange at 2fc8945be).
 func (d *nativeDimmer) setOn(ctx context.Context, on bool) {
 	onLevel, has := d.src.OnLevel(ctx)
 	d.mu.Lock()

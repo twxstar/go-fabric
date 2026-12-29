@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -28,14 +28,12 @@ import (
 	"thingfabric.dev/go-fabric/transport/mrp"
 )
 
-// ─── in-memory store fake ─────────────────────────────────────────────
-// White-box tests share [FakeStore] with bridge_test.go via
-// fakestore_helpers_test.go.
-
 // ─── session lookup fake ─────────────────────────────────────────────────
 
 // wbFakeSessionLookup implements SessionLookup for tests.
 type wbFakeSessionLookup struct {
+	*OperationalSessionLookup // nil: knows no session
+
 	session *channel.Session
 	found   bool
 }
@@ -84,7 +82,7 @@ func newStartedBridgeOn(t *testing.T, n *memnet.Network) *Bridge {
 // SessionID and MessageCounter. An unsecured header (SessionID 0) carries
 // the initiator's source node id — the decoder drops an unsecured message
 // with neither or both node ids (matter.js MessageCodec.ts:236-241 at
-// db91886c); a secure one carries no node ids.
+// 2fc8945be); a secure one carries no node ids.
 func buildHeader(sessionID datatype.SessionID, msgCounter datatype.MessageCounter) []byte {
 	h := message.Header{
 		SessionID:      sessionID,
@@ -104,7 +102,7 @@ func buildProtocolHeader(protocolID uint16, opcode uint8) []byte {
 		Opcode:     opcode,
 		ExchangeID: 1,
 		// The peer opens the exchange: a request that is not an initiator
-		// message is not served (ExchangeManager.ts:456-461 at db91886c).
+		// message is not served (ExchangeManager.ts:456-461 at 2fc8945be).
 		Initiator: true,
 	})
 }
@@ -148,25 +146,27 @@ func buildDatagram(hdr, protoHdr, payload []byte) []byte {
 	return out
 }
 
-// loopbackSrc returns a non-nil UDP source address suitable for tests
-// that exercise the reply-send path. Loopback IPv4 + an arbitrary port;
-// the listener Send call goes to the OS but the test does not assert
-// receipt — only that the reply path constructs without error.
-func loopbackSrc() *net.UDPAddr {
-	return &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 65000}
+// loopbackSrc returns a non-nil UDP source address for tests that exercise
+// the reply-send path: loopback IPv4 and an arbitrary port, where nobody
+// listens on the bridge's in-memory network. Such a test reads no reply, only
+// that the reply path returns without error.
+func loopbackSrc() udpRoute {
+	return udpRoute{&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 65000}}
 }
 
 // paseTestSessionID is the secure session the IM routing tests seal their
 // requests on: the Interaction Model runs on secure sessions only
-// (classifyIMOpcode drops session 0), and a PASE session keeps the
+// (classifyIMOpcode drops session 0), and a PASE session has the
 // commissioning channel's implicit Administer grant, so the requests
-// reach the handlers as the former session-0 datagrams did.
+// reach the handlers.
 const paseTestSessionID datatype.SessionID = 0x0F0F
 
-// paseTestLookup is a [SessionLookup] and [SessionDescriptorResolver]
-// holding one PASE session before AddNOC; peer is the peer's side of it, which seals the
-// test's requests and opens the bridge's replies.
+// paseTestLookup is a [SessionLookup] holding one PASE session before AddNOC;
+// peer is the peer's side of it, which seals the test's requests and opens the
+// bridge's replies.
 type paseTestLookup struct {
+	*OperationalSessionLookup // nil: knows no session
+
 	id   uint16
 	sess *channel.Session
 	peer *channel.Session
@@ -249,11 +249,11 @@ func sealTestDatagram(t *testing.T, peerSess *channel.Session, proto, payload []
 	t.Helper()
 	hdr := message.Header{SessionID: paseTestSessionID}
 	body := append(append([]byte{}, proto...), payload...)
-	enc, err := peerSess.Encrypt(&hdr, securityFlagsByte(&hdr), body)
+	enc, err := peerSess.Encrypt(&hdr, body)
 	if err != nil {
 		t.Fatalf("peer Encrypt: %v", err)
 	}
-	return append(headerBytes(hdr), enc.Ciphertext...)
+	return append(headerBytes(hdr), enc...)
 }
 
 // openTestReply decrypts a datagram the bridge sealed for the peer and
@@ -265,7 +265,7 @@ func openTestReply(t *testing.T, peerSess *channel.Session, got []byte) []byte {
 	if err != nil {
 		t.Fatalf("UnmarshalHeader: %v", err)
 	}
-	plain, _, err := peerSess.Decrypt(&hdr, securityFlagsByte(&hdr), got[hdrLen:])
+	plain, _, err := peerSess.Decrypt(&hdr, got[hdrLen:])
 	if err != nil {
 		t.Fatalf("peer Decrypt: %v", err)
 	}
@@ -305,7 +305,7 @@ func TestDispatch_NilSrcDoesNotPanic(t *testing.T) {
 // ─── SessionID==0 (unsecured) routing ────────────────────────────────────
 
 // TestDispatch_SecureChannelOpcode verifies that a SecureChannel datagram
-// (ProtocolID=0x0000) returns nil error (handled by the stub).
+// (ProtocolID=0x0000), here a standalone acknowledgement, returns nil.
 func TestDispatch_SecureChannelOpcode(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -313,8 +313,7 @@ func TestDispatch_SecureChannelOpcode(t *testing.T) {
 		// Opcode 0x10 is StandaloneAck in the SecureChannel protocol.
 		hdr := buildHeader(0, 1)
 		proto := buildProtocolHeader(mrp.SecureChannelProtocolID, 0x10)
-		// Non-empty payload so the pipeline does not early-return at the
-		// empty-body path that silently drops standalone-ACK frames.
+		// The router reads no payload of a standalone acknowledgement.
 		payload := []byte{0xFF}
 		buf := buildDatagram(hdr, proto, payload)
 		err := b.dispatch(context.Background(), buf, nil)
@@ -346,19 +345,21 @@ func TestDispatch_UnknownProtocolID(t *testing.T) {
 // with ErrUnknownProtocol even when its low 16-bit ProtocolID collides
 // with SecureChannel (0x0000) — a vendor-specific protocol must never
 // route into the Common-vendor PASE/IM handlers just because the low bits
-// match. Mirrors matter.js MessageCodec.ts:468-469 at db91886c, which
+// match. Mirrors matter.js MessageCodec.ts:468-469 at 2fc8945be, which
 // keys dispatch on the full 32-bit (vendorId*0x10000 + protocolId)
-// identifier. Also confirms the PASE handler that a naive ProtocolID-only
-// switch would have invoked never sees the forged frame.
+// identifier. The pairing the forged frame names waits for its Pake1, so
+// without the check the PASE handler would get it.
 func TestDispatch_VendorQualifiedProtocolCollisionRejected(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridge(t)
 		h := &recordingPaseHandler{}
 		b.attachSharedPaseHandler(h)
+		beginPase(t, b, scKey(1))
 
 		hdr := buildHeader(0, 10)
 		proto := headerBytes(message.ProtocolHeader{
+			Initiator:   true,
 			HasVendorID: true,
 			VendorID:    0xFFF1,
 			ProtocolID:  mrp.SecureChannelProtocolID, // 0x0000 — collides with SecureChannel
@@ -451,13 +452,14 @@ func TestAttachSessionLookup_NilRevertsToNoop(t *testing.T) {
 // reply — and that the same request on a secure session is dispatched
 // without error and the reply-send path runs. Mirrors matter.js
 // InteractionServer.ts:161 (`requiresSecureSession = true`) and
-// ExchangeManager.ts:391-412 (a security mismatch opens no exchange).
+// ExchangeManager.ts:442-454 (handlerSecurityMismatch: such a message opens
+// no exchange) at 2fc8945be.
 func TestDispatch_IMReadRoutes(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b, nw := newStartedBridgeNet(t)
 		peerConn := memPeer(t, nw)
-		peerAddr := peerConn.UDPAddr()
+		peerAddr := udpRoute{peerConn.UDPAddr()}
 		proto := buildProtocolHeader(im.InteractionModelProtocolID, im.OpcodeReadRequest)
 		payload := buildIMReadRequestPayload(t)
 
@@ -482,8 +484,9 @@ func TestDispatch_IMReadRoutes(t *testing.T) {
 // opcode (ReportData=0x05) opening an exchange is answered
 // StatusResponse(InvalidAction), and that one sent as the responder on an
 // exchange nothing waits for is dropped with ErrUnsupportedOpcode
-// (matter.js InteractionMessenger.ts:415-419; chip
-// InteractionModelEngine.cpp:1095-1099). Review 2026-11 W2-wire-02.
+// (matter.js InteractionMessenger.ts:429-433 at 2fc8945be; chip
+// InteractionModelEngine.cpp:1121-1125, and for a ReportData without a
+// SubscriptionId :1026, at 043d5633).
 func TestDispatch_IMResponseOpcodeIsUnsupported(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -525,10 +528,10 @@ func assertUnsupportedOpcodeAnswered(t *testing.T, opcode uint8, sessionID datat
 // TestDispatch_IMSubscribeReplies verifies that a SubscribeRequest is
 // decoded AND replied to at the dispatch() → handleSubscribeRequest
 // routing boundary. buildIMSubscribeRequestPayload builds an empty
-// request (no AttributeRequests, no EventRequests), which the
-// matched-path gate in handleSubscribeRequest (subscribe.go) rejects
+// request (no AttributeRequests, no EventRequests), which the check for
+// an empty request in handleSubscribeRequest (subscribe.go) rejects
 // with a top-level StatusResponse(InvalidAction) rather than
-// establishing — matter.js InteractionServer.ts:672-677 at db91886c ("No
+// establishing — matter.js InteractionServer.ts:677-682 at 2fc8945be ("No
 // attributes or events requested"). A Subscribe naming a real matching
 // path establishes normally instead; see
 // TestHandleSubscribeRequest_MatchingPath_EstablishesAndReplies
@@ -543,7 +546,7 @@ func TestDispatch_IMSubscribeReplies(t *testing.T) {
 		b, nw := newStartedBridgeNet(t)
 
 		peerConn := memPeer(t, nw)
-		peerAddr := peerConn.UDPAddr()
+		peerAddr := udpRoute{peerConn.UDPAddr()}
 
 		proto := buildProtocolHeader(im.InteractionModelProtocolID, im.OpcodeSubscribeRequest)
 		payload := buildIMSubscribeRequestPayload(t)
@@ -578,7 +581,7 @@ func TestDispatch_IMSubscribeReplies(t *testing.T) {
 
 // TestDispatch_IMInvalidOpcode verifies that an unknown IM opcode (0xFF)
 // opening an exchange is answered StatusResponse(InvalidAction), as a
-// response opcode is (W2-wire-02).
+// response opcode is.
 func TestDispatch_IMInvalidOpcode(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -588,8 +591,8 @@ func TestDispatch_IMInvalidOpcode(t *testing.T) {
 
 // TestDispatch_NoDispatcherDropsSilently verifies that when the bridge
 // has no assembled dispatcher (constructed bare without Start), dispatch
-// returns nil for a valid IM ReadRequest — the datagram is silently
-// dropped per the "commissioner will retry via MRP" design note.
+// returns nil for a valid IM ReadRequest. That the request is dropped with
+// a debug line and no answer is not checked here.
 func TestDispatch_NoDispatcherDropsSilently(t *testing.T) {
 	t.Parallel()
 	// White-box: construct only the fields dispatch touches when
@@ -626,11 +629,11 @@ func TestCheckTimedGate_UntimedRequestNoPriorProceeds(t *testing.T) {
 // (0xC9) — the request's own flag disagrees with the preceding
 // TimedRequest, which the spec forbids in both directions. The stale
 // deadline is consumed on rejection.
-// Mirrors chip src/app/WriteHandler.cpp:659-665 at 6170af84.
+// Mirrors chip src/app/WriteHandler.cpp:658-664 at 043d5633.
 func TestCheckTimedGate_UntimedRequestWithPriorRejects(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}
-	b.routing.timedDeadlines.Store(timedKey{sessionID: 1, exchangeID: 7}, time.Now().Add(10*time.Second))
+	b.routing.timedDeadlines.Store(mrp.ExchangeKey{SessionID: 1, ExchangeID: 7}, time.Now().Add(10*time.Second))
 	status, gated := b.checkTimedGate(false, 1, 7)
 	if !gated {
 		t.Fatal("untimed/with-prior: gated=false, want true")
@@ -638,7 +641,7 @@ func TestCheckTimedGate_UntimedRequestWithPriorRejects(t *testing.T) {
 	if status != contract.StatusTimedRequestMismatch {
 		t.Errorf("status = %v, want StatusTimedRequestMismatch (0xC9)", status)
 	}
-	if _, ok := b.routing.timedDeadlines.Load(timedKey{sessionID: 1, exchangeID: 7}); ok {
+	if _, ok := b.routing.timedDeadlines.Load(mrp.ExchangeKey{SessionID: 1, ExchangeID: 7}); ok {
 		t.Error("untimed/with-prior: stale deadline still present after rejection")
 	}
 }
@@ -646,7 +649,7 @@ func TestCheckTimedGate_UntimedRequestWithPriorRejects(t *testing.T) {
 // TestCheckTimedGate_TimedFlagWithoutPriorRejects verifies that a
 // timed Write/Invoke without a preceding TimedRequest rejects with
 // TIMED_REQUEST_MISMATCH (0xC9) — the flag claims a timed interaction the
-// exchange never opened (matter.js InteractionServer.ts:436-441, :999-1004 at db91886c).
+// exchange never opened (matter.js InteractionServer.ts:436-441, :1004-1009 at 2fc8945be).
 func TestCheckTimedGate_TimedFlagWithoutPriorRejects(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}
@@ -665,7 +668,7 @@ func TestCheckTimedGate_TimedFlagWithoutPriorRejects(t *testing.T) {
 func TestCheckTimedGate_ExpiredDeadlineRejects(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}
-	b.routing.timedDeadlines.Store(timedKey{sessionID: 2, exchangeID: 11}, time.Now().Add(-1*time.Millisecond))
+	b.routing.timedDeadlines.Store(mrp.ExchangeKey{SessionID: 2, ExchangeID: 11}, time.Now().Add(-1*time.Millisecond))
 	status, gated := b.checkTimedGate(true, 2, 11)
 	if !gated {
 		t.Fatal("expired: gated=false, want true")
@@ -673,7 +676,7 @@ func TestCheckTimedGate_ExpiredDeadlineRejects(t *testing.T) {
 	if status != contract.StatusTimeout {
 		t.Errorf("status = %v, want StatusTimeout (0x94)", status)
 	}
-	if _, ok := b.routing.timedDeadlines.Load(timedKey{sessionID: 2, exchangeID: 11}); ok {
+	if _, ok := b.routing.timedDeadlines.Load(mrp.ExchangeKey{SessionID: 2, ExchangeID: 11}); ok {
 		t.Error("expired: stale deadline still present after rejection")
 	}
 }
@@ -685,11 +688,11 @@ func TestCheckTimedGate_ExpiredDeadlineRejects(t *testing.T) {
 func TestCheckTimedGate_ValidDeadlineProceeds(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}
-	b.routing.timedDeadlines.Store(timedKey{sessionID: 3, exchangeID: 13}, time.Now().Add(10*time.Second))
+	b.routing.timedDeadlines.Store(mrp.ExchangeKey{SessionID: 3, ExchangeID: 13}, time.Now().Add(10*time.Second))
 	if status, gated := b.checkTimedGate(true, 3, 13); gated {
 		t.Errorf("valid: gated=true, want false (status=%v)", status)
 	}
-	if _, ok := b.routing.timedDeadlines.Load(timedKey{sessionID: 3, exchangeID: 13}); ok {
+	if _, ok := b.routing.timedDeadlines.Load(mrp.ExchangeKey{SessionID: 3, ExchangeID: 13}); ok {
 		t.Error("valid: deadline still present after consumption")
 	}
 	// Re-check on the same exchange now reads as missing-prior.
@@ -701,8 +704,8 @@ func TestCheckTimedGate_ValidDeadlineProceeds(t *testing.T) {
 
 // TestTimedRequest_SessionScopeIsolation verifies that a deadline registered
 // for (sessionA, exchangeID) cannot be consumed by (sessionB, same exchangeID).
-// The old map[uint16]time.Time key allowed a peer on a different session to
-// consume a timed gate that was registered by another session.
+// Deadlines keyed by the exchange id alone would let a peer on another
+// session consume it.
 func TestTimedRequest_SessionScopeIsolation(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}
@@ -712,7 +715,7 @@ func TestTimedRequest_SessionScopeIsolation(t *testing.T) {
 		exchangeID = uint16(42)
 	)
 	// Register a deadline for session A, exchange 42.
-	b.routing.timedDeadlines.Store(timedKey{sessionID: datatype.SessionID(sessionA), exchangeID: datatype.ExchangeID(exchangeID)}, time.Now().Add(10*time.Second))
+	b.routing.timedDeadlines.Store(mrp.ExchangeKey{SessionID: datatype.SessionID(sessionA), ExchangeID: datatype.ExchangeID(exchangeID)}, time.Now().Add(10*time.Second))
 
 	// Attempt to consume from session B on the same exchange-ID:
 	// must hit the "no prior TimedRequest" path (TIMED_REQUEST_MISMATCH).
@@ -725,7 +728,7 @@ func TestTimedRequest_SessionScopeIsolation(t *testing.T) {
 	}
 	// Session A's deadline must still be present — session B's miss must not
 	// have cleared it.
-	if _, ok := b.routing.timedDeadlines.Load(timedKey{sessionID: datatype.SessionID(sessionA), exchangeID: datatype.ExchangeID(exchangeID)}); !ok {
+	if _, ok := b.routing.timedDeadlines.Load(mrp.ExchangeKey{SessionID: datatype.SessionID(sessionA), ExchangeID: datatype.ExchangeID(exchangeID)}); !ok {
 		t.Error("session A's deadline was erroneously consumed by session B's check")
 	}
 	// Session A itself must succeed.
@@ -737,32 +740,19 @@ func TestTimedRequest_SessionScopeIsolation(t *testing.T) {
 
 // ─── subscription target capture tests ───────────────────────────────────
 
-// TestCaptureSubTarget_StoresMetadata verifies that captureSubTarget
-// records every routing field the reportSubscription pump needs. Skips
-// when subID==0 (no manager) or src is nil so the receiver is safe to
-// call from the early-fail branches in handleSubscribeRequest.
-func TestCaptureSubTarget_StoresMetadata(t *testing.T) {
+// TestSubscribeTarget verifies that a subscription's target holds every
+// routing field its reports need.
+func TestSubscribeTarget(t *testing.T) {
 	t.Parallel()
-	b := &Bridge{}
-	src := &net.UDPAddr{IP: net.IPv4(192, 168, 1, 5), Port: 5540}
+	src := udpRoute{&net.UDPAddr{IP: net.IPv4(192, 168, 1, 5), Port: 5540}}
 	hdr := &message.Header{
 		SessionID:       7,
 		HasSourceNodeID: true,
 		SourceNodeID:    0xDEADBEEFCAFEBABE,
 	}
-	proto := message.ProtocolHeader{
-		Initiator:  true,
-		ExchangeID: 42,
-	}
-	b.captureSubTarget(99, src, hdr, proto, false)
-
-	raw, ok := b.reports.targetMap().Load(uint32(99))
-	if !ok {
-		t.Fatal("subTarget for ID 99 not stored")
-	}
-	target, ok := raw.(subTarget)
-	if !ok {
-		t.Fatalf("subTargets value type = %T, want subTarget", raw)
+	target := subscribeTarget(inbound{src: src, hdr: hdr}, contract.Subject{LargeMessage: true})
+	if target.subject.LargeMessage {
+		t.Error("the request's transport is taken for the reports'")
 	}
 	if target.src != src {
 		t.Errorf("src = %v, want %v", target.src, src)
@@ -770,42 +760,15 @@ func TestCaptureSubTarget_StoresMetadata(t *testing.T) {
 	if target.sessionID != 7 {
 		t.Errorf("sessionID = %d, want 7", target.sessionID)
 	}
-	if target.exchangeID != 42 {
-		t.Errorf("exchangeID = %d, want 42", target.exchangeID)
-	}
 	if !target.hasPeerSourceNodeID || target.peerSourceNodeID != 0xDEADBEEFCAFEBABE {
 		t.Errorf("peerSourceNodeID echo missing or wrong: %+v", target)
-	}
-	if !target.peerInitiator {
-		t.Error("peerInitiator = false, want true (peer opened the Subscribe exchange)")
-	}
-}
-
-// TestCaptureSubTarget_SkipsZeroOrNil verifies that the early-return
-// branches don't pollute the map.
-func TestCaptureSubTarget_SkipsZeroOrNil(t *testing.T) {
-	t.Parallel()
-	b := &Bridge{}
-	src := &net.UDPAddr{IP: net.IPv4(1, 2, 3, 4), Port: 1}
-	hdr := &message.Header{}
-	proto := message.ProtocolHeader{}
-
-	b.captureSubTarget(0, src, hdr, proto, false) // subID==0
-	b.captureSubTarget(1, nil, hdr, proto, false) // nil src
-	b.captureSubTarget(2, src, nil, proto, false) // nil hdr
-
-	count := 0
-	b.reports.targetMap().Range(func(_, _ any) bool { count++; return true })
-	if count != 0 {
-		t.Errorf("unexpected entries in subTargets: %d", count)
 	}
 }
 
 // TestUnsecuredReplayWindowNeedsASourceNodeID: duplicate detection on the
 // unsecured session is per source node id, so a message that names source
 // node id 0 has no window — two such messages with one counter are both
-// fresh — while a named source's repeated counter is a duplicate
-// (R2-P6-test-0819).
+// fresh — while a named source's repeated counter is a duplicate.
 func TestUnsecuredReplayWindowNeedsASourceNodeID(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

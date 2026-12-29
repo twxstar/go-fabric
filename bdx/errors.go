@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bdx
 
@@ -12,18 +12,17 @@ import (
 
 // Error is a BDX failure carrying the status code a StatusReport reports it
 // with. A transfer that ends in an Error sends that StatusReport to the peer
-// unless the session is closed already, and records how far it came. A
-// closed session sends nothing: matter.js calls sendError only `if
-// (!this.#isClosed)` — "A closed session has no peer left to tell"
-// (BdxSession.ts:192-198 at effbe2151) — and this session sends no status
-// once its context is closed.
+// unless the session is closed already, and records how far it came. A closed
+// session sends nothing: matter.js calls sendError only `if
+// (!this.#isClosed)`, for want of a peer to receive it (BdxSession.ts:192-198
+// at 2fc8945be) — and this session sends no status once its context is closed.
 //
 // Mirrors matter.js packages/protocol/src/bdx/BdxError.ts:11-28.
 type Error struct {
 	Code StatusCode
 	Msg  string
 	// BytesTransferred and TotalBytesLength are filled in by the session
-	// when the transfer fails (BdxSession.ts:200-201 at effbe2151);
+	// when the transfer fails (BdxSession.ts:200-201 at 2fc8945be);
 	// TotalBytesLength is nil while the size is unknown.
 	BytesTransferred uint64
 	TotalBytesLength *uint64
@@ -34,7 +33,7 @@ type Error struct {
 }
 
 // annotate is err with how far the transfer came recorded on its BDX
-// Error (BdxSession.ts:200-201 at effbe2151), nil be when err carries
+// Error (BdxSession.ts:200-201 at 2fc8945be), nil be when err carries
 // none. matter.js writes the counts onto the error it caught; here that
 // Error may be the reason a caller handed [Messenger.Cancel] or
 // [ServerSession.Cancel], which [Messenger.CancelReason] hands out again,
@@ -145,7 +144,7 @@ func AsError(err error) (*Error, bool) {
 
 // Secure Channel framing of a StatusReport: protocol 0, opcode 0x40. A BDX
 // exchange sends its StatusReport on the Secure Channel protocol, as every
-// matter.js exchange does (MessageExchange.ts:665: `isStandaloneAck ||
+// matter.js exchange does (MessageExchange.ts:711: `isStandaloneAck ||
 // isStatusReport ? SECURE_CHANNEL_PROTOCOL_ID : this.#protocolId`).
 const (
 	SecureChannelProtocolID uint16 = 0

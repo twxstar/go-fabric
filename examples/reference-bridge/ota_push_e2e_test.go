@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -24,7 +24,7 @@ import (
 	"thingfabric.dev/go-fabric/secure/setup"
 )
 
-// TestOTAPushToTheReferenceDaemon is the proof of brief CM §1.4: the
+// TestOTAPushToTheReferenceDaemon is the end-to-end proof of the OTA push: the
 // controller's OTA push (controller.Config.OTA — what the reference
 // controller's "ota serve --announce" runs, examples/reference-controller/cli)
 // updates the reference daemon's node — its composition (nodeConfig) with
@@ -76,7 +76,7 @@ func TestOTAPushToTheReferenceDaemon(t *testing.T) {
 	var paired interface{ SubscriptionActive() bool }
 	var peer exchange.PeerAddress
 	if err := site.Run(ctx, func(ctx context.Context) error {
-		cn, err := c.Pair(ctx, code, controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		cn, err := c.Pair(ctx, controller.ByCode(code), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		if err != nil {
 			return err
 		}

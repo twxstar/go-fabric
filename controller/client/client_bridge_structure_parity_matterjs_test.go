@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/node/ClientBridgeStructureTest.ts
-// at effbe2151, the case over a real bridge (bridgeSite, :34-65): the
+// at 2fc8945be, one case over a real bridge (bridgeSite, :34-65): the
 // Aggregator with a composed device (a BridgedNode with two temperature
 // sensors as its parts) and a light, commissioned and read by the
 // controller's client node. The report-fed cases are in
-// client_bridge_structure_parity_matterjs_internal_test.go.
+// client_bridge_structure_parity_matterjs_internal_test.go. Not ported of the
+// cases over a real bridge: "puts a sensor the bridge adds to a composed
+// device below that device", "keeps each aggregator's own devices below it"
+// and "reports the nested aggregator as an aggregator".
 package client_test
 
 import (
@@ -46,7 +49,7 @@ func TestClientBridgeStructureBridgeParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		p := site.UncommissionedPair(fabrictest.PairOptions{Device: fabrictest.Topology{Bridged: []node.Endpoint{composed, light}}})
-		n, err := p.Controller.CommissionNode(parityCtx(t), p.Device, client.CommissionOptions{})
+		n, err := p.Controller.CommissionNode(parityCtx(t), p.Device, client.CommissionOptions{OnAttestationFailure: unjudged})
 		if err != nil {
 			t.Fatal(err)
 		}

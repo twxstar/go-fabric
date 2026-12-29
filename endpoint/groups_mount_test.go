@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint
 
@@ -251,8 +251,9 @@ func TestScenesServerReplacesTheStub(t *testing.T) {
 
 // TestStackClustersMountWhereTheEndpointOptsIn: an endpoint opts into an
 // optional Groups or ScenesManagement (Spec.OptIn) and the assembler mounts
-// the stack's server — where the device type allows the cluster only
-// (matter.js MutableEndpoint.with, MutableEndpoint.ts:95-112).
+// the stack's server, as matter.js's MutableEndpoint.with adds a behavior
+// (`with(this: MutableEndpoint`, MutableEndpoint.ts:95-113). That only a
+// device type which allows the cluster gets it is this module's rule.
 func TestStackClustersMountWhereTheEndpointOptsIn(t *testing.T) {
 	t.Parallel()
 	mgr, err := groups.NewManager(nopGroupStore{}, nil)
@@ -293,9 +294,9 @@ func TestStackClustersMountWhereTheEndpointOptsIn(t *testing.T) {
 // TestScenesMountWiresOnOffScenesPort pins the OnOff server's scenes port:
 // mounting ScenesManagement hands it the endpoint's server (matter.js
 // OnOffServer reaches ScenesManagementServer through its agent,
-// OnOffServer.ts:116, :161-164, :180-183), and the endpoint then leaves the
+// OnOffServer.ts:117, :161-164, :180-183), and the endpoint then leaves the
 // invalidation after OnOff commands to that server, which invalidates only
-// on a change of OnOff (:97-100, :119-122); another OnOff server keeps the
+// on a change of OnOff (:98-101, :120-123); another OnOff server keeps the
 // endpoint's invalidation after every command.
 func TestScenesMountWiresOnOffScenesPort(t *testing.T) {
 	t.Parallel()
@@ -327,7 +328,7 @@ func TestScenesMountWiresOnOffScenesPort(t *testing.T) {
 	}
 	valid := func() bool {
 		v, _ := scenes.MatterRead(ctx, 0x0002)
-		si, _ := v.([]mattercore.SceneInfoStruct)
+		si, _ := v.([]scenesdef.SceneInfoStruct)
 		return len(si) == 1 && si[0].SceneValid
 	}
 	if !valid() {
@@ -350,13 +351,14 @@ func (oneFabricGroupStore) ListFabrics(context.Context) ([]store.FabricRecord, e
 	return []store.FabricRecord{{FabricIndex: 1}}, nil
 }
 
-// TestWildcardInvokeInvalidatesTheSceneAsAConcreteOne (R2-P6-par-0404): a
+// TestWildcardInvokeInvalidatesTheSceneAsAConcreteOne: a
 // wildcard-endpoint command — every group command's shape — ends the
 // validity of the endpoint's current scene as the same command on a
 // concrete path does, for a server that does not invalidate itself.
 // matter.js runs a wildcard or group invoke per endpoint through the same
-// command as a concrete one (CommandInvokeResponse.ts:330-358), and the
-// invalidation sits in the command (OnOffServer.ts:97-100, :115-122).
+// command as a concrete one (CommandInvokeResponse.ts:336-367), and the
+// invalidation sits in the command (`override on()`, OnOffServer.ts:98-101,
+// and `override off()`, OnOffServer.ts:120-123).
 func TestWildcardInvokeInvalidatesTheSceneAsAConcreteOne(t *testing.T) {
 	t.Parallel()
 	for _, wildcard := range []bool{false, true} {
@@ -382,7 +384,7 @@ func TestWildcardInvokeInvalidatesTheSceneAsAConcreteOne(t *testing.T) {
 		}
 		valid := func() bool {
 			v, _ := scenes.MatterRead(ctx, 0x0002)
-			si, _ := v.([]mattercore.SceneInfoStruct)
+			si, _ := v.([]scenesdef.SceneInfoStruct)
 			return len(si) == 1 && si[0].SceneValid
 		}
 		if !valid() {

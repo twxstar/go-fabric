@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
 // White-box test for the chunking half of the ongoing-report path:
-// reportSubscription and reportSubscriptionEvents must split a report
+// reportSubscription and reportEventsWith must split a report
 // that does not fit one datagram, the same way the Subscribe-Initial
 // and plain-read paths do. Lives in package bridge to reach
 // reportSubscription, the routing tables and the topology recipes
@@ -15,7 +15,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"testing"
 	"time"
 
@@ -24,7 +23,6 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	endpointpkg "thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/im"
-	"thingfabric.dev/go-fabric/im/subscription"
 	"thingfabric.dev/go-fabric/internal/memnet"
 	"thingfabric.dev/go-fabric/secure/channel"
 	"thingfabric.dev/go-fabric/tlv"
@@ -100,7 +98,7 @@ func newStartedBridgeWithSnapshotterNet(t *testing.T, snap Snapshotter) (*Bridge
 // chunkTestPeer wires a CASE session pair plus a peer UDP socket onto
 // b and returns the peer socket, the peer's session (for decrypting
 // what the bridge sends) and the peer address.
-func chunkTestPeer(t *testing.T, b *Bridge, n *memnet.Network, sessionID datatype.SessionID) (*memnet.Conn, *channel.Session, *net.UDPAddr) {
+func chunkTestPeer(t *testing.T, b *Bridge, n *memnet.Network, sessionID datatype.SessionID) (*memnet.Conn, *channel.Session, udpRoute) {
 	t.Helper()
 	bridgeKey := bytes.Repeat([]byte{0x33}, 16)
 	peerKey := bytes.Repeat([]byte{0x44}, 16)
@@ -136,21 +134,16 @@ func chunkTestPeer(t *testing.T, b *Bridge, n *memnet.Network, sessionID datatyp
 	}))
 	peerConn := memPeer(t, n)
 	addr := peerConn.UDPAddr()
-	return peerConn, peerSess, addr
+	return peerConn, peerSess, udpRoute{addr}
 }
 
-// drainReportDataChunks reads every datagram the bridge sent until the
-// socket goes quiet, decrypts each one and returns the per-chunk
-// (attributeReports, moreChunkedMessages) pairs in wire order. A chunk
-// that announces more is answered with an IM StatusResponse(Success) —
-// delivered to the bridge's wait hook, as the receive path would deliver
-// it — because the bridge, like matter.js, sends the next chunk only after
-// that answer.
 // chunkResponder answers every non-final chunk drainReportDataChunks
-// reads with a StatusResponse(SUCCESS), the way a controller does
-// (matter.js InteractionMessenger.ts sendDataReport waits for it). The
-// bridge keys its wait by its own local session ID — the ID an inbound
-// StatusResponse carries — so the responder names it explicitly.
+// reads with a StatusResponse(SUCCESS), the way a controller does: the
+// bridge, like matter.js, sends the next chunk only after that answer
+// (sendDataReportMessage, InteractionMessenger.ts:524 at 2fc8945be). The
+// answer goes to the bridge's wait hook, as the receive path would deliver
+// it. The bridge keys its wait by its own local session ID — the ID an
+// inbound StatusResponse carries — so the responder names it explicitly.
 type chunkResponder struct {
 	b         *Bridge
 	sessionID datatype.SessionID
@@ -161,16 +154,17 @@ type chunkResponder struct {
 	acks *[]uint32
 }
 
+// drainReportDataChunks reads every datagram the bridge sent until the
+// socket goes quiet, decrypts each one and returns the per-chunk
+// (attributeReports, moreChunkedMessages) pairs in wire order.
 func drainReportDataChunks(t *testing.T, peerConn deadlineConn, peerSess *channel.Session, answer ...chunkResponder) (reportCounts []int, moreFlags []bool) {
 	t.Helper()
 	buf := make([]byte, udp.MaxDatagramSize)
 	for {
 		// The first chunk gets a generous bound: the reporter runs on
-		// its own goroutine, and a race-instrumented run under load has
-		// taken more than 300 ms to deliver it. Every chunk after it
-		// has to follow within the quiet gap, which stays above the
-		// 200 ms per-chunk StatusResponse bound the tests pin, so an
-		// unanswered chunk still proves the sender stopped.
+		// its own goroutine. Every chunk after it has to follow within
+		// the quiet gap; none within it means the sender waits or has
+		// stopped.
 		wait := 300 * time.Millisecond
 		if len(reportCounts) == 0 {
 			wait = 5 * time.Second
@@ -186,7 +180,7 @@ func drainReportDataChunks(t *testing.T, peerConn deadlineConn, peerSess *channe
 		if err != nil {
 			t.Fatalf("UnmarshalHeader: %v", err)
 		}
-		plain, _, err := peerSess.Decrypt(&hdr, securityFlagsByte(&hdr), buf[hdrLen:n])
+		plain, _, err := peerSess.Decrypt(&hdr, buf[hdrLen:n])
 		if err != nil {
 			t.Fatalf("peer.Decrypt of the bridge's datagram from %v: %v", from, err)
 		}
@@ -215,7 +209,7 @@ func drainReportDataChunks(t *testing.T, peerConn deadlineConn, peerSess *channe
 			answer[0].b.ackTracker.Owe(mrp.ExchangeKey{SessionID: answer[0].sessionID, ExchangeID: proto.ExchangeID, Initiator: proto.Initiator}, datatype.MessageCounter(0x5000+len(reportCounts)), time.Now())
 		}
 		if more && len(answer) > 0 {
-			answer[0].b.signalStatusResponseRX(answer[0].sessionID, proto.ExchangeID, proto.Initiator, contract.StatusSuccess)
+			answer[0].b.signalStatusResponseRX(mrp.ExchangeKey{SessionID: answer[0].sessionID, ExchangeID: proto.ExchangeID, Initiator: proto.Initiator}, contract.StatusSuccess)
 		}
 	}
 }
@@ -223,16 +217,13 @@ func drainReportDataChunks(t *testing.T, peerConn deadlineConn, peerSess *channe
 // TestReportSubscriptionChunksAnOversizedOngoingReport pins that an
 // ongoing subscription report larger than one datagram is split into
 // chunks instead of handed to the listener whole. udp.Listener.Send
-// rejects anything above [udp.MaxDatagramSize] outright, and the
-// engine has already drained (and cleared) the dirty set before the
-// reporter runs — an unchunked oversized report therefore loses every
-// change in it silently, and a path that never changes again stays
-// stale on the controller forever. The trigger is routine: a CCU
-// reconnect re-marks every wire data point, so one dirty path per
-// bridged endpoint accumulates before the next MinInterval drain.
-// matter.js chunks ongoing updates through the same messenger as the
-// initial report (packages/protocol/src/interaction/
-// InteractionMessenger.ts:471 sendDataReport at db91886c).
+// rejects anything above [udp.MaxDatagramSize] outright, so an unchunked
+// oversized report would fail again on every retry until the third failed
+// update ends the subscription. The trigger is routine: a host that
+// refreshes all its values marks one dirty path per bridged endpoint
+// before the next MinInterval drain. matter.js chunks ongoing updates
+// through the same messenger as the initial report (sendDataReport,
+// InteractionMessenger.ts:484 at 2fc8945be).
 func TestReportSubscriptionChunksAnOversizedOngoingReport(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -254,20 +245,18 @@ func TestReportSubscriptionChunksAnOversizedOngoingReport(t *testing.T) {
 		}
 
 		const subID uint32 = 8181
-		b.reports.targetMap().Store(subID, subTarget{
+		b.plantTarget(subID, subTarget{
 			subject:             contract.Subject{AuthMode: datatype.AuthModePASE}, // a PASE subscriber: the report is not ACL-gated
 			src:                 peerAddr,
 			hasPeerSourceNodeID: true,
 			peerSourceNodeID:    0xBBBB4444,
-			exchangeID:          12,
 			sessionID:           sessionID,
-			peerInitiator:       true,
 		})
 
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			b.reportSubscription(context.Background(), &subscription.Subscription{ID: subID}, paths)
+			b.reportSubscription(context.Background(), b.subscriptionByID(subID), paths)
 		}()
 		counts, moreFlags := drainReportDataChunks(t, peerConn, peerSess, chunkResponder{b, sessionID, nil})
 		<-done
@@ -291,10 +280,8 @@ func TestReportSubscriptionChunksAnOversizedOngoingReport(t *testing.T) {
 }
 
 // TestReportSubscriptionEventsChunksAnOversizedReport is the event-side
-// twin: drainEventsIfElapsed has already emptied the pending queue when
-// the reporter runs, so an oversized event report is lost the same way
-// — and its send-error branch additionally unroutes the subscription
-// permanently by deleting the subTarget on the first failure.
+// twin: an event report above one datagram goes out in chunks too, and the
+// subscription keeps its route.
 func TestReportSubscriptionEventsChunksAnOversizedReport(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -303,14 +290,12 @@ func TestReportSubscriptionEventsChunksAnOversizedReport(t *testing.T) {
 		peerConn, peerSess, peerAddr := chunkTestPeer(t, b, nw, sessionID)
 
 		const subID uint32 = 8282
-		b.reports.targetMap().Store(subID, subTarget{
+		b.plantTarget(subID, subTarget{
 			subject:             contract.Subject{AuthMode: datatype.AuthModePASE}, // a PASE subscriber: the report is not ACL-gated
 			src:                 peerAddr,
 			hasPeerSourceNodeID: true,
 			peerSourceNodeID:    0xBBBB4444,
-			exchangeID:          13,
 			sessionID:           sessionID,
-			peerInitiator:       true,
 		})
 
 		events := make([]im.EventReport, 0, 120)
@@ -330,14 +315,14 @@ func TestReportSubscriptionEventsChunksAnOversizedReport(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			b.reportEventsWith(context.Background(), &subscription.Subscription{ID: subID}, events, noDuePaths)
+			b.reportEventsWith(context.Background(), b.subscriptionByID(subID), events, noDuePaths)
 		}()
 		counts, _ := drainReportDataChunks(t, peerConn, peerSess, chunkResponder{b, sessionID, nil})
 		<-done
 		if len(counts) < 2 {
 			t.Fatalf("peer received %d ReportData datagram(s) for %d events; want >=2 chunks", len(counts), len(events))
 		}
-		if _, ok := b.reports.targetMap().Load(subID); !ok {
+		if _, ok := b.plantedTarget(subID); !ok {
 			t.Error("subTarget was deleted; a chunked event report must not be treated as a send failure")
 		}
 	})
@@ -347,15 +332,12 @@ func TestReportSubscriptionEventsChunksAnOversizedReport(t *testing.T) {
 // handshake on ongoing reports: chunk N+1 goes out only after the peer
 // answered chunk N, as matter.js waits (InteractionMessenger.ts
 // sendDataReport → waitForSuccess); a peer that never answers stops the
-// report after its first chunk. Found by the CHIP Python harness
-// (TC-IDM-4.3 step 10): chunks sent back to back were dropped by a
-// controller still waiting for the ack of its StatusResponse.
+// report after its first chunk.
 func TestOngoingReportWaitsForEachChunksStatusResponse(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		const sessionID datatype.SessionID = 73
 		b, nw := newStartedBridgeWithSnapshotterNet(t, manyTempSensorsSnapshotterForTest())
-		b.reports.setChunkTimeoutOverride(200 * time.Millisecond)
 		peerConn, peerSess, peerAddr := chunkTestPeer(t, b, nw, sessionID)
 		var paths []im.ConcreteAttributePath
 		for _, ep := range b.Topology().Endpoints {
@@ -364,15 +346,15 @@ func TestOngoingReportWaitsForEachChunksStatusResponse(t *testing.T) {
 			}
 		}
 		const subID uint32 = 8383
-		b.reports.targetMap().Store(subID, subTarget{
+		b.plantTarget(subID, subTarget{
 			subject: contract.Subject{AuthMode: datatype.AuthModePASE}, // a PASE subscriber: the report is not ACL-gated
 			src:     peerAddr, hasPeerSourceNodeID: true, peerSourceNodeID: 0xBBBB4444,
-			exchangeID: 14, sessionID: sessionID, peerInitiator: true,
+			sessionID: sessionID,
 		})
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			b.reportSubscription(context.Background(), &subscription.Subscription{ID: subID}, paths)
+			b.reportSubscription(context.Background(), b.subscriptionByID(subID), paths)
 		}()
 		// No answers: exactly one chunk may arrive before the bridge gives up.
 		counts, more := drainReportDataChunks(t, peerConn, peerSess)
@@ -385,12 +367,11 @@ func TestOngoingReportWaitsForEachChunksStatusResponse(t *testing.T) {
 
 // TestOngoingReportChunkPiggybacksTheStatusResponseAck pins that chunk N+1
 // of an ongoing report carries the MRP ack of the peer's StatusResponse to
-// chunk N. chip's ReliableMessageMgr drops a message on an exchange that
-// is waiting for an ack unless it piggybacks one ("Dropping message
-// without piggyback ack when we are waiting for an ack") — TC-IDM-4.3
-// step 10 lost the tail of a two-chunk report to exactly that. matter.js
-// piggybacks the pending ack on every send (packages/protocol/src/
-// protocol/MessageExchange.ts:725-730 at db91886c).
+// chunk N. connectedhomeip drops a message without a piggybacked ack on an
+// exchange that waits for one (IsWaitingForAck,
+// src/messaging/ExchangeContext.cpp:585-594 at 043d5633), so the chunk
+// would be lost there. matter.js piggybacks the pending ack on every send
+// (#receivedMessageToAck, MessageExchange.ts:725-732 at 2fc8945be).
 func TestOngoingReportChunkPiggybacksTheStatusResponseAck(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -407,16 +388,16 @@ func TestOngoingReportChunkPiggybacksTheStatusResponseAck(t *testing.T) {
 			}
 		}
 		const subID uint32 = 8484
-		b.reports.targetMap().Store(subID, subTarget{
+		b.plantTarget(subID, subTarget{
 			subject: contract.Subject{AuthMode: datatype.AuthModePASE}, // a PASE subscriber: the report is not ACL-gated
 			src:     peerAddr, hasPeerSourceNodeID: true, peerSourceNodeID: 0xBBBB4444,
-			exchangeID: 15, sessionID: sessionID, peerInitiator: true,
+			sessionID: sessionID,
 		})
 		var acks []uint32
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			b.reportSubscription(context.Background(), &subscription.Subscription{ID: subID}, paths)
+			b.reportSubscription(context.Background(), b.subscriptionByID(subID), paths)
 		}()
 		counts, _ := drainReportDataChunks(t, peerConn, peerSess, chunkResponder{b, sessionID, &acks})
 		<-done

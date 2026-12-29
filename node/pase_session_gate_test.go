@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package node_test
 
@@ -20,11 +20,11 @@ import (
 // While a PASE session exists that is not closing, the node accepts no new
 // PASE exchange: matter.js ignores it ("Pairing already in progress (PASE
 // session exists), ignoring new exchange",
-// packages/protocol/src/session/pase/PaseServer.ts:84-86 at db91886c), and
+// packages/protocol/src/session/pase/PaseServer.ts:86-88 at 2fc8945be), and
 // connectedhomeip stops listening for PBKDFParamRequest once the PASE
-// session is established (src/app/server/CommissioningWindowManager.cpp:211,
-// :224 and :560-561 at 6170af84). A second PBKDFParamRequest earns no
-// PBKDFParamResponse (review II, R2-P3-pase-01, R2-P3-lan-dev-04).
+// session is established (src/app/server/CommissioningWindowManager.cpp:263
+// and :603-613 at 043d5633). A second PBKDFParamRequest earns no
+// PBKDFParamResponse.
 func TestNoNewPASEExchangeWhileAPASESessionExists(t *testing.T) {
 	t.Parallel()
 	n := newNode(t, minimalConfig(openDB(t, t.TempDir()+"/node.db")))

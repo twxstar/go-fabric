@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spake2_test
 
@@ -14,9 +14,10 @@ import (
 // TestMRPParameters_RetransmitTimeoutsAreUint32OnTheWire — a commissioner
 // may advertise an idle interval above 65535 ms (a sleepy device's
 // commissioner, or simply a long one). The two timeouts are TlvUInt32 in
-// matter.js PaseMessages.ts:25-29 and uint32 on the CASE path of this
-// module; decoding them into 16 bits wrapped 100000 to 34464 and paced
-// retransmissions to that peer three times too fast.
+// matter.js (idleInterval and activeInterval, PaseMessages.ts:28-33) and
+// uint32 on the CASE path of this module; decoded into 16 bits, 100000
+// would wrap to 34464 and pace retransmissions to that peer three times
+// too fast.
 func TestMRPParameters_RetransmitTimeoutsAreUint32OnTheWire(t *testing.T) {
 	t.Parallel()
 	idle, active, thresh := uint32(100000), uint32(70000), uint16(4000)

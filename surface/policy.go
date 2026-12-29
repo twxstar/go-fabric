@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package surface
 
@@ -449,10 +449,10 @@ func (r Report) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements [json.Unmarshaler] for the encoding
 // [Report.MarshalJSON] writes, and only for it: a report written before
-// review #127 — a reason, the level origin or a change's side as text —
-// fails, as does a missing reason, level origin or side, an unknown code,
-// kind or list, and a reason or level origin whose fields contradict each
-// other.
+// the text encoding was replaced — a reason, the level origin or a
+// change's side as text — fails, as does a missing reason, level origin
+// or side, an unknown code, kind or list, and a reason or level origin
+// whose fields contradict each other.
 func (r *Report) UnmarshalJSON(b []byte) error {
 	var w wireReport
 	if err := json.Unmarshal(b, &w); err != nil {

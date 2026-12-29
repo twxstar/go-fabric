@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package wrapseam carries the one-way seam through which a typed server —
 // the generated <cluster>def.Server — is bound to the cluster server it
 // types: by the device's typed accessors (device.ServerOf and the accessor
 // of each declared cluster), by a generated declaration's hooks, and by
 // this module's tests. A host reaches a typed server through its device
-// only (review finding #102): no exported function wraps an arbitrary
-// server, and the binding checks that the server serves the typed
-// server's cluster.
+// only: no exported function wraps an arbitrary server, and the binding
+// checks that the server serves the typed server's cluster.
 //
 // Direction of the edge: package specserver installs [Bind] from its init
 // (specserver.Wrapper's fields are its own); the generated cluster

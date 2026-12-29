@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
-// A port of matter.js packages/node/test/node/ReceivedStatusTest.ts at
-// 862ad75f: a status the device sent, as the controller surfaces it.
+// A port of the "endpoint read" case of matter.js
+// packages/node/test/node/ReceivedStatusTest.ts at 2fc8945be: a status the
+// device sent, as the controller surfaces it. The cases of "invoke",
+// "VendorIdVerification.verify" and "commissioning" are not ported.
 //
 // matter.js distinguishes a ReceivedStatusResponseError (the device sent
 // it) from a StatusResponseError raised locally; in Go every
@@ -30,7 +32,7 @@ func TestReceivedStatusParity(t *testing.T) {
 
 	t.Run("keeps the origin of a device status in EndpointReadFailedError", func(t *testing.T) {
 		t.Parallel()
-		cp := newClientPair(t, clientPairOptions{commission: client.CommissionOptions{AutoSubscribe: boolPtr(false)}})
+		cp := newClientPair(t, clientPairOptions{commission: client.CommissionOptions{AutoSubscribe: client.AutoSubscribeOff}})
 		if err := cp.pair.Device.Node().Aggregator().Remove(parityCtx(t), endpoint.StringKey("light:1")); err != nil {
 			t.Fatal(err)
 		}

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package tcp
 
 // The listener's total bound on inbound connections and its retry of a
-// failed accept (review II, R2-P3-ctl-lan-03, R2-P3-ctl-lan-04,
-// R2-P3-lan-dev-05).
+// failed accept.
 
 import (
 	"context"

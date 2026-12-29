@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package cover_test
 
@@ -23,7 +23,7 @@ import (
 // support/chip-testing TestWindowCoveringServer: with a MoveStep the lift
 // travels in six steps, OperationalStatus reads Opening/Closing (global and
 // lift) until the target is reached, and every step is reported
-// (TC-WNCV-3.1 to 3.3).
+// (connectedhomeip's TC-WNCV-3.1 to 3.3).
 func TestParityMatterJS_WindowCovering_TravellingMovement(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -68,8 +68,8 @@ func TestParityMatterJS_WindowCovering_TravellingMovement(t *testing.T) {
 		n := len(reported)
 		first, last := reported[0], reported[n-1]
 		mu.Unlock()
-		// The command's own change (OperationalStatus and the lift target,
-		// review finding #148), then the six steps.
+		// The command's own change (OperationalStatus and the lift target),
+		// then the six steps.
 		if !slices.Equal(first, []datatype.AttributeID{wcdef.AttrOperationalStatus, wcdef.AttrTargetPositionLiftPercent100ths}) {
 			t.Fatalf("the command reported %v, want OperationalStatus and the lift target", first)
 		}
@@ -158,9 +158,9 @@ func TestTravelFromAPositionTheHostMadeUnknown(t *testing.T) {
 	})
 }
 
-// TestCommandWithoutMoverNotifies holds review finding #148: without a
-// Mover each command's change of the targets, the positions and
-// OperationalStatus reaches the change listeners once, as OriginCommand.
+// TestCommandWithoutMoverNotifies: without a Mover each command's change
+// of the targets, the positions and OperationalStatus reaches the change
+// listeners once, as OriginCommand.
 func TestCommandWithoutMoverNotifies(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())

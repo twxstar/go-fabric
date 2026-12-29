@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package device_test
 
@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/clock/clocktest"
 	"thingfabric.dev/go-fabric/contract"
 
 	"thingfabric.dev/go-fabric/cluster/spec"
@@ -23,7 +24,7 @@ func fakeBorderRouter(t *testing.T) *otbr.BorderRouter {
 	t.Helper()
 	srv := otbrtest.New(otbrtest.Options{})
 	t.Cleanup(srv.Close)
-	c, err := otbr.NewClient(otbr.Config{Host: srv.Host(), Port: srv.Port(), Timeout: 2 * time.Second})
+	c, err := otbr.NewClient(otbr.Config{Host: srv.Host(), Port: srv.Port(), Clock: clocktest.New(time.Unix(0, 0))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,8 +78,9 @@ func TestThreadBorderRouterDeclaresTheThreadbrServers(t *testing.T) {
 	}
 }
 
-// The four diagnostics features are the kit's server since phase 34
-// (threadbr.DiagnosticsFeatures, chip's camera-app root FeatureMap 0x000F).
+// Declaring the four diagnostics features (threadbr.DiagnosticsFeatures,
+// chip's camera-app root FeatureMap 0x000F) mounts the kit's server; what
+// that server serves is not read here.
 func TestThreadBorderRouterServesTheFourCounts(t *testing.T) {
 	t.Parallel()
 	d, err := device.NewThreadBorderRouter(context.Background(), device.Options{StableKey: device.StringKey("tbr"), Name: "tbr"}, required("ThreadBorderRouter",

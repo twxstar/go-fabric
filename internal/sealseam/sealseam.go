@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package sealseam carries the one-way seams through which the controller
 // reaches the seal of the two stores it keeps on one database — store's
 // and its node registry's (controller/client/sqlstore) — where one
 // operation must span both: the factory reset drops the registry's seal
 // mark once the registry is empty, and controller.Reseal moves both
-// stores to a new sealer in one transaction (decisions 194 and 195).
+// stores to a new sealer in one transaction.
 //
 // Direction of the edge: packages store and controller/client/sqlstore
 // install the hooks from their init; package controller calls them. The

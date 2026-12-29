@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // An unknown position reads null on both position attributes of its axis —
 // CurrentPosition…Percent100ths and the deprecated CurrentPosition…Percentage
-// — and its target reads null too, until the host reports a position.
-// Mirrors matter.js at db021da0:
+// — until the host reports a position. Its target starts null too and stays
+// null after such a report, until a command or a reported target sets it.
+// Mirrors matter.js at 2fc8945be:
 //
 //   - the model's defaults: CurrentPositionLiftPercentage and
 //     CurrentPositionLiftPercent100ths are "X N", default null

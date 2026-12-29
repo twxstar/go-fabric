@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package groups
 
 // A port of matter.js packages/protocol/test/session/SessionManagerTest.ts
-// at effbe2151, the reception-state cases of a key set's removal: matter.js
+// at 2fc8945be, the reception-state cases of a key set's removal: matter.js
 // keys the replay window on the operational key
 // (packages/protocol/src/groups/MessagingState.ts:80-90) and forgets it when
 // the last key set deriving that key goes
-// (packages/protocol/src/groups/FabricGroups.ts:190-225,
-// #forgetUnreferencedReceptionState). Review 2026-11 W2-sec-05.
+// (packages/protocol/src/groups/FabricGroups.ts:198-233,
+// #forgetUnreferencedReceptionState). The case of a forgotten fabric is this
+// module's own.
 
 import (
 	"context"

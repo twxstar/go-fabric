@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package otaimage_test
 
 // A port of matter.js packages/protocol/test/ota/OtaImageReaderTest.ts at
-// 862ad75f: header, file validation (whole-file checksum or payload
+// 2fc8945be: header, file validation (whole-file checksum or payload
 // digest), payload extraction and refusals. OtaImageReader.header / file /
 // extractPayload are ReadHeader / ValidateFile / ExtractPayload here; a
 // ReadableStream is an io.Reader, calculateFullChecksum: false is
@@ -44,8 +44,9 @@ func u32(v uint32) *uint32 { return &v }
 
 func u64(v int) *uint64 { n := uint64(v); return &n } //nolint:gosec // test sizes are small
 
-// wantOtaError asserts an OtaImageError whose message matches substr
-// (matter.js's rejectedWith(/…/)).
+// wantOtaError asserts an otaimage.ErrInvalid whose message contains
+// substr, in the place of matter.js's rejectedWith(/…/). The wording is
+// this module's where it differs from matter.js's.
 func wantOtaError(t *testing.T, err error, substr string) {
 	t.Helper()
 	if err == nil || !errors.Is(err, otaimage.ErrInvalid) || !strings.Contains(err.Error(), substr) {
@@ -155,7 +156,7 @@ func TestOtaImageReaderFile(t *testing.T) {
 		_, err := otaimage.ValidateFile(bytes.NewReader(res.Image), otaimage.FileOptions{
 			ExpectedTotalSize: u64(len(res.Image)), ChecksumType: otaimage.DigestSHA256, ExpectedChecksum: "invalid-checksum",
 		})
-		wantOtaError(t, err, "checksum mismatch")
+		wantOtaError(t, err, "the file's checksum is to be")
 	})
 
 	t.Run("supports custom checksum types", func(t *testing.T) {
@@ -247,6 +248,6 @@ func TestOtaImageReaderErrorHandling(t *testing.T) {
 	t.Run("throws error for size mismatch", func(t *testing.T) {
 		res := otaCreate(t, basic([]byte{0x01, 0x02}))
 		_, err := otaimage.ValidateFile(bytes.NewReader(res.Image), otaimage.FileOptions{ExpectedTotalSize: u64(len(res.Image) + 100)})
-		wantOtaError(t, err, "size")
+		wantOtaError(t, err, "the file is to have")
 	})
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device
 
@@ -69,7 +69,7 @@ type ClusterRequirement struct {
 	// Mandatory is true for a cluster in matter.js's `server.mandatory`
 	// (or `client.mandatory`) block: the requirement's conformance is
 	// mandatory, or the Base device type mandates the server
-	// (RequirementGenerator.ts:188).
+	// (RequirementGenerator.ts:188 at 2fc8945be).
 	Mandatory bool
 	// BaseMandated marks a server the device type does not state but the
 	// Base device type mandates for it (RequirementGenerator.ts:71-106,
@@ -104,8 +104,9 @@ const (
 	PresenceOptional
 )
 
-// ElementRequirement is an attribute, command or event requirement: the
-// alteration matter.js's ClusterRequirements.ingestElement makes of it
+// ElementRequirement is a requirement on an element of a cluster, be it
+// attribute, command or event: the alteration matter.js's
+// ClusterRequirements.ingestElement makes of it
 // (ClusterRequirements.ts:137-208). Only numeric bounds and defaults are
 // carried, as matter.js carries them.
 type ElementRequirement struct {
@@ -188,13 +189,13 @@ func cloneRequirements(rs []ClusterRequirement) []ClusterRequirement {
 // Descriptor's DeviceTypeList carries it (a 32-bit devtype-id), or
 // (nil, false) for an id device/ does not generate: an id above 0xFFFF, a
 // manufacturer-specific or unknown one, and a snapshot device type
-// script/devicegen excludes (its excluded list, empty since wave 27-C2).
-// It reads the generated registry (types_gen.go), so a regeneration that
-// commits a type makes Lookup find it.
+// script/devicegen excludes (its excluded list, empty today). It reads
+// the generated registry (types_gen.go), so a regeneration that commits a
+// type makes Lookup find it.
 //
 // A client view resolves a remote endpoint's device type through it, as
 // matter.js's ClientStructure resolves it through the model
-// (packages/node/src/node/client/ClientStructure.ts:1029 at effbe2151,
+// (packages/node/src/node/client/ClientStructure.ts:1029 at 2fc8945be,
 // this.#node.matter.deviceTypes(dt.deviceType)).
 func Lookup(id datatype.DeviceTypeID) (*Type, bool) {
 	t, ok := typesByID[id]

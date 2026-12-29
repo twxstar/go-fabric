@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
-// White-box tests for attributeValueReader, primitiveAttributeValue and
-// skipContainerTLV. Lives in package bridge to access unexported functions.
+// White-box tests for attributeValueReader and primitiveAttributeValue.
+// Lives in package bridge to access unexported functions.
 // The ACL, Extension and GroupKeyMap writes decode through their generated
 // definitions (written_value_refused_test.go).
 
@@ -93,9 +93,8 @@ func TestPrimitiveAttributeValue_UTF8String(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// Production code uses el.Octets for UTF8 strings; decoder puts value in
-	// el.String, so Octets is empty — resulting in "". This is a known
-	// current behavior: we verify no error and the returned string type.
+	// The type alone; TestPrimitiveAttributeValue_UTF8String_ReturnsDecodedContent
+	// holds the text.
 	if _, ok := got.Value.(string); !ok {
 		t.Errorf("expected string value type, got %T", got.Value)
 	}
@@ -142,7 +141,7 @@ func TestPrimitiveAttributeValue_Uint(t *testing.T) {
 func TestPrimitiveAttributeValue_Container_DrainsToUndecoded(t *testing.T) {
 	t.Parallel()
 	// Build a structure with some content; primitiveAttributeValue drains
-	// it and answers an undecoded value, never a null (R2-P6-wire-0442).
+	// it and answers an undecoded value, never a null.
 	enc := tlv.NewEncoder()
 	enc.StartStruct(tlv.AnonymousTag())
 	enc.PutUint(tlv.ContextTag(0), 99)
@@ -157,45 +156,6 @@ func TestPrimitiveAttributeValue_Container_DrainsToUndecoded(t *testing.T) {
 	}
 	if !im.IsUndecodable(got) || got.IsNull {
 		t.Errorf("expected an undecodable value after the container drain, got %+v", got)
-	}
-}
-
-// ─── skipContainerTLV ────────────────────────────────────────────────────────
-
-func TestSkipContainerTLV_EmptyStruct(t *testing.T) {
-	t.Parallel()
-	// Encode: struct-open, end-container; give decoder bytes after the opener.
-	enc := tlv.NewEncoder()
-	enc.StartStruct(tlv.AnonymousTag())
-	_ = enc.EndContainer()
-	raw, _ := enc.Bytes()
-
-	// Consume the opener so dec is positioned at the EndContainer.
-	dec := tlv.NewDecoder(raw)
-	if _, err := dec.Next(); err != nil { // struct opener
-		t.Fatalf("consume opener: %v", err)
-	}
-	if err := skipContainerTLV(dec); err != nil {
-		t.Fatalf("skipContainerTLV: %v", err)
-	}
-}
-
-func TestSkipContainerTLV_NestedContainers(t *testing.T) {
-	t.Parallel()
-	enc := tlv.NewEncoder()
-	enc.StartStruct(tlv.AnonymousTag())
-	enc.StartArray(tlv.ContextTag(0))
-	enc.PutUint(tlv.AnonymousTag(), 1)
-	_ = enc.EndContainer() // end array
-	_ = enc.EndContainer() // end struct
-	raw, _ := enc.Bytes()
-
-	dec := tlv.NewDecoder(raw)
-	if _, err := dec.Next(); err != nil { // outer struct opener
-		t.Fatalf("consume outer opener: %v", err)
-	}
-	if err := skipContainerTLV(dec); err != nil {
-		t.Fatalf("skipContainerTLV with nested: %v", err)
 	}
 }
 
@@ -268,12 +228,9 @@ func TestAttributeValueReader_OtherCluster_Primitive(t *testing.T) {
 
 // TestPrimitiveAttributeValue_UTF8String_ReturnsDecodedContent verifies that
 // primitiveAttributeValue returns the textual content from el.String for UTF-8
-// string elements, not string(el.Octets) (which is always empty because the
-// decoder only populates el.Octets for octet-string types). The pre-fix code
-// path read el.Octets for UTF-8 elements, silently dropping every string write
-// such as NodeLabel or Location to the empty string "".
-// Mirrors matter.js packages/node/src/behaviors/basic-information/
-// BasicInformationServer.ts nodeLabel write path.
+// string elements, not string(el.Octets), which is always empty because the
+// decoder only populates el.Octets for octet-string types: a string write such
+// as NodeLabel or Location would arrive as "".
 func TestPrimitiveAttributeValue_UTF8String_ReturnsDecodedContent(t *testing.T) {
 	t.Parallel()
 	enc := tlv.NewEncoder()

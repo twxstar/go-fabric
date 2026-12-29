@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -14,10 +14,9 @@ import (
 	"thingfabric.dev/go-fabric/surface"
 )
 
-// TestSimKeysKeepAKeySetTheyCannotRead holds R2-C2-store-2605, the class of
-// R2-P6-store-2652 beyond the camera: a TLS key set --tls-sim cannot read,
-// decode or take whole is logged and left alone — a new CSR's key is not
-// persisted over it — and --jointfabric-sim refuses the CSR rather than
+// TestSimKeysKeepAKeySetTheyCannotRead: a TLS key set --tls-sim cannot
+// read, decode or take whole is logged and left alone — a new CSR's key is
+// not persisted over it — and --jointfabric-sim refuses the CSR rather than
 // replace an administrator key it cannot read.
 func TestSimKeysKeepAKeySetTheyCannotRead(t *testing.T) {
 	t.Parallel()

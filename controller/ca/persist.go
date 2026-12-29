@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package ca
 
@@ -18,7 +18,7 @@ import (
 // the next start, so every node it commissioned still trusts it.
 //
 // It is matter.js Fabric.Config (packages/protocol/src/fabric/Fabric.ts:732-751
-// at effbe2151), which FabricManager persists as a list under "fabrics" with
+// at 2fc8945be), which FabricManager persists as a list under "fabrics" with
 // "nextFabricIndex" beside it (packages/protocol/src/fabric/FabricManager.ts:85-91),
 // narrowed to one fabric per store. Kept: fabricIndex, fabricId, rootNodeId
 // (which is the controller's nodeId on its own fabric), rootVendorId,
@@ -98,7 +98,7 @@ type Settings interface {
 // SettingStore is a [Store] and a [FabricStore] under keys of a [Settings]
 // store: the CA as JSON under Key, the fabric record under Key+".fabric".
 // The JSON field names are matter.js's (CertificateAuthority.Configuration,
-// CertificateAuthority.ts:448-474; Fabric.Config, Fabric.ts:666-685), byte
+// CertificateAuthority.ts:448-474; Fabric.Config, Fabric.ts:732-751), byte
 // strings in base64.
 type SettingStore struct {
 	Settings Settings
@@ -177,8 +177,7 @@ func (s SettingStore) load(ctx context.Context, key store.SecretSetting, into an
 		return false, err
 	}
 	if err := json.Unmarshal([]byte(v), into); err != nil {
-		// A record that does not parse is refused, never replaced (Fable
-		// read F4).
+		// A record that does not parse is refused, never replaced.
 		return false, fmt.Errorf("%w: setting %q: %w", ErrConfig, key, err)
 	}
 	return true, nil
@@ -217,7 +216,7 @@ func (s SettingStore) Load(ctx context.Context) (Stored, bool, error) {
 	case anyICAC:
 		// Some ICAC fields without the id or the key pair: not a CA
 		// without an ICAC, whose next save would drop the fields still
-		// there (review II, R2-P6-store-1851).
+		// there.
 		return Stored{}, false, fmt.Errorf("%w: the stored ICAC is incomplete: icacCertId or icacKeyPair is missing", ErrConfig)
 	}
 	return st, true, nil

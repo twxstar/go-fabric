@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package core
 
 // The Wi-Fi server keeps the node on its committed network: a join of it
 // that fails is tried again with a backoff on the node's clock, and a
-// fail-safe expiry brings the radio back to it (review II, R2-P3-net-01,
-// R2-P3-net-02).
+// fail-safe expiry brings the radio back to it.
 
 import (
 	"bytes"
@@ -167,7 +166,7 @@ func commissionHome(t *testing.T, w *WiFiNetworkCommissioning, d *linkDriver, ar
 		t.Fatalf("join of home: %+v %v", r, err)
 	}
 	awaitJoin(t, d)
-	w.OnCommissioningComplete(t.Context())
+	w.OnCommissioningComplete(t.Context(), 0)
 	armed.Store(false)
 }
 
@@ -201,7 +200,7 @@ func TestFailSafeExpiryRejoinsTheCommittedNetworkAfterAFailedJoin(t *testing.T) 
 	t.Parallel()
 	var armed atomic.Bool
 	d := newLinkDriver("home")
-	w, err := NewWiFiNetworkCommissioning(WiFiNetworkCommissioningConfig{Driver: d, FailSafe: func() (datatype.FabricIndex, bool) { return 0, armed.Load() }})
+	w, err := newAttachedWiFi(WiFiNetworkCommissioningConfig{Driver: d}, func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +220,7 @@ func TestFailSafeExpiryRejoinsTheCommittedNetworkAfterAFailedJoin(t *testing.T) 
 	}
 
 	armed.Store(false)
-	w.OnFailSafeExpired(context.Background())
+	w.OnFailSafeExpired(context.Background(), 0)
 	if list := wifiNetworksOf(t, w); len(list) != 1 || string(list[0].NetworkId) != "home" || (list[0].Connected && d.on() != "home") {
 		t.Fatalf("Networks right after the expiry %+v, want home, connected only once the radio is on it (it is on %q)", list, d.on())
 	}
@@ -241,7 +240,7 @@ func TestFailSafeExpiryLeavesNoUncommittedNetworkJoined(t *testing.T) {
 	t.Parallel()
 	var armed atomic.Bool
 	d := newLinkDriver("home", "new")
-	w, err := NewWiFiNetworkCommissioning(WiFiNetworkCommissioningConfig{Driver: d, FailSafe: func() (datatype.FabricIndex, bool) { return 0, armed.Load() }})
+	w, err := newAttachedWiFi(WiFiNetworkCommissioningConfig{Driver: d}, func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +251,7 @@ func TestFailSafeExpiryLeavesNoUncommittedNetworkJoined(t *testing.T) {
 	}
 
 	armed.Store(false)
-	w.OnFailSafeExpired(context.Background())
+	w.OnFailSafeExpired(context.Background(), 0)
 	if got := awaitJoin(t, d); got != "home" {
 		t.Fatalf("after the fail-safe expired the driver was asked to join %q, want home", got)
 	}
@@ -272,7 +271,7 @@ func TestFailedRejoinAtStartIsRetriedWithABackoff(t *testing.T) {
 	st := memstore.New()
 	var armed atomic.Bool
 	d := newLinkDriver("home")
-	seed, err := NewWiFiNetworkCommissioning(WiFiNetworkCommissioningConfig{Driver: d, FailSafe: func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, Store: st})
+	seed, err := newAttachedWiFi(WiFiNetworkCommissioningConfig{Driver: d, Store: st}, func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +281,7 @@ func TestFailedRejoinAtStartIsRetriedWithABackoff(t *testing.T) {
 	d.mu.Lock()
 	d.link, d.failFirst = nil, 3
 	d.mu.Unlock()
-	w, err := NewWiFiNetworkCommissioning(WiFiNetworkCommissioningConfig{Driver: d, FailSafe: func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, Store: st, Clock: clk})
+	w, err := newAttachedWiFi(WiFiNetworkCommissioningConfig{Driver: d, Store: st, Clock: clk}, func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +331,7 @@ func TestRejoinBackoffIsCappedWaitsForAFailSafeAndEndsWithItsLifetime(t *testing
 	st := memstore.New()
 	var armed atomic.Bool
 	d := newLinkDriver("home")
-	seed, err := NewWiFiNetworkCommissioning(WiFiNetworkCommissioningConfig{Driver: d, FailSafe: func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, Store: st})
+	seed, err := newAttachedWiFi(WiFiNetworkCommissioningConfig{Driver: d, Store: st}, func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +341,7 @@ func TestRejoinBackoffIsCappedWaitsForAFailSafeAndEndsWithItsLifetime(t *testing
 	d.mu.Unlock()
 	d.setReachable("home", false)
 
-	w, err := NewWiFiNetworkCommissioning(WiFiNetworkCommissioningConfig{Driver: d, FailSafe: func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, Store: st, Clock: clk})
+	w, err := newAttachedWiFi(WiFiNetworkCommissioningConfig{Driver: d, Store: st, Clock: clk}, func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

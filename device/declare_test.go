@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device_test
 
@@ -58,7 +58,7 @@ func attrPath(ep datatype.EndpointNumber, cluster datatype.ClusterID, attr datat
 // TestDeclareOverTheWire: every field of a cluster's Declare is what a
 // controller observes — the Initial state read back, the Features in the
 // FeatureMap, the OnWrite veto refusing a write, a Handle replacing a
-// command, and the declared port receiving one (brief BU §1).
+// command, and the declared port receiving one.
 func TestDeclareOverTheWire(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

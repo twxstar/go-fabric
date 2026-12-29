@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -14,16 +14,16 @@ import (
 
 // The order of a cluster's attributes in every report of this module —
 // a Read's wildcard expansion, a priming report, a change report — is
-// matter.js's (review II, R2-P4-imread-12): a matter.js server walks a
-// cluster's attributes in the order Scope.membersOf yields its model's
-// members (packages/node/src/node/integration/ProtocolService.ts:457-531
-// at db91886c, clusterTypeProtocolOf; the read response walks that list
-// as built, packages/protocol/src/action/server/AttributeReadResponse.ts:379-381).
-// The snapshot carries that order per cluster (attributeOrder in
-// parity/schema.json, script/extract-from-matter-js.ts "Order layer").
-// matter.js has no test that pins an order; the cases below hold the
-// snapshot's, and the OnOff case the order a matter.js node at db021da0
-// served for a wildcard read of OnOff on a Dimmable Light endpoint.
+// matter.js's: a matter.js server walks a cluster's attributes in the order
+// Scope.membersOf yields its model's members
+// (packages/node/src/node/integration/ProtocolService.ts:450-524 at 2fc8945be,
+// clusterTypeProtocolOf; the read response walks that list as built,
+// packages/protocol/src/action/server/AttributeReadResponse.ts:379-381). The
+// snapshot carries that order per cluster (attributeOrder in parity/schema.json,
+// script/extract-from-matter-js.ts "Order layer"). matter.js has no test that pins
+// an order; the cases below hold the snapshot's, and the OnOff case the order a
+// matter.js node at db021da0 served for a wildcard read of OnOff on a Dimmable
+// Light endpoint.
 
 // sortedByCluster returns ids sorted with [CompareAttributeIDs] for cluster.
 func sortedByCluster(cluster datatype.ClusterID, ids []uint32) []uint32 {
@@ -50,8 +50,8 @@ func TestCompareAttributeIDsOnOffIsMatterJSsOrder(t *testing.T) {
 }
 
 // TestCompareAttributeIDsFollowsTheSnapshotOrder holds every cluster of
-// the snapshot to its attributeOrder: sorting the ids from any start
-// order gives that order.
+// the snapshot to its attributeOrder: sorting the ids from the reversed and
+// from the ascending order gives that order.
 func TestCompareAttributeIDsFollowsTheSnapshotOrder(t *testing.T) {
 	t.Parallel()
 	var snap struct {
@@ -86,7 +86,7 @@ func TestCompareAttributeIDsFollowsTheSnapshotOrder(t *testing.T) {
 // that the cluster's model does not list. matter.js lists the members a
 // server's schema adds to a cluster's model before the model's own
 // (findAllMembers visits the extending schema before its base,
-// packages/model/src/logic/Scope.ts:287-333 at db91886c), in the order
+// packages/model/src/logic/Scope.ts:287-333 at 2fc8945be), in the order
 // the extension defines them; that order is not known here, so such
 // attributes come first in ascending id order — this module's rule. A
 // cluster the snapshot does not define has the global attributes as its

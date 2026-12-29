@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -151,7 +151,7 @@ func (*fakeOccupancy) MatterMeasurementClass() contract.MeasurementClass {
 
 // TestOccupancyChangedEvent ports matter.js
 // packages/node/test/behaviors/occupancy-sensing/OccupancySensingServerTest.ts:33-54
-// at effbe2151 on the server the measurement class materialises: with the OccupancyEvent
+// at 2fc8945be on the server the measurement class materialises: with the OccupancyEvent
 // feature an Occupancy change emits OccupancyChanged (event 0x00) carrying
 // the new bitmap; a notification that does not change it emits nothing;
 // a selection without the feature emits nothing.

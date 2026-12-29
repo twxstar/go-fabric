@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package measurement
 
@@ -22,11 +22,11 @@ func (floatReading) MatterMeasurementClass() contract.MeasurementClass {
 }
 
 // TestReadingBoundsParity: a NaN reading is no reading — MeasuredValue
-// reads null — in every server over a float source (W3-club1-07), and a
-// reading outside the advertised range reads as its bound, so MeasuredValue
-// meets its "minMeasuredValue to maxMeasuredValue" constraint
-// (pressure-measurement.element.ts:24-25, concentration-measurement.element.ts:32-33
-// at db91886c; W3-club1-08).
+// reads null — in the six servers listed, and a Pressure or CO2 reading
+// outside the advertised range reads as its bound, so MeasuredValue meets
+// its "minMeasuredValue to maxMeasuredValue" constraint
+// (pressure-measurement.element.ts:24-25,
+// concentration-measurement.element.ts:32-33 at 2fc8945be).
 func TestReadingBoundsParity(t *testing.T) {
 	t.Parallel()
 	servers := map[string]func(contract.FloatMeasurementSource) interface {
@@ -119,12 +119,11 @@ func (electricalReading) HasEnergy() bool                          { return fals
 // TestElectricalPowerReadingBoundsParity: ElectricalPowerMeasurement's
 // readings follow the same two rules as TestReadingBoundsParity. A NaN
 // reading is no reading — Voltage, ActiveCurrent and Frequency read null as
-// ActivePower does (R2-P0-bound-B04, the residual of W3-club1-07) — and a
-// reading outside the attribute's constraint, an infinite one included,
-// reads as its bound: "-2^62 to 2^62" for Voltage, ActiveCurrent and
-// ActivePower, "0 to 1000000" for Frequency
+// ActivePower does — and a reading outside the attribute's constraint, an
+// infinite one included, reads as its bound: "-2^62 to 2^62" for Voltage,
+// ActiveCurrent and ActivePower, "0 to 1000000" for Frequency
 // (electrical-power-measurement.element.ts:54-55, :58-59, :70-71, :94-95 at
-// db91886c). The definition this server is built from carries the same
+// 2fc8945be). The definition this server is built from carries the same
 // texts.
 func TestElectricalPowerReadingBoundsParity(t *testing.T) {
 	t.Parallel()

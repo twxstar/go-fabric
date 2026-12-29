@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package peer
 
@@ -32,7 +32,7 @@ func (s *gatedStore) SavePeer(ctx context.Context, d Descriptor) error {
 // newest descriptor. Before, each change after the clone started its own
 // save, and a slow first save overwrote the newer one — the cause of
 // TestOperationalHostLearned's "timed out waiting for the saved host"
-// under load (review II phase 7 backlog).
+// under load.
 func TestSaveKeepsTheNewestDescriptor(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

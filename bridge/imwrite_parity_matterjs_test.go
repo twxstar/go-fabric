@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -8,7 +8,7 @@ package bridge
 // packages/node/src/node/server/InteractionServer.ts (handleWriteRequest,
 // handleInvokeRequest), packages/protocol/src/protocol/MessageExchange.ts
 // (the timed window) and packages/protocol/src/action/server/
-// AttributeWriteResponse.ts at db91886c.
+// AttributeWriteResponse.ts at 2fc8945be.
 
 import (
 	"context"
@@ -45,7 +45,7 @@ func newIMPeer(t *testing.T, b *Bridge, n *memnet.Network) *imPeer {
 func (p *imPeer) send(exchange datatype.ExchangeID, opcode uint8, payload []byte) {
 	p.t.Helper()
 	proto := headerBytes(message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: opcode, ExchangeID: exchange, Initiator: true})
-	if err := p.b.dispatch(context.Background(), secureTestDatagram(p.t, p.b, proto, payload), p.conn.LocalAddr()); err != nil {
+	if err := p.b.dispatch(context.Background(), secureTestDatagram(p.t, p.b, proto, payload), routeOf(p.conn.LocalAddr())); err != nil {
 		p.t.Fatalf("dispatch: %v", err)
 	}
 }
@@ -158,9 +158,8 @@ func onTimePath() im.ConcreteAttributePath {
 
 // TestWriteWildcardPathFlagsEndsTheInteractionParity: a path with
 // WildcardPathFlags ends the write with StatusResponse(INVALID_ACTION) when
-// it is reached — the check is the first step of each element of
-// AttributeWriteResponse.process (:59-66 at db91886c), so the elements before
-// it have been written.
+// its turn comes (packages/protocol/src/action/server/AttributeWriteResponse.ts:66-73
+// at 2fc8945be), so the elements before it have been written.
 func TestWriteWildcardPathFlagsEndsTheInteractionParity(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -181,9 +180,65 @@ func TestWriteWildcardPathFlagsEndsTheInteractionParity(t *testing.T) {
 	})
 }
 
+// TestWritePathWithoutClusterOrAttributeParity: a write path that names no
+// cluster or no attribute ends the write with StatusResponse(INVALID_ACTION)
+// when its turn comes, so the elements before it have been written and those
+// after it not (packages/protocol/src/action/server/AttributeWriteResponse.ts:287-292
+// at 2fc8945be). One whose endpoint the node lacks is dropped
+// (AttributeWriteResponse.ts:163-170, writeEndpointForWildcard not called).
+func TestWritePathWithoutClusterOrAttributeParity(t *testing.T) {
+	t.Parallel()
+	noCluster := im.ConcreteAttributePath{Endpoint: 0, Attribute: 0x4001, HasEndpoint: true, HasAttribute: true}
+	noAttribute := im.ConcreteAttributePath{Endpoint: 0, Cluster: 0x0006, HasEndpoint: true, HasCluster: true}
+	anyEndpoint, noEndpoint := noAttribute, noAttribute
+	anyEndpoint.HasEndpoint = false
+	noEndpoint.Endpoint = 77
+	for name, tc := range map[string]struct {
+		path im.ConcreteAttributePath
+		ends bool
+	}{
+		"no cluster":                       {noCluster, true},
+		"no attribute":                     {noAttribute, true},
+		"no attribute, every endpoint":     {anyEndpoint, true},
+		"no attribute, a missing endpoint": {noEndpoint, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inBubble(t, func(t *testing.T) {
+				b, srv, nw := onTimeBridge(t)
+				p := newIMPeer(t, b, nw)
+				p.send(0x4101, im.OpcodeWriteRequest, writeRequestBytes(t, im.WriteRequest{Writes: []im.AttributeWrite{
+					{Path: onTimePath(), Value: im.AttributeValue{Value: uint16(7)}},
+					{Path: tc.path, Value: im.AttributeValue{Value: uint16(9)}},
+					{Path: onTimePath(), Value: im.AttributeValue{Value: uint16(11)}},
+				}}))
+				want, writes := "7", 1
+				if tc.ends {
+					if got := p.status(); got != contract.StatusInvalidAction {
+						t.Fatalf("status %v, want INVALID_ACTION", got)
+					}
+				} else {
+					want, writes = "11", 2
+					proto, body, ok := p.next(2 * time.Second)
+					if !ok || proto.Opcode != im.OpcodeWriteResponse {
+						t.Fatalf("reply %+v (ok %t), want a WriteResponse", proto, ok)
+					}
+					resp, err := im.UnmarshalWriteResponseTLV(tlv.NewDecoder(body))
+					if err != nil || len(resp.Responses) != 2 {
+						t.Fatalf("responses %+v (%v), want the two of the other elements", resp.Responses, err)
+					}
+				}
+				if v, _ := srv.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x4001); fmt.Sprint(v) != want || srv.writes() != writes {
+					t.Fatalf("OnTime %v after %d writes, want %s after %d", v, srv.writes(), want, writes)
+				}
+			})
+		})
+	}
+}
+
 // TestWriteNumericListIndexEndsTheInteractionParity: a write path with a
 // numeric ListIndex is answered StatusResponse(INVALID_ACTION) and not
-// written (AttributeWriteResponse.ts:426-431 at db91886c).
+// written (AttributeWriteResponse.ts:426-431 at 2fc8945be).
 func TestWriteNumericListIndexEndsTheInteractionParity(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -206,7 +261,7 @@ func TestWriteNumericListIndexEndsTheInteractionParity(t *testing.T) {
 // TestWriteOtherNodeParity: a concrete write path naming a node other than
 // this node's id on the session's fabric (none over PASE before AddNOC:
 // UNSPECIFIED_NODE_ID) answers UNSUPPORTED_NODE and is not written
-// (AttributeWriteResponse.ts:178-180, DataResponse.ts:54-63 at db91886c).
+// (AttributeWriteResponse.ts:178-180, DataResponse.ts:54-63 at 2fc8945be).
 func TestWriteOtherNodeParity(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -239,7 +294,7 @@ func TestWriteOtherNodeParity(t *testing.T) {
 func (p *imPeer) sendReliable(exchange datatype.ExchangeID, opcode uint8, initiator bool, payload []byte) error {
 	p.t.Helper()
 	proto := headerBytes(message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: opcode, ExchangeID: exchange, Initiator: initiator, NeedsAck: true})
-	return p.b.dispatch(context.Background(), secureTestDatagram(p.t, p.b, proto, payload), p.conn.LocalAddr())
+	return p.b.dispatch(context.Background(), secureTestDatagram(p.t, p.b, proto, payload), routeOf(p.conn.LocalAddr()))
 }
 
 // received collects what the bridge sends within wait: the number of
@@ -291,7 +346,7 @@ func timedRequestBytes(t *testing.T, ms uint16) []byte {
 
 // TestSecondTimedRequestParity: a TimedRequest on an exchange whose timed
 // window still runs is answered INVALID_ACTION and ends the window
-// (packages/protocol/src/protocol/MessageExchange.ts:1088-1092 at db91886c;
+// (packages/protocol/src/protocol/MessageExchange.ts:1088-1092 at 2fc8945be;
 // connectedhomeip src/app/TimedHandler.cpp:91-96 at 043d5633 answers anything but
 // the Invoke or Write the window waits for InvalidAction), so a following
 // timed Invoke mismatches.
@@ -319,19 +374,19 @@ func TestSecondTimedRequestParity(t *testing.T) {
 
 // TestExpiredTimedWindowParity: a timed window that expired answers the
 // Write or Invoke that follows it TIMEOUT whatever the request's Timed
-// flag says (InteractionServer.ts:431-434 write, :994-997 invoke at
-// db91886c, both before the mismatch check; connectedhomeip
+// flag says (InteractionServer.ts:431-434 write, :999-1002 invoke at
+// 2fc8945be, both before the mismatch check; connectedhomeip
 // src/app/TimedHandler.cpp:61-72 at 043d5633).
 func TestExpiredTimedWindowParity(t *testing.T) {
 	t.Parallel()
 	for _, flag := range []bool{false, true} {
 		b := &Bridge{}
-		b.routing.timedDeadlines.Store(timedKey{sessionID: 4, exchangeID: 21}, time.Now().Add(-time.Millisecond))
+		b.routing.timedDeadlines.Store(mrp.ExchangeKey{SessionID: 4, ExchangeID: 21}, time.Now().Add(-time.Millisecond))
 		status, gated := b.checkTimedGate(flag, 4, 21)
 		if !gated || status != contract.StatusTimeout {
 			t.Errorf("timed flag %t: gated %t status %v, want TIMEOUT", flag, gated, status)
 		}
-		if _, ok := b.routing.timedDeadlines.Load(timedKey{sessionID: 4, exchangeID: 21}); ok {
+		if _, ok := b.routing.timedDeadlines.Load(mrp.ExchangeKey{SessionID: 4, ExchangeID: 21}); ok {
 			t.Errorf("timed flag %t: the expired window is still present", flag)
 		}
 	}
@@ -340,7 +395,7 @@ func TestExpiredTimedWindowParity(t *testing.T) {
 // TestChunkedWriteInTimedWindowParity: a chunked write inside a running
 // timed window is INVALID_ACTION whatever its Timed flag says — matter.js
 // tests the window, not the flag, and before the timed gate
-// (InteractionServer.ts:422-429 at db91886c).
+// (InteractionServer.ts:422-429 at 2fc8945be).
 func TestChunkedWriteInTimedWindowParity(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -365,9 +420,10 @@ func TestChunkedWriteInTimedWindowParity(t *testing.T) {
 
 // TestWriteContinuationChunkParity: of a chunk that continues a chunked
 // write only its writes, MoreChunkedMessages and SuppressResponse are read
-// (InteractionServer.ts:587-589 at db91886c): its Timed flag is not judged
+// (InteractionServer.ts:592-594 at 2fc8945be): its Timed flag is not judged
 // again, and a SuppressResponse on it ends the interaction with
-// INVALID_ACTION, itself suppressed, the chunk not applied (:599-604).
+// INVALID_ACTION, itself suppressed, the chunk not applied
+// (InteractionServer.ts:604-609).
 func TestWriteContinuationChunkParity(t *testing.T) {
 	t.Parallel()
 	chunk := func(v uint16, more, suppress, timed bool) im.WriteRequest {
@@ -420,7 +476,7 @@ func TestWriteContinuationChunkParity(t *testing.T) {
 // — matter.js opens an exchange for a protocol handler only for an
 // initiator message and otherwise acknowledges and ignores it
 // (packages/protocol/src/protocol/ExchangeManager.ts:456-461, :490-500 at
-// db91886c; the standalone acknowledgement at :497, sent at once). The
+// 2fc8945be; the standalone acknowledgement at :497, sent at once). The
 // acknowledgement is the one message the bridge sends for it, and it goes
 // out when the request is ignored, not after the pump's grace window.
 func TestNonInitiatorRequestIgnoredParity(t *testing.T) {

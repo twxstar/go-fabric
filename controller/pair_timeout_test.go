@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package controller_test
 
@@ -20,10 +20,9 @@ import (
 // TestPairTimeoutBoundsTheSearchOnly: with a context without a deadline
 // DefaultPairTimeout ends the search, not the commissioning of a device
 // that was found — matter.js's commissionNode has no overall deadline
-// (CommissioningController.ts:465-510 at effbe2151), only the discovery's
+// (CommissioningController.ts:465-511 at 2fc8945be), only the discovery's
 // timeout (CommissioningDiscovery.ts:41-46). A flow that is still running
-// when the timeout passes completes; found on BLE-to-Thread pairings that
-// ended exactly one minute after their start, in the step-18 reconnect.
+// when the timeout passes completes.
 func TestPairTimeoutBoundsTheSearchOnly(t *testing.T) {
 	t.Parallel()
 	site, dev, c := siteController(t, fabrictest.Topology{}, nil)
@@ -31,8 +30,8 @@ func TestPairTimeoutBoundsTheSearchOnly(t *testing.T) {
 	defer cancel()
 	var once sync.Once
 	if err := site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(context.WithoutCancel(ctx), manualCode(t, dev), controller.PairOptions{
-			OnAttestationFailure: attestation.Accept(),
+		_, err := c.Pair(context.WithoutCancel(ctx), controller.ByCode(manualCode(t, dev)), controller.PairOptions{
+			OnAttestationFailure: attestation.Policy{On: attestation.Accept},
 			Progress: func(_ context.Context, s controller.PairingStep) {
 				// CommissioningComplete has disarmed the fail-safe and the
 				// flow is not over (Subscribe follows): let the search's
@@ -72,7 +71,7 @@ func TestPairTimeoutEndsASilentSearch(t *testing.T) {
 	defer cancel()
 	start := site.Clock().Now()
 	err = site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(context.WithoutCancel(ctx), absent, controller.PairOptions{})
+		_, err := c.Pair(context.WithoutCancel(ctx), controller.ByCode(absent), controller.PairOptions{})
 		return err
 	})
 	if !errors.Is(err, controller.ErrNoDevice) {

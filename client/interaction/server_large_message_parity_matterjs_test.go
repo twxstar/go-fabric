@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
-// The server half of matter.js packages/protocol/test/action/InvokeLargeMessageTest.ts
-// by meaning: the client stack's server states whether the session an invoke
+// The receiving side of the Large Message quality, which matter.js
+// packages/protocol/test/action/InvokeLargeMessageTest.ts tests for the
+// client: the client stack's server states whether the session an invoke
 // arrived on carries Large Messages, and the invoke path refuses a Large
-// Message command on one that does not with InvalidTransportType —
-// matter.js CommandInvokeResponse.ts:281-285 at effbe2151 (no matter.js unit
-// test of the server gate exists at the pin; review II, R2-P4-imwrite-01).
+// Message command on one that does not with InvalidTransportType, as
+// matter.js does (Status.InvalidTransportType, CommandInvokeResponse.ts:287-291
+// at 2fc8945be; no matter.js unit test covers that check at the pin).
 
 import (
 	"bytes"
@@ -70,7 +71,7 @@ func TestServeInvokeLargeMessageGateParity(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s, reg, _, _ := handlerRig(t)
 			d := &factDispatcher{}
-			serve(t, s, reg, interaction.ServerConfig{Dispatcher: d, Qualities: plainQualities{}})
+			serve(t, s, reg, interaction.ServerConfig{Dispatcher: d})
 			s.push(t, 0x7301, im.OpcodeInvokeRequest, provideOffer(t))
 			m := expectOpcode(t, s, im.OpcodeInvokeResponse)
 			resp := decodeInvokeResponse(t, m.payload)
@@ -89,7 +90,7 @@ func TestServeInvokeLargeMessageGateParity(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s, reg, _, _ := handlerRig(t)
 			d := &factDispatcher{}
-			serve(t, s, reg, interaction.ServerConfig{Dispatcher: d, Qualities: plainQualities{}})
+			serve(t, s, reg, interaction.ServerConfig{Dispatcher: d})
 			key := bytes.Repeat([]byte{0x44}, 16)
 			ch := &tcpChannel{closed: make(chan struct{})}
 			t.Cleanup(func() { close(ch.closed) })
@@ -105,11 +106,11 @@ func TestServeInvokeLargeMessageGateParity(t *testing.T) {
 			}
 			hdr := message.Header{SessionID: 0x0106, MessageCounter: 0x500}
 			proto := message.ProtocolHeader{Initiator: true, Opcode: im.OpcodeInvokeRequest, ExchangeID: 0x7302, ProtocolID: im.InteractionModelProtocolID}
-			sealed, err := peer.Encrypt(&hdr, hdr.SecurityFlags(), append(headerBytes(proto), provideOffer(t)...))
+			sealed, err := peer.Encrypt(&hdr, append(headerBytes(proto), provideOffer(t)...))
 			if err != nil {
 				t.Fatal(err)
 			}
-			s.mgr.HandleChannelMessage(ch, append(headerBytes(hdr), sealed.Ciphertext...))
+			s.mgr.HandleChannelMessage(ch, append(headerBytes(hdr), sealed...))
 			synctest.Wait()
 			if ran := d.ran(); len(ran) != 1 || !ran[0] {
 				t.Errorf("over TCP the command ran %v, want once with the session stated as carrying large messages", ran)

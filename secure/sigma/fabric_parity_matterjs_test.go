@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021 Project CHIP Authors, Apache-2.0.
 
 package sigma_test
 
-// A port of matter.js packages/protocol/test/fabric/FabricTest.ts at
-// 862ad75f: the CASE destination id of a fabric against the matter.js
-// vectors.
+// A port of the destination-id cases of matter.js
+// packages/protocol/test/fabric/FabricTest.ts at 2fc8945be: the CASE
+// destination id of a fabric against the matter.js vectors. "generates
+// the correct destination ID 2" takes its fabric, and so its root key,
+// from TestFabric and is not ported.
 //
 // matter.js computes it with Fabric.currentDestinationIdFor; the Go
 // computation, shared by the initiator and both responders, is
@@ -35,8 +37,11 @@ func TestFabricGetDestinationID(t *testing.T) {
 
 	t.Run("generates the correct destination ID", func(t *testing.T) {
 		t.Parallel()
-		// ProtocolMocks.Fabric.defaults (ProtocolMocks.ts:73-88) and
-		// FabricTest.ts:18-19.
+		// ProtocolMocks.Fabric.defaults (ProtocolMocks.ts:75-90) and
+		// TEST_RANDOM and EXPECTED_DESTINATION_ID, FabricTest.ts:19-20;
+		// connectedhomeip publishes the vector in
+		// src/protocols/secure_channel/tests/TestCASESession.cpp:1508-1530
+		// at 043d5633 (kRootPubKeyFromSpec to kNodeIdFromSpec).
 		got := fabricTestDestinationID(t,
 			"9bc61cd9c62a2df6d64dfcaa9dc472d4",
 			"7e171231568dfa17206b3accf8faec2f4d21b580113196f47c7c4deb810a73dc",
@@ -49,7 +54,7 @@ func TestFabricGetDestinationID(t *testing.T) {
 
 	t.Run("generates the correct destination ID 3", func(t *testing.T) {
 		t.Parallel()
-		// FabricTest.ts:25-30.
+		// FabricTest.ts:26-31.
 		got := fabricTestDestinationID(t,
 			"6624ed691e9b53b1f286d98117918c3a",
 			"0b2a71876d3d090d37cb5286168ab9be0d2e7e0ccbedc1f55331b8a8051ee02f",

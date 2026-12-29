@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2026 Project CHIP Authors, Apache-2.0.
 
 package wpasupplicant
 
@@ -49,7 +49,7 @@ type fakeBus struct {
 	// immediateScanDone: Scan's ScanDone is queued with its reply, without
 	// waiting for the driver's arming — as chip's wpa_supplicant mock emits
 	// it from a task scheduled right behind the reply
-	// (matter/testing/linux/wifi.py:403-412 at 6170af84), and a fast real
+	// (matter/testing/linux/wifi.py:437-447 at 043d5633), and a fast real
 	// scan can.
 	immediateScanDone bool
 	// scanArmed reports whether the driver waits for ScanDone; the
@@ -87,8 +87,7 @@ type fakeBus struct {
 	failReads int
 	// unknownProperty, when set, answers a Get of a property the fake does
 	// not serve, in place of InvalidArgs — chip's wpa_supplicant mock
-	// answers with org.freedesktop.DBus.Error.UnknownProperty (decision
-	// 637).
+	// answers with org.freedesktop.DBus.Error.UnknownProperty.
 	unknownProperty *dbus.Error
 }
 
@@ -121,7 +120,7 @@ func (b *fakeBus) Close() error {
 	return nil
 }
 
-// setState sets State and emits its change; b.mu is held.
+// setStateLocked sets State and emits its change; b.mu is held.
 func (b *fakeBus) setStateLocked(s string) {
 	b.props["State"] = dbus.MakeVariant(s)
 	b.sigs <- &dbus.Signal{Path: fakeIface, Name: sigPropsChanged, Body: []any{ifaceInterface, map[string]dbus.Variant{"State": dbus.MakeVariant(s)}, []string{}}}

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Copyright 2016-2019 The OpenThread Authors (BSD-3-Clause), Copyright 2018 Nest Labs, Inc, Apache-2.0.
+
+// Structure: parallel to src/platform/Linux/bluez/BluezEndpoint.cpp (connectedhomeip) — pin lifts are followed function by function.
 
 //go:build linux
 
@@ -26,8 +28,11 @@ import (
 	"thingfabric.dev/go-fabric/transport/btp"
 )
 
+// Parts of this file are ported from connectedhomeip:
+//   - src/platform/Linux/bluez/BluezEndpoint.cpp: AcquireWrite, AcquireNotify and their error texts.
+
 // The peripheral's BlueZ plumbing follows connectedhomeip's Linux
-// platform at 6170af84 (src/platform/Linux/bluez/), the authority where
+// platform at 043d5633 (src/platform/Linux/bluez/), the authority where
 // matter.js — whose peripheral is bleno on a raw HCI socket — has nothing
 // to mirror: a GATT application under an ObjectManager root, registered
 // with GattManager1.RegisterApplication; C1 written through AcquireWrite
@@ -44,8 +49,8 @@ const peripheralTimeout = 5 * time.Second
 // readvertiseFirst and readvertiseMax pace the registration of an
 // advertisement BlueZ released (Release): retried after a failure, the
 // pause doubling up to the maximum, until it holds or StopAdvertising or
-// Close ends it (R2-C2-fsm-2001). readvertiseFirst is the default of the
-// peripheral's first pause (peripheralConfig.pause).
+// Close ends it. readvertiseFirst is the default of the peripheral's
+// first pause (peripheralConfig.pause).
 const (
 	readvertiseFirst = time.Second
 	readvertiseMax   = 30 * time.Second
@@ -71,7 +76,7 @@ const (
 // manager and GATT server. An indication's confirmation is read from the
 // notify socket (BlueZ 5.80 and later) or taken from C2's Confirm method
 // (BlueZ up to 5.73) — connectedhomeip's note on the versions between
-// (src/platform/Linux/bluez/BluezConnection.cpp:220-223 at 6170af84)
+// (src/platform/Linux/bluez/BluezConnection.cpp:223-226 at 043d5633)
 // applies here too. ctx is checked before and after the connect to the
 // system bus, which it does not interrupt, and bounds the signal
 // subscriptions and the read of BlueZ's objects (which peripheralTimeout
@@ -111,7 +116,7 @@ type peripheral struct {
 	bus     bus
 	adapter dbus.ObjectPath
 	// root is the GATT application's ObjectManager root, one per
-	// adapter (chip: "/chipoble/<pid>", BluezEndpoint.cpp:526).
+	// adapter (chip: "/chipoble/<pid>", BluezEndpoint.cpp:568).
 	root dbus.ObjectPath
 	done chan struct{}
 	// quit ends the signal loop; Close closes it once a served service
@@ -135,8 +140,7 @@ type peripheral struct {
 	// adv is the advertisement's properties; registered whether BlueZ
 	// holds it. advOwed is an UnregisterAdvertisement that failed: the
 	// registration and its objects are kept, and the unregister is
-	// retried by the next Advertise or StopAdvertising (review II,
-	// R2-P6-err-2012).
+	// retried by the next Advertise or StopAdvertising.
 	adv        map[string]dbus.Variant
 	registered bool
 	advOwed    bool
@@ -145,8 +149,7 @@ type peripheral struct {
 	advGen uint64
 	// appOwed is an UnregisterApplication that failed at the end of a
 	// service's Serve: the application stays exported, and the next
-	// RegisterService retries the unregister before it registers
-	// (R2-P6-err-2012).
+	// RegisterService retries the unregister before it registers.
 	appOwed bool
 	// svc is the Matter GATT service from its RegisterService until its
 	// registration ended (Serve returned, or Close ended it unserved); nil
@@ -167,26 +170,25 @@ type peripheral struct {
 	// advMu serialises Advertise, StopAdvertising, RegisterService, the
 	// end of a registration (Serve, Close) and the work that follows a
 	// Release or the adapter (readvertise, followAdapter): each reads the
-	// registrations, calls BlueZ and records the result (review II,
-	// R2-P6-conc-2013; #610 rows 3-5). A caller with a context waits for it
-	// no longer than the context lets it (R3-conc-3306), the works no
-	// longer than the peripheral is open. Taken before mu. bluetoothd calls
-	// the exported handlers before it answers a registration, so none of
-	// them takes it.
+	// registrations, calls BlueZ and records the result (#610 rows 3-5). A
+	// caller with a context waits for it no longer than the context lets
+	// it, the works no longer than the peripheral is open. Taken before mu.
+	// bluetoothd calls the exported handlers before it answers a
+	// registration, so none of them takes it.
 	advMu ctxMutex
 	// bluezOwner is the unique bus name that owns org.bluez as last read:
 	// the one caller the exported methods serve (fromBluez).
 	bluezOwner string
 	// adapterGen counts the adapter's InterfacesAdded and
 	// InterfacesRemoved: the work each starts (followAdapter) stops when
-	// a later one superseded it (R3-fsm-3301).
+	// a later one superseded it.
 	adapterGen uint64
 	// appGen counts only the signals that name GattManager1 — or Adapter1
 	// on a removal: a registration of the application settles appLost only
 	// while it did not move, so the advertising manager's own
 	// InterfacesAdded, which bluetoothd sends after the adapter's
 	// (#610 probe, BlueZ 5.72), does not make a finished registration look superseded
-	// (#610 row 1, R5-fsm-5502).
+	// (#610 row 1).
 	appGen uint64
 	// gattGone and advGone are set while the adapter's GattManager1 and
 	// LEAdvertisingManager1 are absent: read from GetManagedObjects at the
@@ -196,22 +198,21 @@ type peripheral struct {
 	// InterfacesAdded registers it (#610 row 1).
 	gattGone, advGone bool
 	// powered is the adapter's Powered as last read, poweredKnown whether
-	// it was read. It is observed for the log only (#610 row 1, decision
-	// 678): the registrations stay and nothing is registered on its edges.
+	// it was read. It is observed for the log only (#610 row 1): the
+	// registrations stay and nothing is registered on its edges.
 	powered, poweredKnown bool
 	// appLost is set when the adapter, or its GattManager1, left or came
 	// back while a service was registered: the application is registered
 	// again by followAdapter, and no advertisement is registered before it
 	// (appMissing). It is cleared only when that registration held, so a
 	// later adapter signal that names the advertising side alone still
-	// owes it (R4-fsm-4301).
+	// owes it.
 	appLost bool
 	// advLost is set when the adapter, or its LEAdvertisingManager1, left
 	// or came back: followAdapter settles the advertisement the peripheral
 	// believes held — marked unregistered on a removal, unregistered on an
 	// addition — and clears it then, whichever signal's work does it, so a
-	// later signal that names GattManager1 alone does not drop it
-	// (R4-fsm-4301).
+	// later signal that names GattManager1 alone does not drop it.
 	advLost bool
 }
 
@@ -251,7 +252,7 @@ func newPeripheral(ctx context.Context, b bus, adapter dbus.ObjectPath, cfg peri
 		gattGone: !gatt, advGone: !advertising,
 		powered: powered, poweredKnown: poweredKnown,
 	}
-	// The signal loop lives until Close, past the constructor's ctx (WB-24a).
+	// The signal loop lives until Close, past the constructor's ctx.
 	go p.dispatch() //nolint:contextcheck // the loop outlives NewPeripheral's ctx; each disconnect runs on a fresh bounded one
 	return p, nil
 }
@@ -304,8 +305,8 @@ func (p *peripheral) Close() error {
 	close(p.done)
 	if serving != nil {
 		// Serve drops its centrals with Device1.Disconnect and unregisters
-		// the application on the bus (R2-C2-err-2002): the signal loop and
-		// the bus stay until it finished.
+		// the application on the bus: the signal loop and the bus stay until it
+		// finished.
 		wait := time.NewTimer(2 * peripheralTimeout)
 		select {
 		case <-serving.finished:
@@ -322,7 +323,7 @@ func (p *peripheral) Close() error {
 
 // dispatch follows the devices: a central that disconnects ends its
 // connection (chip UpdateConnectionTable on Connected=false,
-// BluezEndpoint.cpp:296-323). It also follows the adapter object, whose
+// BluezEndpoint.cpp:297-324). It also follows the adapter object, whose
 // leaving and return take BlueZ's registrations (adapterChanged).
 func (p *peripheral) dispatch() {
 	defer close(p.dispatched)
@@ -398,7 +399,7 @@ func (p *peripheral) handle(sig *dbus.Signal) {
 // #610 probe (BlueZ 5.72) saw both registrations survive a Powered edge,
 // no Release, and a registration repeated after it refused with
 // AlreadyExists; and the peripheral never writes Powered — the adapter's
-// power is the host's (decision 678).
+// power is the host's.
 func (p *peripheral) poweredChanged(on bool) {
 	p.mu.Lock()
 	edge := !p.poweredKnown || p.powered != on
@@ -436,7 +437,7 @@ func (p *peripheral) forget(c *pconn) {
 }
 
 // dropAll ends every connection; disconnect also asks BlueZ to drop each
-// device (chip CloseConnectionImpl, BluezConnection.cpp:148-160).
+// device (chip CloseConnectionImpl, BluezConnection.cpp:148-163).
 func (p *peripheral) dropAll(disconnect bool) {
 	p.mu.Lock()
 	conns := make([]*pconn, 0, len(p.conns))
@@ -457,16 +458,20 @@ func (p *peripheral) dropAll(disconnect bool) {
 
 // Advertise implements contract.GATTPeripheral: an LEAdvertisement1 of
 // type peripheral with the Matter service UUID, the service data of the
-// payload, Discoverable (so BlueZ sets "BR/EDR not supported"), the name
-// MATTER-<discriminator>, no appearance and the interval as both minimum
-// and maximum (chip BluezAdvertisement.cpp:43-90, :144-189;
-// BLEManagerImpl.cpp:377 for the name). The first registers it
-// (LEAdvertisingManager1.RegisterAdvertisement, :256-260); a later one
-// changes its properties, which BlueZ applies to the running
-// advertisement (:144-152; BLEManagerImpl.cpp:770-790). matter.js hands
-// bleno the payload's AD structures as they are and sets no name
-// (BlenoBleServer.ts:352-387 at db91886c); BlueZ composes the
-// advertisement from properties, so the service data is taken from them.
+// payload, Discoverable, the name MATTER-<discriminator>, no appearance and the
+// interval as both minimum and maximum (chip BluezAdvertisement.cpp:43-90,
+// :144-189; Linux/BLEManagerImpl.cpp:379 for the name). The first registers it
+// (LEAdvertisingManager1.RegisterAdvertisement,
+// BluezAdvertisement.cpp:259-265); a later one changes its properties, which
+// BlueZ applies to the running advertisement (:144-152;
+// BLEManagerImpl.cpp:781-801). matter.js hands bleno the payload's AD
+// structures as they are and sets no name (BlenoBleServer.ts:372-407 at
+// 2fc8945be); BlueZ composes the advertisement from properties, so it gets the
+// service data as one of them.
+//
+// With Discoverable set, bluetoothd puts "BR/EDR not supported" into the flags
+// where the adapter itself is not discoverable or is LE only (set_flags in
+// BlueZ's src/advertising.c at 5.88).
 func (p *peripheral) Advertise(ctx context.Context, adv contract.BLEAdvertisement) error {
 	sd, ok := matterServiceData(adv.Data)
 	if !ok || len(sd) < 3 {
@@ -564,7 +569,7 @@ func (p *peripheral) StopAdvertising(ctx context.Context) error {
 // the registration, its properties and its objects are kept, so the
 // advertisement BlueZ may still send stays the one this process answers
 // for, and the unregister is owed to the next Advertise or
-// StopAdvertising (review II, R2-P6-err-2012).
+// StopAdvertising.
 func (p *peripheral) unregisterAdvertisement(ctx context.Context) error {
 	_, err := call(ctx, p.bus, p.adapter, ifaceAdvertising+".UnregisterAdvertisement", p.advPath())
 	if err != nil && dbusName(err) != errDoesNotExist {
@@ -589,7 +594,7 @@ func (p *peripheral) unregisterAdvertisement(ctx context.Context) error {
 // was registered) ignored. A refusal BlueZ answered (an error with a
 // D-Bus name other than NoReply) registered nothing and needs no undo.
 // Whether bluetoothd completes a registration whose caller stopped
-// waiting is not verified (review II, R2-P1-drv-03).
+// waiting is not verified.
 func (p *peripheral) releaseUnanswered(ctx context.Context, err error, unregister string, path dbus.ObjectPath) {
 	if name := dbusName(err); name != "" && name != "org.freedesktop.DBus.Error.NoReply" {
 		return
@@ -619,9 +624,9 @@ func (p *peripheral) unexportAdvertisement() {
 // (chip BluezAdvertisement.cpp:92-101). The peripheral registers it again
 // with the properties of the last Advertise, retried until it holds or
 // StopAdvertising or Close ends it: the port has no way to tell the host,
-// which believes it advertises (R2-C2-fsm-2001). The work runs on its own
-// goroutine under advMu, so a Release that lands inside an Advertise is
-// handled after it, with its properties.
+// which believes it advertises. The work runs on its own goroutine under
+// advMu, so a Release that lands inside an Advertise is handled after it,
+// with its properties.
 func (p *peripheral) release(sender dbus.Sender) *dbus.Error {
 	if derr := p.fromBluez(sender); derr != nil {
 		return derr
@@ -716,8 +721,8 @@ func (p *peripheral) readvertise(gen uint64) {
 // for both. A registration whose service is still in RegisterService is
 // left to it: it compares appGen across its call. What a signal owes is recorded as
 // state, not handed to its work: a later signal supersedes the work, never
-// what is owed (R4-fsm-4301). It runs on the signal loop, so the work —
-// which waits for advMu and calls BlueZ — runs on a goroutine of its own.
+// what is owed. It runs on the signal loop, so the work — which waits for advMu and
+// calls BlueZ — runs on a goroutine of its own.
 func (p *peripheral) adapterChanged(added, app, adv bool) {
 	if !app && !adv {
 		return
@@ -757,11 +762,11 @@ func (p *peripheral) appMissing() bool {
 	return p.appLost && p.serviceLive()
 }
 
-// followAdapter follows the adapter object of generation gen (R3-fsm-3301).
-// BlueZ's registrations belong to the adapter object: when it leaves —
-// a re-plugged controller, bluetoothd stopping — the advertisement and the
-// GATT application go with it, and the port has no way to tell the host,
-// which believes it advertises and serves.
+// followAdapter follows the adapter object of generation gen. BlueZ's
+// registrations belong to the adapter object: when it leaves — a re-plugged
+// controller, bluetoothd stopping — the advertisement and the GATT
+// application go with it, and the port has no way to tell the host, which
+// believes it advertises and serves.
 //
 // Removed (no bus call: the adapter is gone): the advertisement is marked
 // unregistered and unexported, its properties kept, and an unregister owed
@@ -777,18 +782,18 @@ func (p *peripheral) appMissing() bool {
 // registered the application leaves the advertisement to the work that
 // superseded it while that work owes it (advLost); otherwise, as after a
 // removal naming GattManager1 alone, it registers the advertisement
-// itself (P10-fsm-6301). A superseded work that had logged a failed
-// round closes it with one Info record (P10S-doc-7501). The unregisters'
-// errors are ignored: a bluetoothd that ended without InterfacesRemoved
-// holds nothing, while a registration made on the returned adapter before
-// this signal was handled is held. A failed registration is retried with
-// the pause of readvertise, until it holds, a later adapter signal
-// supersedes this one, or the peripheral closes.
+// itself. A superseded work that had logged a failed round closes it with
+// one Info record. The unregisters' errors are ignored: a bluetoothd that
+// ended without InterfacesRemoved holds nothing, while a registration
+// made on the returned adapter before this signal was handled is held. A
+// failed registration is retried with the pause of readvertise, until it
+// holds, a later adapter signal supersedes this one, or the peripheral
+// closes.
 //
 // What an addition owes is read at every iteration from appLost and
 // advLost, not from the signal that started the work: a later signal that
 // names one manager alone supersedes this work but takes over what it had
-// not done yet (R4-fsm-4301).
+// not done yet.
 func (p *peripheral) followAdapter(gen uint64, added, adv bool) {
 	defer p.readvertising.Done()
 	pause := p.pause
@@ -875,8 +880,7 @@ func (p *peripheral) followAdapter(gen uint64, added, adv bool) {
 // registration. appLost is settled only while appGen is still gen: a signal
 // naming GattManager1 or Adapter1, handled while RegisterApplication was in
 // flight, owes the application anew, and the work that superseded this one
-// reads it (R5-fsm-5502); one naming LEAdvertisingManager1 alone does not
-// (#610 row 1).
+// reads it; one naming LEAdvertisingManager1 alone does not (#610 row 1).
 func (p *peripheral) restoreApplication(gen uint64, register bool, s *gattService) error {
 	if !register {
 		return nil
@@ -928,11 +932,10 @@ func (p *peripheral) dropAdvertisement() {
 // for, unless it is registered (followAdapter); the caller holds advMu.
 // Nothing is registered after StopAdvertising (adv nil, or an unregister
 // owed), nor while the application of a live service is missing: the
-// work that registers it registers the advertisement after it
-// (R4-fsm-4301); nor while the advertising manager is absent: its
-// InterfacesAdded registers it (#610 row 1); nor once the peripheral
-// closed: Close's StopAdvertising may have given up waiting for advMu
-// (P10-doc-6304).
+// work that registers it registers the advertisement after it; nor while
+// the advertising manager is absent: its InterfacesAdded registers it
+// (#610 row 1); nor once the peripheral closed: Close's StopAdvertising
+// may have given up waiting for advMu.
 func (p *peripheral) restoreAdvertisement() error {
 	p.mu.Lock()
 	register := p.adv != nil && !p.advOwed && !p.registered && !p.appMissing() && !p.advGone && !p.closed
@@ -951,8 +954,7 @@ func (p *peripheral) restoreAdvertisement() error {
 // advertisement (Release) and hand out C3 and the objects' properties
 // (ReadValue, Properties.Get and GetAll, GetManagedObjects), and whoever
 // else the system bus lets call this connection's objects is not
-// bluetoothd (review II, R2-P6-sec-2014). bluetoothd reads the objects
-// through the getters when it registers the application and the
+// bluetoothd. bluetoothd reads the objects through the getters when it registers the application and the
 // advertisement, from the connection that owns org.bluez. The owner is read with GetNameOwner and kept; a caller
 // that is not the kept one has the owner read again, so a bluetoothd that
 // restarted under a new unique name is followed. Any other caller, and
@@ -1032,9 +1034,9 @@ func (m ctxMutex) LockContext(ctx context.Context) error {
 // Unlock releases m.
 func (m ctxMutex) Unlock() { <-m }
 
-// retryLog reports a registration the peripheral retries on its own
-// (R3-err-3305): the first failure and each change of the error at Warn,
-// the registration that held after a failure at Info. One per retry loop.
+// retryLog reports a registration the peripheral retries on its own: the
+// first failure and each change of the error at Warn, the registration
+// that held after a failure at Info. One per retry loop.
 type retryLog struct {
 	log  *slog.Logger
 	what string
@@ -1056,7 +1058,7 @@ func (r *retryLog) held() {
 
 // handedOn closes the Warn of a work a later adapter signal superseded:
 // that signal's work owns what is left, and its first try that holds
-// logs nothing (P10S-doc-7501).
+// logs nothing.
 func (r *retryLog) handedOn() {
 	if r.last != "" {
 		r.log.Info("bluez: stopped retrying " + r.what + ": a later adapter signal took them over")
@@ -1082,19 +1084,19 @@ func matterServiceData(data []byte) ([]byte, bool) {
 
 // --- the GATT application ----------------------------------------------
 
-// RegisterService implements contract.GATTPeripheral: the GATT application
-// — the service 0xFFF6, C1 with the flag "write" taken through
-// AcquireWrite, C2 with "indicate" through AcquireNotify and Confirm, C3
-// with "read" (chip BluezEndpoint.cpp:448-520; C3 always, as matter.js
-// serves it, BlenoBleServer.ts:92-120) — is exported under its
-// ObjectManager root (:522-534) and registered with
-// GattManager1.RegisterApplication (:267-294). An unregister owed by the
-// previous registration is retried first. c3 is copied. ctx bounds the
-// registration only: the service stays registered until its Serve
-// returned, or — never served — until Close. A registration while one is
-// registered is refused with [ErrServing]. When the adapter's GattManager1
-// left or came back while BlueZ answered, the application stays owed to
-// the work that follows the adapter (#610 rows 4 and 5).
+// RegisterService implements contract.GATTPeripheral: the GATT application —
+// the service 0xFFF6, C1 with the flag "write" taken through AcquireWrite, C2
+// with "indicate" through AcquireNotify and Confirm, C3 with "read" (chip
+// BluezEndpoint.cpp:490-562; C3 always, as matter.js serves it,
+// BlenoBleServer.ts:104-132) — is exported under its ObjectManager root
+// (BluezEndpoint.cpp:564-576) and registered with
+// GattManager1.RegisterApplication (BluezEndpoint.cpp:268-295). An unregister
+// owed by the previous registration is retried first. c3 is copied. ctx bounds
+// the registration only: the service stays registered until its Serve returned,
+// or — never served — until Close. A registration while one is registered is
+// refused with [ErrServing]. When the adapter's GattManager1 left or came back
+// while BlueZ answered, the application stays owed to the work that follows the
+// adapter (#610 rows 4 and 5).
 func (p *peripheral) RegisterService(ctx context.Context, c3 []byte) (contract.GATTService, error) {
 	p.mu.Lock()
 	if p.closed {
@@ -1267,8 +1269,8 @@ func (p *peripheral) endRegistration(s *gattService) {
 // DoesNotExist, or the bus going away with the application — the
 // application is unexported. Any other failure keeps it exported and the
 // unregister owed to the next RegisterService, as unregisterAdvertisement
-// keeps the advertisement (review II, R2-P6-err-2012): no central reaches
-// it meanwhile, since connFor accepts only while Serve runs.
+// keeps the advertisement: no central reaches it meanwhile, since connFor
+// accepts only while Serve runs.
 func (p *peripheral) unregisterApplication(ctx context.Context) error {
 	unregCtx, cancel := context.WithTimeout(ctx, peripheralTimeout)
 	defer cancel()
@@ -1409,7 +1411,7 @@ func (p *peripheral) unexportApplication() {
 
 // readC3 is C3's ReadValue: the additional data from the requested
 // offset; an offset beyond it is refused (matter.js
-// BlenoBleServer.ts:344-350, RESULT_INVALID_OFFSET :106-109).
+// BlenoBleServer.ts:364-370, RESULT_INVALID_OFFSET :113-122).
 func (p *peripheral) readC3(sender dbus.Sender, options map[string]dbus.Variant) ([]byte, *dbus.Error) {
 	if derr := p.fromBluez(sender); derr != nil {
 		return nil, derr
@@ -1425,7 +1427,7 @@ func (p *peripheral) readC3(sender dbus.Sender, options map[string]dbus.Variant)
 }
 
 // deviceOf reads the options of AcquireWrite and AcquireNotify: the
-// device and the ATT_MTU (chip BluezEndpoint.cpp:106-113, :163-170).
+// device and the ATT_MTU (chip BluezEndpoint.cpp:107-114, :164-171).
 func deviceOf(options map[string]dbus.Variant) (dbus.ObjectPath, uint16, *dbus.Error) {
 	device, ok := variantAs[dbus.ObjectPath](options["device"], hasKey(options, "device"))
 	if !ok {
@@ -1447,7 +1449,7 @@ func deviceOf(options map[string]dbus.Variant) (dbus.ObjectPath, uint16, *dbus.E
 // registration ended (refused then, as after Serve) or peripheralTimeout
 // passed (refused).
 func (p *peripheral) connFor(device dbus.ObjectPath) (*pconn, *dbus.Error) {
-	refused := dbus.NewError(errFailed, []any{"No CHIPoBLE connection for the device"})
+	refused := dbus.NewError(errFailed, []any{"no BTP session with this device"})
 	p.mu.Lock()
 	s := p.svc
 	p.mu.Unlock()
@@ -1486,7 +1488,7 @@ func (p *peripheral) connFor(device dbus.ObjectPath) (*pconn, *dbus.Error) {
 }
 
 // socketPair is chip's socket pair for an acquired characteristic:
-// sequential packets, non-blocking (BluezEndpoint.cpp:123, :180). The
+// sequential packets, non-blocking (BluezEndpoint.cpp:124, :181). The
 // first end stays here, the second goes to bluetoothd.
 func socketPair() (*os.File, int, error) {
 	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_SEQPACKET|syscall.SOCK_NONBLOCK|syscall.SOCK_CLOEXEC, 0)
@@ -1501,7 +1503,7 @@ func socketPair() (*os.File, int, error) {
 // characteristic, announced as PropertiesChanged on the characteristic
 // when it changes. connectedhomeip sets the property true once it handed
 // out the socket (bluez_gatt_characteristic1_set_write_acquired,
-// BluezEndpoint.cpp:129; set_notify_acquired, :186 at 6170af84), before
+// BluezEndpoint.cpp:130; set_notify_acquired, :187 at 043d5633), before
 // it completes the call; a GATT server that decides by the property
 // (bluezoo's GattCharacteristicClientLink.WriteValue) then writes into the
 // socket it holds instead of acquiring a new one for each write.
@@ -1544,7 +1546,7 @@ func (p *peripheral) refreshAcquired(n int) {
 }
 
 // acquireWrite is C1's AcquireWrite: a socket pair whose writes are C1's
-// (chip BluezCharacteristicAcquireWrite, BluezEndpoint.cpp:97-136).
+// (chip BluezCharacteristicAcquireWrite, BluezEndpoint.cpp:98-137).
 func (p *peripheral) acquireWrite(sender dbus.Sender, options map[string]dbus.Variant) (dbus.UnixFD, uint16, *dbus.Error) {
 	if derr := p.fromBluez(sender); derr != nil {
 		return 0, 0, derr
@@ -1572,9 +1574,10 @@ func (p *peripheral) acquireWrite(sender dbus.Sender, options map[string]dbus.Va
 }
 
 // acquireNotify is C2's AcquireNotify: a socket pair whose writes are C2's
-// indications, refused while one is acquired (chip
-// BluezCharacteristicAcquireNotify, BluezEndpoint.cpp:147-196); the
-// subscription it is reaches the connection (:192).
+// indications (chip BluezCharacteristicAcquireNotify,
+// BluezEndpoint.cpp:148-197); the subscription it is reaches the
+// connection (:193). It is refused while one is acquired; chip refuses it
+// by C2's Notifying property (:162-163).
 func (p *peripheral) acquireNotify(sender dbus.Sender, options map[string]dbus.Variant) (dbus.UnixFD, uint16, *dbus.Error) {
 	if derr := p.fromBluez(sender); derr != nil {
 		return 0, 0, derr
@@ -1606,8 +1609,8 @@ func (p *peripheral) acquireNotify(sender dbus.Sender, options map[string]dbus.V
 
 // confirm is C2's Confirm, the indication confirmation of BlueZ up to
 // 5.73, which names no device (chip BluezCharacteristicConfirm,
-// BluezEndpoint.cpp:207-217, takes the connection of the device seen last,
-// :398-401). It completes the indication of the live connection that waits
+// BluezEndpoint.cpp:208-218, takes the connection of the device seen last,
+// :440-443). It completes the indication of the live connection that waits
 // for one: the bridge serves one central at a time, so a refused second
 // central, gone already, cannot take the served one's confirmation.
 func (p *peripheral) confirm(sender dbus.Sender) *dbus.Error {
@@ -1656,8 +1659,8 @@ type pconn struct {
 	// socket and the confirmations received for them. ATT has one
 	// indication outstanding at a time and confirms in order, so the
 	// n-th confirmation is the n-th indication's — also when the Indicate
-	// that sent it gave up (review II, R2-P6-fsm-2015). pending is the
-	// waiting Indicate's channel, closed by confirmation pendingSeq.
+	// that sent it gave up. pending is the waiting Indicate's channel,
+	// closed by confirmation pendingSeq.
 	sent, acked uint64
 	pending     chan struct{}
 	pendingSeq  uint64
@@ -1730,11 +1733,11 @@ func (c *pconn) isGone() bool {
 }
 
 // setWrite installs C1's socket and reads it: each packet is one write
-// (chip WriteHandlerCallback, BluezConnection.cpp:172-192). A held
+// (chip WriteHandlerCallback, BluezConnection.cpp:175-195). A held
 // subscription follows the first write: bluetoothd delivers C1 over the
 // socket and the C2 subscription over D-Bus, so their order on arrival is
 // not the central's, and a central writes its handshake request before
-// it subscribes (matter.js BlenoBleServer.ts:288-291 refuses the
+// it subscribes (matter.js BlenoBleServer.ts:301-304 refuses the
 // subscription otherwise).
 func (c *pconn) setWrite(f *os.File) bool {
 	c.mu.Lock()
@@ -1749,7 +1752,7 @@ func (c *pconn) setWrite(f *os.File) bool {
 		_ = old.Close()
 	}
 	go func() {
-		buf := make([]byte, 512) // the characteristic's maximum size (:179)
+		buf := make([]byte, 512) // the characteristic's maximum size (BluezConnection.cpp:182)
 		defer func() {
 			// The socket ended — the central closed it, the link went, or
 			// the connection was dropped; a newer AcquireWrite may have
@@ -1789,15 +1792,16 @@ func (c *pconn) setWrite(f *os.File) bool {
 
 // setNotify installs C2's socket — the subscription — and reads the
 // confirmations BlueZ 5.80 and later write to it, one byte 1 each (chip
-// NotifyHandlerCallback, BluezConnection.cpp:210-238). Its end is the end
+// NotifyHandlerCallback, BluezConnection.cpp:213-241). Its end is the end
 // of the subscription: bluetoothd frees a client's notify socket when the
 // central writes 0 to C2's CCC descriptor, and when the link goes
-// (src/gatt-database.c ccc_write_cb, BlueZ's documented AcquireNotify
-// contract). connectedhomeip does not report that end — its
+// (src/gatt-database.c:2964 ccc_write_cb and gatt-database.c:4882
+// att_disconnect_cb at BlueZ 5.88, as org.bluez.GattCharacteristic.rst has it
+// for AcquireNotify). connectedhomeip does not report that end — its
 // HandleTXCharCCCDWrite posts an unsubscription only for a connection
-// without NotifyAcquired (BLEManagerImpl.cpp:699-712), which no caller at
+// without NotifyAcquired (BLEManagerImpl.cpp:710-723), which no caller at
 // the pin produces — but matter.js closes on the unsubscription
-// (BlenoBleServer.ts:81-84 at db91886c), so the port reports it.
+// (BlenoBleServer.ts:93-96 at 2fc8945be), so the port reports it.
 func (c *pconn) setNotify(f *os.File, mtu uint16) bool {
 	c.order.Lock()
 	c.mu.Lock()
@@ -1942,7 +1946,7 @@ func (c *pconn) OnSubscribe(f func(int)) { c.mu.Lock(); c.onSub = f; c.mu.Unlock
 func (c *pconn) OnUnsubscribe(f func()) { c.mu.Lock(); c.onUnsub = f; c.mu.Unlock() }
 
 // Indicate implements contract.BLEConnection: the value written to C2's
-// socket (chip SendIndicationImpl, BluezConnection.cpp:268-289), complete
+// socket (chip SendIndicationImpl, BluezConnection.cpp:271-292), complete
 // with its confirmation — a byte 1 on the socket, or C2's Confirm.
 func (c *pconn) Indicate(ctx context.Context, value []byte) error {
 	c.indicate.Lock()
@@ -1989,7 +1993,7 @@ func (c *pconn) Indicate(ctx context.Context, value []byte) error {
 }
 
 // Disconnect implements contract.BLEConnection: Device1.Disconnect (chip
-// CloseConnectionImpl, BluezConnection.cpp:148-160), the connection gone
+// CloseConnectionImpl, BluezConnection.cpp:148-163), the connection gone
 // whatever BlueZ answers.
 func (c *pconn) Disconnect(ctx context.Context) error {
 	if c.isGone() {
@@ -2013,7 +2017,7 @@ func (c *pconn) Disconnected() <-chan struct{} { return c.gone }
 // connection is in, as the central does after its registration
 // (central_linux.go), on a bounded context and off the method call, whose
 // reply bluetoothd waits for. A failed read leaves the connection to the
-// signals (review II, R2-P1-drv-05).
+// signals.
 func (c *pconn) checkConnected() {
 	ctx, cancel := context.WithTimeout(context.Background(), peripheralTimeout)
 	defer cancel()

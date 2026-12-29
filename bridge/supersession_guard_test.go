@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -19,6 +19,8 @@ import (
 // supersessionRegistry is a session lookup that knows the live sessions and
 // their subjects, as the node's registry adapter does.
 type supersessionRegistry struct {
+	*OperationalSessionLookup // nil: knows no session
+
 	mu       sync.Mutex
 	live     map[uint16]bool
 	subjects map[uint16]datatype.NodeID
@@ -52,10 +54,10 @@ func (r *supersessionRegistry) DescriptorFor(id datatype.SessionID) (SessionDesc
 }
 
 // TestSessionSupersededGuards: Bridge.SessionSuperseded, as a host without
-// node wires it (decision 350), closes what it moved onto a newer session
-// that closed before the move ran — its close hook may have run first —
-// and moves nothing onto a session of another subject, which only a
-// re-allocated id could name (Fable post-read P2b-B, F2 and F3).
+// node wires it, closes what it moved onto a newer session that closed
+// before the move ran — its close hook may have run first — and moves
+// nothing onto a session of another subject, which only a re-allocated id
+// could name.
 func TestSessionSupersededGuards(t *testing.T) {
 	t.Parallel()
 	const former, newer uint16 = 50, 51
@@ -73,8 +75,8 @@ func TestSessionSupersededGuards(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b.reports.targetMap().Store(sub.ID, subTarget{
-			src:       &net.UDPAddr{IP: net.IPv6loopback, Port: 5540},
+		b.plantTarget(sub.ID, subTarget{
+			src:       routeOf(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}),
 			sessionID: datatype.SessionID(former),
 			subject:   contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, NodeID: subject},
 		})
@@ -102,12 +104,12 @@ func TestSessionSupersededGuards(t *testing.T) {
 			}
 		})
 	})
-	// F-b25ed960-42: a newer session the lookup still holds is judged, not
-	// waved through. matter.js supersedes only with a CASE session of the
-	// same peer (packages/protocol/src/session/SessionManager.ts:1242-1250
-	// at effbe2151: !newer.isPase && newer.peerIs(older.peerAddress)), so a
-	// held newer session that resolves to no fabric, to node 0 or to PASE
-	// takes nothing.
+	// A newer session the lookup still holds is judged, not waved through.
+	// matter.js supersedes only with a CASE session of the same peer that
+	// has equal CATs (supersedes,
+	// packages/protocol/src/session/SessionManager.ts:1250-1258 at
+	// 2fc8945be), so a held newer session that resolves to no fabric, to
+	// node 0 or to PASE takes nothing.
 	for _, tc := range []struct {
 		name string
 		reg  func() *supersessionRegistry

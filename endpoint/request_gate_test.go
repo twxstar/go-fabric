@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint
 
@@ -61,17 +61,17 @@ type fanState struct{}
 func (fanState) FanState(context.Context) fandef.State                { return fandef.State{} }
 func (fanState) ApplyFanSettings(context.Context, fandef.Patch) error { return nil }
 
-// TestRequestGateReachesEveryServer (decision 339): the one request gate
-// sits in the dispatcher in front of every server a wire command reaches
-// ([requestHeld], matter.js ProtocolService.ts:347-350, :671-705 at
-// db91886c), so the servers that ran no gate of their own before — the
+// TestRequestGateReachesEveryServer: the one request gate sits in the
+// dispatcher in front of every server a wire command reaches
+// ([requestHeld], matter.js ProtocolService.ts:340-343, :664-698 at
+// 2fc8945be), so the servers without a gate of their own — the
 // specserver.HostHandlers-based self-held servers and the hand-written
 // cluster/core servers — refuse a value an enum does not define with
 // CONSTRAINT_ERROR, and log a misfit that only gets a warning, before
 // their handler runs. judged states whether the gate judges the payload
 // (refuses it or logs a warning): a request in the definition's generated
 // form is judged; a server's own form is not judged, whatever its Go field
-// names (A3 of the P2-H post-read: no judgement by matching names).
+// names (no judgement by matching names).
 func TestRequestGateReachesEveryServer(t *testing.T) {
 	newOr := func(srv contract.ClusterServer, err error) contract.ClusterServer {
 		t.Helper()
@@ -118,8 +118,8 @@ func TestRequestGateReachesEveryServer(t *testing.T) {
 		{"LevelControl Move, undefined MoveMode", level, lvldef.CmdMove, lvldef.MoveRequest{MoveMode: 9, Rate: spec.NullOf[uint8]()}, true, contract.StatusConstraintError},
 		{"ColorControl MoveHue, undefined MoveMode", color, ccdef.CmdMoveHue, ccdef.MoveHueRequest{MoveMode: 9, Rate: 1}, true, contract.StatusConstraintError},
 		{"ICDManagement RegisterClient, undefined ClientType", icd, icddef.CmdRegisterClient, icddef.RegisterClientRequest{Key: make([]byte, 16), ClientType: 9}, true, contract.StatusConstraintError},
-		// TriggerEffect's two enum fields are relaxed (IdentifyServer.ts:162-166
-		// at db91886c): nothing the gate refuses or warns of.
+		// TriggerEffect's two enum fields are relaxed (IdentifyServer.ts:212-216
+		// at 2fc8945be): nothing the gate refuses or warns of.
 		{"Identify TriggerEffect, undefined EffectIdentifier (relaxed)", identify, identifydef.CmdTriggerEffect, identifydef.TriggerEffectRequest{EffectIdentifier: 0x42}, false, contract.StatusSuccess},
 		// A request without fields is judged as {}: IdentifyTime is missing.
 		{"Identify Identify, without fields", identify, identifydef.CmdIdentify, nil, true, contract.StatusSuccess},

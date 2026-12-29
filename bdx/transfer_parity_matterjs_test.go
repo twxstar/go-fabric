@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bdx_test
 
-// A port of matter.js packages/protocol/test/bdx/BdxTest.ts at db91886c:
+// A port of matter.js packages/protocol/test/bdx/BdxTest.ts at 2fc8945be:
 // whole transfers between an initiator (Send / Receive, matter.js
 // BdxClient.asSender / asReceiver) and a [bdx.Responder] serving the "ota"
 // scope (BdxProtocol.onNewExchange), every message both sides sent
-// recorded before an optional manipulation, as bdx-helpers.ts:85-207
+// recorded before an optional manipulation, as bdx-helpers.ts:89-242
 // (bdxTransfer) does. The matter.js PersistedFileDesignator of the client
 // is the Data / Sink of the Go initiator; its transferFileDesignator is
 // TransferFileDesignator.
@@ -32,8 +32,8 @@ import (
 )
 
 // bdxTestPayload is the mock exchange's payload size: ProtocolMocks'
-// channel of 1024 bytes (bdx-helpers.ts:297 at effbe2151) less MATTER_MESSAGE_OVERHEAD,
-// 54 bytes (MessageExchange.ts:167, :449-453) — blocks of 966 bytes.
+// channel of 1024 bytes (bdx-helpers.ts:297 at 2fc8945be) less MATTER_MESSAGE_OVERHEAD,
+// 54 bytes (MessageExchange.ts:189, :478-482) — blocks of 966 bytes.
 const bdxTestPayload = 970
 
 // bdxRandom is crypto.randomBytes, seeded so the test is deterministic.
@@ -131,7 +131,7 @@ type bdxRec struct {
 }
 
 // tapEnd records what its side sends — before manipulate rewrites it,
-// as bdx-helpers.ts:134-154 records before the manipulators run.
+// as bdx-helpers.ts:145-165 records before the manipulators run.
 type tapEnd struct {
 	*pipeEnd
 	manipulate func(opcode uint8, payload []byte) (uint8, []byte)
@@ -221,7 +221,7 @@ type bdxCase struct {
 	observe             func(*bdx.ServerSession)
 	// scope, when set, is the server's registration (serverLimits); else
 	// the peer may send and receive, as bdx-helpers.ts:178-183 (at
-	// effbe2151) registers "most transfers here".
+	// 2fc8945be) registers "most transfers here".
 	scope *bdx.ScopeConfig
 	// clientMaxTransferSize is the receiving client's MaxTransferSize.
 	clientMaxTransferSize uint64
@@ -278,7 +278,7 @@ func runBdxTransfer(t *testing.T, c bdxCase) bdxRun {
 		fd = "ota/data"
 	}
 	run := bdxRun{serverStore: store}
-	m := bdx.NewMessenger(clientEnd, 0)
+	m := bdx.NewMessenger(clientEnd, nil, 0)
 	if c.sender {
 		var start uint64
 		if c.startOffset != nil {
@@ -601,18 +601,18 @@ func TestBdxSuccessfulTransfers(t *testing.T) {
 }
 
 // TestBdxPerBlockDebugLogging ports the one case of the group that is not
-// about log text: what a responder session reports. The Go Init and
-// Result are values, so an observer altering its copy cannot reach the
+// about log text: what a responder session reports. Init and Negotiated
+// return copies, so an observer altering its own cannot reach the
 // session's.
 func TestBdxPerBlockDebugLogging(t *testing.T) {
-	const blockSize, tailSize = 500, 116 // BdxTest.ts:1431-1432 at effbe2151
+	const blockSize, tailSize = 500, 116 // BdxTest.ts:1437-1438 at 2fc8945be
 
 	t.Run("a responder reports what it received and granted, and an observer cannot alter either", func(t *testing.T) {
 		var responder *bdx.ServerSession
 		var announced bdx.Init
 		runBdxTransfer(t, bdxCase{
 			sender: true, data: bdxRandom(2*blockSize + tailSize), maxBlockSize: blockSize,
-			// Announced before it negotiates (BdxTest.ts:1396-1400).
+			// Announced before it negotiates (BdxTest.ts:1505-1508).
 			observe: func(s *bdx.ServerSession) {
 				responder = s
 				announced = s.Init()
@@ -631,7 +631,7 @@ func TestBdxPerBlockDebugLogging(t *testing.T) {
 			t.Fatalf("the session's Init changed with the observer's copy: %+v", in)
 		}
 
-		// Result carries no file designator (BdxTest.ts:1414).
+		// Result carries no file designator (BdxTest.ts:1521).
 		negotiated, ok := responder.Negotiated()
 		if !ok || negotiated.Mode != bdx.SenderDrive || negotiated.BlockSize != blockSize || negotiated.StartOffset != 0 {
 			t.Fatalf("negotiated %+v (%v)", negotiated, ok)

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
-// White-box tests for decision 44 of review II: a Read's response and a
+// White-box tests of the lazy report: a Read's response and a
 // Subscribe's priming report are generated chunk by chunk, as matter.js
 // does (packages/protocol/src/action/server/AttributeReadResponse.ts
 // *process: one producer per path, a chunk emitted lazily when the
@@ -28,6 +28,7 @@ import (
 	"thingfabric.dev/go-fabric/secure/channel"
 	"thingfabric.dev/go-fabric/tlv"
 	"thingfabric.dev/go-fabric/transport/message"
+	"thingfabric.dev/go-fabric/transport/mrp"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
 
@@ -129,7 +130,7 @@ func readReportChunk(t *testing.T, peerConn deadlineConn, peerSess *channel.Sess
 		if err != nil {
 			t.Fatalf("UnmarshalHeader: %v", err)
 		}
-		plain, _, err := peerSess.Decrypt(&hdr, securityFlagsByte(&hdr), buf[hdrLen:n])
+		plain, _, err := peerSess.Decrypt(&hdr, buf[hdrLen:n])
 		if err != nil {
 			t.Fatalf("Decrypt: %v", err)
 		}
@@ -174,14 +175,14 @@ func assertChunksStreamed(t *testing.T, b *Bridge, d *wideCountingDispatcher, pe
 		if k == checked-1 {
 			status = contract.StatusFailure
 		}
-		b.signalStatusResponseRX(hdr.SessionID, proto.ExchangeID, proto.Initiator, status)
+		b.signalStatusResponseRX(mrp.ExchangeKey{SessionID: hdr.SessionID, ExchangeID: proto.ExchangeID, Initiator: proto.Initiator}, status)
 	}
 }
 
 // TestReadResponseIsGeneratedChunkByChunk: a Read of 200 wildcard paths
 // that differ only in an ignored field, against a node of 500 attributes,
 // holds no more than one chunk plus one endpoint's results across a chunk
-// wait (review II, R2-P2-alloc-04).
+// wait.
 func TestReadResponseIsGeneratedChunkByChunk(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -197,7 +198,7 @@ func TestReadResponseIsGeneratedChunkByChunk(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
 		done := make(chan error, 1)
-		go func() { done <- b.dispatchReadRequest(ctx, peerAddr, hdr, proto, d, req) }()
+		go func() { done <- b.dispatchReadRequest(ctx, inbound{src: peerAddr, hdr: hdr, proto: proto}, d, req) }()
 
 		assertChunksStreamed(t, b, d, peerConn, peerSess)
 		if err := <-done; err == nil {
@@ -224,7 +225,7 @@ func TestPrimingReportIsGeneratedChunkByChunk(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
 		done := make(chan error, 1)
-		go func() { done <- b.subscribeWith(ctx, d, peerAddr, hdr, proto, req) }()
+		go func() { done <- b.subscribeWith(ctx, d, inbound{src: peerAddr, hdr: hdr, proto: proto}, req) }()
 
 		assertChunksStreamed(t, b, d, peerConn, peerSess)
 		if err := <-done; err == nil {

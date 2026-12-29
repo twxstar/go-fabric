@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns_test
 
@@ -11,7 +11,7 @@ import (
 )
 
 // TestMdnsSocketQuerySplittingParityMatterJS mirrors
-// packages/general/test/net/dns-sd/MdnsSocketTest.ts:247-472 at effbe2151
+// packages/general/test/net/dns-sd/MdnsSocketTest.ts:247-472 at 2fc8945be
 // (the query halves of "message splitting" and "query splitting"): a
 // query that fits is one message; questions that do not fit are split,
 // every message a query within MaxMessageSize and without known answers;

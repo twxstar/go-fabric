@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js
 // packages/node/test/endpoint/validation/ConstructionValidationTest.ts at
-// 862ad75f: device-type validation at construction — the initial tree and
+// 2fc8945be: device-type validation at construction — the initial tree and
 // an addition judged, a strict violation refused, a composition judged
 // once its parts are in place, a misplaced singleton refused in every
 // mode, a mandatory command left unimplemented, off mode.
@@ -17,8 +17,8 @@
 // (countingValidations) are not ported; the phases of a construction — a
 // crashed endpoint, an endpoint still initializing, a part constructed
 // before its owner — have no Go subject, since a snapshot holds an
-// endpoint whole or not at all; peers and BLE are not judged on the Go
-// device side; the whole-node cases are
+// endpoint whole or not at all; peers are not judged on the Go device
+// side; the whole-node cases are
 // node:TestDeviceTypeValidationNodeParityMatterJS.
 package endpoint
 
@@ -90,8 +90,8 @@ func lightWithGKM(f *fakeTree, parent *fakeEP, name string) *fakeEP {
 	return light(f, parent, name).server(clGroupKeyMgmt)
 }
 
-// nodelessModel: no device type is a node; RootNode declares
-// GroupKeyManagement a singleton and OnOffLight requires Identify
+// nodelessModel takes the node away: there is a RootNode, with a singleton,
+// but it is not declared a node device type
 // (ConstructionValidationTest.ts:181-198).
 func nodelessModel() *dtLookups {
 	return syntheticModel(
@@ -267,7 +267,7 @@ func TestConstructionValidationParityMatterJS(t *testing.T) {
 			// commissions over BLE has no CustomNetworkConfig
 			// (assembledNodeConditions), so the strict pass refuses a root
 			// without NetworkCommissioning, and the first violation is
-			// RootNode's NetworkCommissioning (review II, R2-P5-tassert-09).
+			// RootNode's NetworkCommissioning.
 			f, root := nodeTree()
 			f.node = assembledNodeConditions(true)(0)
 			s := newService(t, DeviceTypeValidationStrict, deviceTypeLookups(), f)

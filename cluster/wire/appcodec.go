@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package wire
 
@@ -29,11 +29,10 @@ import (
 
 // AttributeValueWriter is an [im.AttributeValueWriter] over the scalars,
 // [spec.Encodable] values and lists of either, and a named scalar type
-// as the value of its kind (A5, [valueenc.PutScalarKind]). A value of no
-// such kind is
-// [im.ErrUnencodableValue], as the bridge's writer answers a value it does
-// not know (bridge/reply.go defaultAttributeValueWriter): the path answers
-// FAILURE, never a null in the value's place.
+// as the value of its kind ([valueenc.PutScalarKind]). A value of no such
+// kind is [im.ErrUnencodableValue], as the bridge's writer answers a value
+// it does not know (bridge/reply.go defaultAttributeValueWriter): the path
+// answers FAILURE, never a null in the value's place.
 func AttributeValueWriter(enc *tlv.Encoder, tag tlv.Tag, v im.AttributeValue) error {
 	if v.IsNull || v.Value == nil || valueenc.IsNilPointer(v.Value) {
 		// A nil *T of a generated struct is a null value too, as the
@@ -75,7 +74,9 @@ func CommandFieldsReader(path im.CommandPath, dec *tlv.Decoder, el tlv.Element) 
 // decoded by the attribute's generated definition ([spec.DecodeAttribute]),
 // a container read whole first; a cluster or attribute without a
 // definition keeps the raw [spec.Node], which a server without a typed
-// decoder refuses.
+// decoder refuses. A value comes without any FabricIndex the client gave
+// ([spec.DropWrittenFabricIndex]), as the bridge reads one; the dispatcher sets
+// the writer's in the entries of a fabric-scoped attribute.
 func AttributeValueReader(path im.ConcreteAttributePath, el tlv.Element, dec *tlv.Decoder) (im.AttributeValue, error) {
 	n := spec.Node{El: el}
 	if el.IsContainer {
@@ -87,6 +88,7 @@ func AttributeValueReader(path im.ConcreteAttributePath, el tlv.Element, dec *tl
 	if el.IsNull {
 		return im.AttributeValue{IsNull: true}, nil
 	}
+	n = spec.DropWrittenFabricIndex(n)
 	v, err := spec.DecodeAttribute(spec.Lookup(path.Cluster), path.Attribute, n)
 	if err != nil {
 		if errors.Is(err, spec.ErrUntyped) {

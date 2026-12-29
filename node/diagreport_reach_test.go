@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -26,9 +26,8 @@ import (
 	"thingfabric.dev/go-fabric/secure/operational"
 )
 
-// The device side's reachability report (concept v14 §H row
-// `reachability`): a rolling record per fabric, cut on demand and on its
-// own when a fabric goes offline or is removed.
+// The device side's reachability report: a rolling record per fabric,
+// cut on demand and on its own when a fabric goes offline or is removed.
 
 // awaitReachReport waits, moving the site's clock, for a reachability
 // report of dev that want accepts.
@@ -162,7 +161,7 @@ func TestNodeReachabilitySubscriptionLost(t *testing.T) {
 	fi := fabricIndexOf(t, p)
 	sub, err := fabrictest.Subscribe(ctx, p, interaction.SubscribeRequest{
 		Attributes:       []im.ConcreteAttributePath{attrPath(0, bidef.ClusterID, bidef.AttrNodeLabel)},
-		MinIntervalFloor: interaction.Interval(time.Second), MaxIntervalCeiling: interaction.Interval(60 * time.Second),
+		MinIntervalFloor: interaction.Interval(time.Second), MaxIntervalCeiling: interaction.Interval(10 * time.Second),
 		Updated: func(context.Context, *interaction.Report) error { return nil },
 	})
 	if err != nil {
@@ -291,7 +290,7 @@ func subscribeNodeLabel(t *testing.T, p *fabrictest.Pair) {
 	t.Helper()
 	sub, err := fabrictest.Subscribe(parityCtx(t), p, interaction.SubscribeRequest{
 		Attributes:       []im.ConcreteAttributePath{attrPath(0, bidef.ClusterID, bidef.AttrNodeLabel)},
-		MinIntervalFloor: interaction.Interval(time.Second), MaxIntervalCeiling: interaction.Interval(60 * time.Second),
+		MinIntervalFloor: interaction.Interval(time.Second), MaxIntervalCeiling: interaction.Interval(10 * time.Second),
 		Updated: func(context.Context, *interaction.Report) error { return nil },
 	})
 	if err != nil {

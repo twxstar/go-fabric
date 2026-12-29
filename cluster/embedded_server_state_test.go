@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package cluster_test
 
@@ -65,12 +65,12 @@ type embedder struct {
 	hooks  []string // the kit hooks its file wires, sorted
 }
 
-// TestEmbeddedServersHoldTheirStateThroughAKitHook holds the follow-up of
-// review #91 (plan-wave-c §3): a server that embeds *specserver.Server
-// and keeps state of its own keeps it behind a kit hook (the
-// ThermostatUIServer's AroundStore is the example), not behind a wrapper
-// method that a promoted store path passes by. Every such embedder under
-// cluster/ is classified once: hooked, or holding no attribute state.
+// TestEmbeddedServersHoldTheirStateThroughAKitHook: a server that embeds
+// *specserver.Server and keeps state of its own keeps it behind a kit
+// hook (the ThermostatUIServer's AroundStore is the example), not behind
+// a wrapper method that a promoted store path passes by. Every such
+// embedder under cluster/ is classified once: hooked, or holding no
+// attribute state.
 func TestEmbeddedServersHoldTheirStateThroughAKitHook(t *testing.T) {
 	t.Parallel()
 	found := embedders(t, "..")

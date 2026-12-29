@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package topology
 
@@ -37,9 +37,9 @@ func (r *records) count(msg string) int {
 	return r.msgs[msg]
 }
 
-// TestServiceLogsAClaimCollisionOnce (review II, R2-P6-bound-2362, owner
-// decision 222): with Config.Logger, the service logs a claim two nodes
-// make once, however often it builds; without one it logs nothing.
+// TestServiceLogsAClaimCollisionOnce: with Config.Logger, the service
+// logs a claim two nodes make once, however often it builds; without one
+// it logs nothing.
 func TestServiceLogsAClaimCollisionOnce(t *testing.T) {
 	a := mkThread(1, threadOpts{role: role(threaddiagdef.RoutingRoleRouter), rloc16: ptr[uint16](0x0400), ext: 0x0A0B0C0D0E0F1011})
 	b := mkThread(2, threadOpts{role: role(threaddiagdef.RoutingRoleRouter), rloc16: ptr[uint16](0x0800), ext: 0x0A0B0C0D0E0F1011})

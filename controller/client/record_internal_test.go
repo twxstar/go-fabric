@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
@@ -41,6 +41,7 @@ func fullRecord() Record {
 		TCPUnsupported:            true,
 		TCPSupport:                &discovery.SupportedTransports{TCPServer: true},
 		LongIdleTimeOperatingMode: &yes,
+		leaving:                   true,
 	}
 }
 
@@ -118,9 +119,11 @@ func TestRecordDecodeErrors(t *testing.T) {
 	}
 }
 
-// TestRecordApplyPeer: CommissioningClient.#update — the peer's operational
-// address replaces the addresses as the one address; its CATs and reported
-// parameters are taken; its discovery data replaces the TXT fields.
+// TestRecordApplyPeer: CommissioningClient.#update
+// (CommissioningClient.ts:846-866 at 2fc8945be) — the peer's operational
+// address replaces the addresses as the one address, its reported parameters
+// are taken and its discovery data replaces the TXT fields. The CATs
+// matter.js stores here too are not kept.
 func TestRecordApplyPeer(t *testing.T) {
 	t.Parallel()
 	r := fullRecord()
@@ -137,7 +140,7 @@ func TestRecordApplyPeer(t *testing.T) {
 		t.Fatalf("record %+v", r)
 	}
 	// The TXT keys a record announces replace the record's; VP absent
-	// keeps the ids (RemoteDescriptor.ts:214-234).
+	// keeps the ids (RemoteDescriptor.ts:230-250).
 	if r.DeviceName != "renamed" || r.DeviceType != nil || r.PairingHint != nil || r.AdvertisedIntervals != nil || r.VendorID == nil {
 		t.Fatalf("TXT fields %+v", r)
 	}
@@ -260,7 +263,8 @@ func TestRecordDevice(t *testing.T) {
 	if len(r.Addresses) != 1 || !r.Addresses[0].DiscoveredAt.Equal(now) || r.Addresses[0].TTL != 0 {
 		t.Fatalf("addresses %+v", r.Addresses)
 	}
-	// A device without addresses keeps the known ones (:199-201).
+	// A device without addresses keeps the known ones
+	// (RemoteDescriptor.ts:215-217).
 	r.applyDevice(&discovery.Device{InstanceID: "CAFE"}, now.Add(time.Minute))
 	if len(r.Addresses) != 1 || !r.DiscoveredAt.Equal(now.Add(time.Minute)) {
 		t.Fatalf("after a device without addresses %+v", r)
@@ -272,7 +276,8 @@ func TestRecordDevice(t *testing.T) {
 		*dev.SII != 500*time.Millisecond || dev.SAI != nil || !dev.T.TCPServer || *dev.ICD != 0 || len(dev.Addresses) != 2 || dev.Hostname != "host" {
 		t.Fatalf("device %+v", dev)
 	}
-	// An operational record carries no commissionable keys (:145-162).
+	// An operational record carries no commissionable keys
+	// (RemoteDescriptor.ts:145-162).
 	if op := fullRecord().device(); op.D != 0 || op.CM != 0 {
 		t.Fatalf("operational device %+v", op)
 	}
@@ -300,10 +305,10 @@ func TestNodeRecord(t *testing.T) {
 	if eps, err := st.Load(t.Context(), "peer1"); err != nil || len(eps) != 0 {
 		t.Fatalf("the record is in the image: %v (%v)", eps, err)
 	}
-	n.updateRecord(func(r *Record) { r.Addresses = r.Addresses[:1] })
-	n.updateRecord(func(r *Record) { r.Addresses = nil })
-	n.updateRecord(func(r *Record) { r.Addresses = []NetworkAddress{{IP: netip.MustParseAddr("fd00::3"), Port: 1}} })
-	n.updateRecord(func(r *Record) { r.PeerAddress = nil })
+	n.updateRecord(context.Background(), func(r *Record) { r.Addresses = r.Addresses[:1] })
+	n.updateRecord(context.Background(), func(r *Record) { r.Addresses = nil })
+	n.updateRecord(context.Background(), func(r *Record) { r.Addresses = []NetworkAddress{{IP: netip.MustParseAddr("fd00::3"), Port: 1}} })
+	n.updateRecord(context.Background(), func(r *Record) { r.PeerAddress = nil })
 	for _, want := range []string{"operational_address_changed", "operational_address_cleared", "operational_address_set"} {
 		if !logs.has("matter.controller.client." + want) {
 			t.Errorf("no %s", want)
@@ -326,10 +331,10 @@ func TestNodeRecord(t *testing.T) {
 	}
 }
 
-// TestRecordIgnoresRetiredCATs reads a record stored before the db021da0
-// lift, which still carries the configured CATs at field 1: the field is
-// ignored and the next save clears it (CaseClient.ts:396-404 at effbe2151:
-// a CASE session's CATs are the peer's NOC's).
+// TestRecordIgnoresRetiredCATs reads a stored record that carries CATs at
+// field 1: the field is ignored and the next save clears it. A CASE
+// session's CATs are the peer's NOC's (PairOptions.caseAuthenticatedTags,
+// CaseClient.ts:396-404 at 2fc8945be).
 func TestRecordIgnoresRetiredCATs(t *testing.T) {
 	t.Parallel()
 	values, err := fullRecord().encode()

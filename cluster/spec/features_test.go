@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spec_test
 
@@ -60,7 +60,7 @@ func TestCheckFeaturesFirstApplicableEntryGoverns(t *testing.T) {
 	}{
 		{"SFR with the adjustments, no PA (TC-DEM-2.6 --featureSet 0x7C)", sfr | sta | pau | fa | con, nil},
 		{"PFR with the adjustments, no PA", pfr | sta | pau | fa | con, nil},
-		{"PA with PFR and the adjustments (the reference ESA)", pa | pfr | sta | pau | fa | con, nil},
+		{"PA with PFR and the adjustments (the reference EVSE)", pa | pfr | sta | pau | fa | con, nil},
 		{"PA alone", pa, nil},
 		{"PFR and SFR together", pfr | sfr | sta, spec.ErrFeatureSelection},
 		{"neither PFR nor SFR without PA", sta | pau, spec.ErrFeatureSelection},
@@ -120,10 +120,10 @@ func TestEnumSupportedRanges(t *testing.T) {
 	t.Parallel()
 	e := &spec.Enum{Name: "E", Bits: 8, Values: []spec.EnumValue{
 		{Value: 0, Name: "Zero"},
-		{Value: 130, Name: "Named", Conformance: spec.Conformance{Text: "X", Op: schema.ConfDisallowed}},
+		{Value: 130, Name: "Named", Conformance: schema.Conformance{Text: "X", Op: schema.ConfDisallowed}},
 	}, Ranges: []spec.EnumRange{
 		{Name: "Mfg", Min: 128, Max: 191},
-		{Name: "Gone", Min: 200, Max: 210, Conformance: spec.Conformance{Text: "X", Op: schema.ConfDisallowed}},
+		{Name: "Gone", Min: 200, Max: 210, Conformance: schema.Conformance{Text: "X", Op: schema.ConfDisallowed}},
 	}}
 	ctx := spec.Context(rvcrunmode.Definition, 0)
 	for v, want := range map[uint64]bool{0: true, 127: false, 128: true, 191: true, 192: false, 130: false, 205: false} {
@@ -139,17 +139,17 @@ func TestEnumSupportedRanges(t *testing.T) {
 // testCluster exercises every resolution rule: a mandatory, an optional, a
 // feature-gated and a disallowed attribute; a mandatory and an optional
 // request, a status-only one and their responses; events of each
-// conformance; features with a choice group, a dependent and a mandatory
+// conformance; features in two choice groups, a dependent and a disallowed
 // one.
 var testCluster = &spec.Cluster{
 	ID: 0xFFF1_FC01, Name: "Test", Revision: 3,
 	Features: []spec.Feature{
-		{Name: "AA", Title: "Alpha", Bit: 0, Conformance: spec.Conformance{Op: schema.ConfChoice, Choice: &spec.Choice{Name: "a", Num: 1, OrMore: true}, Args: []spec.Conformance{op(schema.ConfOptional)}}},
-		{Name: "BB", Title: "Beta", Bit: 1, Conformance: spec.Conformance{Op: schema.ConfChoice, Choice: &spec.Choice{Name: "a", Num: 1, OrMore: true}, Args: []spec.Conformance{op(schema.ConfOptional)}}},
+		{Name: "AA", Title: "Alpha", Bit: 0, Conformance: schema.Conformance{Op: schema.ConfChoice, Choice: &schema.ConformanceChoice{Name: "a", Num: 1, OrMore: true}, Args: []schema.Conformance{op(schema.ConfOptional)}}},
+		{Name: "BB", Title: "Beta", Bit: 1, Conformance: schema.Conformance{Op: schema.ConfChoice, Choice: &schema.ConformanceChoice{Name: "a", Num: 1, OrMore: true}, Args: []schema.Conformance{op(schema.ConfOptional)}}},
 		{Name: "CC", Title: "Gamma", Bit: 2, Conformance: op(schema.ConfOptionalIf, name("AA"))},
 		{Name: "DD", Title: "Delta", Bit: 3, Conformance: op(schema.ConfDisallowed)},
-		{Name: "EE", Title: "Epsilon", Bit: 4, Conformance: spec.Conformance{Op: schema.ConfChoice, Choice: &spec.Choice{Name: "b", Num: 1}, Args: []spec.Conformance{op(schema.ConfOptional)}}},
-		{Name: "FF", Title: "Zeta", Bit: 5, Conformance: spec.Conformance{Op: schema.ConfChoice, Choice: &spec.Choice{Name: "b", Num: 1}, Args: []spec.Conformance{op(schema.ConfOptional)}}},
+		{Name: "EE", Title: "Epsilon", Bit: 4, Conformance: schema.Conformance{Op: schema.ConfChoice, Choice: &schema.ConformanceChoice{Name: "b", Num: 1}, Args: []schema.Conformance{op(schema.ConfOptional)}}},
+		{Name: "FF", Title: "Zeta", Bit: 5, Conformance: schema.Conformance{Op: schema.ConfChoice, Choice: &schema.ConformanceChoice{Name: "b", Num: 1}, Args: []schema.Conformance{op(schema.ConfOptional)}}},
 	},
 	Attributes: []spec.Attribute{
 		{ID: 0, Name: "Mandatory", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: op(schema.ConfMandatory), Access: spec.Access{RW: spec.RWRead, Read: datatype.PrivilegeView}},

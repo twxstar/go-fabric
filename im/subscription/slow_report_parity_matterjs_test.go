@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package subscription
 
@@ -10,14 +10,13 @@ import (
 	"testing/synctest"
 	"time"
 
-	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 )
 
 // slowReports is a manager whose reporter records the engine time of each
 // report and holds the reports whose index is in held until released —
 // matter.js ServerSubscriptionTest.ts's subscribeWithSlowReports
-// (:792-902 at effbe2151), whose mocked report exchanges are acknowledged
+// (:792-902 at 2fc8945be), whose mocked report exchanges are acknowledged
 // when the test releases them. The engine is driven by tick with explicit
 // times, which returns while a held report is still in flight.
 type slowReports struct {
@@ -131,13 +130,15 @@ func (r *slowReports) sent() []time.Time {
 }
 
 // TestSlowReportParityMatterJS ports the cases of matter.js
-// packages/node/test/node/ServerSubscriptionTest.ts at effbe2151 in which a
-// report is still being sent when the next falls due.
+// packages/node/test/node/ServerSubscriptionTest.ts at 2fc8945be in which a
+// report is still being sent when the next falls due, but for the flush on
+// close of a queued report under a deferral and the wall clock steps
+// (script/testparity/register.json).
 func TestSlowReportParityMatterJS(t *testing.T) {
 	t.Parallel()
 	const sendInterval = 8 * time.Second
 
-	// ServerSubscriptionTest.ts:557-637: report A in flight, a change
+	// ServerSubscriptionTest.ts:617-697: report A in flight, a change
 	// queues B; a deferral of 5 s requested meanwhile holds B until it
 	// ends, and nothing follows it within a second.
 	t.Run("holds a report queued behind a report being sent until its deferral ends", func(t *testing.T) {
@@ -171,8 +172,8 @@ func TestSlowReportParityMatterJS(t *testing.T) {
 		})
 	})
 
-	// reportQueuedBehindSlowReport (:851-863): A in flight from 0 to 5 s,
-	// a change at 1 s queues B, which goes out at 5 s.
+	// reportQueuedBehindSlowReport (ServerSubscriptionTest.ts:911-923): report
+	// A takes 5 s to send. B is asked for after 1 s and has to wait for A.
 	queuedBehindSlow := func(t *testing.T, held ...int) *slowReports {
 		t.Helper()
 		r := newSlowReports(t, sendInterval, held...)
@@ -193,8 +194,9 @@ func TestSlowReportParityMatterJS(t *testing.T) {
 		return r
 	}
 
-	// :639-725: the keep-alive that falls due behind B goes out within the
-	// send interval after B although a deferral was requested.
+	// ServerSubscriptionTest.ts:699-785: two things delay the keep-alive,
+	// report B and a deferral, and it still has to go out within the send
+	// interval.
 	t.Run("sends the keep-alive queued behind a slow report within the send interval despite a deferral", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
@@ -212,8 +214,8 @@ func TestSlowReportParityMatterJS(t *testing.T) {
 		})
 	})
 
-	// :865-878: the keep-alive that fell due while B was in flight goes
-	// out once B completes, within the send interval after B.
+	// ServerSubscriptionTest.ts:925-938: the keep-alive fell due during B and
+	// follows it, inside the send interval.
 	t.Run("sends the keep-alive that fell due while a report was in flight when that report completes", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
@@ -234,8 +236,8 @@ func TestSlowReportParityMatterJS(t *testing.T) {
 		})
 	})
 
-	// :882-898: a pass queued behind A with only a change the subscription
-	// does not select sends nothing.
+	// ServerSubscriptionTest.ts:942-958: the change behind A is none of the
+	// subscription's, so nothing is sent.
 	t.Run("sends nothing for a queued pass with only unselected changes when no keep-alive is owed", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
@@ -253,8 +255,8 @@ func TestSlowReportParityMatterJS(t *testing.T) {
 		})
 	})
 
-	// :900-923: once the owed keep-alive went out, a later pass with only
-	// an unselected change behind report D sends nothing either.
+	// ServerSubscriptionTest.ts:960-983: the same behind report D, after the
+	// owed keep-alive went out.
 	t.Run("sends nothing for a later queued pass with only unselected changes once the owed keep-alive went out", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
@@ -280,8 +282,8 @@ func TestSlowReportParityMatterJS(t *testing.T) {
 		})
 	})
 
-	// :926-938: a closed subscription does not send the keep-alive that
-	// fell due while B was in flight.
+	// ServerSubscriptionTest.ts:986-998: closed in time, the subscription owes
+	// no keep-alive any more.
 	t.Run("does not send the keep-alive that fell due while a report was in flight once closed", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
@@ -302,24 +304,25 @@ func TestSlowReportParityMatterJS(t *testing.T) {
 }
 
 // TestSessionShutdownParityMatterJS ports ServerSubscriptionTest.ts:307-323
-// at effbe2151 ("keeps a subscription that joins a session closing for
+// at 2fc8945be ("keeps a subscription that joins a session closing for
 // shutdown"): a subscription closed with its session for shutdown is not
 // terminated, and one that joins the session afterwards is not terminated
-// by the session's later close — Go never terminates on a session close
-// (Manager.CloseSession), matter.js remembers the shutdown on the session.
+// by the session's later close. The manager remembers the shutdown
+// (Manager.BeginShutdown), matter.js the session.
 func TestSessionShutdownParityMatterJS(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		m := newTestManager(Config{})
 		terminated := map[uint32]bool{}
 		var mu sync.Mutex
-		m.SetOnSubscriptionTerminated(func(id uint32, _ datatype.FabricIndex) { mu.Lock(); terminated[id] = true; mu.Unlock() })
-		args := SubscribeArgs{FabricIndex: 1, PeerNodeID: 1, SessionID: 7, MaxIntervalCeiling: 60, KeepSubscriptions: true}
+		state := EndFunc(func(sub *Subscription, end End) { mu.Lock(); terminated[sub.ID] = end.Terminated(); mu.Unlock() })
+		args := SubscribeArgs{State: state, FabricIndex: 1, PeerNodeID: 1, SessionID: 7, MaxIntervalCeiling: 60, KeepSubscriptions: true}
 		first, err := m.Subscribe(args)
 		if err != nil {
 			t.Fatal(err)
 		}
-		m.closeSession(args.SessionID, false) // closeSubscriptionsForShutdown
+		m.BeginShutdown()
+		m.CloseSession(args.SessionID) // closeSubscriptionsForShutdown
 		late, err := m.Subscribe(args)
 		if err != nil {
 			t.Fatal(err)

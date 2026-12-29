@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
-// A port of matter.js's endpoint-number reservation tests at db91886c:
+// A port of matter.js's endpoint-number reservation tests at 2fc8945be:
 // packages/node/test/endpoints/BridgeTest.ts:231-269 ("closing and
 // re-adding dynamic endpoints during runtime"), :271-341 ("with multiple
 // dynamic endpoints close and re-add during runtime"), :343-425 ("with
@@ -14,7 +14,10 @@
 // stored number is erased). matter.js's storage re-initialization
 // (`store.initialize()`) is a fabrictest.Device.Restart on the same
 // database. matter.js numbers from 1 and the Aggregator here is 1, so the
-// numbers are compared relative to each other, not as constants.
+// numbers are compared relative to each other, not as constants. The deleted
+// subtree's case differs: matter.js gives the freed number to an endpoint that
+// presets it; a Go host presets none, so the port asserts that the subtree
+// comes back at fresh numbers.
 package node_test
 
 import (

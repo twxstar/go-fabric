@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mattercert
 
@@ -14,7 +14,7 @@ import (
 // shapeCert encodes a minimal NOC-shaped certificate. Each member is
 // written by a named writer; over replaces a writer (a nil one leaves the
 // member out); the four mandatory extensions are "bc", "ku", "skid" and
-// "akid", and the writers named "subject+" and "ext+" are appended
+// "akid", "issuer" and "subject" the two DN lists whole, and the writers named "subject+" and "ext+" are appended
 // at the end of the subject DN and of the extensions list.
 func shapeCert(t *testing.T, over map[string]func(e *tlv.Encoder)) []byte {
 	t.Helper()
@@ -23,13 +23,13 @@ func shapeCert(t *testing.T, over map[string]func(e *tlv.Encoder)) []byte {
 	def := map[string]func(e *tlv.Encoder){
 		"serial":   func(e *tlv.Encoder) { e.PutOctets(tlv.ContextTag(tagSerialNumber), []byte{0x01}) },
 		"sigAlgo":  func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(tagSignatureAlgorithm), SigAlgoECDSAWithSHA256) },
-		"issuer20": func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(dnTagMatterRCACID), 1) },
+		"issuer20": func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(uint8(DNRCACID)), 1) },
 		"notBefore": func(e *tlv.Encoder) {
 			e.PutUint(tlv.ContextTag(tagNotBefore), 1)
 		},
 		"notAfter":   func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(tagNotAfter), 2) },
-		"subject17":  func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(dnTagMatterNodeID), 0x1234) },
-		"subject21":  func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(dnTagMatterFabricID), 1) },
+		"subject17":  func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(uint8(DNNodeID)), 0x1234) },
+		"subject21":  func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(uint8(DNFabricID)), 1) },
 		"subject+":   func(*tlv.Encoder) {},
 		"pubAlgo":    func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(tagPublicKeyAlgorithm), PubKeyAlgoEC) },
 		"curve":      func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(tagEllipticCurveID), CurvePrime256v1) },
@@ -37,7 +37,7 @@ func shapeCert(t *testing.T, over map[string]func(e *tlv.Encoder)) []byte {
 		"extensions": nil, // the list itself, written below unless replaced
 		"bc": func(e *tlv.Encoder) {
 			e.StartStruct(tlv.ContextTag(extTagBasicConstraints))
-			e.PutBool(tlv.ContextTag(extBCInnerTagIsCa), false)
+			e.PutBool(tlv.ContextTag(bcTagIsCA), false)
 			_ = e.EndContainer()
 		},
 		"ku":        func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(extTagKeyUsage), 0x01) },
@@ -59,16 +59,24 @@ func shapeCert(t *testing.T, over map[string]func(e *tlv.Encoder)) []byte {
 	e.StartStruct(tlv.AnonymousTag())
 	w("serial", e)
 	w("sigAlgo", e)
-	e.StartList(tlv.ContextTag(tagIssuer))
-	w("issuer20", e)
-	_ = e.EndContainer()
+	if f, ok := over["issuer"]; !ok {
+		e.StartList(tlv.ContextTag(tagIssuer))
+		w("issuer20", e)
+		_ = e.EndContainer()
+	} else if f != nil {
+		f(e)
+	}
 	w("notBefore", e)
 	w("notAfter", e)
-	e.StartList(tlv.ContextTag(tagSubject))
-	w("subject17", e)
-	w("subject21", e)
-	w("subject+", e)
-	_ = e.EndContainer()
+	if f, ok := over["subject"]; !ok {
+		e.StartList(tlv.ContextTag(tagSubject))
+		w("subject17", e)
+		w("subject21", e)
+		w("subject+", e)
+		_ = e.EndContainer()
+	} else if f != nil {
+		f(e)
+	}
 	w("pubAlgo", e)
 	w("curve", e)
 	w("pub", e)
@@ -96,15 +104,17 @@ func shapeCert(t *testing.T, over map[string]func(e *tlv.Encoder)) []byte {
 	return b
 }
 
-// TestDecodeRefusesAFieldOfAnotherTypeOrWidth holds R2-P6-wire-0103: every
-// member of the certificate's TLV form is read with its type and its
-// width. An integer member carried as a string or a container, an
-// integer wider than its field, an octet-string member of another type,
-// the extensions as anything but a list, a basic-constraints that is not
-// a structure, an extended-key-usage that is not an array and an
-// extension other than a future extension given twice are refused —
-// before, each decoded with its value masked, read as 0 or the last one
-// kept. The control is the same certificate with the member well formed.
+// TestDecodeRefusesAFieldOfAnotherTypeOrWidth: the members of the
+// certificate's TLV form that the table names are read with their type and
+// width (the serial number and the signature are not in it). An integer
+// member carried as a string, an octet string or a signed integer, an
+// integer wider than its
+// field, an octet-string member of another type, the extensions as
+// anything but a list, a basic-constraints that is not a structure, an
+// extended-key-usage that is not an array and an extension other than a
+// future extension given twice are refused: a decoder that read them
+// would mask the value, read it as 0 or keep the last one. The control is
+// the same certificate with the member well formed.
 func TestDecodeRefusesAFieldOfAnotherTypeOrWidth(t *testing.T) {
 	t.Parallel()
 	if _, err := Decode(shapeCert(t, nil)); err != nil {
@@ -122,12 +132,12 @@ func TestDecodeRefusesAFieldOfAnotherTypeOrWidth(t *testing.T) {
 		"public-key algorithm above 8 bits":   {"pubAlgo": put(func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(tagPublicKeyAlgorithm), 0x100|PubKeyAlgoEC) })},
 		"curve as an octet string":            {"curve": put(func(e *tlv.Encoder) { e.PutOctets(tlv.ContextTag(tagEllipticCurveID), []byte{byte(CurvePrime256v1)}) })},
 		"public key as UTF-8":                 {"pub": utf8(tagEllipticCurvePub)},
-		"issuer RCAC id as UTF-8":             {"issuer20": utf8(dnTagMatterRCACID)},
-		"subject node id as UTF-8":            {"subject17": utf8(dnTagMatterNodeID)},
-		"subject node id as a signed integer": {"subject17": put(func(e *tlv.Encoder) { e.PutInt(tlv.ContextTag(dnTagMatterNodeID), 0x1234) })},
-		"subject fabric id as UTF-8":          {"subject21": utf8(dnTagMatterFabricID)},
-		"CAT above 32 bits":                   {"subject+": put(func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(dnTagMatterCASEAuth), 0x1_0001_0001) })},
-		"CAT as UTF-8":                        {"subject+": utf8(dnTagMatterCASEAuth)},
+		"issuer RCAC id as UTF-8":             {"issuer20": utf8(uint8(DNRCACID))},
+		"subject node id as UTF-8":            {"subject17": utf8(uint8(DNNodeID))},
+		"subject node id as a signed integer": {"subject17": put(func(e *tlv.Encoder) { e.PutInt(tlv.ContextTag(uint8(DNNodeID)), 0x1234) })},
+		"subject fabric id as UTF-8":          {"subject21": utf8(uint8(DNFabricID))},
+		"CAT above 32 bits":                   {"subject+": put(func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(uint8(DNCASEAuthTag)), 0x1_0001_0001) })},
+		"CAT as UTF-8":                        {"subject+": utf8(uint8(DNCASEAuthTag))},
 		"extensions as a structure": {"extensions": put(func(e *tlv.Encoder) {
 			e.StartStruct(tlv.ContextTag(tagExtensions))
 			_ = e.EndContainer()
@@ -143,13 +153,13 @@ func TestDecodeRefusesAFieldOfAnotherTypeOrWidth(t *testing.T) {
 		})},
 		"isCA as an integer": {"bc": put(func(e *tlv.Encoder) {
 			e.StartStruct(tlv.ContextTag(extTagBasicConstraints))
-			e.PutUint(tlv.ContextTag(extBCInnerTagIsCa), 1)
+			e.PutUint(tlv.ContextTag(bcTagIsCA), 1)
 			_ = e.EndContainer()
 		})},
 		"pathLen as a signed integer": {"bc": put(func(e *tlv.Encoder) {
 			e.StartStruct(tlv.ContextTag(extTagBasicConstraints))
-			e.PutBool(tlv.ContextTag(extBCInnerTagIsCa), true)
-			e.PutInt(tlv.ContextTag(extBCInnerTagPathLen), 0)
+			e.PutBool(tlv.ContextTag(bcTagIsCA), true)
+			e.PutInt(tlv.ContextTag(bcTagPathLen), 0)
 			_ = e.EndContainer()
 		})},
 		"key usage above 16 bits": {"ku": put(func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(extTagKeyUsage), 0x1_0001) })},
@@ -201,7 +211,7 @@ func TestDecodeRefusesAFieldOfAnotherTypeOrWidth(t *testing.T) {
 		"basic constraints twice": {"bc": put(func(e *tlv.Encoder) {
 			for range 2 {
 				e.StartStruct(tlv.ContextTag(extTagBasicConstraints))
-				e.PutBool(tlv.ContextTag(extBCInnerTagIsCa), false)
+				e.PutBool(tlv.ContextTag(bcTagIsCA), false)
 				_ = e.EndContainer()
 			}
 		})},
@@ -230,7 +240,7 @@ func TestDecodeTakesWellFormedOptionalExtensions(t *testing.T) {
 	raw := shapeCert(t, map[string]func(e *tlv.Encoder){
 		"sigAlgo": func(e *tlv.Encoder) { e.PutUintWidth(tlv.ContextTag(tagSignatureAlgorithm), SigAlgoECDSAWithSHA256, 4) },
 		"subject+": func(e *tlv.Encoder) {
-			e.PutUint(tlv.ContextTag(dnTagMatterCASEAuth), 0xFFFF_0001)
+			e.PutUint(tlv.ContextTag(uint8(DNCASEAuthTag)), 0xFFFF_0001)
 		},
 		"ext+": func(e *tlv.Encoder) {
 			e.StartArray(tlv.ContextTag(extTagExtendedKeyUsage))
@@ -248,13 +258,19 @@ func TestDecodeTakesWellFormedOptionalExtensions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
-	if got := c.Subject.CASEAuthTags; len(got) != 1 || got[0] != 0xFFFF_0001 {
+	if got := c.Subject.CASEAuthTags(); len(got) != 1 || got[0] != 0xFFFF_0001 {
 		t.Errorf("CASEAuthTags = %#x, want [0xffff0001]", got)
 	}
-	if got := len(c.Extensions.FutureExtensions); got != 2 {
-		t.Errorf("FutureExtensions = %d, want 2", got)
+	future := 0
+	for _, x := range c.Extensions {
+		if _, ok := x.(FutureExtension); ok {
+			future++
+		}
 	}
-	if got := c.Extensions.ExtendedKeyUsage; len(got) != 2 || got[0] != 2 || got[1] != 1 {
+	if future != 2 {
+		t.Errorf("future extensions = %d, want 2", future)
+	}
+	if got, _ := c.Extensions.ExtendedKeyUsage(); len(got) != 2 || got[0] != 2 || got[1] != 1 {
 		t.Errorf("ExtendedKeyUsage = %v, want [2 1]", got)
 	}
 }
@@ -262,7 +278,7 @@ func TestDecodeTakesWellFormedOptionalExtensions(t *testing.T) {
 // TestDecodeRefusesATaggedExtendedKeyUsageEntry holds the anonymous-element
 // rule of the extended key usage array: an entry that carries a context
 // tag is refused, as matter.js's array decoder refuses it
-// (packages/types/src/tlv/TlvArray.ts:78 at effbe2151, "Array element tags
+// (packages/types/src/tlv/TlvArray.ts:85 at 2fc8945be, "Array element tags
 // should be anonymous"). The encoder cannot write such an entry, so the
 // test writes the anonymous one and patches its control byte and tag in;
 // the unpatched certificate is the control.

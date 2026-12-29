@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package wpasupplicant
 
@@ -12,7 +12,7 @@ import (
 // TestAFailedJoinRestoresTheJoinedNetworkWhenTheCurrentOneIsUnreadable: a
 // join that fails after its CurrentNetwork read failed still selects the
 // network the driver joined before, while wpa_supplicant lists it, as the
-// package doc promises for a failed join (review II, R4-fsm-4354).
+// package doc promises for a failed join.
 func TestAFailedJoinRestoresTheJoinedNetworkWhenTheCurrentOneIsUnreadable(t *testing.T) {
 	t.Parallel()
 	const first = dbus.ObjectPath("/fi/w1/wpa_supplicant1/Interfaces/0/Networks/1")

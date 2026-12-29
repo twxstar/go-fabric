@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -36,7 +36,8 @@ func (c *chunkWaitClaims) heldTotal() int {
 	return c.total
 }
 
-// TestTMR37Claims (review II, TM R3.7, decision 245).
+// TestTMR37Claims: up to the threshold every chunk wait gets its claim; from
+// there only one of a fabric under its share.
 func TestTMR37Claims(t *testing.T) {
 	t.Parallel()
 	var c chunkWaitClaims
@@ -61,14 +62,13 @@ func TestTMR37Claims(t *testing.T) {
 	}
 }
 
-// TestTMR37 (review II, TM R3.7, decision 245). Every read is answered
-// once, at once: a read that took a claim with its first chunk, one
-// refused with Busy. The test waits for every answer, not for a time.
+// TestTMR37. Every read is answered once, at once: a read that took a
+// claim with its first chunk, one refused with Busy. The test waits for
+// every answer, not for a time.
 func TestTMR37(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b, nw := newStartedBridgeWithSnapshotterNet(t, manyTempSensorsSnapshotterForTest())
-		b.reports.setChunkTimeoutOverride(time.Minute)
 		b.SetFabricCounter(func(context.Context) (int, error) { return 2, nil })
 		const holders = 256
 		ids := make([]uint16, 0, holders+1)

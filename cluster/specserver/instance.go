@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package specserver
 
@@ -10,6 +10,7 @@ import (
 
 	"thingfabric.dev/go-fabric/cluster/spec"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 
 	"thingfabric.dev/go-fabric/contract"
 )
@@ -25,6 +26,14 @@ var (
 	// ErrDisallowed: a declared element whose conformance disallows it for
 	// the feature selection.
 	ErrDisallowed = errors.New("specserver: element disallowed by its conformance")
+	// ErrUnstated: the definition leaves out what a server puts on the wire,
+	// the cluster's revision or the priority of an event it has
+	// ([spec.PriorityUnstated]). A host that serves such a cluster states them
+	// in a copy of the definition.
+	ErrUnstated = errors.New("specserver: the definition does not state it")
+	// ErrIllegalBound: a constraint whose bound is an expression no value can
+	// be held to — a node without an operation, or with the wrong operands.
+	ErrIllegalBound = errors.New("specserver: illegal bound expression")
 )
 
 // Selection is what the host declares beyond the definition.
@@ -64,13 +73,22 @@ type Elements struct {
 // the selection disallows, or one the cluster does not define, is an
 // error rather than a silent drop: the host asked to serve something the
 // server will not. A definition whose cluster, attribute, command or event
-// id is illegal is refused with every illegal id named ([spec.ErrIllegalID]).
+// id is illegal is refused with every illegal id named ([spec.ErrIllegalID]),
+// and one with a bound that is no expression with [ErrIllegalBound]: such a
+// bound has no number and would admit every value. One that leaves out its
+// revision, or the priority of an event the server has, is [ErrUnstated].
 func NewElements(def *spec.Cluster, opts Selection) (*Elements, error) {
 	if def == nil {
 		return nil, ErrNoDefinition
 	}
 	if err := checkElementIDs(def); err != nil {
 		return nil, err
+	}
+	if err := checkBounds(def); err != nil {
+		return nil, err
+	}
+	if def.Revision == 0 {
+		return nil, fmt.Errorf("%w: %s, its revision", ErrUnstated, def.Name)
 	}
 	if err := spec.CheckFeatures(def, opts.Features); err != nil {
 		return nil, err
@@ -112,7 +130,7 @@ func NewElements(def *spec.Cluster, opts Selection) (*Elements, error) {
 			continue
 		}
 		inst.accepted = append(inst.accepted, c.ID)
-		if c.Conformance.Applicability(ctx) == spec.ApplicabilityMandatory {
+		if c.Conformance.Applicability(ctx) == schema.ApplicabilityMandatory {
 			inst.required = append(inst.required, c.ID)
 		}
 		if resp := def.ResponseOf(c); resp != nil && !slices.Contains(inst.generated, resp.ID) {
@@ -132,6 +150,9 @@ func NewElements(def *spec.Cluster, opts Selection) (*Elements, error) {
 			return nil, err
 		}
 		if present {
+			if e.Priority > spec.PriorityCritical {
+				return nil, fmt.Errorf("%w: %s, the priority of event %s", ErrUnstated, def.Name, e.Name)
+			}
 			inst.events = append(inst.events, e.ID)
 		}
 	}
@@ -145,11 +166,11 @@ func NewElements(def *spec.Cluster, opts Selection) (*Elements, error) {
 }
 
 // resolve decides one element's presence.
-func resolve(cluster, kind, name string, c spec.Conformance, ctx spec.FeatureContext, declared bool) (bool, error) {
+func resolve(cluster, kind, name string, c schema.Conformance, ctx schema.FeatureContext, declared bool) (bool, error) {
 	switch c.Applicability(ctx) {
-	case spec.ApplicabilityMandatory:
+	case schema.ApplicabilityMandatory:
 		return true, nil
-	case spec.ApplicabilityNone:
+	case schema.ApplicabilityNone:
 		if declared {
 			return false, fmt.Errorf("%w: %s %s %s (%q)", ErrDisallowed, cluster, kind, name, c.Text)
 		}
@@ -177,7 +198,7 @@ func (i *Elements) Revision() uint16 { return i.def.Revision }
 
 // Context returns the conformance context of the instance's feature
 // selection.
-func (i *Elements) Context() spec.FeatureContext { return spec.Context(i.def, i.features) }
+func (i *Elements) Context() schema.FeatureContext { return spec.Context(i.def, i.features) }
 
 // MatterDescribe returns the description the definition and the feature
 // selection give the cluster ([contract.ClusterDescription]): the served
@@ -284,9 +305,11 @@ func (i *Elements) EventPriority(eventID datatype.EventID) contract.EventPriorit
 
 // EnumSupported reports whether v is a value of e the feature selection
 // allows: defined, or inside one of e's ranges, and its conformance not
-// disallowed (OperationModeEnum Minimum needs SPD). It is the membership
-// check matter.js's enum validator makes against the conformant members
-// (ValueValidator.createEnumValidator).
+// disallowed (OperationModeEnum Minimum needs SPD). matter.js checks the
+// membership in createEnumValidator
+// (packages/node/src/behavior/state/validation/ValueValidator.ts:162-185) and the
+// member's conformance in addEnumMemberValidation
+// (conformance-compiler.ts:762-862, both at 2fc8945be).
 func (i *Elements) EnumSupported(e *spec.Enum, v uint64) bool {
 	return spec.EnumSupported(e, v, i.Context())
 }

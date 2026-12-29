@@ -65,9 +65,8 @@ As of `v0.24.0` (2026-11-22); the starting point of the milestones is [the roadm
 
 ## Not certified
 
-This is an independent open-source implementation. It is **not certified by
-the Connectivity Standards Alliance**, and it is not a project of the
-Alliance. No warranty or assurance is made about rights that may be required
+This is an independent open-source implementation. It has **no certification** from the Connectivity
+Standards Alliance and is not a project of the Alliance. No warranty or assurance is made about rights that may be required
 to implement it. Using it does not certify anything: it does not assure
 compliance with the Matter specification, and it does not convey any right to
 describe a device, product or service built with it as Matter compliant,
@@ -119,9 +118,8 @@ The site (rendered from `docs/`) is at
 | [`docs/matterjs-comparison.md`](./docs/matterjs-comparison.md) | Feature-by-feature against matter.js, with a verdict on whether each gap is worth closing here. |
 | [`docs/certifiability.md`](./docs/certifiability.md) | What the CSA certification families say about this module, family by family. |
 | [`docs/matter-parity-contract.md`](./docs/matter-parity-contract.md) | What parity means and which standing guards enforce it. Read before your first change. |
-| [`docs/matter-ecosystem-observations.md`](./docs/matter-ecosystem-observations.md) | What Apple Home, Google Home and Alexa were actually observed to do. |
+| [`docs/matter-ecosystem-observations.md`](./docs/matter-ecosystem-observations.md) | What is known of how Apple Home, Google Home, Alexa and others behave: observed here, inherited from matter.js or reported, each with its evidence. |
 | [`docs/adr/`](./docs/adr) | Architecture decision records. |
-| [`docs/history/`](./docs/history) | Earlier planning concepts (German), kept for their reasoning. |
 | [`notes/parity/by_design.md`](./notes/parity/by_design.md) | The catalogue of intentional divergences from matter.js. |
 | [`notes/parity/matter_behaviour_findings.md`](./notes/parity/matter_behaviour_findings.md) | Known behaviour gaps that are *not* intentional, as scoped fix packages. |
 
@@ -146,16 +144,17 @@ it.
 already draws that line for itself: `internal/` holds three kinds of
 package, and Go makes all of them unimportable from outside — the one-way
 seams through which the facade, the test-support packages, the reference
-programs and the module's own tests reach package internals (`bridgeseam`,
+programs and the module's own tests reach package internals (`attestseam`, `bridgeseam`,
 `controllerseam`, `coreseam`, `dclseam`, `deviceseam`, `exchangeseam`, `facadeseam`, `fabrictestseam`,
-`nodeseam`, `sealseam`, `sessionseam`, `subscriptionseam`, `surfaceseam`, `vocabseam`, `wrapseam`, `inflight`, `clockvar`; each in one of
+`interactionseam`, `nodeseam`, `onoffseam`, `sealseam`, `sessionseam`, `storeseam`, `subscriptionseam`, `surfaceseam`, `vocabseam`, `wrapseam`, `inflight`, `clockvar`; each in one of
 two forms, a resolver or a function variable its owner installs once,
 [ADR 0035](./docs/adr/0035-module-private-seams.md)); shared
-internals behind them (`serialqueue`, `observe`, `changetx`, `forward`, `netwatch`, `memnet`, `valuejson`, `attestids`, `reportchunk`, `valueenc`, `caseauth`, `deepcopy`, `commissionbound`, `idvalue`, `sessionturn`, `dclguard`, `dclcert`, `dclfetch`, `specbase`, `serverlife`, `portbind`, `der`, `pairsignal`, `diagrecord`, `hostcall`, `tracing`, `metriclabel`, `aclrule`);
-and test support (`paritytest`, `failsafetest`, `tracing/tracetest`, `chipdm`, the chip-tool suite `chiptool`). One
+internals behind them (`serialqueue`, `observe`, `ordered`, `changetx`, `moved`, `outbox`, `forward`, `netwatch`, `netiface`, `memnet`, `valuejson`, `attestids`, `attestcert`, `reportchunk`, `valueenc`, `aclsubject`, `caseauth`, `deepcopy`, `commissionbound`, `idvalue`, `sessionturn`, `dclguard`, `dclcert`, `revocation`, `dclfetch`, `specbase`, `serverlife`, `portbind`, `der`, `pairsignal`, `thobserve`, `diagrecord`, `hostcall`, `logattrs`, `tracing`, `metriclabel`, `aclrule`, `keysetrule`, `restticker`, `writetx`);
+and test support (`paritytest`, `failsafetest`, `storeimage`, `changetest`, `tracing/tracetest`, `chipdm`, the chip-tool suite `chiptool`). One
 package tree keeps an `internal/` of its own: `controller/internal/` holds
 the controller's update manager, the seam to the value package it
-serves, and the seam through which the controller's packages' tests load
+serves, the time service's schedule (`controller/internal/timekeeper`), the round over the nodes it
+shares with `controller/refresh` (`controller/internal/nodecycle`), and the seam through which the controller's packages' tests load
 a client node without a registry (`controller/internal/clientseam`),
 which only the controller's packages can import. Nothing else is private by convention, so nothing
 else may be changed as if it were.
@@ -183,7 +182,10 @@ other two exist to serve it. `examples/reference-bridge`,
 `examples/reference-controller` and everything under `script/` are programs
 and the packages that serve them (`examples/reference-controller/cli`, the
 guards and generators' own packages under `script/`) — runnable, not a
-library. Copy from them; do not build against them.
+library. Copy from them; do not build against them. One program among them is
+for hosts, `script/clustergen` with `-custom`: its arguments and the snapshot it
+reads ([custom clusters](docs/reference/custom-clusters.md)) change only with an
+entry in the CHANGELOG, its Go packages stay internal.
 
 One value-level caveat on `parity/` and `schema/`: their Go surface is
 covered by everything below, but the data behind it is a matter.js HEAD
@@ -211,15 +213,14 @@ An identifier on its way out is marked, kept working, and only then removed.
    release in which their code still compiles and the warning is already
    visible.
 
-**Suspended until `v1.0.0`** (owner, 2026-12-04). The module is pre-1.0 and
-its known consumers are migrated with it, so an old name is not carried
-forward: a replaced identifier is removed in the release that replaces it,
-with no deprecated alias in between. The break is announced under
-`### Removed` or `### Changed` with its migration, and the four known
-consumers are migrated in the same wave. A cleanup wave removes every
-identifier still marked `Deprecated:`. The window above applies again from
-`v1.0.0`. History: suspended from 2026-10-21 while the reference consumer
-was the only one, in force from 2026-11-18 (owner decision 259 of review II).
+**Suspended until `v1.0.0`**. The module is pre-1.0 and its known consumers
+are migrated with it, so an old name is not carried forward: a replaced
+identifier is removed in the release that replaces it, with no deprecated
+alias in between. The break is announced under `### Removed` or `### Changed`
+with its migration, and the four known consumers are migrated in the same
+wave. A cleanup wave removes every identifier still marked `Deprecated:`. The
+window above applies again from `v1.0.0`. History: suspended from 2026-10-21
+while the reference consumer was the only one, in force from 2026-11-18.
 
 Currently deprecated: nothing. The cleanup wave of issue 682 removed every
 identifier that was marked `Deprecated:`, each listed with its migration
@@ -243,14 +244,14 @@ tracked a pseudo-version. `main` is still consumable the same way — see
 `CONTRIBUTING.md` — but a tagged version is what a consumer should pin.
 
 SemVer permits a `v0` module to break on any minor bump, and until `v1.0.0`
-this module uses that permission (owner, 2026-12-04): a breaking change is a
-minor bump, never a patch, and lands without a deprecated alias, announced
-in the changelog with its migration. The API is cleaned before it is frozen
-at `v1.0.0`, from which the window above applies.
+this module uses that permission: a breaking change is a minor bump, never a
+patch, and lands without a deprecated alias, announced in the changelog with
+its migration. The API is cleaned before it is frozen at `v1.0.0`, from
+which the window above applies.
 
 `v0.3.0` is the first release to act on the window: it removes the
 identifiers `v0.2.0` marked for removal in it, each listed with its
-replacement under `### Removed` in [`CHANGELOG.md`](./CHANGELOG.md#030--2026-10-12).
+replacement under `### Removed` in the [`v0.3.0` release](https://github.com/thingfabric/go-fabric/releases/tag/v0.3.0).
 
 Two changes bypass the window, and both are named as such in their entry:
 
@@ -297,7 +298,8 @@ nightly run does — the `long` group, whose one case waits 3 h 10 min, by its
 result on the base commit when the pull request changes documentation only —
 checks that the nested modules build against the versions
 they require, and cannot merge with one of them red. A release pull request in
-release shape — documentation plus, in the nested modules' and the examples'
+release shape — documentation (the header check's `spectext.tsv` and
+`specread.tsv` count as such) plus, in the nested modules' and the examples'
 `go.mod`, only `require` lines of `thingfabric.dev/go-fabric…` modules that the
 same `go.mod` replaces with a local path — builds nothing its base commit did
 not, so it takes every chip-tool job's and family group's result from a
@@ -319,8 +321,8 @@ matter.js and connectedhomeip, with their patent grant; `v0.4.0` and earlier
 were released under MIT and stay so, except that what they contain from
 matter.js — the extracted data model and the code mirrored from it — stays
 under matter.js's Apache-2.0 licence and its NOTICE, which those versions
-carried too). Upstream notices and the dependency
-licences are recorded in
+carried too). Parts are ported from connectedhomeip and matterjs-server,
+both Apache-2.0. Upstream notices and the dependency licences are recorded in
 [`THIRD-PARTY-NOTICES.md`](./THIRD-PARTY-NOTICES.md). Contributions need
 the contributor licence agreement in [`CLA.md`](./CLA.md), agreed once per
 account in the first pull request. The use of AI tools when

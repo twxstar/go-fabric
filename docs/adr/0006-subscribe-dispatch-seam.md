@@ -6,16 +6,19 @@
 > module's root; the decision itself is unchanged.
 
 
-- **Status**: accepted. Note (2026-11-18, review II, R2-P6-doc-3012): the
+- **Status**: accepted. Note (2026-11-18): the
   style template it names was OpenCCU-Loom's ADR 0031, which is
-  [ADR 0002](./0002-im-opcode-dispatch-seam.md) here.
+  [ADR 0002](./0002-im-opcode-dispatch-seam.md) here. Note (2026-12-22):
+  helpers 1 and 3 are gone; a priming report is generated and sent chunk by
+  chunk (`newPrimingSource`, `streamPrimingReport`), and only tests drain
+  it whole.
 - **Date**: 2026-06-16
 - **Related**:
   `bridge/subscribe.go` (`handleSubscribeRequest`),
   `bridge/subscribe_dispatch.go`,
   [ADR 0002](./0002-im-opcode-dispatch-seam.md) (style template),
   the analysis item Area 7 in
-  [`notes/audits/architecture-reassessment-2026-06-15.md`](https://github.com/SukramJ/openccu-loom/blob/main/notes/audits/architecture-reassessment-2026-06-15.md) (OpenCCU-Loom),
+  [`notes/audits/architecture-reassessment-2026-06-15.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/audits/architecture-reassessment-2026-06-15.md) (OpenCCU-Loom),
   [matter.js as the Matter gold standard](../../CLAUDE.md)
 
 ## Context
@@ -38,7 +41,7 @@ handler. It chains four coherent concerns in one function:
    ack counter refresh (`LookupAndDischarge`), `sendReplyReliable`,
    `TouchLastReport`, final diagnostic log.
 
-*Note, 2026-12-10:* since v0.38 (review #163) `LookupAndDischarge`, here
+*Note, 2026-12-10:* since v0.38 `LookupAndDischarge`, here
 and in section 4, is `AckTracker.Discharge(key mrp.ExchangeKey)`; the ADR
 keeps the name it was decided under.
 
@@ -99,7 +102,7 @@ removed from the orchestrator; `gocognit` is retained on
 
 - **Single extracted method for chunks + subscribe-response.** Rejected:
   the chunk streaming and the subscribe-response send are semantically
-  distinct (different Matter spec sections §10.6.6 vs §10.6.5); merging
+  distinct (different Matter spec sections §10.7.3 vs §10.7.5); merging
   them would conflate concerns that are individually legible when separate.
 - **Expose `buildInitialReport` as a non-method package-level function.**
   Rejected: the function reads `b.eventLog` and calls `b.logger`; a

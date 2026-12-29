@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package boolcfg_test
 
@@ -13,9 +13,9 @@ import (
 )
 
 // TestBooleanStateConfigurationWriteOrigins is the controller-write row of
-// the origin audit of a server that delegates its writes to specserver.Server
-// (brief BY-1 §2): the write of CurrentSensitivityLevel reaches the
-// change listeners through the wrapper as the written attribute.
+// the origin audit of a server that delegates its writes to
+// specserver.Server: the write of CurrentSensitivityLevel reaches the change
+// listeners through the wrapper as the written attribute.
 func TestBooleanStateConfigurationWriteOrigins(t *testing.T) {
 	t.Parallel()
 	spectest.CheckOrigins(t, func(tb testing.TB) contract.ClusterServer {

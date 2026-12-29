@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -70,10 +70,9 @@ func unsecuredOpcode(t *testing.T, msg []byte) message.ProtocolHeader {
 // — UDP, TCP or BLE all enter Bridge.receive — and the lockout a failure on
 // one transport engages refuses PASE on the others (matter.js counts every
 // failed pairing of its one PaseServer against the open window,
-// PaseServer.ts:100-118 and DeviceCommissioner.ts:181-198, :251 at
-// db91886c, whatever channel the exchange came over; docs/security.md
-// states the shared budget;
-// review II, docA-22).
+// PaseServer.ts:102-120 and DeviceCommissioner.ts:181-199, :251 at
+// 2fc8945be, whatever channel the exchange came over; docs/security.md
+// states the shared budget).
 func TestPASEFailuresShareOneBudgetAcrossTransports(t *testing.T) {
 	p := &bletest.Peripheral{Address: "C0:FF:EE:00:00:22", Discriminator: 3840, VendorID: 0xFFF1, ProductID: 0x8001}
 	h := newConnHarness(t, Config{Listen: "127.0.0.1:0", TCP: TCPConfig{Incoming: true}, GATT: p.Radio()})
@@ -102,10 +101,10 @@ func TestPASEFailuresShareOneBudgetAcrossTransports(t *testing.T) {
 		t.Fatalf("UDP reply opcode 0x%02X on exchange 0x%X, want the StatusReport of 0x101", proto.Opcode, proto.ExchangeID)
 	}
 	// The StatusReport goes out before the failure is counted and the
-	// single-active-PASE claim released (handlePase), so both are
+	// single-active-PASE claim released, so both are
 	// awaited: a PBKDFParamRequest that arrives while the failed
 	// handshake still holds the claim is dropped pase_busy, and a BLE or
-	// TCP central does not retransmit it (#654 stage 4).
+	// TCP central does not retransmit it (#654).
 	paseFailureSettled(t, b, 1, "after UDP")
 
 	tcpConn, tcpReplies := h.dial()
@@ -127,7 +126,7 @@ func TestPASEFailuresShareOneBudgetAcrossTransports(t *testing.T) {
 	paseFailureSettled(t, b, 3, "after BLE")
 
 	// The last failure of the budget arrives over UDP and engages the
-	// lockout, which starts the counter over (engagePaseLockout).
+	// lockout, which starts the counter over (attemptCounter.fail).
 	for b.gate.attempts() < paseMaxErrors-1 {
 		b.recordFailedAttempt(context.Background(), attemptPASEPairing)
 	}
@@ -175,8 +174,7 @@ func TestPASEFailuresShareOneBudgetAcrossTransports(t *testing.T) {
 
 // paseFailureSettled waits until the bridge counted n failed PASE
 // attempts and the failed handshake released the single-active-PASE
-// claim — the two steps handlePase takes after the StatusReport the test
-// saw, in that order.
+// claim — both follow the StatusReport the test saw.
 func paseFailureSettled(t *testing.T, b *Bridge, n int32, after string) {
 	t.Helper()
 	pollWall(t, fmt.Sprintf("failure %d counted and its claim released %s", n, after), func() bool {

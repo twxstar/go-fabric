@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Package paritytest is the shared support of the cluster packages'
 // *_parity_matterjs_test.go files: the cluster entries of
@@ -13,6 +13,7 @@ package paritytest
 
 import (
 	"encoding/json"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -50,6 +51,7 @@ type Effective struct {
 	Metatype    string          `json:"metatype"`
 	Primitive   string          `json:"primitive"`
 	Conformance *Text           `json:"conformance"`
+	Constraint  *Text           `json:"constraint"`
 	Access      *Access         `json:"access"`
 	Quality     map[string]bool `json:"quality"`
 	Direction   string          `json:"direction"`
@@ -126,12 +128,42 @@ func find(tb testing.TB, c *Cluster, kind string, list []*Element, name string) 
 // ClusterSnapshot returns the snapshot entry of cluster id, or fails tb.
 func ClusterSnapshot(tb testing.TB, id datatype.ClusterID) *Cluster {
 	tb.Helper()
+	return clusterOf(tb, clusterIndex(), "the matter.js schema snapshot", id)
+}
+
+// CustomClusterSnapshot returns the entry of cluster id in the snapshot of
+// clusters outside the Matter model at path, a host's
+// (docs/reference/custom-clusters.md), or fails tb.
+func CustomClusterSnapshot(tb testing.TB, path string, id datatype.ClusterID) *Cluster {
+	tb.Helper()
+	return clusterOf(tb, indexOf(readFile(tb, path), "clusters"), path, id)
+}
+
+// CustomExtensionSnapshot returns the entry of what is added to the standard
+// cluster id in the same snapshot, or fails tb. It has no revision and no
+// features.
+func CustomExtensionSnapshot(tb testing.TB, path string, id datatype.ClusterID) *Cluster {
+	tb.Helper()
+	return clusterOf(tb, indexOf(readFile(tb, path), "extensions"), path+" (extensions)", id)
+}
+
+func readFile(tb testing.TB, path string) []byte {
+	tb.Helper()
+	raw, err := os.ReadFile(path) //nolint:gosec // the snapshot the test names
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return raw
+}
+
+func clusterOf(tb testing.TB, index map[datatype.ClusterID]json.RawMessage, what string, id datatype.ClusterID) *Cluster {
+	tb.Helper()
 	// Each call decodes its own copy, so a test that changes what it was
 	// handed cannot change what the next one reads.
 	c := &Cluster{}
-	raw, ok := clusterIndex()[id]
+	raw, ok := index[id]
 	if !ok || json.Unmarshal(raw, c) != nil {
-		tb.Fatalf("the matter.js schema snapshot has no cluster 0x%04X", id)
+		tb.Fatalf("%s has no cluster 0x%04X", what, id)
 	}
 	return c
 }
@@ -142,12 +174,17 @@ func ClusterSnapshot(tb testing.TB, id datatype.ClusterID) *Cluster {
 // empty index, and every lookup fails (package parity's own test names
 // the parse error).
 var clusterIndex = sync.OnceValue(func() map[datatype.ClusterID]json.RawMessage {
-	var s struct {
-		Clusters []json.RawMessage `json:"clusters"`
-	}
-	_ = json.Unmarshal(matterparity.SchemaJSON(), &s)
-	index := make(map[datatype.ClusterID]json.RawMessage, len(s.Clusters))
-	for _, raw := range s.Clusters {
+	return indexOf(matterparity.SchemaJSON(), "clusters")
+})
+
+// indexOf are the entries of a snapshot's list, by id.
+func indexOf(snapshot []byte, list string) map[datatype.ClusterID]json.RawMessage {
+	var s map[string]json.RawMessage
+	var entries []json.RawMessage
+	_ = json.Unmarshal(snapshot, &s)
+	_ = json.Unmarshal(s[list], &entries)
+	index := make(map[datatype.ClusterID]json.RawMessage, len(entries))
+	for _, raw := range entries {
 		var head struct {
 			ID datatype.ClusterID `json:"id"`
 		}
@@ -155,33 +192,34 @@ var clusterIndex = sync.OnceValue(func() map[datatype.ClusterID]json.RawMessage 
 		index[head.ID] = raw
 	}
 	return index
-})
+}
 
 // Conformance decides whether a matter.js conformance expression makes an
 // element mandatory (required) or permitted (allowed), given which names
 // hold — feature names, and for a command's conformance the names of the
 // other commands the server supports.
 //
-// It models the forms the clusters checked here use, as matter.js's
-// Conformance evaluates them: comma-separated terms are alternatives tried
-// in order ("Resume, O", "PRSCONST, [AUTO]"); a term in brackets is
-// optional when it holds; "M" is mandatory, "O" optional; "X" and "D"
-// (disallowed, deprecated) never hold; a name holds when names says so;
-// "A | B" holds when either side does; a choice suffix ("O.a+") is
-// dropped; "Rev >= vN" holds as optional at the shipped revision.
+// It models the forms the clusters checked here use, as matter.js reads them
+// (packages/model/src/aspects/Conformance.ts:913-1062 at 2fc8945be):
+// comma-separated terms are alternatives tried in order ("Resume, O",
+// "PRSCONST, [AUTO]"); a term in brackets is optional when it holds; "M" is
+// mandatory, "O" optional; "X" and "D" (disallowed, deprecated) never hold; a
+// name holds when names says so; "A | B" holds when either side does; a choice
+// suffix ("O.a+") is dropped. "Rev >= vN" holds as optional at the shipped
+// revision, a rule of this package: matter.js answers it as conditional
+// (:995-997).
 //
 // A form it does not model — negation ("!OFFONLY"), conjunction
 // ("MS & !AS"), a group in parentheses or a comparison other than the
 // revision's — fails the test (tb.Fatalf) rather than answering "not
 // allowed": a caller computing the mandatory set would otherwise drop a
-// mandatory element silently (W6-test-16).
+// mandatory element silently.
 func Conformance(tb testing.TB, expr string, names map[string]bool) (required, allowed bool) {
 	tb.Helper()
 	// Every term is checked before any is evaluated: an unmodelled form
 	// behind a term that holds still fails. A revision term is modelled in
 	// the "Rev >= vN" form only, which holds at the snapshot's revision; in
-	// a conjunction or as another comparison it is unmodelled
-	// (R2-P6-test-2512).
+	// a conjunction or as another comparison it is unmodelled.
 	for term := range strings.SplitSeq(expr, ",") {
 		inner, _ := conformanceTerm(term)
 		if strings.HasPrefix(inner, "Rev") {
@@ -218,8 +256,7 @@ var choiceSuffix = regexp.MustCompile(`\.[a-z]\d*\+?$`)
 
 // conformanceTerm is one comma-separated term without its choice suffix
 // and its optional brackets, and whether it was bracketed. The suffix is
-// cut before the bracket test, so "[ICTL].b+" is the optional ICTL
-// (R2-P6-test-2512).
+// cut before the bracket test, so "[ICTL].b+" is the optional ICTL.
 func conformanceTerm(term string) (inner string, optional bool) {
 	term = strings.TrimSpace(choiceSuffix.ReplaceAllString(strings.TrimSpace(term), ""))
 	if strings.HasPrefix(term, "[") && strings.HasSuffix(term, "]") {

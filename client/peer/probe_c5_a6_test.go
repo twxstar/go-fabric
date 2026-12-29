@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package peer
 
@@ -17,15 +17,14 @@ import (
 // TestProbeEndsAPeerThatKeepsChunking: a peer answering the probe's empty
 // read with report after report, each with more to come, holds the probe
 // — and its network slot — for at most probeMaxReportChunks reports; the
-// probe then fails and the slot is free again (review II,
-// R2-C2-bound-2159).
+// probe then fails and the slot is free again.
 func TestProbeEndsAPeerThatKeepsChunking(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t, nil)
 		s, ch := h.securePair(t, 0x40, udpAddr(addr1))
 		n := nodeSide{h: h, s: s, ch: ch}
-		network := &NetworkProfile{ID: "probe", Semaphore: NewSemaphore(h.clock, "probe", 1, 0, 0)}
+		network := &NetworkProfile{ID: "probe", Semaphore: NewSemaphore(h.clock, 1, 0, 0)}
 		res := make(chan bool, 1)
 		go func() {
 			res <- probe(context.Background(), h.mgr, s, route.Route{}, slog.New(slog.DiscardHandler), network, nil)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package client_test
 
@@ -16,7 +16,7 @@ import (
 
 // A save that fails after a successful commissioning is returned, not only
 // logged: the node is commissioned and started, and the caller learns that
-// a restart would lose it (review #1).
+// a restart would lose it.
 func TestCommissionReturnsTheFailedSave(t *testing.T) {
 	t.Parallel()
 	site := quietSite(t)
@@ -36,7 +36,7 @@ func TestCommissionReturnsTheFailedSave(t *testing.T) {
 	}
 	st.failing.Store(true)
 	err = site.Run(ctx, func(ctx context.Context) error {
-		return reg.Commission(ctx, n, client.CommissionOptions{Passcode: pair.Device.Passcode()})
+		return reg.Commission(ctx, n, client.CommissionOptions{Passcode: pair.Device.Passcode(), OnAttestationFailure: unjudged})
 	})
 	st.failing.Store(false)
 	if !errors.Is(err, client.ErrNotPersisted) {

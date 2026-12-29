@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -50,13 +50,13 @@ func (c *steppedClock) advance(elapsed, step time.Duration) {
 // measured on the monotonic reading. A forward wall step of more than
 // [writeTxTTL] between two chunks does not sweep the write's own
 // transaction, and after a backward step an abandoned write is swept once
-// writeTxTTL of monotonic time passed (review II, R2-C2-fsm-0350).
+// writeTxTTL of monotonic time passed.
 func TestChunkedWriteIdleIsMonotonic(t *testing.T) {
 	t.Parallel()
 	c := &steppedClock{wall: time.Unix(1_800_000_000, 0), mono: time.Hour}
 	b := &Bridge{clock: c}
 	key := mrp.ExchangeKey{SessionID: 7, ExchangeID: 9}
-	first := b.chunkWriteTransaction(key, true)
+	first := b.routing.chunk(key, clock.MonotonicOf(b.clk()))
 	if first == nil {
 		t.Fatal("no transaction for the first chunk")
 	}
@@ -64,12 +64,12 @@ func TestChunkedWriteIdleIsMonotonic(t *testing.T) {
 	if !b.writeContinues(key) {
 		t.Error("after a forward wall step the write does not continue")
 	}
-	if got := b.chunkWriteTransaction(key, true); got != first {
+	if got := b.routing.chunk(key, clock.MonotonicOf(b.clk())); got != first {
 		t.Error("after a forward wall step the next chunk got a fresh transaction")
 	}
 
 	abandoned := mrp.ExchangeKey{SessionID: 8, ExchangeID: 1}
-	if b.chunkWriteTransaction(abandoned, true) == nil {
+	if b.routing.chunk(abandoned, clock.MonotonicOf(b.clk())) == nil {
 		t.Fatal("no transaction for the abandoned write")
 	}
 	c.advance(writeTxTTL+time.Second, -time.Hour)
@@ -81,18 +81,16 @@ func TestChunkedWriteIdleIsMonotonic(t *testing.T) {
 
 // TestTimedSweepIntervalIsMonotonic: the sweep of timed deadlines is
 // amortised on the monotonic reading; a backward wall step does not
-// postpone it (review II, R2-C2-fsm-0350).
+// postpone it.
 func TestTimedSweepIntervalIsMonotonic(t *testing.T) {
 	t.Parallel()
 	c := &steppedClock{wall: time.Unix(1_800_000_000, 0), mono: time.Hour}
 	b := &Bridge{clock: c}
 	b.sweepTimedDeadlines()
-	b.routing.timedDeadlines.Store(timedKey{sessionID: 1, exchangeID: 1}, c.Now().Add(-2*time.Hour))
+	b.routing.timedDeadlines.Store(mrp.ExchangeKey{SessionID: 1, ExchangeID: 1}, c.Now().Add(-2*time.Hour))
 	c.advance(timedSweepInterval+time.Second, -time.Hour)
 	b.sweepTimedDeadlines()
-	n := 0
-	b.routing.timedDeadlines.Range(func(any, any) bool { n++; return true })
-	if n != 0 {
+	if n := timedDeadlineCount(&b.routing); n != 0 {
 		t.Errorf("after a backward wall step and a sweep interval, %d elapsed deadlines remain", n)
 	}
 }
@@ -108,11 +106,11 @@ func (b *Bridge) sweepTimedDeadlines() int {
 // clock without one: its offset from the Unix epoch.
 func monoOf(t time.Time) time.Duration { return t.Sub(time.Unix(0, 0)) }
 
-// TestNoWallClockIntervalsInBridge is the standing guard of
-// R2-C2-fsm-0350's class: an interval kept as Unix nanoseconds and
-// compared with time.Unix(0, …) loses the monotonic reading, so a
-// wall-clock step moves it. The package's intervals use
-// [clock.MonotonicOf] or a time.Time that keeps its reading.
+// TestNoWallClockIntervalsInBridge is a standing guard: an interval
+// kept as Unix nanoseconds and compared with time.Unix(0, …) loses the
+// monotonic reading, so a wall-clock step moves it. The package's
+// intervals use [clock.MonotonicOf] or a time.Time that keeps its
+// reading.
 func TestNoWallClockIntervalsInBridge(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob("*.go")

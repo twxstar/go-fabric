@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -32,9 +32,9 @@ type resetStores struct {
 }
 
 // staleUniqueID is the UniqueID the store holds before the reset, the
-// value the node to be reset serves (node-helpers.ts:135-138 sets a known
+// value the node to be reset serves (node-helpers.ts:142-145 sets a known
 // uniqueId so the reset's effect is visible); after the reset the store
-// holds another one or none (:164-165).
+// holds another one or none (:171-172).
 const staleUniqueID = "asdf"
 
 func newResetStores(t *testing.T) resetStores {
@@ -51,11 +51,11 @@ func (s resetStores) configure(cfg *node.Config) {
 }
 
 // assertFactoryState holds testFactoryReset's checks (matter.js
-// packages/node/src/testing/node-helpers.ts:112-175 at effbe2151) on the Go
+// packages/node/src/testing/node-helpers.ts:119-182 at 2fc8945be) on the Go
 // node: no fabric is left, the UniqueID the old node served did not
 // persist (the store holds none, or the one a node that came back pinned),
 // the device's BasicInformation and pairing codes are there, and the
-// device runs exactly when want says so.
+// device runs exactly when wantRunning says so.
 func assertFactoryState(t *testing.T, d *fabrictest.Device, s resetStores, wantRunning bool) {
 	t.Helper()
 	ctx := parityCtx(t)
@@ -92,8 +92,11 @@ func assertFactoryState(t *testing.T, d *fabrictest.Device, s resetStores, wantR
 	}
 }
 
-// TestServerNodeFactoryResetParityMatterJS ports the factory-reset cases of
-// matter.js packages/node/test/node/ServerNodeTest.ts at 862ad75f. A Go
+// TestServerNodeFactoryResetParityMatterJS ports six factory-reset cases of
+// matter.js packages/node/test/node/ServerNodeTest.ts at 2fc8945be: the four
+// of testFactoryReset, the one on sanitizing and the one on endpoint numbers;
+// its other factory-reset cases (ServerNodeTest.ts:671, :1266, :1304, :1317
+// and after) are not in this test. A Go
 // node is single-use: node.FactoryReset removes the fabrics through the
 // RemoveFabric fan-out, stops the node and erases its stores, and the host
 // — fabrictest.Device.FactoryReset here — builds the node that comes back
@@ -136,7 +139,7 @@ func TestServerNodeFactoryResetParityMatterJS(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertFactoryState(t, p.Device, s, true)
-		// node-helpers.ts:164-165: the node that came back serves its own.
+		// node-helpers.ts:171-172: the node that came back serves its own.
 		got := p.Device.Node().UniqueID()
 		if got == "" || got == staleUniqueID {
 			t.Fatalf("UniqueID %q served after the reset", got)
@@ -262,12 +265,13 @@ func TestServerNodeFactoryResetParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// Go's own case (matter.js has no erase-then-assign test at the pin;
-	// EndpointNumberConflictTest.ts covers conflicts only): the reset
-	// restarts the numbering, as ServerEndpointStores.ts erase (:63-77) sets
-	// #nextNumber back, so the node that comes back on the erased store
-	// numbers the same sources from 2 as a fresh install — not from the
-	// old high-water mark.
+	// Go's own case beside the port above (matter.js "frees the endpoint
+	// numbers a factory reset erases", ServerNodeTest.ts:850-869, assigns one
+	// number after the erase): the reset restarts the whole numbering, as
+	// ServerEndpointStores.erase sets #nextNumber back to 1
+	// (ServerEndpointStores.ts:63-80), so the node that comes back on the
+	// erased store numbers the same sources from 2 as a fresh install — not
+	// from the old high-water mark.
 	t.Run("restarts the endpoint numbering after a factory reset", func(t *testing.T) {
 		t.Parallel()
 		s := newResetStores(t)

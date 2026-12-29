@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Package endpoint_test — assembly from hand-written [endpoint.Spec]
 // values.
 //
 // This file deliberately imports NO device-model package. It is the
 // standing proof that the assembly's input is a flat description an
-// owner produces from whatever tree it has, not the Homematic device
-// tree the daemon happens to hold: if a model type ever creeps back
-// into the assembly input, this file stops compiling.
+// owner produces from whatever tree it has: an assembly input that
+// needed a device-model type would show as an import here.
 package endpoint_test
 
 import (
@@ -32,9 +31,9 @@ func (s specSource) MatterDeviceType() datatype.DeviceTypeID { return s.deviceTy
 
 func (s specSource) MatterClusterServers() []contract.ClusterServer { return nil }
 
-// specKey renders a source key the way a Homematic owner does. The
-// package treats it as opaque, so the shape only has to be distinct per
-// source.
+// specKey renders a source key from the parts an owner may join: scope,
+// address, channel and key. The package treats it as opaque, so the shape
+// only has to be distinct per source.
 func specKey(scope, addr string, channel int, key string) endpoint.SourceKey {
 	return endpoint.StringKey(fmt.Sprintf("%s|%s|%d|custom|%s", scope, addr, channel, key))
 }
@@ -212,9 +211,9 @@ func TestAssembleReusesEndpointIDsAcrossReassembly(t *testing.T) {
 	}
 }
 
-// TestAssembleRejectsUnnamedCentral pins the multi-CCU invariant: an
-// endpoint has to be scoped to a central, so a snapshot without one is
-// an error rather than a silently mis-scoped topology.
+// TestAssembleRejectsUnnamedCentral pins that every endpoint belongs to
+// the Scope of its snapshot: a snapshot without one is an error rather
+// than a silently mis-scoped topology.
 func TestAssembleRejectsUnnamedCentral(t *testing.T) {
 	t.Parallel()
 

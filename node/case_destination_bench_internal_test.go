@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -46,7 +46,7 @@ func benchCaseIdentities(tb testing.TB, fabrics int) *caseIdentities {
 func BenchmarkCaseResolveSigma1Destination(b *testing.B) {
 	var random [sigma.RandomSize]byte
 	_, _ = rand.Read(random[:])
-	for _, n := range []int{defaultSupportedFabrics, maxSupportedFabrics} {
+	for _, n := range []int{defaultSupportedFabrics, int(supportedFabricsRange.Max.Int)} {
 		c := benchCaseIdentities(b, n)
 		var none [32]byte
 		_, _ = rand.Read(none[:])

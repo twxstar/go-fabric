@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package contract
 
@@ -16,7 +16,7 @@ import (
 // handler list (src/app/TestEventTriggerDelegate.h:75-88 at 043d5633):
 // matter.js has no such list, only the server's one overridable hook
 // (packages/node/src/behaviors/general-diagnostics/GeneralDiagnosticsServer.ts:231-233
-// at effbe2151).
+// at 2fc8945be).
 //
 // HandleTestEventTrigger runs trigger, the request's EventTrigger with its
 // endpoint bits ([TestEventTriggerEndpointMask]). It returns nil when it
@@ -32,8 +32,8 @@ type TestEventTriggerHandler interface {
 // trigger that is not its.
 var ErrUnknownTestEventTrigger = errors.New("contract: unknown test event trigger")
 
-// TestEventTriggerEndpointMask are the bits of a test event trigger that
-// may carry an endpoint; a handler clears them before it compares its
-// codes, as connectedhomeip's clearEndpointInEventTrigger does
+// TestEventTriggerEndpointMask covers the part of a trigger code that is free
+// for an endpoint; a handler clears it before it compares its codes, as
+// connectedhomeip's clearEndpointInEventTrigger does
 // (src/app/TestEventTriggerDelegate.h:43-47 at 043d5633).
 const TestEventTriggerEndpointMask uint64 = 0x0000_FFFF_0000_0000

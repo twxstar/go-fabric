@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package attestation
 
 // A port of matter.js packages/protocol/test/certificate/CertificatesTest.ts at
-// 862ad75f: the describe "getPublicKeyFromCsr" — Certificate.getPublicKeyFromCsr
+// 2fc8945be: the describe "getPublicKeyFromCsr" — Certificate.getPublicKeyFromCsr
 // is publicKeyFromCSR here, which attestation.ValidateNOCSR runs on the
-// CSR of a CSRResponse (moved from controller/commissioner with pin-lift
-// unit P2-D). The other cases are in
-// secure/mattercert/certificates_parity_matterjs_test.go and
+// CSR of a CSRResponse. The other cases are
+// in secure/mattercert/certificates_parity_matterjs_test.go and
 // certificates_parity_matterjs_test.go of this package.
 
 import (
@@ -24,7 +23,7 @@ import (
 	"testing"
 )
 
-// TestCertificates.ts:203-209 at effbe2151: TEST_PRIVATE_KEY,
+// TestCertificates.ts:203-209 at 2fc8945be: TEST_PRIVATE_KEY,
 // TEST_PUBLIC_KEY and TEST_CSR_REQUEST_ASN1, the CertificationRequestInfo
 // Certificate.createCertificateSigningRequest produces for that key.
 const (
@@ -53,7 +52,7 @@ func certificatesTestKey(t *testing.T) *ecdsa.PrivateKey {
 
 // certificatesSignCSR wraps request as the CSR the test builds with
 // DerCodec.encode({ request, signAlgorithm: X962.EcdsaWithSHA256,
-// signature: DerBitString(sig) }) (CertificatesTest.ts:714-718).
+// signature: DerBitString(sig) }) (CertificatesTest.ts:766-770).
 func certificatesSignCSR(t *testing.T, key *ecdsa.PrivateKey, request []byte) []byte {
 	t.Helper()
 	digest := sha256.Sum256(request)
@@ -76,7 +75,7 @@ func certificatesSignCSR(t *testing.T, key *ecdsa.PrivateKey, request []byte) []
 	return csr
 }
 
-// certificatesRequest is the request object of CertificatesTest.ts:708-713
+// certificatesRequest is the request object of CertificatesTest.ts:760-765
 // with subject as the raw subject element: version 0, the key as
 // X962.PublicKeyEcPrime256v1 and endSignedBytes ContextTagged(0).
 func certificatesRequest(t *testing.T, key *ecdsa.PrivateKey, subject []byte) []byte {
@@ -94,9 +93,10 @@ func certificatesRequest(t *testing.T, key *ecdsa.PrivateKey, subject []byte) []
 }
 
 // TestCertificatesGetPublicKeyFromCsr is the describe "getPublicKeyFromCsr"
-// (CertificatesTest.ts:695). Go's device-side CSR builder differs from
-// createCertificateSigningRequest (its subject), so the first case signs
-// matter.js's own TEST_CSR_REQUEST_ASN1 instead of building one.
+// (CertificatesTest.ts:746). The first case signs matter.js's
+// TEST_CSR_REQUEST_ASN1 here instead of calling the device-side builder,
+// mattercert.CreateCSR, which secure/mattercert's
+// TestCertificatesCSRParityMatterJS holds to the same bytes.
 func TestCertificatesGetPublicKeyFromCsr(t *testing.T) {
 	key := certificatesTestKey(t)
 	want := certificatesMustHex(t, certificatesTestPublicKey)
@@ -119,7 +119,7 @@ func TestCertificatesGetPublicKeyFromCsr(t *testing.T) {
 		}
 	})
 	t.Run("declines a CSR with a non-SEQUENCE subject", func(t *testing.T) {
-		// A constructed SET where the RDNSequence belongs (CertificatesTest.ts:739).
+		// A constructed SET where the RDNSequence belongs (CertificatesTest.ts:781-782).
 		_, err := publicKeyFromCSR(certificatesSignCSR(t, key, certificatesRequest(t, key, []byte{0x31, 0x00})))
 		// The refusal is the parse of the subject, not the signature check.
 		if err == nil || strings.Contains(err.Error(), "signature") {

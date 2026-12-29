@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -11,19 +11,19 @@ import (
 	"thingfabric.dev/go-fabric/clock/clocktest"
 )
 
-// TestTimeSyncCloseEndsItsContextUnderTheLock pins A-2 of the PR 2
-// review: MatterClose ends the server's context in the same hold of t.mu
-// that marks it closed. Before, it released t.mu in between, and a command
-// in that gap started the server again on the context about to end
-// (serverlife's Start is a no-op while the context is armed) — a started
-// server with a dead context, which no later MatterStart repaired, since
-// MatterStart is idempotent while started.
+// TestTimeSyncCloseEndsItsContextUnderTheLock: MatterClose ends the
+// server's context in the same hold of t.mu that marks it closed. Before,
+// it released t.mu in between, and a command in that gap started the
+// server again on the context about to end (serverlife's Start is a no-op
+// while the context is armed) — a started server with a dead context,
+// which no later MatterStart repaired, since MatterStart is idempotent
+// while started.
 //
 // The probe is work the test starts under the server's Life: it waits for
 // the Life's context to end — inside the close — and then asks whether
 // t.mu is held. Life.Close waits for that work before it returns, so the
 // probe runs while MatterClose is inside the close, whatever the Life
-// waits with; before the fix it found t.mu free.
+// waits with.
 func TestTimeSyncCloseEndsItsContextUnderTheLock(t *testing.T) {
 	t.Parallel()
 	srv, err := NewTimeSynchronization(TimeSynchronizationConfig{Clock: clocktest.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))})

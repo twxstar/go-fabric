@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
-// Kill tests for the C4 survivors in conn.go: the route helpers, the
+// Cases the other tests leave unchecked in conn.go: the route helpers, the
 // session-route binding, the handshake holds and the connection close
-// (phase 8 wave 2b, #602, decision 692). Each test calls the helper
-// directly and asserts synchronously.
+// (#602). Each test calls the helper directly and asserts
+// synchronously.
 
 package bridge
 
@@ -67,7 +67,7 @@ func boundW2B2b(b *Bridge, sid datatype.SessionID) bool {
 }
 
 // TestSendViaNilUDPAddrHasNoRouteW2B2b: a typed nil UDP address is no
-// route, with a listener too. Kills conn.go:191 (guard off).
+// route, with a listener too.
 func TestSendViaNilUDPAddrHasNoRouteW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -78,22 +78,21 @@ func TestSendViaNilUDPAddrHasNoRouteW2B2b(t *testing.T) {
 		if listener == nil {
 			t.Fatal("started bridge has no listener")
 		}
-		if err := sendVia(listener, (*net.UDPAddr)(nil), []byte{0}); !errors.Is(err, errNoRoute) {
-			t.Fatalf("sendVia(nil *UDPAddr) = %v, want errNoRoute", err)
+		if err := sendVia(listener, routeOf((*net.UDPAddr)(nil)), []byte{0}); !errors.Is(err, errNoRoute) {
+			t.Fatalf("sendVia(route of a nil *UDPAddr) = %v, want errNoRoute", err)
 		}
 	})
 }
 
-// TestNilConnRoutesAreSkippedW2B2b: a typed nil connection route, as the
-// new or the former route of a session, is counted, released and noted
-// nowhere; a live one takes the session-traffic note. Kills conn.go:247
-// and :253 (&& → ||), :275 (&& → ||, != → ==).
+// TestNilConnRoutesAreSkippedW2B2b: no route, as the new or the former
+// route of a session, is counted, released and noted nowhere; a live one
+// takes the session-traffic note.
 func TestNilConnRoutesAreSkippedW2B2b(t *testing.T) {
 	t.Parallel()
 	b := unstartedBridgeW2B2b(t)
-	b.bindSessionRoute(11, (*connRoute)(nil))
-	b.bindSessionRoute(11, &net.UDPAddr{IP: net.IPv6loopback, Port: 5540})
-	noteSessionTraffic((*connRoute)(nil))
+	b.bindSessionRoute(11, nil)
+	b.bindSessionRoute(11, routeOf(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}))
+	noteSessionTraffic(nil)
 
 	c := &noterConnW2B2b{}
 	noteSessionTraffic(&connRoute{conn: c})
@@ -104,7 +103,7 @@ func TestNilConnRoutesAreSkippedW2B2b(t *testing.T) {
 
 // TestRetransmittedFirstMessageKeepsTheHoldW2B2b: a second first message
 // on an exchange already held leaves the hold as it was, its initiator
-// included. Kills conn.go:366 (guard off).
+// included.
 func TestRetransmittedFirstMessageKeepsTheHoldW2B2b(t *testing.T) {
 	t.Parallel()
 	b := unstartedBridgeW2B2b(t)
@@ -123,8 +122,7 @@ func TestRetransmittedFirstMessageKeepsTheHoldW2B2b(t *testing.T) {
 
 // TestSettleHandshakeBindsOnlyAnEstablishedSessionW2B2b: a failure
 // StatusReport over a connection, a success with no source and a reporter
-// that names no session bind nothing. Kills conn.go:436 (guard off),
-// :450 and :479 (&& → ||).
+// that names no session bind nothing.
 func TestSettleHandshakeBindsOnlyAnEstablishedSessionW2B2b(t *testing.T) {
 	t.Parallel()
 	b := unstartedBridgeW2B2b(t)
@@ -132,23 +130,23 @@ func TestSettleHandshakeBindsOnlyAnEstablishedSessionW2B2b(t *testing.T) {
 	failure := secureChannelReport(mrp.GeneralStatusFailure, mrp.SecureChannelStatusSuccess)
 	key := HandshakeKey{ExchangeID: 4, InitiatorNodeID: 0xA}
 
-	b.settleHandshake(&connRoute{conn: &fakeConn{}}, key, sessionReporterW2B2b{sid: 21, ok: true}, mrp.HandshakeReply{Opcode: mrp.SCOpcodeStatusReport, Payload: failure}, nil)
+	b.settleHandshake(&connRoute{conn: &fakeConn{}}, key, resultOf(mrp.HandshakeReply{Opcode: mrp.SCOpcodeStatusReport, Payload: failure}, nil, sessionReporterW2B2b{sid: 21, ok: true}), nil)
 	if boundW2B2b(b, 21) {
 		t.Error("a failure StatusReport bound the handshake's session to the connection")
 	}
-	b.settleHandshake(nil, key, sessionReporterW2B2b{sid: 22, ok: true}, mrp.HandshakeReply{Opcode: mrp.SCOpcodeStatusReport, Payload: success}, nil)
+	b.settleHandshake(nil, key, resultOf(mrp.HandshakeReply{Opcode: mrp.SCOpcodeStatusReport, Payload: success}, nil, sessionReporterW2B2b{sid: 22, ok: true}), nil)
 	if boundW2B2b(b, 22) {
 		t.Error("a handshake with no source bound its session")
 	}
-	b.bindEstablishedSession(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}, sessionReporterW2B2b{sid: 23, ok: false})
-	b.bindEstablishedSession(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}, sessionReporterW2B2b{sid: 0, ok: true})
+	b.bindEstablishedSession(routeOf(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}), namedSession(sessionReporterW2B2b{sid: 23, ok: false}))
+	b.bindEstablishedSession(routeOf(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}), 0)
 	if boundW2B2b(b, 23) || boundW2B2b(b, 0) {
 		t.Error("a reporter naming no session had a route bound")
 	}
 }
 
 // TestCloseConnRouteClosesOnlyTCPW2B2b: a connection that is not TCP is
-// left open when its last session goes. Kills conn.go:498 (guard off).
+// left open when its last session goes.
 func TestCloseConnRouteClosesOnlyTCPW2B2b(t *testing.T) {
 	t.Parallel()
 	b := unstartedBridgeW2B2b(t)
@@ -160,7 +158,7 @@ func TestCloseConnRouteClosesOnlyTCPW2B2b(t *testing.T) {
 }
 
 // TestSessionHoldsSubscriptionWithoutManagerW2B2b: with no subscription
-// manager no session holds a subscription. Kills conn.go:535 (guard off).
+// manager no session holds a subscription.
 func TestSessionHoldsSubscriptionWithoutManagerW2B2b(t *testing.T) {
 	t.Parallel()
 	if unstartedBridgeW2B2b(t).sessionHoldsSubscription(1) {
@@ -169,8 +167,7 @@ func TestSessionHoldsSubscriptionWithoutManagerW2B2b(t *testing.T) {
 }
 
 // TestEvictSessionRegistryMissRecordsNothingW2B2b: a session the registry
-// does not know is not reported closed in the diagnostic trace. Kills
-// conn.go:744 (guard off (err)).
+// does not know is not reported closed in the diagnostic trace.
 func TestEvictSessionRegistryMissRecordsNothingW2B2b(t *testing.T) {
 	t.Parallel()
 	b := unstartedBridgeW2B2b(t)

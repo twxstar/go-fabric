@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
@@ -34,7 +34,7 @@ func (n nodeSide) read(t *testing.T, d datagram) (message.Header, message.Protoc
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, _, err := n.ch.Decrypt(&hdr, hdr.NonceSecurityFlags(), d.bytes[hl:])
+	plain, _, err := n.ch.Decrypt(&hdr, d.bytes[hl:])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,11 +49,11 @@ func (n nodeSide) read(t *testing.T, d datagram) (message.Header, message.Protoc
 func (n nodeSide) send(t *testing.T, proto message.ProtocolHeader, payload []byte) {
 	t.Helper()
 	hdr := message.Header{SessionID: n.s.ID()}
-	sealed, err := n.ch.Encrypt(&hdr, hdr.SecurityFlags(), append(headerBytes(proto), payload...))
+	sealed, err := n.ch.Encrypt(&hdr, append(headerBytes(proto), payload...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	n.h.mgr.HandleMessage(append(headerBytes(hdr), sealed.Ciphertext...), n.s.Route())
+	n.h.mgr.HandleMessage(append(headerBytes(hdr), sealed...), n.s.Route())
 }
 
 func reportData(more, suppress bool) []byte {
@@ -87,7 +87,8 @@ func waitBool(t *testing.T, ch <-chan bool) bool {
 // TestProbeReadsTheReports: an empty, unfiltered ReadRequest; a chunk with
 // more to come is answered with StatusResponse Success, and so is a final
 // report that does not suppress the response (ClientInteraction.ts:400-414,
-// InteractionMessenger.ts:1025-1062).
+// readDataReports reading `suppressResponse`,
+// InteractionMessenger.ts:1038-1075).
 func TestProbeReadsTheReports(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

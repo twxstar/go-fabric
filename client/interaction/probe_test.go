@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
@@ -27,7 +27,7 @@ func probeAsync(ctx context.Context, c *interaction.Interaction, opts interactio
 
 // TestProbe holds Interaction.Probe to matter.js ClientInteraction.probe
 // (packages/protocol/src/action/client/ClientInteraction.ts:370-430 at
-// db91886c): an empty, unfiltered read on the existing session, to the
+// 2fc8945be): an empty, unfiltered read on the existing session, to the
 // override address when one is set, true once the reports are drained and
 // false on silence, a closed interaction or an ended ctx — the session's
 // own address and liveness untouched.
@@ -43,13 +43,13 @@ func TestProbe(t *testing.T) {
 			req := s.next(t)
 			rr, err := im.UnmarshalReadRequestTLV(tlv.NewDecoder(req.payload))
 			if err != nil || req.proto.Opcode != im.OpcodeReadRequest || len(rr.AttributeRequests) != 0 || len(rr.EventRequests) != 0 || rr.FabricFiltered {
-				t.Fatalf("probe request opcode 0x%02X %+v (%v), want an empty ReadRequest without fabric filter (:383)", req.proto.Opcode, rr, err)
+				t.Fatalf("probe request opcode 0x%02X %+v (%v), want an empty ReadRequest without fabric filter (ClientInteraction.ts:401)", req.proto.Opcode, rr, err)
 			}
 			if d := s.conn.destinations(); len(d) != 1 || !d[0].IP.Equal(alternate.IP) {
-				t.Fatalf("probe sent to %v, want the override %v (:372)", d, alternate)
+				t.Fatalf("probe sent to %v, want the override %v (ClientInteraction.ts:390)", d, alternate)
 			}
 			// A chunk with more to come is acknowledged with a Success and
-			// the next one read (:388, InteractionMessenger.readDataReports).
+			// the next one read (ClientInteraction.ts:406 at 2fc8945be).
 			s.reply(t, req, im.InteractionModelProtocolID, im.OpcodeReportData, reportChunk(t, true, false))
 			st := s.next(t)
 			if st.proto.Opcode != im.OpcodeStatusResponse || decodeStatus(t, st.payload) != contract.StatusSuccess {
@@ -84,7 +84,7 @@ func TestProbe(t *testing.T) {
 				t.Fatal("probe true without an answer")
 			}
 			if n := len(s.conn.destinations()); n != 2 {
-				t.Fatalf("%d transmissions, want maxRetransmissions 2 (:386)", n)
+				t.Fatalf("%d transmissions, want maxRetransmissions 2 (ClientInteraction.ts:404)", n)
 			}
 			for _, d := range s.conn.destinations() {
 				if !d.IP.Equal(alternate.IP) {
@@ -92,7 +92,7 @@ func TestProbe(t *testing.T) {
 				}
 			}
 			if s.session.IsClosed() || s.session.IsPeerLost() {
-				t.Fatal("a failed probe with suppressPeerLoss closed the session or reported the peer lost (:385)")
+				t.Fatal("a failed probe with suppressPeerLoss closed the session or reported the peer lost (ClientInteraction.ts:403)")
 			}
 		})
 	})
@@ -108,7 +108,7 @@ func TestProbe(t *testing.T) {
 			}
 			c.Close(errors.New("closed"))
 			if c.Probe(context.Background(), interaction.ProbeOptions{}) {
-				t.Fatal("probe true on a closed interaction (:361-363)")
+				t.Fatal("probe true on a closed interaction (this.#abort.aborted, ClientInteraction.ts:379-381)")
 			}
 			synctest.Wait()
 			if n := len(s.conn.destinations()); n != 0 {

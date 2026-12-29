@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package mdns
 
@@ -16,9 +16,8 @@ import (
 //	LifetimeCounter  = 10
 //	expected         = "0A00D00561E77A68A9FD975057375B9283A8"
 //
-// Matching this byte-exact guarantees go-fabric's commissionable
-// `RI` TXT key is interpretable by every chip-derived Matter
-// controller (Apple Home, Google Home, chip-tool, …).
+// The `RI` TXT key then has the bytes connectedhomeip derives from the same
+// unique id and counter.
 func TestGenerateRotatingID_ChipReferenceVector(t *testing.T) {
 	t.Parallel()
 	uniqueID := []byte{

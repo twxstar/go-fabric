@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package otbr
 
@@ -15,8 +15,7 @@ import (
 // A commit takes off only the activations numbered before it began: one
 // numbered while the commit's state GET is held — the GET answered
 // "attached", the answer not yet seen by the commit — stays uncommitted,
-// and the next revert clears its dataset (review II, R5-fsm-5401,
-// C5-5401-residue-n1).
+// and the next revert clears its dataset.
 func TestCommitKeepsAnActivationThatOverlapsIt(t *testing.T) {
 	t.Parallel()
 	ds := fakeDataset(t)
@@ -42,7 +41,7 @@ func TestCommitKeepsAnActivationThatOverlapsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	br.mu.Lock()
-	configured := br.configured
+	configured := len(br.pending) == 0
 	br.mu.Unlock()
 	if configured {
 		t.Error("the commit took off an activation that started after it began")

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package store_test
 
@@ -216,11 +216,11 @@ func TestResumption_RemoveIdempotent(t *testing.T) {
 	})
 
 	// First remove should succeed.
-	if err := s.RemoveResumption(ctx, 1, 0xFF); err != nil {
+	if _, err := s.RemoveResumption(ctx, 1, 0xFF); err != nil {
 		t.Fatalf("RemoveResumption (first): %v", err)
 	}
 	// Second remove (idempotent) should also succeed.
-	if err := s.RemoveResumption(ctx, 1, 0xFF); err != nil {
+	if _, err := s.RemoveResumption(ctx, 1, 0xFF); err != nil {
 		t.Fatalf("RemoveResumption (second, idempotent): %v", err)
 	}
 	// Get should miss.
@@ -283,7 +283,6 @@ func TestResumption_PeerNodeIDMSBRoundTrip(t *testing.T) {
 
 // TestResumption_CASEAuthTagsRoundTrip verifies that CASEAuthTags
 // survive an upsert → get cycle for both the by-ID and by-peer paths.
-// This covers the L7-1 acceptance criterion (migration 010).
 func TestResumption_CASEAuthTagsRoundTrip(t *testing.T) {
 	t.Parallel()
 	db := openTestDB(t)
@@ -425,7 +424,7 @@ func TestResumption_FullRoundTrip(t *testing.T) {
 	}
 
 	// RemoveResumption then verify miss
-	if err := s.RemoveResumption(ctx, 1, 0xBEEF); err != nil {
+	if _, err := s.RemoveResumption(ctx, 1, 0xBEEF); err != nil {
 		t.Fatalf("RemoveResumption: %v", err)
 	}
 	_, err = s.GetResumptionByPeer(ctx, 1, 0xBEEF)
@@ -467,11 +466,11 @@ func TestResumption_NilCASEAuthTagsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestResumptionCapIgnoresTheClock (Fable read R1): the per-fabric cap
-// evicts by the store's own write sequence, not by last_used_at: with the
-// fabric's records stamped in the future (a clock that stepped back) and
-// the file vacuumed (Scrub, which may renumber rowids), the record just
-// written stays and the first one written goes.
+// TestResumptionCapIgnoresTheClock: the per-fabric cap evicts by the
+// store's own write sequence, not by last_used_at: with the fabric's
+// records stamped in the future (a clock that stepped back) and the file
+// vacuumed (Scrub, which may renumber rowids), the record just written
+// stays and the first one written goes.
 func TestResumptionCapIgnoresTheClock(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

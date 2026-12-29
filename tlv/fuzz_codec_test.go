@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package tlv
 
@@ -23,15 +23,14 @@ import (
 // each [Decoder.Next] consumes at least the control byte, so a decoder
 // that ever failed to advance would surface here as a hang rather than
 // as a wrong answer. No element it yields carries an implicit-profile
-// tag: those are refused as malformed data. [Validate] is exercised on the same input because
-// it is the strict-mode entry point north-bound code calls on bytes it
-// is about to emit or accept.
+// tag: those are refused as malformed data. [Validate] is exercised on the same
+// input because it is the strict-mode entry point for bytes a caller is about
+// to emit or accept.
 //
 // Which error a malformed stream produces is deliberately not asserted.
 func FuzzDecoderNext(f *testing.F) {
-	// Known-good: every matter.js-generated wire fixture the parity test
-	// already pins, so the corpus starts from bytes a reference encoder
-	// actually produced.
+	// Known-good: every wire fixture the parity test pins, so the corpus
+	// starts from well-formed bytes.
 	var fixtures []tlvFixture
 	if err := json.Unmarshal(tlvFixturesJSON, &fixtures); err != nil {
 		f.Fatalf("unmarshal tlv-wire-fixtures.json: %v", err)
@@ -50,7 +49,7 @@ func FuzzDecoderNext(f *testing.F) {
 	// Deliberately malformed shapes, each aimed at a different rejection
 	// path in the decoder.
 	f.Add([]byte{})
-	f.Add([]byte{0x1F})                         // element type outside Table 73
+	f.Add([]byte{0x1F})                         // reserved element type (Core A.7.1)
 	f.Add([]byte{0xE0})                         // fully-qualified 8-byte tag with no tag bytes
 	f.Add([]byte{0x15})                         // structure opened, never closed
 	f.Add([]byte{0x18})                         // end-of-container outside any container
@@ -58,7 +57,7 @@ func FuzzDecoderNext(f *testing.F) {
 	f.Add([]byte{0x38})                         // end-of-container carrying a context tag-control
 	f.Add([]byte{0x16, 0x24, 0x01, 0x05, 0x18}) // context tag inside an array
 	// Implicit-profile tags, refused as malformed data before their tag
-	// bytes are read (TlvCodecTest.ts:59-75 at effbe2151).
+	// bytes are read (TlvCodecTest.ts:59-75 at 2fc8945be).
 	f.Add([]byte{0x84, 0x01, 0x00})                   // implicit profile tag, 2 octets
 	f.Add([]byte{0xA4, 0x01, 0x00, 0x00, 0x00})       // implicit profile tag, 4 octets
 	f.Add([]byte{0x15, 0x84, 0x01, 0x00, 0x2A, 0x18}) // inside a structure
@@ -186,9 +185,9 @@ func FuzzEncodeDecodeRoundTrip(f *testing.F) {
 	})
 }
 
-// sameFloat compares two float64s treating NaN as equal to NaN — the
-// round-trip question is whether the bit pattern survived, and Go's ==
-// answers "no" for every NaN regardless of encoding.
+// sameFloat compares two float64s treating NaN as equal to NaN: Go's ==
+// answers "no" for every NaN regardless of encoding. The payload bits of a
+// NaN are not compared.
 func sameFloat(a, b float64) bool {
 	if math.IsNaN(a) && math.IsNaN(b) {
 		return true

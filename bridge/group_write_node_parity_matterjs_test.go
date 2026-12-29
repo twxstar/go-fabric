@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -46,8 +46,8 @@ func groupWriteIdentifyTimeAt(t *testing.T, node datatype.NodeID, seconds uint64
 // fabric is written. matter.js's group write takes the wildcard branch,
 // which returns for a path naming another node
 // (packages/protocol/src/action/server/AttributeWriteResponse.ts:125-130
-// at effbe2151), the node's id being its id on the session's fabric
-// (DataResponse.ts:57-62) — for a group session the group's fabric.
+// at 2fc8945be), the node's id being its id on the session's fabric
+// (DataResponse.ts:57-63) — for a group session the group's fabric.
 func TestGroupWriteNamingAnotherNodeParity(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

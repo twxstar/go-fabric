@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
@@ -16,8 +16,8 @@ import (
 
 // TestObserve: a peer's observers see its sessions come and go, in
 // registration order, after the set's disconnected observers
-// (NetworkClient.ts:81-83, Peer.ts:258-260, PeerSet.ts:95-102); stop
-// removes one.
+// (`reactTo(peer.sessions.added`, NetworkClient.ts:85-88,
+// Peer.ts:264-266, PeerSet.ts:95-102); stop removes one.
 func TestObserve(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -43,9 +43,9 @@ func TestObserve(t *testing.T) {
 		s2.Close()
 		// The session leaves the peer's list under its lock and the
 		// observers hear of it after the lock: wait for both observers'
-		// notification, not for the list. Waiting for the list let stopA
-		// run before "a deleted", or s1's close overtake s2's notification
-		// (TestObserve -race flake, 12 in 600 before).
+		// notification, not for the list. Waiting for the list alone would
+		// let stopA run before "a deleted", or s1's close overtake s2's
+		// notification.
 		eventually(t, "the session to leave", func() bool { return len(p.Sessions()) == 1 })
 		eventually(t, "the observers to hear of the session leaving", func() bool {
 			mu.Lock()
@@ -76,7 +76,7 @@ func TestObserve(t *testing.T) {
 }
 
 // TestObserveEstablishmentUnresponsive: every observer learns of an
-// unresponsive establishment, in registration order (Peer.ts:197-204,
+// unresponsive establishment, in registration order (Peer.ts:197-205,
 // InitialContactSchedule.ts:171-176).
 func TestObserveEstablishmentUnresponsive(t *testing.T) {
 	t.Parallel()
@@ -103,11 +103,10 @@ func TestObserveEstablishmentUnresponsive(t *testing.T) {
 	})
 }
 
-// TestEventsReachEveryObserverOnce: the three events review #167 found
-// delivered over two paths — a session added, a descriptor saved, an
-// unresponsive establishment — reach each of two observers of the peer
-// (the module's and a host's beside it) exactly once per occurrence, and
-// a panicking observer keeps neither from them (E20).
+// TestEventsReachEveryObserverOnce: a session added, a descriptor saved and
+// an unresponsive establishment reach each of two observers of the peer
+// (the module's and a host's beside it) exactly once per occurrence, and a
+// panicking observer keeps neither from them.
 func TestEventsReachEveryObserverOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -154,10 +153,10 @@ func TestEventsReachEveryObserverOnce(t *testing.T) {
 // same address hands a peer from another goroutine while the call that
 // created the peer still runs the set's peer-added observers is taken at
 // once — the Adopt does not wait — and announced once they returned, so
-// the session observer they register sees it exactly once (review W2, L2;
-// PeerSet.ts:121-124 and :131-133 at db91886c order the two by
-// construction). Before, the session was announced to no observer, and
-// the controller's reboot armer and diagnostic trace missed it.
+// the session observer they register sees it exactly once
+// (PeerSet.ts:121-124 and :131-133 at 2fc8945be order the two by
+// construction). A session announced before they returned would reach no
+// observer, the controller's reboot armer and diagnostic trace among them.
 func TestPeerAddedObserversSeeAnAdoptedSession(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -192,7 +191,7 @@ func TestPeerAddedObserversSeeAnAdoptedSession(t *testing.T) {
 // adopts a session of the same address returns — matter.js's added
 // observer may add a session reentrantly, as BasicSet.add emits added
 // before the adopting call adds its own (`#added`, Set.ts:140, PeerSet.ts:121-124
-// at db91886c) — and the session observer it registers after the Adopt
+// at 2fc8945be) — and the session observer it registers after the Adopt
 // sees exactly one session-added for it.
 func TestPeerAddedObserverAdoptsItsPeersSession(t *testing.T) {
 	t.Parallel()

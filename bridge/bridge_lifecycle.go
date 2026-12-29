@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 
 	"thingfabric.dev/go-fabric/clock"
 	groupsdef "thingfabric.dev/go-fabric/cluster/spec/groups"
@@ -49,8 +50,7 @@ func (b *Bridge) assembleWithRequiredPorts(ctx context.Context) error {
 		return err
 	}
 
-	// The live PartsList of the root and the Aggregator (review II,
-	// R2-P5-apinode-13).
+	// The live PartsList of the root and the Aggregator.
 	b.installDefaultPartsListProviders()
 
 	// --- Topology assembly ---
@@ -88,8 +88,6 @@ func (b *Bridge) missingRequiredPorts() error {
 	}
 	if _, detached := b.sessions.(noopSessionLookup); b.sessions == nil || detached {
 		missing = append(missing, ErrSessionLookupMissing)
-	} else if !descriptorResolutionWired(b.sessions) {
-		missing = append(missing, ErrSessionDescriptorResolverMissing)
 	}
 	if b.sessionRegistry == nil {
 		missing = append(missing, ErrSessionRegistryMissing)
@@ -162,10 +160,10 @@ func (b *Bridge) unattachedRootGeneralCommissioning(topo *endpoint.Topology, att
 // first message taking the next: matter.js
 // packages/protocol/src/protocol/MessageCounter.ts:60
 // `this.messageCounter = (crypto.randomUint32 >>> 4) + 1;`, the global
-// unencrypted counter of SessionManager.ts:305; connectedhomeip
-// src/transport/MessageCounter.h:57, :65 (a random 28-bit initial value).
-// The exchange ids start at a random 16-bit value: matter.js
-// ExchangeManager.ts:794-808 (`ExchangeCounter`, seeded with
+// unencrypted counter of SessionManager.ts:315 at 2fc8945be; connectedhomeip
+// src/transport/MessageCounter.h:57, :65 at 043d5633 (a random 28-bit initial
+// value). The exchange ids start at a random 16-bit value: matter.js
+// ExchangeManager.ts:803-808 (`ExchangeCounter`, seeded with
 // entropy.randomUint16); connectedhomeip src/messaging/ExchangeMgr.cpp:67
 // `mNextExchangeId = chip::Crypto::GetRandU16();`.
 func (b *Bridge) seedCounters() error {
@@ -199,7 +197,7 @@ func (b *Bridge) seedCounters() error {
 // and leaves nothing of its assembly installed: [Bridge.Topology] and
 // [Bridge.Dispatcher] return nil, the servers it assembled are quiesced,
 // and the device-type validation judges the next Start's topology as the
-// first (review II, R2-P6-api-0606).
+// first.
 //
 //nolint:contextcheck // serve/ack-pump goroutines run in a fresh context torn down explicitly via the stored serveCancel (Stop); rooting them in the caller ctx would race listener teardown
 func (b *Bridge) Start(ctx context.Context) error {
@@ -216,10 +214,9 @@ func (b *Bridge) Start(ctx context.Context) error {
 	defer func() {
 		if !committed {
 			// The initial assembly may have wired the host's listeners;
-			// a Start that failed after it leaves none behind (review II,
-			// R2-P1-req2-06) — Stop on a bridge that never started does
-			// not detach them. Nor does it leave what the assembly
-			// installed (review II, R2-P6-api-0606).
+			// a Start that failed after it leaves none behind — Stop on a bridge
+			// that never started does not detach them. Nor does it leave what the
+			// assembly installed.
 			b.detachHostListeners()
 			b.clearFailedAssembly(ctx)
 			b.startClaim.Store(false)
@@ -256,7 +253,7 @@ func (b *Bridge) Start(ctx context.Context) error {
 	serveCtx, cancel := context.WithCancel(base)
 	// Before the serve goroutines start: the first datagram they hand to
 	// a handler runs under the serve context, not under the fallback
-	// that never ends (review II, W2-conc-09).
+	// that never ends.
 	b.setServeContext(serveCtx)
 	done := make(chan struct{})
 	go func() {
@@ -279,7 +276,7 @@ func (b *Bridge) Start(ctx context.Context) error {
 			defer close(tcpDone)
 			// Serve retries a failed accept and returns nil on its close,
 			// so an error means TCP is not served: the operator must see
-			// it (review II, R2-P3-ctl-lan-04).
+			// it.
 			if err := tcpListener.Serve(serveCtx, b.handleTCPMessage, b.handleTCPClose); err != nil {
 				b.logger.WarnContext(serveCtx, "matter.tcp.serve.exit", slog.Any("err", err))
 			}
@@ -296,8 +293,8 @@ func (b *Bridge) Start(ctx context.Context) error {
 	committed = true
 	// A manager attached while Start ran found the run not started and
 	// left the wiring to it; the initial assembly wired the manager it
-	// saw then (review II, R2-P2-dr-req-05). An attach from here on finds
-	// the run started and wires by itself.
+	// saw then. An attach from here on finds the run started and wires by
+	// itself.
 	rewire, run := b.subManager != b.wiring.manager(), b.runGen
 	// Spawn the ACK pump only when an AckTracker has been wired
 	// (daemon's [Bridge.AttachAckTracker] call). Test setups that
@@ -360,16 +357,16 @@ func (b *Bridge) Start(ctx context.Context) error {
 // the one whose snapshot is taken later is installed later, so the live
 // topology is always the newest snapshot the Snapshotter returned, and
 // [Bridge.DeviceTypeViolations] describes it. A Reassemble waits for the
-// one in progress until ctx ends, and returns ctx's error then (review
-// II, R2-P6-conc-0603). The Snapshotter and the registration and
-// unregistration of the host's notifiers run inside it: neither may wait
-// for a Reassemble. One that waited across a [Bridge.Stop] returns
-// [ErrNotStarted] without calling the Snapshotter.
+// one in progress until ctx ends, and returns ctx's error then. The
+// Snapshotter and the registration and unregistration of the host's
+// notifiers run inside it: neither may wait for a Reassemble. One that
+// waited across a [Bridge.Stop] returns [ErrNotStarted] without calling
+// the Snapshotter.
 //
 // A Reassemble that overlaps a [Bridge.Stop] — it passed this check
 // before the Stop ran — swaps nothing in and leaves no host listener
 // registered once the run it began in is over; it returns
-// [ErrNotStarted] (review II, R2-P1-req2-06).
+// [ErrNotStarted].
 func (b *Bridge) Reassemble(ctx context.Context) error {
 	b.mu.RLock()
 	started, run := b.started, b.runGen
@@ -414,7 +411,7 @@ func (b *Bridge) logLifecycle(err error) {
 // a Stop holds it — and then the lifecycle slot; the claim is given back
 // when the slot cannot be had.
 func (b *Bridge) claimStart(ctx context.Context) (release func(), err error) {
-	if b.stopBegun.Load() {
+	if b.stop.begun.Load() {
 		return nil, ErrStopped
 	}
 	if !b.startClaim.CompareAndSwap(false, true) {
@@ -426,7 +423,7 @@ func (b *Bridge) claimStart(ctx context.Context) (release func(), err error) {
 		return nil, err
 	}
 	// A Stop that began while this Start waited for the lifecycle slot.
-	if b.stopBegun.Load() {
+	if b.stop.begun.Load() {
 		release()
 		b.startClaim.Store(false)
 		return nil, ErrStopped
@@ -451,12 +448,22 @@ func (b *Bridge) startAckPump() {
 	b.mu.Unlock()
 }
 
+// stopProgress is how far [Bridge.Stop] has come.
+type stopProgress struct {
+	// begun: a Stop was called; Start is refused from then on with
+	// ErrStopped — the bridge is single-run.
+	begun atomic.Bool
+	// tearsDown: a Stop has the lifecycle slot and takes the bridge down; no
+	// operational announcement goes out from then on. A Stop whose wait for a
+	// Start ends first has begun and tears nothing down.
+	tearsDown atomic.Bool
+}
+
 // enterLifecycle waits for the lifecycle slot ([Bridge.lifecycle]) until
 // ctx ends and returns its release. A free slot is always taken, whatever
 // ctx's state: only the wait for a Start or Stop in progress is bounded by
 // ctx, so a Stop with a context already done still tears the run down
-// (review II, R2-P1-dr-req-01) — a select over both would pick ctx.Done()
-// at random.
+// — a select over both would pick ctx.Done() at random.
 func (b *Bridge) enterLifecycle(ctx context.Context) (release func(), err error) {
 	b.mu.Lock()
 	if b.lifecycle == nil {
@@ -531,43 +538,44 @@ func (b *Bridge) rewireListenersOfRun(run uint64) {
 // no-op. Safe to call after a failed [Start], and on a bridge never
 // started: it withdraws and closes the advertiser and closes the
 // commissioning window there too, so neither a record nor an open window
-// outlives a bridge that can no longer start (review II,
-// R2-P6-fsm-0605). The bridge is single-run:
-// from the first Stop on, [Bridge.Start] returns [ErrStopped].
-// A Stop that overlaps a Start waits for it, until ctx ends, and then
-// stops its run; when that wait ends first Stop returns its error and has
-// torn nothing down. A Stop with a context already done when no Start or
-// Stop is running tears the run down all the same and cuts short only the
+// outlives a bridge that can no longer start. The bridge is single-run:
+// from the first Stop on, [Bridge.Start] returns [ErrStopped]. A Stop
+// that overlaps a Start waits for it, until ctx ends, and then stops its
+// run; when that wait ends first Stop returns its error and has torn
+// nothing down. A Stop with a context already done when no Start or Stop
+// is running tears the run down all the same and cuts short only the
 // waits ctx bounds; a wait cut short — by ctx or by its own budget —
 // makes Stop return [ErrStopIncomplete] joined with the wait's error,
-// after the whole teardown ran (review #109).
+// after the whole teardown ran.
 //
 //nolint:funlen,gocyclo // one teardown sequence; its order is the contract, and split up it is no longer visible in one place
 func (b *Bridge) Stop(ctx context.Context) error {
-	// A Start still running finishes first; Stop then stops its run
-	// (review II, R2-P1-req2-05). No Start is let in from here on.
-	b.stopBegun.Store(true)
+	// A Start still running finishes first; Stop then stops its run. No
+	// Start is let in from here on.
+	b.stop.begun.Store(true)
 	release, err := b.enterLifecycle(ctx)
 	if err != nil {
 		return err
 	}
 	defer release()
-	// The bridge's observer of the session registry goes once the
+	b.stop.tearsDown.Store(true)
+	// The bridge observes and owns the session registry until the
 	// sessions are torn down below: the shutdown's closes still reach
 	// [Bridge.SessionClosed], a close after Stop does not.
-	defer b.releaseRegistryCloseObserver()
+	defer b.releaseSessionRegistry()
 	defer b.releaseCaseEvictObserver()
 	// Session farewell FIRST, while the listener can still ship the
 	// CloseSession StatusReports — without it controllers keep stale
 	// CASE sessions and show the bridge unresponsive for minutes after
-	// a restart. The order is matter.js's at db91886c: the runtime's
+	// a restart. The order is matter.js's at 2fc8945be: the runtime's
 	// stop() (ServerNetworkRuntime.ts:427-498) ends the sessions
-	// (:456-459 prepareRuntimeShutdown → SessionManager.ts:1189-1205
+	// (:456-459 prepareRuntimeShutdown → SessionManager.ts:1197-1213
 	// closeAllSessions) before the exchanges and the transports close
-	// (:475-490). The CloseSession is this module's: closeAllSessions
+	// (ServerNetworkRuntime.ts:475-490). The CloseSession is this module's: closeAllSessions
 	// force-closes each session without one (the comment of
-	// operational.Manager.CloseAllGraceful; owner decision 49). What the
-	// subscriptions owe goes out before the sessions close.
+	// operational.Manager.CloseAllGraceful). What the subscriptions owe goes out before the
+	// sessions close.
+	b.beginSubscriptionShutdown()
 	b.flushSubscriptionsForShutdown(ctx)
 	// A revoked PASE session's deferred close ends here: the shutdown
 	// closes every session next, and no deferral timer outlives Stop.
@@ -620,9 +628,8 @@ func (b *Bridge) Stop(ctx context.Context) error {
 	// host's listeners, the advertiser, the servers' transitions, the
 	// commissioning window's timer — takes the run apart, and a
 	// [Bridge.Start] let in before it is done had the run it had just
-	// wired taken apart with it (review II, R2-P0-rv-A06: it served
-	// without its value and switch listeners). Until then Start returns
-	// [ErrAlreadyStarted].
+	// wired taken apart with it (it served without its value and switch
+	// listeners). Until then Start returns [ErrAlreadyStarted].
 	defer b.startClaim.Store(false)
 
 	// Leave the multicast groups while the socket is still open.
@@ -674,11 +681,11 @@ func (b *Bridge) Stop(ctx context.Context) error {
 	// A timer still running — a transition stepping a device, an Identify
 	// countdown — acts for a node nobody can reach any more; end it. Stop
 	// is terminal, so its matter.js counterpart is Node.close
-	// (packages/node/src/node/Node.ts:237-257 at db91886c), which destroys
-	// every endpoint's behaviors and so runs each one's
-	// [Symbol.asyncDispose] (LevelControlServer.ts:765-770,
-	// ColorControlServer.ts:1918-1923, IdentifyServer.ts:117-120) — not
-	// Node.stop (:193-196), which takes the node offline and disposes none.
+	// (packages/node/src/node/Node.ts:237-258 at 2fc8945be), which destroys
+	// every endpoint's behaviors and so runs each one's [Symbol.asyncDispose]
+	// (LevelControlServer.ts:888-894, ColorControlServer.ts:2073-2079,
+	// IdentifyServer.ts:134-138) — not Node.stop (Node.ts:193-196), which
+	// takes the node offline and disposes none.
 	if err := b.reconcileQuiescers(ctx, b.Topology()); err != nil {
 		b.logger.WarnContext(ctx, "matter.bridge.stop.server_close_incomplete", slog.Any("err", err))
 		incomplete = append(incomplete, err)
@@ -691,7 +698,7 @@ func (b *Bridge) Stop(ctx context.Context) error {
 	b.stopCommissioningWindow()
 
 	// The run's sessions and subscriptions are gone: every attribute set
-	// the two gauges reported reads 0 (concept v17, the gauge rule).
+	// the two gauges reported reads 0.
 	b.zeroGauges(ctx)
 
 	if len(incomplete) > 0 {
@@ -743,6 +750,15 @@ func (b *Bridge) closeAdvertiser() {
 	}
 }
 
+// beginSubscriptionShutdown keeps the stored records of the subscriptions the
+// stop's session closes end ([subscription.Manager.BeginShutdown]); a node that
+// closes sessions before [Bridge.Stop] says so itself first.
+func (b *Bridge) beginSubscriptionShutdown() {
+	if m := b.subscriptionManagerLocked(); m != nil {
+		m.BeginShutdown()
+	}
+}
+
 // flushSubscriptionsForShutdown reports what every subscription owes —
 // the pending events, the ShutDown event the node emitted a moment before
 // among them, and the dirty attributes — before [Bridge.Stop] closes the
@@ -750,16 +766,15 @@ func (b *Bridge) closeAdvertiser() {
 // ([subscription.Manager.FlushFabric], each report waiting for its
 // answer), bounded by ctx and by [stopSessionCloseBudget]. The
 // subscriptions stay open; they close with their sessions right after,
-// not terminated, so they stay persisted for the re-establishment on the
+// for the shutdown, so they stay persisted for the re-establishment on the
 // next start (ADR 0008). A subscription engine the node stopped before
 // still flushes; without a subscription manager or its flush reporter, or
-// on a bridge that is not started, nothing is sent (review II,
-// R2-P2-sess-03).
+// on a bridge that is not started, nothing is sent.
 //
-// Mirrors the flush of matter.js's shutdown at db91886c:
-// ServerNode.ts:152-155 prepareRuntimeShutdown → SessionManager.ts:1189-1205
+// Mirrors the flush of matter.js's shutdown at 2fc8945be:
+// ServerNode.ts:152-155 prepareRuntimeShutdown → SessionManager.ts:1197-1213
 // closeAllSessions, which runs each session's closeSubscriptionsForShutdown
-// (NodeSession.ts:397-400, a flush through the session; the subscription
+// (NodeSession.ts:404-407, a flush through the session; the subscription
 // is closed without being terminated, ServerSubscription.ts:792-794) before
 // the session ends.
 func (b *Bridge) flushSubscriptionsForShutdown(ctx context.Context) {

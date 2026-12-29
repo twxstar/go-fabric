@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package spec_test
 
@@ -228,16 +228,17 @@ func TestJSONRoundTripEveryDefinition(t *testing.T) {
 		t.Fatalf("only %d definitions registered", clusters)
 	}
 	t.Logf("%d definitions, %d values", clusters, values)
-	// An untyped value: CustomArgument.h's forms.
+	// An untyped value: the forms of chip-tool's
+	// examples/chip-tool/commands/clusters/CustomArgument.h.
 	roundTrip(t, "any", nil, synth(spec.Type{}, false, 0, 0))
 }
 
 // TestJSONChipToolFixtures: literal arguments of the CHIP YAML suites at
-// 6170af84 encode as their types say.
+// 043d5633 encode as their types say.
 func TestJSONChipToolFixtures(t *testing.T) {
 	t.Parallel()
 	binding := spec.AttributeField(bindingdef.Definition.Attribute(bindingdef.AttrBinding))
-	// src/app/tests/suites/TestBinding.yaml:65-70 (keys as the YAML spells them).
+	// src/app/tests/suites/TestBinding.yaml:65-70 at 043d5633 (keys as the YAML spells them).
 	n, err := spec.EncodeJSON(binding, json.RawMessage(`[
 		{"FabricIndex": 0, "Group": 1},
 		{"FabricIndex": 0, "Node": 1, "Endpoint": 1, "Cluster": 6},
@@ -308,9 +309,11 @@ func TestJSONRejects(t *testing.T) {
 			t.Errorf("%s: err %v, want %q", tc.raw, err, tc.want)
 		}
 	}
-	// A mandatory struct field: chip-tool's EnsureMemberExist message.
-	st := &spec.Field{Type: spec.Type{Kind: spec.KindStruct, Struct: &spec.Struct{Fields: []spec.Field{{ID: 0, Name: "GroupKeySetID", Type: spec.Type{Kind: spec.KindUint, Bits: 16}, Conformance: spec.Conformance{Op: schema.ConfMandatory}}}}}}
-	if _, err := spec.EncodeJSON(st, json.RawMessage(`{}`)); err == nil || !strings.Contains(err.Error(), `GroupKeySetID is required. Should be provided as {"groupKeySetID": value}`) {
+	// A mandatory struct field left out is refused with its key named, as
+	// chip-tool does (EnsureMemberExist,
+	// examples/chip-tool/commands/clusters/ComplexArgument.h:305-314).
+	st := &spec.Field{Type: spec.Type{Kind: spec.KindStruct, Struct: &spec.Struct{Fields: []spec.Field{{ID: 0, Name: "GroupKeySetID", Type: spec.Type{Kind: spec.KindUint, Bits: 16}, Conformance: schema.Conformance{Op: schema.ConfMandatory}}}}}}
+	if _, err := spec.EncodeJSON(st, json.RawMessage(`{}`)); err == nil || !strings.Contains(err.Error(), `no GroupKeySetID; its key is "groupKeySetID"`) {
 		t.Errorf("missing member: %v", err)
 	}
 	// Decoding refuses a node of the wrong shape.

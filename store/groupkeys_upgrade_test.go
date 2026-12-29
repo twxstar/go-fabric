@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package store_test
 
@@ -14,9 +14,9 @@ import (
 )
 
 // TestGroupKeyMapping_KeySetNeedNotExist pins the matter.js acceptance of a
-// GroupKeyMap entry whose key set is not written yet
-// (GroupKeyManagementServer.ts #validateGroupKeyMap leaves the existence
-// check commented out because certification tests write the map first).
+// GroupKeyMap entry whose key set is not written yet: the existence check is
+// commented out, as the specification does not ask for it and tests write such
+// entries (`knownGroupKeys.has(keyId)`, GroupKeyManagementServer.ts:384-391).
 func TestGroupKeyMapping_KeySetNeedNotExist(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -34,7 +34,7 @@ func TestGroupKeyMapping_KeySetNeedNotExist(t *testing.T) {
 
 // TestRemoveGroupKeySet_DropsOnlyItsMappings: KeySetRemove removes the
 // fabric's entries naming the removed set and leaves every other one
-// (matter.js keySetRemove's groupKeyMap filter, core§11.2.7.4.1).
+// (matter.js keySetRemove's groupKeyMap filter, core§11.2.7.4).
 func TestRemoveGroupKeySet_DropsOnlyItsMappings(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

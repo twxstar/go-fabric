@@ -52,7 +52,7 @@ transport/udp, transport/tcp   datagrams and framed streams
   → transport/message          message framing, counters
   → transport/mrp              reliability: acks, retransmissions
   → secure/channel             session keys, decryption, privacy
-  → bridge (receive, im_gate)  routing and the IM gates (§8.5.7-style)
+  → bridge (receive, im_gate)  routing and the IM gates (§8.2.4-style)
   → im                         Read | Write | Invoke | Subscribe | Timed
   → endpoint (dispatcher)      path → endpoint → cluster, ACL and privilege checks
   → cluster/...                a contract.ClusterServer
@@ -108,6 +108,10 @@ is the canonical construction order.
 - [`schema`](https://github.com/thingfabric/go-fabric/tree/main/schema), [`cluster/spec`](https://github.com/thingfabric/go-fabric/tree/main/cluster/spec),
   [`device`](https://github.com/thingfabric/go-fabric/tree/main/device): generated from it — lookups, every cluster
   definition, every device type. Never hand-edited.
+- [`cluster/custom`](https://github.com/thingfabric/go-fabric/tree/main/cluster/custom): the one definition of a cluster
+  outside the Matter model the module has, the test cluster `unittesting`. A host brings the definitions of its devices'
+  own clusters, generated with this module's `script/clustergen`, and registers them
+  ([custom clusters](reference/custom-clusters.md)).
 - [`cluster`](https://github.com/thingfabric/go-fabric/tree/main/cluster): the servers, hand-written where a cluster has
   behaviour, the generated standard server otherwise
   ([ADR 0013](adr/0013-generated-cluster-definitions.md),
@@ -198,9 +202,10 @@ The layers and their allowed direction are held by `script/archcheck`
 
 | Out | Why | Record |
 | --- | --- | --- |
-| Thread radio | needs hardware and a border router; a commissioner can still hand a device a Thread dataset; an existing OpenThread Border Router is managed over its REST API instead (`thread/otbr`, `cluster/threadbr`) | concept v3, [ADR 0027](adr/0027-thread-border-router-over-otbr-rest.md) |
+| Thread radio | needs hardware and a border router; a commissioner can still hand a device a Thread dataset; an existing OpenThread Border Router is managed over its REST API instead (`thread/otbr`, `cluster/threadbr`), and those around can be asked for their networks' diagnostics (`thread/netdiag`) | [ADR 0027](adr/0027-thread-border-router-over-otbr-rest.md) |
 | Bluetooth on a commissioned node | the device side serves BLE only while the node has no fabric: an uncommissioned node is commissioned over BLE through a `contract.GATTPeripheral` (`node.Config.Network.GATT`), and a node with a fabric never touches the radio; the commissioner's BLE is decided | [ADR 0031](adr/0031-ble-and-wifi-provisioning-on-the-device-side.md), [ADR 0024](adr/0024-ble-commissioning-in-the-controller.md) |
-| The camera's media path | the module serves the camera and WebRTC clusters (milestone 6); capturing, encoding and streaming the media are the host's, behind `camera.*Port` ([camera guide](guides/camera.md)) | [matter.js comparison](matterjs-comparison.md) |
+| The camera's media path | the module serves the camera and WebRTC clusters; capturing, encoding and streaming the media are the host's, behind `camera.*Port` ([camera guide](guides/camera.md)) | [matter.js comparison](matterjs-comparison.md) |
+| Special treatment of one vendor's products | which product needs what is device knowledge: the module gives the mechanism (a definition a host registers, a rule it writes, a setting), the host brings the vendor's part | [ADR 0026](adr/0026-architecture-principles.md), principle 13 |
 | CSA certification | not pursued; certifiability is the goal | [ADR 0011](adr/0011-certifiability-is-a-goal.md) |
 
 The facade is the host's boundary too: a host configures and observes a

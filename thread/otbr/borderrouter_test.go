@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2024 Project CHIP Authors, Apache-2.0.
 
 package otbr
 
@@ -18,12 +18,13 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/clock/clocktest"
 	"thingfabric.dev/go-fabric/thread"
 	"thingfabric.dev/go-fabric/thread/otbr/otbrtest"
 )
 
 // The adapter against the fake border router, in both key formats:
-// GenericThreadBorderRouterDelegate.cpp at connectedhomeip 6170af84 over
+// GenericThreadBorderRouterDelegate.cpp at connectedhomeip 043d5633 over
 // REST (ADR 0027 decision 4).
 
 func fakeDataset(t *testing.T) []byte {
@@ -39,7 +40,7 @@ func newBR(t *testing.T, opts otbrtest.Options) (*BorderRouter, *otbrtest.Server
 	t.Helper()
 	srv := otbrtest.New(opts)
 	t.Cleanup(srv.Close)
-	c, err := NewClient(Config{Host: srv.Host(), Port: srv.Port(), Timeout: 2 * time.Second})
+	c, err := NewClient(Config{Host: srv.Host(), Port: srv.Port(), Clock: clocktest.New(time.Unix(0, 0))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,7 @@ func TestBorderRouterReads(t *testing.T) {
 
 // SetActiveDataset onto a border router without a dataset: PUT, enable,
 // attach after the polls; uncommitted, the fail-safe's revert clears it
-// (GenericThreadBorderRouterDelegate.cpp:127-143, :191-212).
+// (GenericThreadBorderRouterDelegate.cpp:133-149, :201-222).
 func TestBorderRouterActivationAndRevert(t *testing.T) {
 	t.Parallel()
 	br, srv := newBR(t, otbrtest.Options{AttachPolls: 3})
@@ -116,18 +117,30 @@ func TestBorderRouterActivationAndRevert(t *testing.T) {
 	}
 }
 
-// A border router without the DELETE route (ot-br-posix at main answers
-// 405): the revert disables the interface and leaves the dataset in place.
+// A border router without the DELETE route — ot-br-posix answers 405, its
+// builds from 2a0ea49 to before c07d31c 404: the revert disables the interface
+// and leaves the dataset in place.
 func TestBorderRouterRevertWithoutDeleteRoute(t *testing.T) {
 	t.Parallel()
-	br, srv := newBR(t, otbrtest.Options{AttachPolls: 3, NoDelete: true})
+	for _, status := range []int{http.StatusMethodNotAllowed, http.StatusNotFound} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+			revertWithoutDeleteRoute(t, status)
+		})
+	}
+}
+
+func revertWithoutDeleteRoute(t *testing.T, status int) {
+	t.Helper()
+	br, srv := newBR(t, otbrtest.Options{AttachPolls: 3})
+	srv.Fail(http.MethodDelete, "/node/dataset/active", status)
 	ctx := context.Background()
 	ds := fakeDataset(t)
 	if err := br.SetActiveDataset(ctx, ds); err != nil {
 		t.Fatal(err)
 	}
 	if err := br.RevertActiveDataset(ctx); err != nil {
-		t.Fatalf("revert against a 405: %v", err)
+		t.Fatalf("revert against a %d: %v", status, err)
 	}
 	if srv.State() != "disabled" || !bytes.Equal(srv.Active(), ds) {
 		t.Errorf("after the revert: %s, %x, want disabled with the dataset in place", srv.State(), srv.Active())
@@ -179,10 +192,10 @@ func TestBorderRouterReplaceAndClear(t *testing.T) {
 
 // An activation that does not attach ends with its context; the REST
 // failures surface. The context ends on the first attach poll, not on a
-// wall-clock deadline: a 50 ms deadline ran out before the poll on a
-// loaded machine, failing the activation in its PUT instead — the same
-// DeadlineExceeded, with the poll's exit and the later disable failure
-// (which needs the dataset the activation wrote) not reached.
+// wall-clock deadline: one that ran out before the poll would fail the
+// activation in its PUT, with the same DeadlineExceeded, and leave the
+// poll's exit and the later disable failure (which needs the dataset the
+// activation wrote) unreached.
 func TestBorderRouterFailures(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -264,9 +277,9 @@ func TestBorderRouterVersionFromItsRecord(t *testing.T) {
 	}
 }
 
-// TestResponseBodyBounded (W4-ctlint-10): an answer over maxResponseBody
-// fails the request instead of being buffered whole; matter.js reads the
-// whole answer (OtbrRestClient.ts:757-788).
+// TestResponseBodyBounded: an answer over maxResponseBody fails the
+// request instead of being buffered whole; matter.js reads the whole
+// answer (OtbrRestClient.ts:757-788).
 func TestResponseBodyBounded(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -289,7 +302,7 @@ func TestResponseBodyBounded(t *testing.T) {
 
 // TestResponseBodyBoundIsOneMiB: an answer over 1 MiB fails as a transport
 // failure before any decode — a JSON body decodes into a tree many times
-// its size (review II, R2-P6-bound-2023).
+// its size.
 func TestResponseBodyBoundIsOneMiB(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -311,7 +324,7 @@ func TestResponseBodyBoundIsOneMiB(t *testing.T) {
 
 // TestNumOfRouterIsAByteCount: a router count that is no integer within a
 // byte is a protocol error, in /node and /node/num-of-router alike, as
-// Rloc16 is range-checked (review II, R2-P6-wire-2024).
+// Rloc16 is range-checked.
 func TestNumOfRouterIsAByteCount(t *testing.T) {
 	t.Parallel()
 	for _, bad := range []any{1e300, 2.5, 256, -1} {
@@ -334,7 +347,7 @@ func TestNumOfRouterIsAByteCount(t *testing.T) {
 
 // TestFailedActivationReenablesTheInterface: an activation that disabled
 // the Thread interface of a border router with a dataset and then failed
-// enables it again, its error joined (review II, R2-P6-err-2025).
+// enables it again, its error joined.
 func TestFailedActivationReenablesTheInterface(t *testing.T) {
 	t.Parallel()
 	for _, fail := range []string{"/node/dataset/active", "/node/state enable"} {
@@ -351,9 +364,6 @@ func TestFailedActivationReenablesTheInterface(t *testing.T) {
 				// The enable is refused once, the re-enable answered.
 				hc := br.Client().http
 				orig := hc.Transport
-				if orig == nil {
-					orig = http.DefaultTransport
-				}
 				refused := false
 				hc.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					if r.Method == http.MethodPut && r.URL.Path == "/node/state" && !refused {
@@ -383,8 +393,7 @@ func TestFailedActivationReenablesTheInterface(t *testing.T) {
 
 // TestDefaultClientRefusesRedirects: the default client does not follow a
 // redirect — neither a GET nor the dataset PUT reaches where the answer
-// points — while a host's own client is used as given (review II,
-// R2-P6-sec-2028, decision 196).
+// points — while a host's own client is used as given.
 func TestDefaultClientRefusesRedirects(t *testing.T) {
 	t.Parallel()
 	var elsewhere atomic.Int32
@@ -414,7 +423,7 @@ func TestDefaultClientRefusesRedirects(t *testing.T) {
 	if n := elsewhere.Load(); n != 0 {
 		t.Fatalf("%d requests followed the redirect", n)
 	}
-	own, err := NewClient(Config{Host: u.Hostname(), Port: port, Timeout: 5 * time.Second, HTTPClient: &http.Client{}})
+	own, err := NewClient(Config{Host: u.Hostname(), Port: port, Timeout: 5 * time.Second, HTTPClient: &http.Client{Transport: testTransport(t)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,9 +451,8 @@ func formOutOfBand(t *testing.T, br *BorderRouter, srv *otbrtest.Server, ds []by
 // Only an activation of this delegate leaves the dataset uncommitted: a
 // CommissioningComplete that finds the border router not attached does not
 // arm the fail-safe's revert against a dataset no activation of this node
-// set, and a revert that cleared returns the flag (review II,
-// R3-fsm-3350; decision 545, ahead of chip's
-// GenericThreadBorderRouterDelegate.cpp:186-212).
+// set, and a revert that cleared returns the flag (ahead of chip's
+// GenericThreadBorderRouterDelegate.cpp:196-218).
 func TestRevertTouchesOnlyAnUncommittedActivation(t *testing.T) {
 	t.Parallel()
 	ds := fakeDataset(t)
@@ -499,7 +507,7 @@ func TestRevertTouchesOnlyAnUncommittedActivation(t *testing.T) {
 		// nothing, so it leaves nothing armed: a commissioner that
 		// completes all the same while the border router is not attached,
 		// and a network another writer forms afterwards, survive the next
-		// expiry (review II, R4-fsm-4302).
+		// expiry.
 		br, srv = newBR(t, otbrtest.Options{NoDelete: noDelete})
 		srv.Fail(http.MethodPut, "/node/dataset/active", http.StatusBadRequest)
 		if err := br.SetActiveDataset(ctx, ds); err == nil || srv.Active() != nil {
@@ -516,5 +524,28 @@ func TestRevertTouchesOnlyAnUncommittedActivation(t *testing.T) {
 		if srv.State() != "leader" || !bytes.Equal(srv.Active(), ds) {
 			t.Errorf("noDelete %v, refused activation + revert: %s, %x, want leader with the dataset", noDelete, srv.State(), srv.Active())
 		}
+	}
+}
+
+// TestCollectionBodies: the flavour is told by the status, whatever the size of
+// the answer; what a collection reads may be larger than other answers, up to
+// a bound of its own.
+func TestCollectionBodies(t *testing.T) {
+	t.Parallel()
+	of := func(size int) string { return "[" + strings.Repeat(" ", size-2) + "]" }
+	c := newStub().on("GET", "/api/diagnostics", 200, of(maxCollectionBody+1)).client(t)
+	if api, err := c.DetectDiagnosticsAPI(t.Context()); err != nil || api != DiagnosticsAPICollection {
+		t.Errorf("flavour %q, %v", api, err)
+	}
+	reads := map[string]func(*Client) error{
+		"/diagnostics":     func(c *Client) error { _, err := c.Diagnostics(t.Context()); return err },
+		"/api/diagnostics": func(c *Client) error { _, err := c.DiagnosticsCollection(t.Context()); return err },
+		"/api/devices":     func(c *Client) error { _, err := c.Devices(t.Context()); return err },
+	}
+	for path, read := range reads {
+		if err := read(newStub().on("GET", path, 200, of(maxResponseBody+1)).client(t)); err != nil {
+			t.Errorf("%s past the other bound: %v", path, err)
+		}
+		expectCode(t, read(newStub().on("GET", path, 200, of(maxCollectionBody+1)).client(t)), CodeUnreachable)
 	}
 }

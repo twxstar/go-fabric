@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The go-fabric Authors.
 #
 # The release body of version X.Y.Z: the curated CHANGELOG section, not a
 # commit dump. The tag is vX.Y.Z and the changelog headers are Keep a
@@ -14,8 +14,8 @@
 # 422 "body is too long"; v0.23.0's section was about 380000). Above
 # RELEASE_NOTES_MAX (default 120000, a margin below the limit) the body is the short form: the section's intro,
 # a link to the section at the tag, and its subsections with the number
-# of their entries — the form the v0.23.0 release was created with by hand
-# (owner decision 267 of review II). Relative links of the intro point at
+# of their entries — the form the v0.23.0 release was created with by hand.
+# Relative links of the intro point at
 # the tag's tree. The repository is GITHUB_SERVER_URL/GITHUB_REPOSITORY,
 # which a workflow run sets.
 #
@@ -55,8 +55,8 @@ if [ "$size" -gt "$max" ]; then
 		printf 'The full notes are the CHANGELOG section, longer than a release body may be (%s characters): [CHANGELOG.md § %s](%s/blob/%s/CHANGELOG.md#%s).\n\n' "$size" "$version" "$base" "$tag" "$anchor"
 		printf '| Section | Entries |\n| --- | --- |\n'
 		awk '/^### /{if (name != "") printf "| %s | %d |\n", name, n; name=substr($0, 5); n=0; next} /^- /{n++} END{if (name != "") printf "| %s | %d |\n", name, n}' "$out"
-		breaking=$(grep -c '^- \*\*Breaking' "$out" || true)
-		printf '\n%s entries are marked **Breaking**.\n' "$breaking"
+		breaking=$(grep -cE '^- \*\*(Break|Breaking)\b' "$out" || true)
+		printf '\n%s entries are marked as a break.\n' "$breaking"
 	} >"$short"
 	mv "$short" "$out"
 	echo "release-notes: the section has ${size} characters, above ${max}: the short form" >&2

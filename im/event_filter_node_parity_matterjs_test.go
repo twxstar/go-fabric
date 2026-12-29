@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
 // One EventFilterIB applies: the first without a NodeID or with this
 // node's id; a filter addressed to another node does not lower the floor.
 // matter.js packages/protocol/src/action/server/EventReadResponse.ts:68-77,
-// packages/protocol/src/events/OccurrenceManager.ts:250-254. Review 2026-11
-// W2-wire-05.
+// packages/protocol/src/events/OccurrenceManager.ts:250-254.
 
 import (
 	"testing"
@@ -15,7 +14,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-func TestEventFiltersForParity(t *testing.T) {
+func TestEventFloorParity(t *testing.T) {
 	t.Parallel()
 	const self, other uint64 = 0x1111, 0x2222
 	cases := []struct {
@@ -24,6 +23,7 @@ func TestEventFiltersForParity(t *testing.T) {
 		want    uint64
 	}{
 		{"none", nil, 0},
+		{"one", []EventMinimumNumber{{EventMin: 7}}, 7},
 		{
 			"another node's filter first, then one without NodeID (the finding's input)",
 			[]EventMinimumNumber{{NodeID: datatype.NodeID(other), HasNodeID: true, EventMin: 1}, {EventMin: 500}},
@@ -36,7 +36,7 @@ func TestEventFiltersForParity(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := minEventNumberFromFilters(eventFiltersFor(tc.filters, datatype.NodeID(self))); got != datatype.EventNumber(tc.want) {
+			if got := eventFloor(tc.filters, datatype.NodeID(self)); got != datatype.EventNumber(tc.want) {
 				t.Errorf("floor = %d, want %d", got, tc.want)
 			}
 		})

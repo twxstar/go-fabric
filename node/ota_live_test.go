@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2023-2025 Project CHIP Authors, Apache-2.0.
 
 package node_test
 
@@ -46,6 +46,7 @@ import (
 	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/store"
+	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/route"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
@@ -80,7 +81,7 @@ func newLiveFabric(t *testing.T) *liveFabric {
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = l.Serve(serveCtx, func(buf []byte, src *net.UDPAddr) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
+		_ = l.ServeOrdered(serveCtx, message.SessionOrderKey, func(buf []byte, src *net.UDPAddr, _ func()) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
 	}()
 	conn := &groupLiveMDNS{out: make(chan mdns.QueryResponse, 64)}
 	names := discovery.NewNames(conn, log)
@@ -127,7 +128,7 @@ func (f *liveFabric) commission(ctx context.Context, t *testing.T, n *node.Node,
 	}
 	f.dns.out <- f.operationalRecord(t, n, nodeID, host)
 	res, err := f.com.Commission(ctx, commissioner.Options{
-		Fabric: f.fab, Passcode: otaLivePasscode, NodeID: nodeID, Addresses: []*net.UDPAddr{addr}, OnAttestationFailure: attestation.Accept(),
+		Fabric: f.fab, Passcode: otaLivePasscode, NodeID: nodeID, Addresses: []*net.UDPAddr{addr}, OnAttestationFailure: attestation.Policy{On: attestation.Accept},
 	})
 	if err != nil {
 		t.Fatalf("Commission %s: %v", host, err)
@@ -335,11 +336,11 @@ func (c ctlBDX) Close() error        { c.x.Close(); return nil }
 // TestLiveDiagnosticLogsBDX: RetrieveLogsRequest(BDX, "logs.txt") on a
 // node holding more than 5 KiB of logs — its diagnostic ring, which the
 // root DiagnosticLogs serves — is answered Success once the controller's
-// BDX receiver accepted the node's SendInit, which arrived on a new
-// exchange of the same CASE session (connectedhomeip
-// BDXDiagnosticLogsProvider.cpp:67-79, :167-174 at 6170af84); the
+// BDX receiver accepted the node's SendInit, for which the node opened an
+// exchange of its own on that CASE session (connectedhomeip
+// BDXDiagnosticLogsProvider.cpp:67-79, :167-174 at 043d5633); the
 // receiver gets the whole log. The response path of a log that fits
-// (DiagnosticLogsCluster.cpp:137-140) is cluster/core's
+// (DiagnosticLogsCluster.cpp:137-140 at 043d5633) is cluster/core's
 // TestDiagLogsBDX_WithoutTransfer.
 func TestLiveDiagnosticLogsBDX(t *testing.T) {
 	// Not parallel: the nodes and commissioner here starve the package's other live tests of their handshake budget.
@@ -365,7 +366,7 @@ func TestLiveDiagnosticLogsBDX(t *testing.T) {
 			return
 		}
 		var buf bytes.Buffer
-		_, err = bdx.Serve(context.Background(), bdx.NewMessenger(ctlBDX{x}, 30*time.Second), bdx.ServeOptions{
+		_, err = bdx.Serve(context.Background(), bdx.NewMessenger(ctlBDX{x}, nil, 30*time.Second), bdx.ServeOptions{
 			InitType: bdx.MessageSendInit, Init: init, TransferFileDesignator: bdx.FileDesignator("logs.txt"),
 			Sink: &bufSink{buf: &buf},
 		})

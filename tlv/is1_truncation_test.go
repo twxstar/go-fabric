@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package tlv
 
@@ -13,7 +13,7 @@ import (
 // el.String contains only the text before the separator. Conformant peers never
 // emit IS1 inside a character string; the decoder must still tolerate
 // non-conformant payloads gracefully by discarding everything from IS1 onward.
-// Mirrors matter.js packages/types/src/tlv/TlvString.ts decodeTlvInternalValue (#3977).
+// Mirrors matter.js decodeTlvInternalValue, TlvString.ts:66-81.
 // Matter §7.19.2.40.
 func TestUTF8String_IS1Truncation(t *testing.T) {
 	t.Parallel()
@@ -31,7 +31,7 @@ func TestUTF8String_IS1Truncation(t *testing.T) {
 // TestUTF8String_NoIS1RemainsComplete verifies that a clean UTF-8 string without
 // any IS1 byte is decoded verbatim — the IS1-truncation guard must not shorten
 // clean strings. Only payloads that actually contain 0x1F are affected.
-// Mirrors matter.js packages/types/src/tlv/TlvString.ts decodeTlvInternalValue (#3977).
+// Mirrors matter.js decodeTlvInternalValue, TlvString.ts:66-81.
 func TestUTF8String_NoIS1RemainsComplete(t *testing.T) {
 	t.Parallel()
 	roundTrip(t, "utf8-no-is1",
@@ -49,9 +49,9 @@ func TestUTF8String_NoIS1RemainsComplete(t *testing.T) {
 // containing a 0x1F byte is NOT truncated — the IS1-truncation rule applies
 // exclusively to UTF-8 character strings, not to byte strings. Callers that
 // carry binary data (e.g. NOC TLV, ephemeral keys) must receive the full body.
-// Mirrors matter.js packages/types/src/tlv/TlvString.ts decodeTlvInternalValue (#3977):
-// only the character-string path truncates at IS1; the byte-string path leaves
-// the body untouched.
+// Mirrors matter.js decodeTlvInternalValue, TlvString.ts:66-81: only the
+// character-string path truncates at IS1; the byte-string path leaves the
+// body untouched.
 func TestOctetString_IS1BytePreserved(t *testing.T) {
 	t.Parallel()
 	body := []byte{0xAA, 0x1F, 0xBB}
@@ -68,7 +68,7 @@ func TestOctetString_IS1BytePreserved(t *testing.T) {
 
 // A string cut at its IS1 keeps the length it arrived with, so a bounded
 // consumer can check that first, as matter.js TlvString.ts:69-77 at
-// db91886c does (`byteLengthOf(value) > this.maxLength` before the slice): a
+// 2fc8945be does (`byteLengthOf(value) > this.maxLength` before the slice): a
 // 40-byte NodeLabel whose sixth byte is 0x1F reads as "ABCDE" with
 // RawLength 40, which a "max 32" consumer refuses (cluster/spec
 // DecodeStringIn, the bridge's write path). A string without IS1 has no
@@ -90,8 +90,8 @@ func TestUTF8String_IS1KeepsTheRawLength(t *testing.T) {
 	if el.RawLength != 0 {
 		t.Fatalf("RawLength %d without an IS1, want 0", el.RawLength)
 	}
-	// Counted in UTF-8 bytes, as matter.js's byteLengthOf counts it since
-	// #4995: an astral rune counts four (two UTF-16 code units before).
+	// Counted in UTF-8 bytes, as matter.js's byteLengthOf counts it
+	// (matter.js #4995): an astral rune counts four.
 	el, err = NewDecoder([]byte{0x0C, 0x06, 'a', 0x1F, 0xF0, 0x9F, 0x98, 0x80}).Next()
 	if err != nil {
 		t.Fatalf("Next: %v", err)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -22,8 +22,8 @@ import (
 // counter, Ack it, Pending drops to zero.
 func TestOutboundReliable_TrackAck(t *testing.T) {
 	t.Parallel()
-	tr := newOutboundReliableTracker(nil, nil)
-	dest := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4242}
+	tr := newTestTracker(nil, nil)
+	dest := udpRoute{&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4242}}
 	tr.Track(101, 0, 0, []byte{0xDE, 0xAD}, dest, time.Now())
 	if tr.Pending() != 1 {
 		t.Errorf("Pending after Track: got %d, want 1", tr.Pending())
@@ -49,16 +49,16 @@ func TestOutboundReliable_TrackAck(t *testing.T) {
 // the tracker falls back to [mrp.SessionIdleIntervalDefault] (500 ms)
 // per matter.js SessionIntervals.ts:45-49 — the deadline window here
 // must clear that base's jitter ceiling
-// (500ms × 1.1 × 1.25 = 687.5ms), not the old flat 300 ms.
+// (500ms × 1.1 × 1.25 = 687.5ms).
 func TestOutboundReliable_TickRetransmits(t *testing.T) {
 	t.Parallel()
-	tr := newOutboundReliableTracker(nil, nil)
-	dest := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 2), Port: 5151}
+	tr := newTestTracker(nil, nil)
+	dest := udpRoute{&net.UDPAddr{IP: net.IPv4(127, 0, 0, 2), Port: 5151}}
 	now := time.Unix(0, 0)
 	tr.Track(7, 0, 0, []byte{0xAA}, dest, now)
 
 	calls := 0
-	send := func(addr net.Addr, payload []byte) error {
+	send := func(addr peerRoute, payload []byte) error {
 		calls++
 		if addr != dest {
 			t.Errorf("send: dest = %v, want %v", addr, dest)
@@ -97,12 +97,12 @@ func TestOutboundReliable_TickRetransmits(t *testing.T) {
 // associated subscription.
 func TestOutboundReliable_TickGivesUp(t *testing.T) {
 	t.Parallel()
-	tr := newOutboundReliableTracker(nil, nil)
-	tr.Track(3, 0, 0, []byte{0x01}, &net.UDPAddr{}, time.Unix(0, 0))
+	tr := newTestTracker(nil, nil)
+	tr.Track(3, 0, 0, []byte{0x01}, routeOf(&net.UDPAddr{}), time.Unix(0, 0))
 
 	// Drive past every retry: keep advancing time and ticking.
 	now := time.Unix(0, 0)
-	send := func(net.Addr, []byte) error { return nil }
+	send := func(peerRoute, []byte) error { return nil }
 	for i := range mrp.MaxRetransmissions {
 		now = now.Add(10 * time.Second) // way past any backoff window
 		results := tr.Tick(now, send)
@@ -124,17 +124,16 @@ func TestOutboundReliable_TickGivesUp(t *testing.T) {
 	}
 }
 
-// TestOutboundReliable_AbandonExchange verifies that AbandonExchange
-// drops every pending entry tagged with the matching exchangeID,
-// leaves untagged / different-exchange entries in place, returns the
-// drop count. Mirrors the Sigma3-receive cleanup
-// path: once the commissioner has progressed past Sigma2 the bridge
-// must stop retransmitting the now-superseded Sigma2 datagrams.
+// TestOutboundReliable_AbandonExchange verifies that
+// abandonUnsecuredExchange drops every pending entry of the given exchange,
+// leaves another exchange's entries in place and returns the drop count.
+// A handshake that ends or moves on takes this path: once the commissioner
+// has progressed past Sigma2 the bridge must stop retransmitting it.
 func TestOutboundReliable_AbandonExchange(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		tr := newOutboundReliableTracker(nil, nil)
-		dest := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 3), Port: 5353}
+		tr := newTestTracker(nil, nil)
+		dest := udpRoute{&net.UDPAddr{IP: net.IPv4(127, 0, 0, 3), Port: 5353}}
 		const targetExchange = uint16(0xABCD)
 		const otherExchange = uint16(0x1234)
 
@@ -149,7 +148,7 @@ func TestOutboundReliable_AbandonExchange(t *testing.T) {
 			t.Fatalf("Pending before abandon: got %d, want 5", tr.Pending())
 		}
 
-		cleared := tr.AbandonUnsecuredExchange(onExchange(datatype.ExchangeID(targetExchange)))
+		cleared, _ := tr.abandonUnsecuredExchange(onExchange(datatype.ExchangeID(targetExchange)))
 		if cleared != 3 {
 			t.Errorf("AbandonUnsecuredExchange: cleared %d, want 3", cleared)
 		}
@@ -168,7 +167,7 @@ func TestOutboundReliable_AbandonExchange(t *testing.T) {
 		}
 
 		// Abandoning an unknown exchange is a no-op.
-		if got := tr.AbandonUnsecuredExchange(onExchange(0xBEEF)); got != 0 {
+		if got, _ := tr.abandonUnsecuredExchange(onExchange(0xBEEF)); got != 0 {
 			t.Errorf("AbandonUnsecuredExchange on unknown exchange: cleared %d, want 0", got)
 		}
 	})
@@ -181,27 +180,27 @@ func TestOutboundReliable_AbandonExchange(t *testing.T) {
 // Bounds are computed from the deterministic min/max of
 // [mrp.BackoffDuration] at transmission 0 (jitter ∈ [0, 0.25)) so the
 // due/not-due boundary is asserted without sleeping or depending on
-// the jitter draw. Mirrors matter.js MRP.ts:181 at effbe2151
+// the jitter draw. Mirrors matter.js MRP.ts:181 at 2fc8945be
 // retransmissionIntervalOf's per-peer base-interval selection.
 func TestOutboundReliable_PerSessionBaseInterval(t *testing.T) {
 	t.Parallel()
 	const sessionFast = uint16(7)
 	const sessionSlow = uint16(9)
-	baseFor := func(sessionID datatype.SessionID, _ time.Time) time.Duration {
+	baseFor := func(sessionID datatype.SessionID) time.Duration {
 		if sessionID == datatype.SessionID(sessionFast) {
 			return 100 * time.Millisecond
 		}
 		return 0 // unresolved → tracker falls back to the spec idle default (500ms)
 	}
-	tr := newOutboundReliableTracker(baseFor, nil)
-	dest := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4040}
+	tr := newTestTracker(baseFor, nil)
+	dest := udpRoute{&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4040}}
 	t0 := time.Unix(0, 0)
 
 	tr.Track(701, datatype.SessionID(sessionFast), 0, []byte{0x01}, dest, t0)
 	tr.Track(702, datatype.SessionID(sessionSlow), 0, []byte{0x02}, dest, t0)
 
 	var fired []uint32
-	send := func(_ net.Addr, payload []byte) error {
+	send := func(_ peerRoute, payload []byte) error {
 		fired = append(fired, uint32(payload[0]))
 		return nil
 	}
@@ -218,10 +217,10 @@ func TestOutboundReliable_PerSessionBaseInterval(t *testing.T) {
 		t.Fatalf("Tick before session7 min bound: %d results, want 0 (got %+v)", len(got), got)
 	}
 
-	// Past session7's maximum bound: session7 MUST be due, session9
+	// Past session7's maximum bound: session7 must be due, session9
 	// (min bound 550ms) must NOT.
 	got := tr.Tick(t0.Add(maxFast+time.Millisecond), send)
-	if len(got) != 1 || got[0].Counter != 701 {
+	if len(got) != 1 || got[0].counter != 701 {
 		t.Fatalf("Tick past session7 max bound: got %+v, want exactly counter=701", got)
 	}
 	if len(fired) != 1 || fired[0] != 0x01 {
@@ -236,26 +235,25 @@ func TestOutboundReliable_PerSessionBaseInterval(t *testing.T) {
 		t.Fatalf("Tick before session9 min bound: %d results, want 0 (got %+v)", len(got), got)
 	}
 
-	// Past session9's maximum bound: session9 MUST be due.
+	// Past session9's maximum bound: session9 must be due.
 	got = tr.Tick(t0.Add(maxSlow+time.Millisecond), send)
-	if len(got) != 1 || got[0].Counter != 702 {
+	if len(got) != 1 || got[0].counter != 702 {
 		t.Fatalf("Tick past session9 max bound: got %+v, want exactly counter=702", got)
 	}
 }
 
-// TestOutboundReliable_AckIsSessionScoped verifies the H4 fix: two
+// TestOutboundReliable_AckIsSessionScoped verifies that two
 // entries tracked under the SAME MessageCounter value but DIFFERENT
 // SessionIDs are independent pending entries. Ack for session A must
 // clear only session A's entry — leaving session B's still pending —
-// and a subsequent Ack for session B then clears B's. Before the
-// (sessionID, counter) keying this was a cross-session counter
-// collision: acking session A's message could also (or instead) clear
+// and a subsequent Ack for session B then clears B's. Keyed by the
+// counter alone, acking session A's message could also (or instead) clear
 // session B's still-in-flight entry whenever their independently
-// seeded MRP counters (Matter §4.5.4) happened to coincide.
+// seeded message counters (Matter §4.6.1.1) happened to coincide.
 func TestOutboundReliable_AckIsSessionScoped(t *testing.T) {
 	t.Parallel()
-	tr := newOutboundReliableTracker(nil, nil)
-	dest := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4141}
+	tr := newTestTracker(nil, nil)
+	dest := udpRoute{&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4141}}
 	const sessionA = uint16(11)
 	const sessionB = uint16(22)
 	const sharedCounter = uint32(555)
@@ -296,68 +294,66 @@ func TestOutboundReliable_AckIsSessionScoped(t *testing.T) {
 // TestSubscription_AutoCloseOnMaxRetries verifies that an outbound
 // report counter hitting the retransmit cap is one failed update of the
 // subscription that recorded it: the record is consumed, and the third
-// such update in a row reaps the subscription's routing target. Pure
-// white-box — operates on the maps directly because constructing a real
-// subscription.Manager requires more wiring than the assertion needs.
+// such update in a row ends the subscription.
 func TestSubscription_AutoCloseOnMaxRetries(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}
-	const sessionID = uint16(0)
+	const sessionID = datatype.SessionID(0)
 	const subID = uint32(7)
-	b.reports.targetMap().Store(subID, subTarget{})
+	b.plantTarget(subID, subTarget{})
 
 	for failed := 1; failed <= 3; failed++ {
 		counter := uint32(98 + failed)
-		b.reports.counterOwnerMap().Store(reportCounterKey(datatype.SessionID(sessionID), datatype.MessageCounter(counter)), &owedReport{subID: subID})
+		b.plantReport(subID, sessionID, 5, datatype.MessageCounter(counter))
 
-		b.noteReportUndelivered(datatype.SessionID(sessionID), datatype.MessageCounter(counter))
+		b.noteReportUndelivered(sessionID, 5, datatype.MessageCounter(counter))
 
-		if _, ok := b.reports.counterOwnerMap().Load(reportCounterKey(datatype.SessionID(sessionID), datatype.MessageCounter(counter))); ok {
+		if b.reportUnderWay(subID, datatype.MessageCounter(counter)) {
 			t.Fatalf("failed update %d: counter record still present", failed)
 		}
-		_, live := b.reports.targetMap().Load(subID)
+		_, live := b.plantedTarget(subID)
 		if live != (failed < 3) {
 			t.Fatalf("after %d failed updates subTarget present=%v, want %v", failed, live, failed < 3)
 		}
 	}
 }
 
-// TestCloseSubscriptionByCounter_IsSessionScoped verifies the H4 fix
-// on the bridge's reportCounterOwner bookkeeping: two subscriptions
-// whose ongoing reports happen to reuse the same bare MessageCounter
-// value under different SessionIDs are independent. Reaping session
-// A's counter (retransmit-cap eviction) must not also reap session
-// B's still-healthy subscription that shares the counter value.
+// TestCloseSubscriptionByCounter_IsSessionScoped verifies the same scope
+// of the bridge's reports under way: two subscriptions whose ongoing reports
+// happen to reuse the same bare MessageCounter value under different SessionIDs
+// are independent. Reaping session A's counter (retransmit-cap eviction) must
+// not also reap session B's still-healthy subscription that shares the counter
+// value.
 func TestCloseSubscriptionByCounter_IsSessionScoped(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}
-	const sessionA = uint16(11)
-	const sessionB = uint16(22)
-	const sharedCounter = uint32(321)
+	const sessionA = datatype.SessionID(11)
+	const sessionB = datatype.SessionID(22)
+	const sharedCounter = datatype.MessageCounter(321)
 	const subA = uint32(101)
 	const subB = uint32(202)
 
-	b.reports.counterOwnerMap().Store(reportCounterKey(datatype.SessionID(sessionA), datatype.MessageCounter(sharedCounter)), &owedReport{subID: subA})
-	b.reports.counterOwnerMap().Store(reportCounterKey(datatype.SessionID(sessionB), datatype.MessageCounter(sharedCounter)), &owedReport{subID: subB})
-	b.reports.targetMap().Store(subA, subTarget{})
-	b.reports.targetMap().Store(subB, subTarget{})
+	b.plantTarget(subA, subTarget{sessionID: sessionA})
+	b.plantTarget(subB, subTarget{sessionID: sessionB})
+	b.plantReport(subA, sessionA, 5, sharedCounter)
+	b.plantReport(subB, sessionB, 5, sharedCounter)
 	// Session A's subscription is at its third failed update.
-	b.reports.sendErrorCountMap().Store(subA, sendErrorRetryLimit)
+	b.setFailedUpdates(subA, sendErrorRetryLimit)
 
-	b.noteReportUndelivered(datatype.SessionID(sessionA), datatype.MessageCounter(sharedCounter))
+	b.noteReportUndelivered(sessionA, 5, sharedCounter)
 
-	if _, ok := b.reports.counterOwnerMap().Load(reportCounterKey(datatype.SessionID(sessionA), datatype.MessageCounter(sharedCounter))); ok {
+	if b.reportUnderWay(subA, sharedCounter) {
 		t.Error("session A counter→subID mapping still present after close")
 	}
-	if _, ok := b.reports.targetMap().Load(subA); ok {
+	if _, ok := b.plantedTarget(subA); ok {
 		t.Error("session A subTarget still present after close")
 	}
 	// Session B's entries — sharing the bare counter value — must
 	// survive untouched.
-	if _, ok := b.reports.counterOwnerMap().Load(reportCounterKey(datatype.SessionID(sessionB), datatype.MessageCounter(sharedCounter))); !ok {
+	if !b.reportUnderWay(subB, sharedCounter) {
 		t.Error("session B counter→subID mapping was reaped by session A's close")
 	}
-	if _, ok := b.reports.targetMap().Load(subB); !ok {
+	if _, ok := b.plantedTarget(subB); !ok {
 		t.Error("session B subTarget was reaped by session A's close")
 	}
 }
@@ -366,22 +362,22 @@ func TestCloseSubscriptionByCounter_IsSessionScoped(t *testing.T) {
 // peer-piggybacked ACK clears the counter→subID mapping so a later
 // max-retries event on a different counter doesn't accidentally
 // reap the same subscription. The acknowledgement delivers no update:
-// the peer's StatusResponse does ([Bridge.deliverOngoingReport];
-// F-db021da0-36).
+// the peer's StatusResponse does ([Bridge.deliverOngoingReport]).
 func TestSubscription_ReleaseCounterOnPeerAck(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}
-	const sessionID = uint16(0)
-	const counter = uint32(0xCAFE)
-	b.reports.counterOwnerMap().Store(reportCounterKey(datatype.SessionID(sessionID), datatype.MessageCounter(counter)), &owedReport{subID: 42})
-	b.reports.sendErrorCountMap().Store(uint32(42), 2)
+	const sessionID = datatype.SessionID(0)
+	const counter = datatype.MessageCounter(0xCAFE)
+	b.plantTarget(42, subTarget{})
+	b.plantReport(42, sessionID, 5, counter)
+	b.setFailedUpdates(42, 2)
 
-	b.releaseReportCounter(datatype.SessionID(sessionID), datatype.MessageCounter(counter))
+	b.releaseReportCounter(sessionID, 5, counter)
 
-	if _, ok := b.reports.counterOwnerMap().Load(reportCounterKey(datatype.SessionID(sessionID), datatype.MessageCounter(counter))); ok {
+	if b.reportUnderWay(42, counter) {
 		t.Error("counter mapping still present after release")
 	}
-	if raw, _ := b.reports.sendErrorCountMap().Load(uint32(42)); raw != 2 {
+	if raw, _ := b.failedUpdatesOf(42); raw != 2 {
 		t.Errorf("failed updates after the acknowledgement: %v, want still 2", raw)
 	}
 }
@@ -391,13 +387,13 @@ func TestSubscription_ReleaseCounterOnPeerAck(t *testing.T) {
 // (it is retried at its backoff).
 func TestOutboundReliable_TickSendError(t *testing.T) {
 	t.Parallel()
-	tr := newOutboundReliableTracker(nil, nil)
-	dest := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5353}
+	tr := newTestTracker(nil, nil)
+	dest := udpRoute{&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5353}}
 	now := time.Unix(0, 0)
 	tr.Track(42, 0, 0, []byte{0xAA}, dest, now)
 
 	sendErr := errors.New("simulated send failure")
-	failSend := func(net.Addr, []byte) error { return sendErr }
+	failSend := func(peerRoute, []byte) error { return sendErr }
 
 	// 700ms clears the 687.5ms jitter ceiling of the 500ms idle-default
 	// base a session-0 (unknown) entry falls back to.
@@ -423,8 +419,8 @@ func TestArmStatusResponseWait_OrphanPreviousWaiter(t *testing.T) {
 		b := newStartedBridge(t)
 		const exch = uint16(13)
 
-		ch1 := b.armStatusResponseWait(0, datatype.ExchangeID(exch), true)
-		ch2 := b.armStatusResponseWait(0, datatype.ExchangeID(exch), true) // second arm → ch1 is orphaned
+		ch1 := b.armStatusResponseWait(mrp.ExchangeKey{SessionID: 0, ExchangeID: datatype.ExchangeID(exch), Initiator: true})
+		ch2 := b.armStatusResponseWait(mrp.ExchangeKey{SessionID: 0, ExchangeID: datatype.ExchangeID(exch), Initiator: true}) // second arm → ch1 is orphaned
 
 		// ch1 must be closed by the second arm (orphan path).
 		select {
@@ -443,22 +439,22 @@ func TestArmStatusResponseWait_OrphanPreviousWaiter(t *testing.T) {
 		}
 
 		// Clean up.
-		b.disarmStatusResponseWait(0, datatype.ExchangeID(exch), true)
+		b.disarmStatusResponseWait(mrp.ExchangeKey{SessionID: 0, ExchangeID: datatype.ExchangeID(exch), Initiator: true})
 	})
 }
 
-// TestSubscription_CloseUnknownCounterNoOp verifies that the close
-// path is safe to call with an unknown counter (race: peer ACKed
-// before our Tick saw the abandonment).
+// TestSubscription_CloseUnknownCounterNoOp: giving up a message no report
+// waits for (race: the peer acknowledged it before the tick saw the
+// abandonment) changes nothing for the report that rides the same exchange.
 func TestSubscription_CloseUnknownCounterNoOp(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}
-	// Must not panic; Pending stays empty.
-	b.noteReportUndelivered(0, datatype.MessageCounter(0xDEAD))
-	count := 0
-	b.reports.targetMap().Range(func(_, _ any) bool { count++; return true })
-	if count != 0 {
-		t.Errorf("subTargets unexpectedly populated: %d", count)
+	b.plantTarget(9, subTarget{src: loopbackSrc(), sessionID: 1})
+	b.plantReport(9, 1, 5, 0xBEEF)
+	b.noteReportUndelivered(1, 5, 0xDEAD)
+	b.noteReportUndelivered(0, 5, 0xBEEF)
+	if !b.reportUnderWay(9, 0xBEEF) {
+		t.Error("an unknown message ended the report under way")
 	}
 }
 
@@ -499,8 +495,8 @@ func TestReport_PeerUnreachable_ClosesSubscriptionWithoutMRP(t *testing.T) {
 
 		// Plant a subTarget whose SessionID (55) is not in the session manager —
 		// sendUnsolicitedIM will return ErrUnsolicitedSessionMissing.
-		b.reports.targetMap().Store(sub.ID, subTarget{
-			src:       &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5540},
+		b.plantTarget(sub.ID, subTarget{
+			src:       routeOf(&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5540}),
 			sessionID: 55,
 		})
 
@@ -510,13 +506,13 @@ func TestReport_PeerUnreachable_ClosesSubscriptionWithoutMRP(t *testing.T) {
 
 		// Drive reportSubscription past the retry cap (2): the first 2
 		// failures must NOT evict (peer might be transiently unreachable);
-		// the 3rd failure MUST evict.
+		// the 3rd failure must evict.
 		for i := 1; i <= 3; i++ {
 			b.reportSubscription(context.Background(), sub, paths)
 		}
 
 		// subTarget must be deleted after the cap-exceeding call.
-		if _, ok := b.reports.targetMap().Load(sub.ID); ok {
+		if _, ok := b.plantedTarget(sub.ID); ok {
 			t.Error("subTarget still present after 3 send failures — should have been deleted")
 		}
 		// Manager must have evicted the subscription.
@@ -528,13 +524,14 @@ func TestReport_PeerUnreachable_ClosesSubscriptionWithoutMRP(t *testing.T) {
 
 // TestReport_PeerUnreachable_RetriesBeforeEviction verifies the
 // matter.js-aligned retry-before-cancel pattern: the first two
-// consecutive send failures MUST keep the subscription alive (so a
+// consecutive send failures must keep the subscription alive (so a
 // transient socket hiccup or fabric-reload race does not reap an
 // otherwise-healthy subscription). Only the 3rd consecutive failure
 // crosses the cap and triggers eviction.
 //
-// Mirrors matter.js ServerSubscription.ts retry-up-to-2-then-cancel
-// behaviour.
+// Mirrors matter.js, which requeues the update after the first two failures
+// and gives the subscription up at the third (#sendUpdateErrorCounter,
+// ServerSubscription.ts:579-604).
 func TestReport_PeerUnreachable_RetriesBeforeEviction(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -558,8 +555,8 @@ func TestReport_PeerUnreachable_RetriesBeforeEviction(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Subscribe: %v", err)
 		}
-		b.reports.targetMap().Store(sub.ID, subTarget{
-			src:       &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5540},
+		b.plantTarget(sub.ID, subTarget{
+			src:       routeOf(&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5540}),
 			sessionID: 55,
 		})
 		paths := []im.ConcreteAttributePath{
@@ -568,7 +565,7 @@ func TestReport_PeerUnreachable_RetriesBeforeEviction(t *testing.T) {
 
 		// First failure: counter=1, subscription stays alive.
 		b.reportSubscription(context.Background(), sub, paths)
-		if _, ok := b.reports.targetMap().Load(sub.ID); !ok {
+		if _, ok := b.plantedTarget(sub.ID); !ok {
 			t.Fatal("subscription evicted after 1 send error; want still active (retry-cap is 2)")
 		}
 		if mgr.Active() != 1 {
@@ -577,7 +574,7 @@ func TestReport_PeerUnreachable_RetriesBeforeEviction(t *testing.T) {
 
 		// Second failure: counter=2, subscription stays alive.
 		b.reportSubscription(context.Background(), sub, paths)
-		if _, ok := b.reports.targetMap().Load(sub.ID); !ok {
+		if _, ok := b.plantedTarget(sub.ID); !ok {
 			t.Fatal("subscription evicted after 2 send errors; want still active (retry-cap is 2)")
 		}
 		if mgr.Active() != 1 {
@@ -586,7 +583,7 @@ func TestReport_PeerUnreachable_RetriesBeforeEviction(t *testing.T) {
 
 		// Third failure: counter=3 exceeds cap → eviction.
 		b.reportSubscription(context.Background(), sub, paths)
-		if _, ok := b.reports.targetMap().Load(sub.ID); ok {
+		if _, ok := b.plantedTarget(sub.ID); ok {
 			t.Error("subscription not evicted after 3 send errors; want closed")
 		}
 		if mgr.Active() != 0 {

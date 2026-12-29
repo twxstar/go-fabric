@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package media holds the servers of the media and content clusters
 // (ADR 0022): MediaPlayback, KeypadInput, ContentLauncher,
@@ -11,7 +11,7 @@
 // matter.js has no logic for thirteen of them: each server is the
 // generated behaviour, `export class MediaPlaybackServer extends
 // MediaPlaybackBehavior {}` (packages/node/src/behaviors/media-playback/
-// MediaPlaybackServer.ts:14 at effbe2151) and its siblings; LowPower's
+// MediaPlaybackServer.ts:14 at 2fc8945be) and its siblings; LowPower's
 // `sleep()` emits the `enterLowPowerMode` observable
 // (packages/node/src/behaviors/low-power/LowPowerServer.ts:16-18). A
 // matter.js application implements the commands in a subclass and changes
@@ -38,10 +38,11 @@
 // conformance makes optional is accepted only when the port implements it
 // — matter.js leaves an unimplemented command out of AcceptedCommandList
 // and answers it UNSUPPORTED_COMMAND (packages/node/src/node/integration/
-// ProtocolService.ts:541-545); one the conformance requires and the port
+// ProtocolService.ts:551-556 at 2fc8945be); one the conformance requires and the port
 // does not implement is refused at construction ([ErrNotImplemented]), as
 // matter.js's ValidatedElements reports "Implementation missing"
-// (packages/node/src/behavior/cluster/ValidatedElements.ts:357-371).
+// (packages/node/src/behavior/cluster/ValidatedElements.ts:357-371 at
+// 2fc8945be).
 //
 // A list- or struct-typed attribute the definition states no default for
 // has no value until the host gives one: a server whose selection serves
@@ -52,6 +53,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"sync"
 
@@ -120,7 +122,7 @@ type handlers map[datatype.CommandID]specserver.CommandHandler
 
 // newServer is [specserver.New]; a mandatory command left without a
 // handler — the port does not implement it — is [ErrNotImplemented]
-// (ValidatedElements.ts:357-371 at effbe2151).
+// (ValidatedElements.ts:357-371 at 2fc8945be).
 func newServer(def *spec.Cluster, opts specserver.Selection, cfg specserver.Config) (*specserver.Server, error) {
 	srv, err := specserver.New(def, opts, cfg)
 	if errors.Is(err, specserver.ErrMissingHandler) {
@@ -271,12 +273,12 @@ func nullListOr[T spec.Encodable](p *[]T) any {
 	return spec.List[T](*p)
 }
 
-// The state clones are deep (R2-P6-err-1460, decision 142): a port that
-// changes the copy it is handed — through a list, a pointer or a field
-// nested in either — touches no committed value, and neither does a host
-// that changes the copy [stateful.State] returns. A generated state is
-// copied by its generated State.Clone, [AppBasicState] — the one state of
-// this package's own — by its clone.
+// The state clones are deep: a port that changes the copy it is handed —
+// through a list, a pointer or a field nested in either — touches no
+// committed value, and neither does a host that changes the copy
+// [stateful.State] returns. A generated state is copied by its generated
+// State.Clone, [AppBasicState] — the one state of this package's own — by
+// its clone.
 
 // nullOr is *p, or nil (null) when p is nil.
 func nullOr[T any](p *T) any {
@@ -292,7 +294,7 @@ func nullOr[T any](p *T) any {
 // store holds ([stateful.State]), so every store path of the embedded
 // server — SetAttributes, Set, SetAttributesFrom, SetAttributesKept, a
 // [specserver.Tx] — is the state the next command is handed, and none
-// passes a copy of it by (review #91, issue #768).
+// passes a copy of it by (issue #768).
 type stateful[S any] struct {
 	srv *specserver.Server
 	// values maps a state to the attribute values it reports.
@@ -346,24 +348,28 @@ func (s *stateful[S]) State(ctx context.Context) S {
 	return s.clone(s.read(ctx, s.srv))
 }
 
-// transact runs fn on a copy of the state and commits the copy when fn
-// succeeds; a state the definition refuses fails the command with
-// FAILURE. fn — the host port — runs without a lock of the server's: a
-// SetAttributes it makes meanwhile is overwritten by the command's commit
-// (the command wins the overlap). ctx is the command's: the read and the
-// commit run under it.
+// transact runs fn on a copy of the state and, when fn succeeds, commits
+// the attributes it changed on the copy; a state the definition refuses
+// fails the command with FAILURE. fn — the host port — runs without a lock
+// of the server's: of an attribute a SetAttributes sets meanwhile, the
+// command's value stands when it differs from the one fn was handed, the
+// host's otherwise — also when fn assigned the value it was handed. ctx is
+// the command's: the read and the commit run under it.
 func (s *stateful[S]) transact(ctx context.Context, fn func(st *S) (any, error)) (any, error) {
 	tx := s.srv.Begin(ctx)
 	defer tx.Commit() // after op's release: see op
 	s.op.Lock()
 	defer s.op.Unlock()
-	next := s.State(ctx)
+	before := s.State(ctx)
+	next := s.clone(before)
 	resp, err := fn(&next)
 	if err != nil {
 		return nil, err
 	}
 	vals, err := served(s.srv, s.values(next))
 	if err == nil {
+		held := s.values(before)
+		maps.DeleteFunc(vals, func(id datatype.AttributeID, v any) bool { return reflect.DeepEqual(v, held[id]) })
 		err = tx.SetAttributes(contract.OriginCommand, specbase.Values(vals))
 	}
 	if err != nil {

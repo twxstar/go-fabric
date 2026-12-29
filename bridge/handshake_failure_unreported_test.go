@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -25,8 +25,7 @@ import (
 // peer — a report is sent synchronously with the failing message's
 // handling, so it is in the peer's socket already when it was sent at all —
 // and that the handshake's unacknowledged reply (opcode want) is still
-// tracked for retransmission (owner decision 173); then the peer's
-// acknowledgement ends it.
+// tracked for retransmission; then the peer's acknowledgement ends it.
 func (r *unsecuredRig) wantUnreportedRetransmitting(t *testing.T, key HandshakeKey, want mrp.SCOpcode) {
 	t.Helper()
 	if got := r.tracked(t, key.ExchangeID); len(got) != 1 || got[0] != want {
@@ -55,9 +54,9 @@ func (r *unsecuredRig) wantUnreportedRetransmitting(t *testing.T, key HandshakeK
 	tr := r.b.outboundReliable
 	tr.mu.Lock()
 	var counters []uint32
-	for k, e := range tr.pending {
-		if k.sessionID == 0 && e.exchangeID == key.ExchangeID {
-			counters = append(counters, uint32(k.counter))
+	for _, e := range tr.entriesLocked() {
+		if e.exchange.SessionID == 0 && e.exchange.ExchangeID == key.ExchangeID {
+			counters = append(counters, uint32(e.counter))
 		}
 	}
 	tr.mu.Unlock()
@@ -96,14 +95,14 @@ func refuseStep([]byte) (mrp.HandshakeReply, error) {
 func paseFailsAtPake1(t *testing.T, r *unsecuredRig, x uint16, acked bool) {
 	t.Helper()
 	hdr, proto := r.request(mrp.SCOpcodePBKDFParamRequest, datatype.ExchangeID(x))
-	if err := r.b.handlePase(r.peer.LocalAddr(), hdr, proto, nil, "pbkdf_param_req", replyWith(mrp.SCOpcodePBKDFParamResponse), parkedPeer); err != nil {
+	if err := r.b.handlePase(routeOf(r.peer.LocalAddr()), hdr, proto, nil, paseAwaitRequest, stepOf(replyWith(mrp.SCOpcodePBKDFParamResponse), parkedPeer)); err != nil {
 		t.Fatalf("handlePase: %v", err)
 	}
 	if acked {
 		r.ackLastReply(t, datatype.ExchangeID(x), mrp.SCOpcodePBKDFParamResponse)
 	}
 	hdr, proto = r.request(mrp.SCOpcodePake1, datatype.ExchangeID(x))
-	if err := r.b.handlePase(r.peer.LocalAddr(), hdr, proto, nil, "pake1", refuseStep, parkedPeer); err == nil {
+	if err := r.b.handlePase(routeOf(r.peer.LocalAddr()), hdr, proto, nil, paseAwaitPake1, stepOf(refuseStep, parkedPeer)); err == nil {
 		t.Fatal("handlePase accepted a refused Pake1")
 	}
 }
@@ -129,7 +128,7 @@ func paseFailsAtPake3(t *testing.T, r *unsecuredRig, x uint16, acked bool) {
 	r.b.attachSharedPaseHandler(pake3Refuser{})
 	hdr, proto := r.request(mrp.SCOpcodePake1, datatype.ExchangeID(x))
 	beginPase(t, r.b, handshakeKeyOf(hdr, datatype.ExchangeID(x)))
-	if err := r.b.dispatchPase(r.peer.LocalAddr(), hdr, proto, []byte{0x15, 0x18}); err != nil {
+	if err := r.b.dispatchPase(inbound{src: routeOf(r.peer.LocalAddr()), hdr: hdr, proto: proto}, []byte{0x15, 0x18}); err != nil {
 		t.Fatalf("Pake1: %v", err)
 	}
 	if acked {
@@ -137,7 +136,7 @@ func paseFailsAtPake3(t *testing.T, r *unsecuredRig, x uint16, acked bool) {
 	}
 	before := r.b.gate.attempts()
 	hdr, proto = r.request(mrp.SCOpcodePake3, datatype.ExchangeID(x))
-	if err := r.b.dispatchPase(r.peer.LocalAddr(), hdr, proto, []byte{0x15, 0x18}); err == nil {
+	if err := r.b.dispatchPase(inbound{src: routeOf(r.peer.LocalAddr()), hdr: hdr, proto: proto}, []byte{0x15, 0x18}); err == nil {
 		t.Fatal("dispatchPase accepted a refused Pake3")
 	}
 	if got := r.b.gate.attempts() - before; got != 1 {
@@ -152,14 +151,14 @@ func paseFailsAtPake3(t *testing.T, r *unsecuredRig, x uint16, acked bool) {
 func caseFailsAtSigma3(t *testing.T, r *unsecuredRig, x uint16, acked bool) {
 	t.Helper()
 	hdr, proto := r.request(mrp.SCOpcodeSigma1, datatype.ExchangeID(x))
-	if err := r.b.handleCase(r.peer.LocalAddr(), hdr, proto, nil, "sigma1", replyWith(mrp.SCOpcodeSigma2), parkedPeer); err != nil {
+	if err := r.b.handleCase(routeOf(r.peer.LocalAddr()), hdr, proto, nil, caseAwaitSigma1, stepOf(replyWith(mrp.SCOpcodeSigma2), parkedPeer)); err != nil {
 		t.Fatalf("handleCase: %v", err)
 	}
 	if acked {
 		r.ackLastReply(t, datatype.ExchangeID(x), mrp.SCOpcodeSigma2)
 	}
 	hdr, proto = r.request(mrp.SCOpcodeSigma3, datatype.ExchangeID(x))
-	if err := r.b.handleCase(r.peer.LocalAddr(), hdr, proto, nil, "sigma3", refuseStep, parkedPeer); err == nil {
+	if err := r.b.handleCase(routeOf(r.peer.LocalAddr()), hdr, proto, nil, caseAwaitSigma3, stepOf(refuseStep, parkedPeer)); err == nil {
 		t.Fatal("handleCase accepted a refused Sigma3")
 	}
 }
@@ -170,14 +169,14 @@ func caseRefusedAtSigma3(t *testing.T, r *unsecuredRig, x uint16, acked bool) {
 	t.Helper()
 	r.b.attachSharedCaseHandler(sigma2ThenRefusalHandler{})
 	hdr, proto := r.request(mrp.SCOpcodeSigma1, datatype.ExchangeID(x))
-	if err := r.b.dispatchSecureChannel(r.peer.LocalAddr(), hdr, proto, []byte{0x15, 0x18}); err != nil {
+	if err := r.b.dispatchSecureChannel(inbound{src: routeOf(r.peer.LocalAddr()), hdr: hdr, proto: proto}, []byte{0x15, 0x18}); err != nil {
 		t.Fatalf("Sigma1: %v", err)
 	}
 	if acked {
 		r.ackLastReply(t, datatype.ExchangeID(x), mrp.SCOpcodeSigma2)
 	}
 	hdr, proto = r.request(mrp.SCOpcodeSigma3, datatype.ExchangeID(x))
-	if err := r.b.dispatchSecureChannel(r.peer.LocalAddr(), hdr, proto, []byte{0x15, 0x18}); err != nil {
+	if err := r.b.dispatchSecureChannel(inbound{src: routeOf(r.peer.LocalAddr()), hdr: hdr, proto: proto}, []byte{0x15, 0x18}); err != nil {
 		t.Fatalf("Sigma3: %v", err)
 	}
 }
@@ -186,15 +185,11 @@ func caseRefusedAtSigma3(t *testing.T, r *unsecuredRig, x uint16, acked bool) {
 // that fails on a message arriving while the handshake's previous reply
 // still waits for its acknowledgement ends without a failure StatusReport,
 // and that reply goes on being retransmitted until the peer acknowledges
-// it (owner decision 173). The cases call the handlers below the receive
-// rule: since review II, phase 7 (decision 277) such a message is refused
-// on receive over UDP, and the guard is the second line for the residue
-// (owner decision 282, [Bridge.endHandshakeUnreported]). Once that reply is acknowledged, the same
-// failure is reported, reliably (review II, F-db021da0-7; the register row
-// in notes/parity/matter_behaviour_findings.md). Before, the reply was
-// dropped and the report sent reliably in both cases. One case per role and per
-// way a failure leaves the handler: an error, and a failure report as the
-// handler's reply.
+// it. The cases call the handlers below the receive rule: such a message is refused on receive
+// over UDP, and the guard is the second line for the residue ([Bridge.endHandshakeUnreported]).
+// Once that reply is acknowledged, the same failure is reported, reliably. The
+// cases cover PASE and CASE and both ways a failure leaves the handler: an
+// error, and a failure report as the handler's reply.
 func TestHandshakeFailureUnreportedWhileAReplyIsUnacknowledged(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -238,10 +233,9 @@ func TestHandshakeFailureUnreportedWhileAReplyIsUnacknowledged(t *testing.T) {
 // not acknowledge the Sigma1. The message is refused on receive — not
 // acknowledged, never reaching the handshake — so no StatusReport is sent,
 // the handshake goes on waiting, and the Sigma1 goes on being
-// retransmitted until it is acknowledged (review II, F-db021da0-7, owner
-// decision 173; phase 7, decision 277). matter.js throws "Previous message
-// ack is missing" for such a message
-// (packages/protocol/src/protocol/MessageExchange.ts:534-538 at effbe2151).
+// retransmitted until it is acknowledged. matter.js throws "Previous
+// message ack is missing" for such a message
+// (packages/protocol/src/protocol/MessageExchange.ts:534-538 at 2fc8945be).
 // The acknowledged case is
 // TestInitiatedHandshakeKeepsItsFailureReportTracked.
 func TestInitiatedHandshakeFailureUnreportedWhileSigma1IsUnacknowledged(t *testing.T) {
@@ -282,7 +276,7 @@ func TestInitiatedHandshakeFailureUnreportedWhileSigma1IsUnacknowledged(t *testi
 		}
 		datagram := append(headerBytes(hdr), headerBytes(proto)...)
 		datagram = append(datagram, 0xFF)
-		if err := r.b.dispatch(ctx, datagram, r.peer.LocalAddr()); !errors.Is(err, errPreviousAckMissing) {
+		if err := r.b.dispatch(ctx, datagram, routeOf(r.peer.LocalAddr())); !errors.Is(err, errPreviousAckMissing) {
 			t.Fatalf("dispatch(Sigma2): %v, want errPreviousAckMissing", err)
 		}
 		// The refusal is synchronous: the Sigma2 never reached the handshake.
@@ -297,7 +291,7 @@ func TestInitiatedHandshakeFailureUnreportedWhileSigma1IsUnacknowledged(t *testi
 
 // TestUnreportedRetransmissionEndsWithStop: the reply an unreported failure
 // leaves retransmitting is retransmitted by the ACK pump, so it stops with
-// Stop — it does not outlive the bridge (owner decision 173).
+// Stop — it does not outlive the bridge.
 func TestUnreportedRetransmissionEndsWithStop(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

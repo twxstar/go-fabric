@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package colorcontrol_test
 
@@ -10,11 +10,11 @@ import (
 	ccdef "thingfabric.dev/go-fabric/cluster/spec/colorcontrol"
 )
 
-// TestColorConversionBranches walks the branches the matter.js vectors of
-// colorconversion_parity_matterjs_test.go leave out: every hue sector of
-// HSVToRGB (and back through RGBToHSV), black and the linear gamma segment
-// of RGBToXY, y = 0 and a non-number in XYToRGB, and a mireds value inside
-// the lookup table for MiredsToHSV.
+// TestColorConversionBranches walks branches beside the matter.js vectors of
+// colorconversion_parity_matterjs_test.go: every hue sector of HSVToRGB (and
+// back through RGBToHSV), black and the linear gamma segment of RGBToXY,
+// y = 0 and a non-number in XYToRGB, and a mireds value inside the lookup
+// table for MiredsToHSV.
 func TestColorConversionBranches(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

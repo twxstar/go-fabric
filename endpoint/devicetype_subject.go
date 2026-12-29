@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint
 
@@ -81,9 +81,8 @@ type ClusterShape struct {
 type DeviceTypeTree struct {
 	// Endpoints are the tree's endpoints; a nil entry is skipped.
 	Endpoints []DeviceTypeSubject
-	// NodeConditions answers the conditions the configuration of the node
-	// whose node endpoint is nodeEndpoint makes true, beyond those derived
-	// from the tree (DeviceTypeFacts.ts:59-63); nil answers none.
+	// NodeConditions adds what the tree does not show, the node's
+	// configuration (DeviceTypeFacts.ts:59-63). It may be nil.
 	NodeConditions func(nodeEndpoint datatype.EndpointNumber) []string
 }
 
@@ -108,9 +107,9 @@ func (tree DeviceTypeTree) Validate() []DeviceTypeViolation {
 // [ValidateDeviceTypes] leaves it out and [DeviceTypeValidator] adds it:
 // matter.js's #validateRequiredCommands
 // (packages/node/src/behavior/cluster/ValidatedElements.ts:357-372 at
-// db91886c), which warns "Throws unimplemented exception" and, under
+// 2fc8945be), which warns "Throws unimplemented exception" and, under
 // strict validation, refuses the behavior (ClusterImplementationError,
-// :26-37; strict set at ServerBehaviorBacking.ts:105-107).
+// :26-37; strict set at ServerBehaviorBacking.ts:104-106).
 func unimplementedOf(s DeviceTypeSubject) []DeviceTypeViolation {
 	var out []DeviceTypeViolation
 	for _, cluster := range s.ServerClusterIDs() {
@@ -175,8 +174,7 @@ func newSubjectFacts(tree DeviceTypeTree) *subjectFacts {
 	}
 	// The first subject of an endpoint number is told from a later
 	// duplicate by its position in the tree, never by comparing interface
-	// values: a subject's dynamic type need not be comparable
-	// (R2-C2-api-0651).
+	// values: a subject's dynamic type need not be comparable.
 	first := map[datatype.EndpointNumber]int{}
 	for i, s := range tree.Endpoints {
 		if s != nil {
@@ -201,9 +199,8 @@ func newSubjectFacts(tree DeviceTypeTree) *subjectFacts {
 				continue
 			}
 			// Nor does a part that is ep's ancestor: the claim would close a
-			// cycle, and every walk of the tree would run round it (review
-			// II, R2-P1-req2-07). The parents taken so far form a forest,
-			// so the walk ends.
+			// cycle, and every walk of the tree would run round it. The parents
+			// taken so far form a forest, so the walk ends.
 			if f.isAncestor(part, ep) {
 				continue
 			}

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
 // White-box tests for miscellaneous unexported helpers:
-// udpPort, signalStatusResponseRX, protocolHeaderSize, securityFlagsByte,
+// udpPort, signalStatusResponseRX, protocolHeaderSize,
 // AnnounceFabric / AnnounceCommissioning / WithdrawCommissioning
 // (noop-advertiser paths and the noop-vs-real advertiser log-level
 // distinction), MatterEmitEvent alias.
@@ -83,7 +83,7 @@ func TestSignalStatusResponseRX_NoPendingWait_IsNoop(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridge(t)
 		// No wait is registered — must not panic.
-		b.signalStatusResponseRX(0, 7, true, contract.StatusSuccess)
+		b.signalStatusResponseRX(mrp.ExchangeKey{SessionID: 0, ExchangeID: 7, Initiator: true}, contract.StatusSuccess)
 	})
 }
 
@@ -97,7 +97,7 @@ func TestSignalStatusResponseRX_ClosesChannel(t *testing.T) {
 		)
 		ch := make(chan statusAnswer, 1)
 		b.routing.statusResponseWaits.Store(mrp.ExchangeKey{SessionID: datatype.SessionID(sess), ExchangeID: datatype.ExchangeID(exch), Initiator: true}, ch)
-		b.signalStatusResponseRX(datatype.SessionID(sess), datatype.ExchangeID(exch), true, contract.StatusInvalidSubscription)
+		b.signalStatusResponseRX(mrp.ExchangeKey{SessionID: datatype.SessionID(sess), ExchangeID: datatype.ExchangeID(exch), Initiator: true}, contract.StatusInvalidSubscription)
 		// The channel should carry the status and be closed.
 		select {
 		case answer, open := <-ch:
@@ -117,39 +117,23 @@ func TestSignalStatusResponseRX_ClosesChannel(t *testing.T) {
 	})
 }
 
-func TestSignalStatusResponseRX_IdempotentOnClosedChannel(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		b := newStartedBridge(t)
-		const (
-			sess = uint16(1)
-			exch = uint16(55)
-		)
-		ch := make(chan statusAnswer, 1)
-		close(ch) // already closed
-		b.routing.statusResponseWaits.Store(mrp.ExchangeKey{SessionID: datatype.SessionID(sess), ExchangeID: datatype.ExchangeID(exch), Initiator: true}, ch)
-		// Must not panic despite closed channel.
-		b.signalStatusResponseRX(datatype.SessionID(sess), datatype.ExchangeID(exch), true, contract.StatusSuccess)
-	})
-}
-
 // TestStatusResponseWait_SessionScopedExchangeCollision verifies that two
 // sessions sharing the same exchange ID keep independent rendezvous
 // channels: signalling the wrong session's (session, exchange) pair must
 // not release a waiter armed for a different session on the same exchange
-// ID. Mirrors matter.js ExchangeManager.ts:340 — exchange identity is
-// scoped to its owning session.
+// ID. Mirrors matter.js ExchangeManager.ts:397-400 at 2fc8945be — exchange
+// identity is scoped to its owning session.
 func TestStatusResponseWait_SessionScopedExchangeCollision(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridge(t)
 		const exch = uint16(5)
 
-		waitCh := b.armStatusResponseWait(10, datatype.ExchangeID(exch), true)
+		waitCh := b.armStatusResponseWait(mrp.ExchangeKey{SessionID: 10, ExchangeID: datatype.ExchangeID(exch), Initiator: true})
 
 		// A StatusResponse for a different session on the same exchange ID
 		// must not release the waiter.
-		b.signalStatusResponseRX(20, datatype.ExchangeID(exch), true, contract.StatusSuccess)
+		b.signalStatusResponseRX(mrp.ExchangeKey{SessionID: 20, ExchangeID: datatype.ExchangeID(exch), Initiator: true}, contract.StatusSuccess)
 		select {
 		case <-waitCh:
 			t.Fatal("waitCh closed after signal for an unrelated session; want still open")
@@ -158,7 +142,7 @@ func TestStatusResponseWait_SessionScopedExchangeCollision(t *testing.T) {
 		}
 
 		// The StatusResponse for the actual owning session releases it.
-		b.signalStatusResponseRX(10, datatype.ExchangeID(exch), true, contract.StatusSuccess)
+		b.signalStatusResponseRX(mrp.ExchangeKey{SessionID: 10, ExchangeID: datatype.ExchangeID(exch), Initiator: true}, contract.StatusSuccess)
 		select {
 		case <-waitCh:
 			// OK — closed.
@@ -212,60 +196,13 @@ func TestProtocolHeaderSize_WithSecuredExtension(t *testing.T) {
 	}
 }
 
-// ─── securityFlagsByte ───────────────────────────────────────────────────────
-
-func TestSecurityFlagsByte_AllZero(t *testing.T) {
-	t.Parallel()
-	hdr := &message.Header{}
-	if got := securityFlagsByte(hdr); got != 0 {
-		t.Errorf("all-zero header: want 0x00, got 0x%02X", got)
-	}
-}
-
-func TestSecurityFlagsByte_PrivacyBit(t *testing.T) {
-	t.Parallel()
-	hdr := &message.Header{Privacy: true}
-	got := securityFlagsByte(hdr)
-	if got&0x80 == 0 {
-		t.Errorf("Privacy bit not set: got 0x%02X", got)
-	}
-}
-
-func TestSecurityFlagsByte_ControlBit(t *testing.T) {
-	t.Parallel()
-	hdr := &message.Header{Control: true}
-	got := securityFlagsByte(hdr)
-	if got&0x40 == 0 {
-		t.Errorf("Control bit not set: got 0x%02X", got)
-	}
-}
-
-func TestSecurityFlagsByte_ExtensionBit(t *testing.T) {
-	t.Parallel()
-	hdr := &message.Header{HasExtension: true}
-	got := securityFlagsByte(hdr)
-	if got&0x20 == 0 {
-		t.Errorf("HasExtension bit not set: got 0x%02X", got)
-	}
-}
-
-func TestSecurityFlagsByte_SessionType(t *testing.T) {
-	t.Parallel()
-	hdr := &message.Header{SessionType: 3}
-	got := securityFlagsByte(hdr)
-	if got&0x1F != 3 {
-		t.Errorf("SessionType bits: want 3 in low 5 bits, got 0x%02X", got)
-	}
-}
-
 // ─── AnnounceFabric / AnnounceCommissioning / WithdrawCommissioning ──────────
 
 func TestAnnounceFabric_NilAdvertiser_NoPanic(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
-		b := newStartedBridge(t) // noop advertiser is not nil, but we test without it
-		// newStartedBridge uses mdns.NewNoop() which satisfies the advertiser interface.
-		// Call should not panic.
+		b := newStartedBridge(t)
+		// newStartedBridge uses mdns.NewNoop(); the call must not panic.
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		b.AnnounceFabric(ctx, 1, [8]byte{}, 0xDEAD)
@@ -308,10 +245,10 @@ func TestAnnounceAndWithdrawCommissioning_RoundTrip(t *testing.T) {
 //
 // AnnounceCommissioning / AnnounceFabric log at WARN with a
 // "*_not_advertised" message when the wired advertiser is the in-memory
-// [mdns.Noop] (Publish succeeds without ever putting a record on the
-// network — an operator reading an INFO "published" line would then chase
-// a commissioning failure that has an obvious, already-known cause). A
-// real advertiser keeps the original INFO "*_published" line.
+// [mdns.Noop]: Publish succeeds without ever putting a record on the
+// network, and an INFO "published" line would mislead an operator whose
+// commissioning fails for that reason. Any other advertiser gets the INFO
+// "*_published" line.
 
 // fakeAdvertiser is a minimal non-Noop [mdns.Advertiser] used to verify
 // that the "published" log path is taken whenever the wired advertiser is
@@ -325,7 +262,7 @@ func newFakeAdvertiser() *fakeAdvertiser {
 	return &fakeAdvertiser{items: make(map[string]mdns.Service)}
 }
 
-func (f *fakeAdvertiser) Publish(_ context.Context, svc mdns.Service) error {
+func (f *fakeAdvertiser) Publish(_ context.Context, svc mdns.Service, event mdns.BroadcastEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.items[svc.InstanceName+"|"+svc.ServiceType] = svc
@@ -514,31 +451,31 @@ func TestEndpointCount_StartedBridgeWithoutSources_IsZero(t *testing.T) {
 	})
 }
 
-// ─── replyTimedStatus ────────────────────────────────────────────────────────
+// ─── replyStatus ────────────────────────────────────────────────────────
 
-// TestReplyTimedStatus_NilSrc_DoesNotPanic verifies that replyTimedStatus
+// TestReplyStatus_NilSrc_DoesNotPanic verifies that replyStatus
 // does not panic when src is nil (send fails; error is returned).
-func TestReplyTimedStatus_NilSrc_DoesNotPanic(t *testing.T) {
+func TestReplyStatus_NilSrc_DoesNotPanic(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridge(t)
 		hdr := &message.Header{SessionID: 0, MessageCounter: 1, HasSourceNodeID: true, SourceNodeID: 0x5A5A}
 		proto := message.ProtocolHeader{ExchangeID: 1}
 		// nil src → sendReply will fail; function must not panic.
-		_ = b.replyTimedStatus(nil, hdr, proto, "test", contract.StatusSuccess)
+		_ = b.replyStatus(inbound{src: nil, hdr: hdr, proto: proto}, "test", contract.StatusSuccess)
 	})
 }
 
-// TestReplyTimedStatus_WithSrc_DoesNotPanic verifies that replyTimedStatus
+// TestReplyStatus_WithSrc_DoesNotPanic verifies that replyStatus
 // returns without panicking when src is a valid loopback address (reply goes
 // out on the wire; session=0 so no encryption needed).
-func TestReplyTimedStatus_WithSrc_DoesNotPanic(t *testing.T) {
+func TestReplyStatus_WithSrc_DoesNotPanic(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridge(t)
 		hdr := &message.Header{SessionID: 0, MessageCounter: 2, HasSourceNodeID: true, SourceNodeID: 0x5A5A}
 		proto := message.ProtocolHeader{ExchangeID: 2}
-		_ = b.replyTimedStatus(loopbackSrc(), hdr, proto, "test", contract.StatusSuccess)
+		_ = b.replyStatus(inbound{src: loopbackSrc(), hdr: hdr, proto: proto}, "test", contract.StatusSuccess)
 	})
 }
 
@@ -546,9 +483,7 @@ func TestReplyTimedStatus_WithSrc_DoesNotPanic(t *testing.T) {
 
 // TestHandlerContext_AfterStop_IsCancelled: a handler dispatched after
 // Stop — an item the ordered pool still drains — runs under the
-// cancelled serve context, not under one that never ends (review II,
-// W2-conc-09). Before, Stop reset the handler context and such a handler
-// got context.Background.
+// cancelled serve context, not under one that never ends.
 func TestHandlerContext_AfterStop_IsCancelled(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -601,7 +536,7 @@ func TestHandleDatagram_TooShortDoesNotPanic(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridge(t)
 		// Must not panic; errors are silently dropped by handleDatagram.
-		b.handleDatagram([]byte{0x00}, loopbackSrc())
+		b.handleDatagram([]byte{0x00}, loopbackSrc().UDPAddr)
 	})
 }
 
@@ -609,7 +544,7 @@ func TestHandleDatagram_TooShortDoesNotPanic(t *testing.T) {
 //
 // The topology is populated after Start (initial Reassemble). Calling
 // Attach*Clusters on a started bridge exercises the topology-update branches
-// inside those methods (b.topology != nil paths at 71.4% without these tests).
+// inside those methods.
 
 func TestAttachRootClusters_WithStartedBridge_TopologyPath(t *testing.T) {
 	t.Parallel()
@@ -638,7 +573,7 @@ func TestAttachAggregatorClusters_WithStartedBridge_TopologyPath(t *testing.T) {
 	})
 }
 
-// noopCluster is a minimal MatterClusterServer for topology-path tests.
+// noopCluster is a minimal contract.ClusterServer for topology-path tests.
 type noopCluster struct {
 	id uint32
 }
@@ -664,7 +599,7 @@ func (n *noopCluster) MatterDescribe() contract.ClusterDescription {
 // mustAttachRoot attaches servers as the root's cluster servers and fails
 // the test when the bridge refuses them: a fixture whose server lost a
 // capability would otherwise leave the root empty and the test checking
-// nothing (review of PR A, L6).
+// nothing.
 func mustAttachRoot(tb testing.TB, b *Bridge, servers []contract.ClusterServer) {
 	tb.Helper()
 	if err := b.AttachRootClusters(servers); err != nil {

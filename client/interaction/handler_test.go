@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
@@ -75,8 +75,8 @@ func expectStatus(t *testing.T, s *scripted, want contract.Status) msg {
 // TestInboundReports: a report the peer pushes on its subscription in two
 // chunks — each acknowledged, ReportStarted with the session, Updated with
 // the merged report (ClientSubscriptionHandler.ts:106-138); an empty
-// report is a keepalive (:114-128), its suppressed response honoured; the
-// liveness deadline restarts after each (:139-144).
+// report is a keepalive (:116-130), its suppressed response honoured; the
+// liveness deadline restarts after each (:146-159).
 func TestInboundReports(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -125,8 +125,11 @@ func TestInboundReports(t *testing.T) {
 // TestInboundReportsRefused: the answers of ClientSubscriptionHandler.ts
 // to a report it cannot take — no subscription id (:76-86), an unknown id
 // (:88-104), a blocked registry (:33-43), a later chunk of another
-// subscription (:174-192) — and InvalidAction for a first message that is
-// not a report (InteractionMessenger.ts:357-361).
+// subscription (sendInvalidSubscription, ClientSubscriptionHandler.ts:189-199)
+// — and InvalidAction for a first message that is not a report. That one is
+// this module's own answer: in matter.js the InteractionServer keeps such a
+// message (packages/node/src/node/server/InteractionServer.ts:248-250 hands
+// only a ReportData to the clientHandler).
 func TestInboundReportsRefused(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

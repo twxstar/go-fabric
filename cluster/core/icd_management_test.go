@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -44,7 +44,7 @@ func icdStore(t *testing.T) *memstore.Store {
 	return st
 }
 
-// invokeCtx is a command's context on fabric, with privilege granted.
+// icdInvokeCtx is a command's context on fabric, with privilege granted.
 func icdInvokeCtx(fabric datatype.FabricIndex, privilege datatype.Privilege) context.Context {
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: fabric, FabricFiltered: true})
 	ctx = im.WithCommandPath(ctx, im.ConcreteCommandPath{Endpoint: 0, Cluster: icddef.ClusterID})
@@ -156,7 +156,7 @@ func TestICDManagementDefaults(t *testing.T) {
 	}
 }
 
-// recorder is a Check-In send that records what it sent.
+// icdRecorder is a Check-In send that records what it sent.
 type icdRecorder struct {
 	mu   sync.Mutex
 	sent []icd.CheckInRequest
@@ -428,13 +428,11 @@ func TestICDManagementRefusals(t *testing.T) {
 
 // TestICDVerificationKeyLengthIsTheHandlersToJudge: a VerificationKey of
 // the wrong length reaches the handler, as matter.js relaxes the field's
-// "16" constraint on RegisterClient and UnregisterClient so that "a
-// malformed key fails #assertMayModify's byte comparison rather than being
-// rejected with ConstraintError before the handler runs"
-// (IcdManagementServer.ts:59-74 at db91886c): an Administrator's key is
-// ignored, a Manage caller's mismatch is FAILURE (:756-763). The generated
-// decoder used to answer CONSTRAINT_ERROR for both (W3-clusec-06); the
-// stored Key keeps its bound.
+// "16" constraint on RegisterClient and UnregisterClient and leaves such a key
+// to #assertMayModify, which finds it unequal
+// (IcdManagementServer.ts:59-74 at 2fc8945be): an Administrator's key is
+// ignored, a Manage caller's mismatch is FAILURE (:756-763). The stored Key
+// keeps its bound.
 func TestICDVerificationKeyLengthIsTheHandlersToJudge(t *testing.T) {
 	short := []byte{1, 2, 3, 4, 5}
 	var reg icddef.RegisterClientRequest
@@ -470,7 +468,7 @@ func TestICDVerificationKeyLengthIsTheHandlersToJudge(t *testing.T) {
 // UserActiveModeTrigger feature, UserActiveModeTriggerInstruction is in
 // AttributeList and readable only when the host gave an instruction.
 // Mirrors matter.js packages/model/src/standard/elements/
-// icd-management.element.ts:62-65 at db91886c (conformance "desc", no
+// icd-management.element.ts:62-65 at 2fc8945be (conformance "desc", no
 // default) and packages/node/src/behavior/cluster/ValidatedElements.ts:
 // 247-279 (an attribute whose state holds no value, :252, is not an element
 // of the endpoint).
@@ -500,9 +498,9 @@ func TestICDManagementInstructionServedOnlyWhenSet(t *testing.T) {
 // CONSTRAINT_ERROR and registers nothing, an existing entry included.
 // matter.js does not refuse the value in the request (its request schema
 // holds an enum to its type only, packages/types/src/tlv/TlvOfModel.ts:221-223
-// at db91886c); the refusal comes when the entry enters the
+// at 2fc8945be); the refusal comes when the entry enters the
 // RegisteredClients state (IcdManagementServer.ts:572-583,
-// ListManager.ts:367-374 and :416-428, the enum validator
+// ListManager.ts:374-382 and :423-435, the enum validator
 // packages/node/src/behavior/state/validation/ValueValidator.ts:162-183 —
 // UnknownEnumValueError, Status.ConstraintError
 // (packages/protocol/src/action/errors.ts:99-103)).
@@ -533,5 +531,30 @@ func TestICDRegisterClientHoldsClientTypeToItsEnum(t *testing.T) {
 	}
 	if got := s.Registrations(1); len(got) != 1 || uint8(got[0].ClientType) != uint8(icddef.ClientTypeEphemeral) {
 		t.Fatalf("registrations after the refused update = %+v, want the Ephemeral entry unchanged", got)
+	}
+}
+
+// TestICDModeObserversInOrder: the mode observers run in the order they were
+// added, outside the server's lock, and one that panics does not keep an
+// event from the others.
+func TestICDModeObserversInOrder(t *testing.T) {
+	t.Parallel()
+	s := newICDServer(t, core.ICDManagementConfig{IdleModeDuration: 4, MaximumCheckInBackoff: 4, ActiveModeDuration: 2000, ActiveModeThreshold: 1000, Clock: clocktest.New(icdEpoch)})
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var got []int
+	for i := range 12 {
+		s.OnModeEvent(func(ctx context.Context, _ core.ICDModeEvent) {
+			got = append(got, i)
+			_, _ = s.MatterRead(ctx, icddef.AttrIdleModeDuration) // takes the server's lock
+			if i == 3 {
+				panic("an observer's own")
+			}
+		})
+	}
+	s.EnterIdleMode()
+	if !slices.IsSorted(got) || len(got) != 12 {
+		t.Errorf("observers ran in the order %v", got)
 	}
 }

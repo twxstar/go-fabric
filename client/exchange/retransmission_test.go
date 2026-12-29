@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package exchange
 
@@ -17,9 +17,9 @@ import (
 
 // TestRetransmissionCountAndRestartSaving: the count follows the
 // retransmissions of the pending message and resets with its
-// acknowledgement (MessageExchange.ts:263, :508, :886); the restart saving
-// is the live timer's interval less the base backoff, 0 before any timer
-// (:1227-1235).
+// acknowledgement (MessageExchange.ts:454-456, :551, :963 at 2fc8945be);
+// the restart saving is the live timer's interval less the base backoff, 0
+// before any timer (:1327-1335).
 func TestRetransmissionCountAndRestartSaving(t *testing.T) {
 	t.Parallel()
 	m, conn, clock := newTestManager(t, Config{})
@@ -31,7 +31,7 @@ func TestRetransmissionCountAndRestartSaving(t *testing.T) {
 	done := sendAsync(x, im.OpcodeReadRequest, nil, SendOptions{})
 	first := p.decode(t, conn.nextOn(t, x).bytes)
 	iv, active := s.timing()
-	base := RetransmissionInterval(0, iv, active, 0.5)
+	base := RetransmissionInterval(0, iv, active, 0.5, Pad{})
 	if n, saving := x.RetransmissionCount(), x.RetransmissionRestartSaving(); n != 0 || saving != 0 {
 		t.Fatalf("after the first transmission count %d saving %v, want 0, 0", n, saving)
 	}
@@ -42,11 +42,11 @@ func TestRetransmissionCountAndRestartSaving(t *testing.T) {
 		t.Fatalf("count after one retransmission = %d", n)
 	}
 	iv, active = s.timing()
-	want := RetransmissionInterval(1, iv, active, 0.5) - RetransmissionInterval(0, iv, active, 0.5)
+	want := RetransmissionInterval(1, iv, active, 0.5, Pad{}) - RetransmissionInterval(0, iv, active, 0.5, Pad{})
 	if got := x.RetransmissionRestartSaving(); got != want {
 		t.Fatalf("saving after one retransmission = %v, want %v", got, want)
 	}
-	clock.Advance(RetransmissionInterval(1, iv, active, 0.5))
+	clock.Advance(RetransmissionInterval(1, iv, active, 0.5, Pad{}))
 	conn.next(t)
 	_ = x.HasUnackedMessage()
 	if n := x.RetransmissionCount(); n != 2 {
@@ -67,11 +67,11 @@ func ackFor(xid datatype.ExchangeID, counter datatype.MessageCounter) message.Pr
 	return message.ProtocolHeader{HasAck: true, AckCounter: counter, Opcode: uint8(mrp.StandaloneAckOpcode), ExchangeID: xid, ProtocolID: mrp.SecureChannelProtocolID}
 }
 
-// TestCancelledSendEndsRetransmission (W4-ctlnet-03): a Send whose ctx
-// ends while it waits for the ack ends the message's ack wait, so a
-// retransmission already past its unlock — modelled by calling retransmit
-// after the cancel — neither sends nor re-arms. Mirrors matter.js
-// MessageExchange.ts:812-818 (#endAckWait on abort).
+// TestCancelledSendEndsRetransmission: a Send whose ctx ends while it
+// waits for the ack ends the message's ack wait, so a retransmission
+// already past its unlock — modelled by calling retransmit after the
+// cancel — neither sends nor re-arms. Mirrors matter.js
+// MessageExchange.ts:853-859 at 2fc8945be (#endAckWait on abort).
 func TestCancelledSendEndsRetransmission(t *testing.T) {
 	t.Parallel()
 	e := mxNew(t, false, nil)
@@ -88,7 +88,7 @@ func TestCancelledSendEndsRetransmission(t *testing.T) {
 	if err := waitErr(t, done); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Send error %v, want context.Canceled", err)
 	}
-	if x.retransmit(p, 0) {
+	if x.retransmit(p, 0, x.retransGen) {
 		t.Fatal("a retransmission ran after the cancelled Send")
 	}
 	x.mu.Lock()
@@ -99,10 +99,10 @@ func TestCancelledSendEndsRetransmission(t *testing.T) {
 	}
 }
 
-// TestClosingResponderKeepsRetransmitting (W4-ctlnet-06): a closing
-// responder exchange (one the peer opened) still retransmits its pending
-// message; a closing initiator exchange stops. Mirrors matter.js
-// MessageExchange.ts:907-910 with considerClosed (:390-392).
+// TestClosingResponderKeepsRetransmitting: a closing responder exchange
+// (one the peer opened) still retransmits its pending message; a closing
+// initiator exchange stops. Mirrors matter.js MessageExchange.ts:965 at
+// 2fc8945be with considerClosed (:419-421).
 func TestClosingResponderKeepsRetransmitting(t *testing.T) {
 	t.Parallel()
 	for _, initiator := range []bool{false, true} {
@@ -121,7 +121,7 @@ func TestClosingResponderKeepsRetransmitting(t *testing.T) {
 		p := x.sentToAck
 		x.closing = true
 		x.mu.Unlock()
-		if got := x.retransmit(p, 0); got == initiator {
+		if got := x.retransmit(p, 0, x.retransGen); got == initiator {
 			t.Errorf("initiator %v: retransmitted %v while closing", initiator, got)
 		}
 		cancel()

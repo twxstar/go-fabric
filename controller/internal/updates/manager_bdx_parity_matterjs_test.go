@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package updates
 
@@ -20,16 +20,18 @@ import (
 )
 
 // The BDX-liveness and reboot-armer cases of matter.js's OtaTest
-// (packages/node/test/behaviors/ota/OtaTest.ts at 862ad75f) on the
+// (packages/node/test/behaviors/ota/OtaTest.ts at 2fc8945be) on the
 // manager rig. matter.js replaces BdxProtocol.sessionFor with a session of
-// its own whose transferredBytes and dataLength the case moves
-// (:1932-1942, :2000-2007); the manager's bdxSession seam is that
-// replacement here. The rig queues its entry directly, so each case runs
-// the queue check addUpdateConsent would trigger (#triggerQueuedUpdate)
-// itself, which starts the periodic check.
+// its own: one that names its peer only (sessionFor, OtaTest.ts:2411-2418),
+// or one whose transferredBytes the case sets (OtaTest.ts:2452-2459); the
+// manager's bdxSession seam is that replacement here. The rig queues its
+// entry directly, so each BDX case runs the queue check addUpdateConsent would
+// trigger (#triggerQueuedUpdate) itself, which starts the periodic check.
 
 // fakeTransfer is the cases' { peerAddress, transferredBytes, dataLength }.
 type fakeTransfer struct {
+	restartedTransfer // its peer and last activity
+
 	mu          sync.Mutex
 	transferred uint64
 	length      *uint64
@@ -81,9 +83,9 @@ func (r *managerRig) downloading(t *testing.T) {
 // attemptActiveAt is an attempt of testPeer with status whose last activity
 // is at.
 func attemptActiveAt(at time.Time, status mattercore.OTAUpdateStatus) *mattercore.OTAUpdateAttempt {
-	set := mustNew(mattercore.NewOTAUpdateAttempts(mattercore.OTAUpdateAttemptsConfig{Clock: clocktest.New(at)}))
+	set := mattercore.NewOTAUpdateAttempts(mattercore.OTAUpdateAttemptsConfig{Clock: clocktest.New(at)})
 	a := set.Begin(testOTAPeer)
-	set.SetStatus(a, status, 0)
+	set.ReportStatus(a, status)
 	return a
 }
 
@@ -110,7 +112,7 @@ func wantStatus(t *testing.T, u softwareupdate.PendingUpdate, status softwareupd
 	}
 }
 
-// messageRecorder counts the records with each message.
+// messageRecorder keeps the message of every record.
 type messageRecorder struct {
 	mu   sync.Mutex
 	msgs []string
@@ -132,16 +134,19 @@ func (h *messageRecorder) has(msg string) bool {
 	return slices.Contains(h.msgs, msg)
 }
 
-// TestManagerBDXLivenessParity ports OtaTest.ts:2378-2753 (the manager's
-// half): a running transfer is the update's progress
+// TestManagerBDXLivenessParity ports five cases of OtaTest.ts:2389-2981: a
+// running transfer is the update's progress
 // (#triggerQueuedUpdate, #isTransferring, queuedUpdates;
-// SoftwareUpdateManager.ts:392-447, :1302-1444 at db91886c).
+// SoftwareUpdateManager.ts:392-447, :1302-1444 at 2fc8945be). The case of a
+// "session opened for a retry", OtaTest.ts:2778, is the provider's
+// (cluster/core/ota_provider_progress_parity_matterjs_test.go), and
+// describe("download attempts"), OtaTest.ts:2561, is about the requestor.
 func TestManagerBDXLivenessParity(t *testing.T) {
 	t.Parallel()
 	length := uint64(6_000_000)
 
-	// :2378-2419 at db91886c; the skip is #startAnnouncement's
-	// (SoftwareUpdateManager.ts:1384).
+	// OtaTest.ts:2389-2430 at 2fc8945be; the skip is #startAnnouncement's
+	// (SoftwareUpdateManager.ts:1384-1387).
 	t.Run("skips the announcement while a BDX session for the node is active", func(t *testing.T) {
 		t.Parallel()
 		rec := &messageRecorder{}
@@ -161,7 +166,7 @@ func TestManagerBDXLivenessParity(t *testing.T) {
 		}
 	})
 
-	// :1980-2042
+	// OtaTest.ts:2432-2498
 	t.Run("A running BDX transfer keeps a long download out of the stalled state", func(t *testing.T) {
 		t.Parallel()
 		r := newManagerRig(t, nil)
@@ -185,7 +190,7 @@ func TestManagerBDXLivenessParity(t *testing.T) {
 		wantStatus(t, r.only(t), softwareupdate.PendingInProgress, mattercore.OTAUpdateDownloading)
 	})
 
-	// :2044-2098
+	// OtaTest.ts:2500-2559
 	t.Run("A retried BDX transfer counts as progress although its byte counter restarts", func(t *testing.T) {
 		t.Parallel()
 		r := newManagerRig(t, nil)
@@ -201,7 +206,7 @@ func TestManagerBDXLivenessParity(t *testing.T) {
 		wantStatus(t, r.only(t), softwareupdate.PendingInProgress, mattercore.OTAUpdateDownloading)
 	})
 
-	// :2187-2235
+	// OtaTest.ts:2872-2925
 	t.Run("An open BDX session that never transfers a block does not count as progress", func(t *testing.T) {
 		t.Parallel()
 		r := newManagerRig(t, nil)
@@ -211,7 +216,7 @@ func TestManagerBDXLivenessParity(t *testing.T) {
 		wantStatus(t, r.only(t), softwareupdate.PendingQueued, mattercore.OTAUpdateUnknown)
 	})
 
-	// :2239-2286
+	// OtaTest.ts:2929-2981
 	t.Run("A BDX transfer that stops moving data is reset for retry", func(t *testing.T) {
 		t.Parallel()
 		r := newManagerRig(t, nil)
@@ -264,13 +269,13 @@ func applying(t *testing.T, r *managerRig) {
 	}
 }
 
-// TestManagerFailedApplyKeepsArmedParity ports OtaTest.ts:1126-1219: the
+// TestManagerFailedApplyKeepsArmedParity ports OtaTest.ts:1137-1230: the
 // failed-apply detection (a startUp with the previous version while
 // Applying, #onSoftwareVersionChanged) fails the update and leaves the
 // reboot armer armed, so its return-timeout backstop still recovers the
-// peer — matter.js's case spies on disarm; here the backstop firing after
-// the detection is the proof no disarm ran (RebootResubscribeArmer.ts:
-// 102-104, 174-204 at db91886c).
+// peer. matter.js's case spies on disarm; here the backstop firing after
+// the detection is the proof no disarm ran (#onReturnTimeout,
+// RebootResubscribeArmer.ts:205-220 at 2fc8945be).
 func TestManagerFailedApplyKeepsArmedParity(t *testing.T) {
 	t.Parallel()
 	calls := &armerCalls{}
@@ -292,12 +297,13 @@ func TestManagerFailedApplyKeepsArmedParity(t *testing.T) {
 	}
 }
 
-// TestManagerAppliedUpdateNodeGoneParity ports OtaTest.ts:2350-2361: an
-// applied update whose node goes away as its restart deadline passes —
-// the armer's forced resubscription finds no node, so no subscription
-// after the apply ever reports a version — is kept: neither failed nor
-// dropped (#onSubscribedAfterApply runs only on a resubscription,
-// SoftwareUpdateManager.ts:1098-1118 at db91886c).
+// TestManagerAppliedUpdateNodeGoneParity ports OtaTest.ts:2361-2372: an
+// applied update whose node goes away as its restart deadline passes, so
+// that no subscription after the apply reports a version, is kept: neither
+// failed nor dropped (#onSubscribedAfterApply runs only on a
+// resubscription, SoftwareUpdateManager.ts:1098-1118 at 2fc8945be). The rig
+// has no reboot armer and its node stays present: the case here is that
+// nothing is reported while the time passes.
 func TestManagerAppliedUpdateNodeGoneParity(t *testing.T) {
 	t.Parallel()
 	r := newManagerRig(t, nil)

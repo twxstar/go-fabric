@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -37,7 +37,7 @@ import (
 // and which endpoints were served: that Reassemble judges every endpoint
 // as an addition, so in strict mode it refuses a new violation on an
 // endpoint already served, which strict otherwise refuses only where an
-// addition may have caused it (review II, R2-P6-api-0611).
+// addition may have caused it.
 func (b *Bridge) SetDeviceTypeValidation(mode endpoint.DeviceTypeValidationMode) {
 	b.mu.Lock()
 	b.deviceTypes = endpoint.NewDeviceTypeValidator(mode)
@@ -67,7 +67,7 @@ func (b *Bridge) deviceTypeValidator() *endpoint.DeviceTypeValidator {
 // returned unlogged.
 func (b *Bridge) validateDeviceTypes(topology *endpoint.Topology) error {
 	// The node commissions over BLE when the bridge has a radio
-	// (ServerEndpointFacts.ts:140-145 at effbe2151 asks the node's
+	// (ServerEndpointFacts.ts:140-145 at 2fc8945be asks the node's
 	// NetworkServer the same).
 	if topology != nil {
 		topology.CommissionsOverBLE = b.gattPeripheral() != nil
@@ -89,7 +89,7 @@ func (b *Bridge) validateDeviceTypes(topology *endpoint.Topology) error {
 	}
 	// What only a device type of the node asserts at the Root location
 	// requires is logged at debug, never as a warning — matter.js
-	// DeviceTypeConformanceService.ts:437-442 at effbe2151 ("does not meet
+	// DeviceTypeConformanceService.ts:444-449 at 2fc8945be ("does not meet
 	// requirements that device types of its node assert at the Root").
 	for i := range verdict.FreshAssertedAtRoot {
 		v := &verdict.FreshAssertedAtRoot[i]

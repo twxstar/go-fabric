@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package coreseam carries the one-way seams through which the module's
 // tests reach what a cluster/core server does without a public knob: the
 // SpecificationVersion a BasicInformation server reports — a test stands
 // in for a node of an older release with it, as matter.js's IcdClientTest
 // sets basicInformation.specificationVersion (IcdClientTest.ts:567-582 at
-// db91886c); a release node always reports the release the module
-// implements — and a hook on an ICDManagement server's RegisterClient and
-// UnregisterClient commands, which counts or refuses them as matter.js's
-// CountingIcdServer and RefusingIcdServer do (IcdClientTest.ts:265-274,
-// :298-312 at db91886c). Unset, a server serves as it always does.
+// 2fc8945be); a release node always reports the release the module
+// implements. Unset, a server serves as it always does.
 //
 // One hook serves production: the bridge installs its live PartsList on
 // the root's and the Aggregator's Descriptor through
 // [SetPartsListProvider]. The list is the bridge's own (its topology), so
-// no public method lets a host replace it (review K6).
+// no public method lets a host replace it.
 //
 // Direction of the edge: package cluster/core installs the hooks from its
 // init; package node calls the test hooks when
@@ -38,14 +35,6 @@ var (
 	// it before the server is served. A nil server or a version of 0
 	// leaves the server's own.
 	SetSpecificationVersion any
-	// ObserveICDRegistrations is func(*core.ICDManagement, func(register
-	// bool) error): it makes the server call hook at the start of every
-	// RegisterClient (register true) and UnregisterClient (register false)
-	// command, before the command touches anything; a non-nil error from
-	// hook fails the command with the FAILURE status, as matter.js's
-	// RefusingIcdServer throws StatusResponse.FailureError. A nil hook
-	// removes it. The server must not be nil.
-	ObserveICDRegistrations any
 	// SetPartsListProvider is func(*core.Descriptor, func()
 	// []datatype.EndpointNumber): it installs a closure the Descriptor
 	// consults on every PartsList read, in place of its static list; nil

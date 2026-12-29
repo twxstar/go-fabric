@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -27,17 +27,13 @@ import (
 	gocontroller "thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/datatype"
-	groupmsg "thingfabric.dev/go-fabric/groups"
 	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/secure/setup"
-	"thingfabric.dev/go-fabric/store"
-	"thingfabric.dev/go-fabric/store/memstore"
-	"thingfabric.dev/go-fabric/transport/udp"
 )
 
-// The SC cases: matter.js's TC-SC-*.test.ts whose DUT is the commissioner,
-// read mirrored — the reference daemon is the commissionee the Go TH
-// commissions, groups and addresses.
+// The SC cases TC-SC-4.2, 4.8, 5.3 and 6.1, whose DUT in matter.js is the
+// commissioner, read mirrored — the reference daemon is the commissionee the
+// Go TH commissions, groups and addresses.
 
 func init() {
 	for _, c := range []func() goCertCase{caseSC42, caseSC48, caseSC53, caseSC61} {
@@ -65,18 +61,17 @@ func (th *goTH) names() (*discovery.Names, error) {
 //
 // It counts only answers received on the wire while it runs: a DNS-SD
 // cache opened for the check alone ([goTH.probeNames], gocert_mdns_test.go),
-// as matter.js's probes do (mdns-probe.ts at effbe2151).
+// as matter.js's probes do (mdns-probe.ts at 2fc8945be).
 func (th *goTH) commissionable(d uint16, port int, timeout time.Duration) (*discovery.Device, error) {
 	return th.commissionableAmong(d, port, timeout, nil)
 }
 
-// commissionableAmong is commissionable narrowed to the DNS-SD instances
-// the device itself names, as matter.js's expectMdns narrows its scan to
-// its option commissionableInstanceNames (mdns-check.ts:74-75, in
-// checkMdns :128; commissionableTarget, mdns-probe.ts:77-90: the first
-// label of a PTR answer's instance compares without case): a record of
-// another instance — one an earlier device left for the same discriminator
-// — is passed over. No instances: every record of the daemon counts.
+// commissionableAmong is commissionable for one daemon out of several: only
+// records under the given instance names count, which its log has (matter.js's
+// expectMdns with commissionableInstanceNames, mdns-check.ts:74-75, applied at
+// mdns-check.ts:128; as there, mdns-probe.ts:77-90, the first label of a PTR
+// answer's instance compares without case). Daemons of earlier cases may have
+// had the same discriminator. No instances: every record of the daemon counts.
 func (th *goTH) commissionableAmong(d uint16, port int, timeout time.Duration, instances []string) (*discovery.Device, error) {
 	if th.local == nil {
 		local, err := localHostAddrs()
@@ -178,8 +173,7 @@ func caseSC42() goCertCase {
 				}
 				ctx, cancel := context.WithTimeout(th.ctx, 20*time.Second) // ABSENT_DEVICE_GIVE_UP (tc-dd-support.ts:928)
 				defer cancel()
-				off := false
-				if _, err := ctrl.Pair(ctx, code, gocontroller.PairOptions{AutoSubscribe: &off}); !errors.Is(err, gocontroller.ErrNoDevice) {
+				if _, err := ctrl.Pair(ctx, gocontroller.ByCode(code), gocontroller.PairOptions{AutoSubscribe: client.AutoSubscribeOff}); !errors.Is(err, gocontroller.ErrNoDevice) {
 					return fmt.Errorf("a code naming discriminator %d, which nothing advertises, answered %w; want no device", absent, err)
 				}
 				if _, err := th.commissionable(th.dut.info.discriminator, th.dut.info.port, 30*time.Second); err != nil {
@@ -212,7 +206,7 @@ func caseSC42() goCertCase {
 				svc := mdns.BuildCommissionableService(cfg)
 				svc.TXT = append(svc.TXT, mdns.TXTRecord{Key: "AB", Value: "12345"})
 				alias = mdns.NewResponder()
-				if err := alias.Publish(th.ctx, svc); err != nil {
+				if err := alias.Publish(th.ctx, svc, mdns.EventStartup); err != nil {
 					return err
 				}
 				var seen, ownSeen bool
@@ -318,7 +312,7 @@ func caseSC48() goCertCase {
 			first := d.cfid
 			addr, _ := d.node.PeerAddress()
 			inst := operationalInstance(ctrl.Fabric().Identity.CompressedFabricID, addr.NodeID)
-			// recordUnpair (tc-dd-support.ts:1620-1672 at effbe2151): the
+			// recordUnpair (tc-dd-support.ts:1620-1666 at 2fc8945be): the
 			// instance answers before the removal, the control of the
 			// absence check after it.
 			live, err := th.operationalPresent(inst, 30*time.Second)
@@ -358,7 +352,7 @@ func caseSC48() goCertCase {
 				return commission(th, devs[0])
 			}},
 			{n: "2", line: 137, title: "Commission TH2 to DUT's Fabric", run: func(th *goTH) error {
-				// identityFor(1) (cert-dsl.ts:310-331): the next device's
+				// identityFor(1) (cert-dsl.ts:310-325): the next device's
 				// discriminator.
 				b := startBridgeWith(th.t, th.bin, th.flags, bridgeOptions{listen: ":0", extraArgs: []string{"--discriminator", strconv.FormatUint(uint64(th.dut.info.discriminator)+1, 10)}})
 				th.extra = append(th.extra, b)
@@ -393,9 +387,9 @@ const (
 // (groupKeySet, tc-group-support.ts:72-83).
 var groupEpochKey0 = []byte{0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xdb, 0xdc, 0xdd, 0xde, 0xdf}
 
-// epochUs is a Unix instant in microseconds as the Matter epoch-us the
-// wire carries: matter.js takes an epoch-us as a Unix timestamp and
-// converts it (TC-G-3.2.test.ts:60-66).
+// epochUs converts microseconds since 1970 to the wire's epoch-us, since 2000.
+// The TS passes Unix times to its own encoder, which wants them so
+// (groupKeySet, TC-G-3.2.test.ts:59-64).
 func epochUs(unixUs uint64) uint64 { return unixUs - matterEpochSec*1_000_000 }
 
 // groupKeySet is the plan's key set 1 (tc-group-support.ts:72-83).
@@ -421,7 +415,7 @@ type groupPlan struct {
 
 // aclAdmitsGroup is tc-group-support.ts:146 aclAdmitsGroupStep: commission,
 // then add an ACL entry admitting the group to the existing ones, and the
-// root's Groupcast decides the plan's branch (GroupcastBranch.learn, :371).
+// root's Groupcast decides the plan's branch (GroupcastBranch.learn, :389).
 func (g *groupPlan) aclAdmitsGroup(privilege datatype.Privilege) func(th *goTH) error {
 	return func(th *goTH) error {
 		var err error
@@ -489,8 +483,8 @@ func (g *groupPlan) aclAdmitsGroup(privilege datatype.Privilege) func(th *goTH) 
 	}
 }
 
-// keyMaterial is tc-group-support.ts:183 keyMaterialStep: the key set the
-// next step writes, produced in-process.
+// keyMaterial is keyMaterialStep (tc-group-support.ts:183): it makes the key
+// set here, for the next step to write.
 func keyMaterial(th *goTH) error {
 	ks := groupKeySet()
 	th.note("key set %d, policy TrustFirst, EpochKey0 %x, EpochStartTime0 %d", ks.GroupKeySetId, ks.EpochKey0.Value, ks.EpochStartTime0.Value)
@@ -517,11 +511,11 @@ func (g *groupPlan) legacyOnly(run func(th *goTH) error) func(th *goTH) error {
 	}
 }
 
-// groupcastOnly is GroupcastBranch.groupcastStepsApply (:414-424).
+// groupcastOnly is GroupcastBranch.groupcastStepsApply (tc-group-support.ts:415-424).
 func (g *groupPlan) groupcastOnly(run func(th *goTH) error) func(th *goTH) error {
 	return func(th *goTH) error {
 		if !g.groupcast {
-			return goSkip("The TH's root ServerList does not name the Groupcast cluster, so the plan skips its Groupcast steps (tc-group-support.ts:414-424)")
+			return goSkip("The TH's root ServerList does not name the Groupcast cluster, so the plan skips its Groupcast steps (tc-group-support.ts:415-425)")
 		}
 		if !g.listener {
 			return goSkip("The TH's root Groupcast FeatureMap lacks the Listener feature (tc-group-support.ts:418-423)")
@@ -573,12 +567,12 @@ func (g *groupPlan) joinGroup(th *goTH) error {
 
 // caseSC53 mirrors TC-SC-5.3: the group is provisioned on the daemon, and a
 // command sent as a group message reaches the endpoint that joined.
-// #5033 rewrote the flavor dispatch of the file's group-invoke log check
-// (ianaSentCheck, :309-321 at db91886c), which this port does not carry.
+// The TS also reads the group send off its controller's log (ianaSentCheck,
+// TC-SC-5.3.test.ts:309-321 at 2fc8945be); this port does not carry that check.
 func caseSC53() goCertCase {
 	g := &groupPlan{}
 	return goCertCase{
-		tc: "TC-SC-5.3", line: 371, readAt: "db91886c", pics: []string{"MCORE.ROLE.COMMISSIONER", "GRPKEY.C"}, multicast: true,
+		tc: "TC-SC-5.3", line: 371, pics: []string{"MCORE.ROLE.COMMISSIONER", "GRPKEY.C"}, multicast: true,
 		steps: []goStep{
 			{n: "1a", line: 386, title: "TH should have the ACL entry with the AuthMode as Group by DUT", run: g.aclAdmitsGroup(privManage)},
 			{n: "1b", line: 405, title: "DUT generates a random key and EpochKey0 assigned to GroupKeySetID 1", run: keyMaterial},
@@ -594,51 +588,23 @@ func caseSC53() goCertCase {
 	}
 }
 
-// toggleOverGroupcast sends OnOff Toggle to group 1 from the TH's own
-// group state — the controller's key set 1 on its fabric, the IANA
-// address the Groupcast join chose — and holds the joined endpoint to
-// have toggled (TC-SC-5.3.test.ts:465-476).
+// toggleOverGroupcast sends OnOff Toggle to group 1 from the controller —
+// key set 1, the IANA address the Groupcast join chose — and holds the joined
+// endpoint to have toggled (TC-SC-5.3.test.ts:465-476).
 func (g *groupPlan) toggleOverGroupcast(th *goTH) error {
 	path := attrPath(g.ep, onoff.ClusterID, onoff.AttrOnOff)
 	before, err := th.readValue(g.node, path)
 	if err != nil {
 		return err
 	}
-	f := g.ctrl.Fabric()
-	st := memstore.New()
-	idx, err := st.AddFabric(th.ctx, store.FabricRecord{
-		FabricID: f.FabricID, NodeID: f.RootNodeID, RootPublicKey: f.RootPublicKey, CompressedID: f.Identity.CompressedFabricID, VendorID: f.RootVendorID,
-	})
-	if err != nil {
-		return err
-	}
-	ks := groupKeySet()
-	if err := st.UpsertGroupKeySet(th.ctx, store.GroupKeySet{
-		FabricIndex: idx, GroupKeySetID: groupKeySetID, EpochKey0: groupEpochKey0, EpochStart0: ks.EpochStartTime0.Value,
+	if err := g.ctrl.Groups().Set(th.ctx, gocontroller.Group{
+		ID:            groupID,
+		KeySet:        gocontroller.GroupKeySet{GroupKeySetID: groupKeySetID, EpochKey0: groupEpochKey0, EpochStart0: groupKeySet().EpochStartTime0.Value},
+		AddressPolicy: gocontroller.GroupAddressIANA,
 	}); err != nil {
 		return err
 	}
-	if err := st.SetGroupKeyMapping(th.ctx, store.GroupKeyMapping{FabricIndex: idx, GroupID: groupID, GroupKeySetID: groupKeySetID}); err != nil {
-		return err
-	}
-	if err := st.UpsertGroupcastGroup(th.ctx, store.GroupcastGroup{FabricIndex: idx, GroupID: groupID, McastAddrPolicy: groupmsg.PolicyIanaAddr}); err != nil {
-		return err
-	}
-	m, err := groupmsg.NewManager(st, th.log)
-	if err != nil {
-		return err
-	}
-	l, err := udp.New(udp.Config{LocalAddr: "[::]:0"})
-	if err != nil {
-		return err
-	}
-	defer func() { _ = l.Close() }()
-	m.SetTransport(l)
-	s, err := m.Sender(th.ctx, idx, groupID)
-	if err != nil {
-		return err
-	}
-	if err := s.Invoke(th.ctx, onoff.ToggleRequest{}, groupmsg.RequestOptions{}); err != nil {
+	if err := g.ctrl.Groups().Invoke(th.ctx, groupID, onoff.ToggleRequest{}, gocontroller.GroupRequestOptions{}); err != nil {
 		return err
 	}
 	want := !before.El.Bool
@@ -648,9 +614,9 @@ func (g *groupPlan) toggleOverGroupcast(th *goTH) error {
 		return err == nil && after.El.Bool == want
 	})
 	if !ok {
-		return fmt.Errorf("OnOff on endpoint %d reads %s after the group Toggle to %s, was %v", g.ep, describeNode(after), s.Address(), before.El.Bool)
+		return fmt.Errorf("OnOff on endpoint %d reads %s after the group Toggle to the IANA address, was %v", g.ep, describeNode(after), before.El.Bool)
 	}
-	th.note("group Toggle to [%s]:5540 on session %d: endpoint %d toggled %v → %v", s.Address(), s.SessionID(), g.ep, before.El.Bool, want)
+	th.note("group Toggle to the IANA address: endpoint %d toggled %v → %v", g.ep, before.El.Bool, want)
 	return nil
 }
 
@@ -725,7 +691,7 @@ func caseSC61() goCertCase {
 					return err
 				}
 				ids, _ := structField(r.Fields, 0)
-				// Exactly the IPK (:296-300).
+				// Exactly the IPK (onlyIpk, TC-SC-6.1.test.ts:293-296).
 				if len(ids.Children) != 1 || ids.Children[0].El.Uint != uint64(ipkKeySetID) {
 					return fmt.Errorf("KeySetReadAllIndicesResponse lists %s; after removing %d only the IPK's %d may remain", describeNode(ids), groupKeySetID, ipkKeySetID)
 				}

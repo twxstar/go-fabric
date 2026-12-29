@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package exchange
 
@@ -28,7 +28,7 @@ func statusBody(general mrp.GeneralStatusCode, code mrp.SecureChannelStatusCode)
 // TestPeerCloseSession: an initial StatusReport Success / CloseSession on a
 // secure session loses the session with PeerInitiatedCloseError; the
 // exchange that carried it is acknowledged at once and closed
-// (SecureChannelProtocol.ts:54-83, NodeSession.ts:305-309).
+// (SecureChannelProtocol.ts:54-83, NodeSession.ts:413-417).
 func TestPeerCloseSession(t *testing.T) {
 	t.Parallel()
 	var rec lossRecorder
@@ -61,8 +61,8 @@ func TestPeerCloseSession(t *testing.T) {
 // TestPeerSecureChannelOthers: any other initial StatusReport and any other
 // Secure Channel message are acknowledged and leave the session alone; a
 // standalone ack without R opens nothing (SecureChannelProtocol.ts:36-52,
-// :69-77; ExchangeManager.ts:413-420); another protocol's message is
-// acknowledged (:441-452).
+// :69-77; ExchangeManager.ts:462-470); another protocol's message is
+// acknowledged when it asks for it (ExchangeManager.ts:490-500).
 func TestPeerSecureChannelOthers(t *testing.T) {
 	t.Parallel()
 	m, conn, _ := newTestManager(t, Config{})
@@ -76,7 +76,8 @@ func TestPeerSecureChannelOthers(t *testing.T) {
 		{"busy status", peerOpens(0x5001, mrp.SecureChannelProtocolID, uint8(mrp.SCOpcodeStatusReport), true), statusBody(8, 4), true},
 		{"short status", peerOpens(0x5002, mrp.SecureChannelProtocolID, uint8(mrp.SCOpcodeStatusReport), true), []byte{1}, true},
 		{"sigma1", peerOpens(0x5003, mrp.SecureChannelProtocolID, uint8(mrp.SCOpcodeSigma1), true), nil, true},
-		// A standalone ack never takes an ack, R or not (MessageExchange.ts:519-522).
+		// A standalone ack never takes an ack, R or not (isStandaloneAck,
+		// MessageExchange.ts:562-565).
 		{"ack with R", peerOpens(0x5004, mrp.SecureChannelProtocolID, uint8(mrp.StandaloneAckOpcode), true), nil, false},
 		{"bare ack", peerOpens(0x5005, mrp.SecureChannelProtocolID, uint8(mrp.StandaloneAckOpcode), false), nil, false},
 		{"im report", peerOpens(0x5006, im.InteractionModelProtocolID, im.OpcodeReportData, true), nil, true},

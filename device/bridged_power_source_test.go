@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package device_test
 
@@ -26,7 +26,7 @@ import (
 
 // TestBridgedDeviceDeclaresPowerSource: a device whose type does not list
 // PowerSource declares it, as BridgedNode allows under the condition
-// BridgedPowerSourceInfo (bridged-node.element.ts:23 at effbe2151); a
+// BridgedPowerSourceInfo (bridged-node.element.ts:23 at 2fc8945be); a
 // controller reads its BatPercentRemaining and an EndpointList naming the
 // device's own endpoint, and the host's Set reaches the next read.
 func TestBridgedDeviceDeclaresPowerSource(t *testing.T) {
@@ -99,8 +99,7 @@ func TestBridgedDeviceDeclaresPowerSource(t *testing.T) {
 func TestElectricalSensorDeclaresPowerSource(t *testing.T) {
 	_, err := device.NewElectricalSensor(context.Background(), device.Options{StableKey: device.StringKey("store"), Name: "store"},
 		required("ElectricalSensor", ptdef.Declare{Features: ptdef.FeatureNodeTopology}, epmdef.Declare{Features: epmdef.FeatureAlternatingCurrent},
-			// BatChargeState is required (decision 17): test input, no
-			// reference value.
+			// BatChargeState is required: test input, no reference value.
 			psdef.Declare{Features: psdef.FeatureBattery | psdef.FeatureRechargeable, Initial: psdef.Patch{BatChargeState: new(psdef.BatChargeStateUnknown)}})...)
 	if err != nil {
 		t.Fatal(err)

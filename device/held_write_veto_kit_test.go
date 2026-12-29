@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device_test
 
@@ -39,12 +39,11 @@ func writeForm(v any) (any, bool) {
 	}
 }
 
-// TestHeldValueWriteReachesNoVetoInTheKit (R2-P5-apispec-02, coordinator
-// round 2 Q2b): every server the device kit builds with its defaults that
-// takes a host veto (specserver.BeforeWriteSetter) answers a controller's write
-// of the value it holds without calling the veto, for every scalar
-// writable attribute it serves — the veto sits behind the held-value
-// comparison on the generated and on every self-held server.
+// TestHeldValueWriteReachesNoVetoInTheKit: every server the device kit builds
+// with its defaults that takes a host veto (specserver.BeforeWriteSetter)
+// answers a controller's write of the value it holds without calling the veto,
+// for every scalar writable attribute it serves — the veto sits behind the
+// held-value comparison on the generated and on every self-held server.
 func TestHeldValueWriteReachesNoVetoInTheKit(t *testing.T) {
 	t.Parallel()
 	checked, built := 0, 0

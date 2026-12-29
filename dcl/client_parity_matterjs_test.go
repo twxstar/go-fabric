@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package dcl
 
 // A port of matter.js packages/protocol/test/dcl/DclClientTest.ts at
-// 862ad75f: the ledger URL configuration, the record checks and the
-// unset-field mapping of every DclClient fetch, and vendor pagination.
+// 2fc8945be: the ledger URL configuration, the record checks and the
+// unset-field mapping of the DclClient fetches it has cases for, and vendor
+// pagination.
 //
 // matter.js maps a field the ledger sends as "" or 0 to undefined; the Go
 // records keep the zero value, which means the same (types.go), so an
@@ -142,8 +143,8 @@ func TestDclClientConstructor(t *testing.T) {
 }
 
 // TestDclClientFetchRootCertificateList: describe("fetchRootCertificateList")
-// — the case the older TestClientRoots/TestClientSchemaVersions do not
-// carry (DclClientTest.ts:114-124).
+// — the case TestClientRoots and TestClientSchemaVersions do not carry
+// (DclClientTest.ts:114-124).
 func TestDclClientFetchRootCertificateList(t *testing.T) {
 	t.Parallel()
 	t.Run("throws on HTTP error", func(t *testing.T) {
@@ -189,7 +190,7 @@ func TestDclClientFetchRootCertificateBySubject(t *testing.T) {
 				"approvedCertificates": map[string]any{"subject": tc.subject, "subjectKeyId": tc.skid, "schemaVersion": 0, "certs": []any{}},
 			})
 			_, err := dclClientWith(m, "").RootCertificateBySubject(ctx, SubjectReference{Subject: "testSubject", SubjectKeyID: "testKeyId"})
-			dclClientWantError(t, err, "Root certificate not found")
+			dclClientWantError(t, err, "no root certificate for subject")
 		})
 	}
 }
@@ -215,7 +216,7 @@ func TestDclClientFetchModelByVidPid(t *testing.T) {
 		m := &dclClientMockFetch{}
 		m.addResponse("/dcl/model/models/65521/32768", map[string]any{"model": map[string]any{"vid": 0xfff2, "pid": 0x8000, "schemaVersion": 0}})
 		_, err := dclClientWith(m, "").Model(ctx, 0xfff1, 0x8000)
-		dclClientWantError(t, err, "Model not found")
+		dclClientWantError(t, err, "no model of vendor")
 	})
 }
 
@@ -314,7 +315,7 @@ func TestDclClientFetchComplianceInfo(t *testing.T) {
 			m := &dclClientMockFetch{}
 			m.addResponse(dclClientCompliancePath, dclClientComplianceRecord(map[string]any{mm.field: mm.value}))
 			_, err := dclClientWith(m, "").ComplianceInfo(ctx, 0xfff1, 0x8000, 6, "matter")
-			dclClientWantError(t, err, "Compliance info not found")
+			dclClientWantError(t, err, "no compliance record for vendor")
 		})
 	}
 	t.Run("rejects a record with an unsupported schema version", func(t *testing.T) {
@@ -322,7 +323,7 @@ func TestDclClientFetchComplianceInfo(t *testing.T) {
 		m := &dclClientMockFetch{}
 		m.addResponse(dclClientCompliancePath, dclClientComplianceRecord(map[string]any{"schemaVersion": 2}))
 		_, err := dclClientWith(m, "").ComplianceInfo(ctx, 0xfff1, 0x8000, 6, "matter")
-		dclClientWantError(t, err, "Unsupported DCL compliance info schema version 2")
+		dclClientWantError(t, err, "unknown schema version 2 of the compliance record")
 	})
 }
 
@@ -476,7 +477,7 @@ func TestDclClientRecordsWithUnsetOptionalFields(t *testing.T) {
 			info.FamilyID != "" || len(info.History) != 1 || info.History[0].Reason != "" {
 			t.Fatalf("info %+v", info)
 		}
-		// The deprecated fields are not part of the record (:592-599).
+		// The deprecated fields are not part of the record (DclClientTest.ts:592-599).
 		typ := reflect.TypeFor[ComplianceInfo]()
 		for _, deprecated := range []string{"CompliantPlatformUsed", "CompliantPlatformVersion", "CertificationIDOfSoftwareComponent", "OSVersion"} {
 			if _, ok := typ.FieldByName(deprecated); ok {

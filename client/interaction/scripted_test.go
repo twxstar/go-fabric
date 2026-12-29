@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020 Project CHIP Authors, Apache-2.0.
 
 package interaction_test
 
@@ -84,8 +84,8 @@ func decodeStatus(t *testing.T, b []byte) contract.Status {
 
 // TestInvokeChunkedResponse: a response with fields over two chunks, the
 // first acknowledged with a StatusResponse Success
-// (InteractionMessenger.ts:1082-1105); the single command carries no
-// commandRef (ClientInteraction.ts:457-464).
+// (InteractionMessenger.ts:1293-1320); the single command carries no
+// commandRef (ClientInteraction.ts:529-536).
 func TestInvokeChunkedResponse(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -122,7 +122,7 @@ func TestInvokeChunkedResponse(t *testing.T) {
 
 // TestInvokeStatuses: a CommandStatusIB Success is a result, another
 // status a *StatusError with its cluster status, a StatusResponse in place
-// of the InvokeResponse a *StatusError (InteractionMessenger.ts:201-214),
+// of the InvokeResponse a *StatusError (InteractionMessenger.ts:273-286),
 // a StatusResponse Success in its place an unexpected message, an empty
 // response ErrNoResponse.
 func TestInvokeStatuses(t *testing.T) {
@@ -180,7 +180,7 @@ func TestInvokeStatuses(t *testing.T) {
 }
 
 // TestTimedInvoke: a TimedRequest of the default 10 s first, its Success
-// awaited, then the invoke marked timed (ClientInteraction.ts:438-440).
+// awaited, then the invoke marked timed (ClientInteraction.ts:510-512).
 func TestTimedInvoke(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -218,7 +218,7 @@ func TestTimedInvoke(t *testing.T) {
 
 // TestInvokeTimeouts: the wait for the response is MaxPeerResponseTime of
 // the processing time — the option's, else 30 s with the extended failsafe
-// timeout, else the 2 s default (ClientInteraction.ts:466-474) — and its
+// timeout, else the 2 s default (ClientInteraction.ts:538-546) — and its
 // expiry a *PeerMessageMissingError.
 func TestInvokeTimeouts(t *testing.T) {
 	t.Parallel()
@@ -235,7 +235,7 @@ func TestInvokeTimeouts(t *testing.T) {
 		for _, row := range rows {
 			s := newScripted(t)
 			c := interaction.Bind(interaction.SessionProvider(s.mgr, s.session), interaction.Config{})
-			want := exchange.MaxPeerResponseTime(nil, false, exchange.IntervalsOf(s.mgr.LocalParameters()), row.ept)
+			want := exchange.MaxPeerResponseTime(nil, false, exchange.IntervalsOf(s.mgr.LocalParameters()), row.ept, exchange.Pad{})
 			if got := c.MaximumPeerResponseTime(row.ept, false); got != want {
 				t.Errorf("%s: MaximumPeerResponseTime %v, want %v", row.name, got, want)
 			}
@@ -302,10 +302,10 @@ func attrStatus(path im.ConcreteAttributePath, status contract.Status) func(e *t
 }
 
 // TestReadTwoChunks: the ReadRequest's shape (TlvReadRequest: the paths,
-// fabric-filtered, the revision), a report in two chunks with a list
+// fabric-filtered), a report in two chunks with a list
 // that ends the first and is continued by a null ListIndex in the second,
-// the Success after the first chunk and after the last
-// (InteractionMessenger.ts:938-972).
+// the Success after the first chunk and a StatusResponse after the last
+// (InteractionMessenger.ts:1038-1075).
 func TestReadTwoChunks(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -331,7 +331,7 @@ func TestReadTwoChunks(t *testing.T) {
 		appendPath := parts
 		appendPath.ListAppend = true
 		// The list ends the first chunk and continues in the second
-		// (InputChunk.ts:233-241).
+		// (InputChunk.ts:242-250).
 		s.reply(t, req, im.InteractionModelProtocolID, im.OpcodeReportData, reportChunk(
 			t, true, false,
 			data(vendor, func(e *tlv.Encoder, tag tlv.Tag) { e.PutUint(tag, 0xFFF1) }),
@@ -363,7 +363,7 @@ func TestReadTwoChunks(t *testing.T) {
 		if !ok || len(list.Children) != 2 || list.Children[1].El.Uint != 2 {
 			t.Fatalf("PartsList %+v", list)
 		}
-		if v, ok := r.r.Value(0, 0x0028, 0x0002); !ok || v.El.Uint != 0xFFF1 || r.r.Attributes[0].DataVersion != 7 {
+		if v, ok := r.r.Value(0, 0x0028, 0x0002); !ok || v.El.Uint != 0xFFF1 || *r.r.Attributes[0].DataVersion != 7 {
 			t.Fatalf("VendorID %+v", v)
 		}
 		if _, ok := r.r.Value(1, 0x0028, 0x0002); ok {
@@ -420,8 +420,9 @@ func TestReadSuppressedAndRefused(t *testing.T) {
 }
 
 // TestReadEvents: Read sends the event paths, the event filters and the
-// DataVersionFilters, unfiltered when asked (Read.ts:40, :171-176), and
-// decodes the event reports (InputChunk.ts:356-432).
+// DataVersionFilters (Read.ts:79-89), not fabric-filtered when asked
+// (`fabricFilter`, Read.ts:40), and decodes the event reports
+// (InputChunk.ts:417-498).
 func TestReadEvents(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -516,9 +517,8 @@ func TestInvokeResponseArrived(t *testing.T) {
 // response command, also when it names another path than the request's —
 // so the caller can tell; the entry is neither compared nor discarded.
 // connectedhomeip hands the response's path to the caller
-// (src/app/CommandSender.cpp:509-513 at 6170af84), and matter.js copies it
-// into its result (ClientInteraction.ts:595-599 at db91886c) (review II,
-// R2-P6-wire-2153).
+// (src/app/CommandSender.cpp:526-530 at 043d5633), and matter.js copies it
+// into its result (ClientInteraction.ts:596-600 at 2fc8945be).
 func TestInvokeResultCarriesTheResponsePath(t *testing.T) {
 	t.Parallel()
 	for name, entry := range map[string]im.InvokeResponseEntry{

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package docscheck
 
@@ -20,9 +20,8 @@ import (
 )
 
 // The three tests of this file hold hand-kept lists to the tree. Each list
-// was corrected by the review of 2026-11 (W6-doc-04, -05, -12) and was
-// stale again twelve days later, because a package or a key was added and
-// nothing compared the list with it.
+// has gone stale before, because a package or a key was added and nothing
+// compared the list with it.
 
 var backticked = regexp.MustCompile("`([^`]+)`")
 
@@ -254,12 +253,10 @@ var variableKeySites = map[string][]string{
 	"node/nonvolatile.go:nonVolatile.PersistWrite": {
 		"nonvolatile.<key>.<cluster>.<attribute>", "nonvolatile.@<endpoint>.<cluster>.<attribute>", "bridged_user_label.<key>",
 	},
-	// PersistWrite's key, never a bridged_user_label one
-	"node/nonvolatile.go:nonVolatile.storeHeld": {
-		"nonvolatile.<key>.<cluster>.<attribute>", "nonvolatile.@<endpoint>.<cluster>.<attribute>",
+	// PersistWrite's key
+	"node/nonvolatile.go:nonVolatile.set": {
+		"nonvolatile.<key>.<cluster>.<attribute>", "nonvolatile.@<endpoint>.<cluster>.<attribute>", "bridged_user_label.<key>",
 	},
-	// PersistWrite's key, a bridged_user_label one only
-	"node/nonvolatile.go:nonVolatile.storeLabel": {"bridged_user_label.<key>"},
 	// bindingKeyRoot + key, or + "@" + the endpoint number
 	"node/persist.go:persisted.bindingConfig": {"binding.<key>", "binding.@<endpoint>"},
 	// SetSettings of configVersionValues: rootConfigVersionKey and
@@ -347,7 +344,7 @@ func judgeSettings(sites []settingCall, tree settingsTree, exact, heads map[stri
 // TestSettingsKeysGuardSeesSetSettings: the guard judges the keys of a
 // SetSettings call as it judges SetSetting's — each key of a map literal,
 // and a map built before the call as a variable site — so an undocumented
-// key written in one batch is reported (review II, rework of R2-P2-persist).
+// key written in one batch is reported.
 func TestSettingsKeysGuardSeesSetSettings(t *testing.T) {
 	root := t.TempDir()
 	src := `package fake

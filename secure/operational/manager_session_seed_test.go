@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package operational
 
 import "testing"
 
 // TestRandomInitialSessionID_InRangeAndVaries asserts the allocator
-// seed is drawn from [1, 0xFFFE] and is not a fixed constant. Mirrors
-// matter.js SessionManager.ts:213 crypto.randomUint16 seeding.
+// seed is drawn from [1, 0xFFFF] and is not a fixed constant, as matter.js
+// seeds (SessionManager.ts:314 at
+// 2fc8945be, crypto.randomUint16 % ID_SPACE_UPPER_BOUND + 1;
+// ID_SPACE_UPPER_BOUND = 0xffff, SessionManager.ts:208).
 func TestRandomInitialSessionID_InRangeAndVaries(t *testing.T) {
 	t.Parallel()
 	seen := make(map[uint16]bool)
 	for range 256 {
 		id := randomInitialSessionID()
-		if id == 0 || id > 0xFFFE {
-			t.Fatalf("randomInitialSessionID() = %d, want in [1, 0xFFFE]", id)
+		if id == 0 {
+			t.Fatalf("randomInitialSessionID() = %d, want in [1, 0xFFFF]", id)
 		}
 		seen[uint16(id)] = true
 	}
@@ -25,14 +27,14 @@ func TestRandomInitialSessionID_InRangeAndVaries(t *testing.T) {
 
 // TestNewManager_SeedsRandomInitialSessionID asserts a fresh manager
 // does not deterministically begin allocating session ids at 1 — it
-// seeds a random start like matter.js SessionManager.ts:213.
+// seeds a random start like matter.js SessionManager.ts:314 at 2fc8945be.
 func TestNewManager_SeedsRandomInitialSessionID(t *testing.T) {
 	t.Parallel()
 	seen := make(map[uint16]bool)
 	for range 64 {
-		m := NewManager(newMinimalFakeStore())
-		if m.nextID == 0 || m.nextID > 0xFFFE {
-			t.Fatalf("NewManager nextID = %d, want in [1, 0xFFFE]", m.nextID)
+		m := NewManager()
+		if m.nextID == 0 {
+			t.Fatalf("NewManager nextID = %d, want in [1, 0xFFFF]", m.nextID)
 		}
 		seen[uint16(m.nextID)] = true
 	}

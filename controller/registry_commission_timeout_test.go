@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package controller_test
 
@@ -31,7 +31,7 @@ func commissionThroughRegistry(t *testing.T, site *fabrictest.Site, c *controlle
 		}
 		return reg.Commission(ctx, n, client.CommissionOptions{
 			Options: commissioner.Options{
-				Passcode: dev.Passcode(), OnAttestationFailure: attestation.Accept(), Progress: progress,
+				Passcode: dev.Passcode(), OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Progress: progress,
 			},
 			CommissionTimeout: commissionBound,
 		})
@@ -60,7 +60,7 @@ func TestRegistryCommissionTimeout(t *testing.T) {
 // commissioning (the commit cut-off, commissioner flow.go
 // completeCommissioning), and the node's start that follows runs under
 // ctx alone. matter.js starts the node without the commissioning's abort
-// signal (CommissioningClient.ts:375 at effbe2151). The clock moves past
+// signal (CommissioningClient.ts:375 at 2fc8945be). The clock moves past
 // the bound as step 98.1 starts, and Commission succeeds with the device
 // commissioned.
 func TestRegistryCommissionTimeoutPastTheCommit(t *testing.T) {
@@ -85,13 +85,13 @@ func TestPairDiscoveredCommissionTimeoutPastTheCommit(t *testing.T) {
 	defer cancel()
 	var n *client.Node
 	err := site.Run(ctx, func(ctx context.Context) (err error) {
-		n, err = c.PairDiscovered(ctx, found, dev.Passcode(), controller.PairOptions{
-			OnAttestationFailure: attestation.Accept(), CommissionTimeout: commissionBound, Progress: pastTheCommit(site),
+		n, err = c.Pair(ctx, controller.Discovered(found, dev.Passcode()), controller.PairOptions{
+			OnAttestationFailure: attestation.Policy{On: attestation.Accept}, CommissionTimeout: commissionBound, Progress: pastTheCommit(site),
 		})
 		return err
 	})
 	if err != nil {
-		t.Fatalf("PairDiscovered with the bound passed past the commit: %v, want nil", err)
+		t.Fatalf("Pair of a discovered device with the bound passed past the commit: %v, want nil", err)
 	}
 	if !n.IsCommissioned() {
 		t.Fatal("the node is not commissioned after a bound that passed past the commit")

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package fan_test
 
@@ -38,8 +38,8 @@ func TestServerMatchesTheGeneratedDefinition(t *testing.T) {
 }
 
 // TestStepTakesTheGeneratedRequest pins the in-process shape: the
-// generated StepRequest is carried over with the element defaults (Wrap
-// false, LowestOff true) for its absent fields.
+// generated StepRequest is taken with its optional fields Wrap and LowestOff
+// absent and present.
 func TestStepTakesTheGeneratedRequest(t *testing.T) {
 	t.Parallel()
 	d := &device{}

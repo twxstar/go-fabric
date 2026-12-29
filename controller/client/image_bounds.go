@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
@@ -20,30 +20,29 @@ import (
 // each endpoint, cluster, attribute and TLV element, what the entry holds
 // in memory (imageEndpointBytes and its siblings) — so that it bounds the
 // image's heap and its store's rows, not only the values' bytes. Module's
-// own (review II, R2-P3-ctl-dev-02, owner decision 54; R2-P3-dr-ctl-02):
-// matter.js bounds neither what a peer's reports store nor their sum
-// (ClientStructure.ts:582-624, :1122-1168 at db91886c). The value is
-// chosen (decision 59), sixteen times the 2 MiB report bound of then;
-// since decision 220 interaction.DefaultMaxReportBytesPerSession is
-// 16 MiB of charged memory, half of this quota.
+// own: matter.js bounds neither what a peer's reports store nor their sum
+// (ClientStructure.ts:582-624, :1122-1168 at 2fc8945be). The value is
+// chosen, sixteen times the 2 MiB report bound of then;
+// interaction.DefaultMaxReportBytesPerSession is 16 MiB of charged memory,
+// half of this quota.
 const DefaultMaxImageBytesPerNode = 32 << 20
 
 // What the image charges towards a node's quota beside a value's stored
-// bytes (review II, R2-P3-dr-ctl-02): each entry costs what it holds in
-// memory, so the quota bounds the image's heap — within a factor of two,
-// measured by TestImageQuotaBoundsMemoryAndRows for one-byte values under
-// fresh attribute, cluster and endpoint ids and for lists of one-byte
-// elements — and the store's rows: an attribute is one row of the
-// store's values, a cluster one row of its versions, each charged at
-// least its entry's bytes.
+// bytes: each entry costs what it holds in memory, so the quota bounds
+// the image's heap — within a factor of two, measured by
+// TestImageQuotaBoundsMemoryAndRows for one-byte values under fresh
+// attribute, cluster and endpoint ids and for lists of one-byte elements
+// — and the store's rows: an attribute is one row of the store's values,
+// a cluster one row of its versions, each charged at least its entry's
+// bytes.
 const (
 	// imageElementBytes is one TLV element of a value, the value itself
 	// and every member of a list or structure in it: one spec.Node in the
-	// image (unsafe.Sizeof, 112 bytes on a 64-bit platform).
+	// image (unsafe.Sizeof, 120 bytes on a 64-bit platform).
 	imageElementBytes = int(unsafe.Sizeof(spec.Node{}))
 	// imageAttributeBytes is one attribute beside its value's elements:
 	// its slots in the cache's values map (a uint32 key and a spec.Node)
-	// and sizes map (a uint32 key and an int), unsafe.Sizeof of each, 136
+	// and sizes map (a uint32 key and an int), unsafe.Sizeof of each, 144
 	// bytes on a 64-bit platform. The maps' spare slots are not charged.
 	imageAttributeBytes = int(unsafe.Sizeof(struct {
 		k uint32
@@ -82,8 +81,8 @@ func (s *structure) imageBytes() int { return s.bytes }
 
 // checkImageTotal makes admit check the running total against the
 // structure's sum (recountImageBytes) and panic on a difference: the
-// package's tests set it, so each of them holds the total's invariant
-// (review II, N3-finimg-3). Off in production.
+// package's tests set it, so each of them holds the total's invariant.
+// Off in production.
 var checkImageTotal = false
 
 // recountImageBytes is imageBytes summed from the structure.
@@ -160,9 +159,9 @@ func structureNames(list descriptorList) func(ep datatype.EndpointNumber, cluste
 	return func(ep datatype.EndpointNumber, _ datatype.ClusterID) bool { return named[ep] }
 }
 
-// admit is the attribute data of r the image takes (review II,
-// R2-P3-ctl-dev-02, owner decision 54; module's own, matter.js stores
-// every path a report names, ClientStructure.ts:582-624 at db91886c):
+// admit is the attribute data of r the image takes (module's own,
+// matter.js stores every path a report names,
+// ClientStructure.ts:582-624 at 2fc8945be):
 //
 //   - a path the peer's structure names ([structureNames], judged on the
 //     report's own Descriptor lists where it carries them, else the
@@ -176,13 +175,13 @@ func structureNames(list descriptorList) func(ep datatype.EndpointNumber, cluste
 //     quota, and above its present size, is refused whole: nothing of it
 //     is applied, logged once per node.
 //
-// The self-described endpoint is owner decision 342, which narrows decision
-// 54 as decision 57 did: it is the evidence matter.js takes to treat an
-// endpoint a PartsList names as existing (ClientStructure.ts:1507,
-// :1517-1519 at db91886c, #findEndpointsOnTheNode and
-// #hasReportedDescriptorList), so an aggregator and its devices reported
-// before the root's PartsList names the aggregator are kept and placed once
-// it does (097e5a8da). The quota stays the memory bound.
+// The self-described endpoint counts too: it is the evidence matter.js
+// takes to treat an endpoint a PartsList names as existing
+// (ClientStructure.ts:1507, :1517-1519 at 2fc8945be,
+// #findEndpointsOnTheNode and #hasReportedDescriptorList), so an aggregator
+// and its devices reported before the root's PartsList names the aggregator
+// are kept and placed once it does (097e5a8da). The quota stays the memory
+// bound.
 //
 // A report whose fabric filter differs from the cache's stores nothing
 // (mutateAttribute) and is returned as it is.
@@ -269,8 +268,7 @@ func (s *structure) admit(sc scope, r *Report) []AttributeData {
 
 // reportedDescriptorLists reads r's Descriptor data for admit: the
 // PartsLists it carries, per endpoint, and the endpoints that describe
-// themselves in it — it carries their DeviceTypeList or PartsList (owner
-// decision 342).
+// themselves in it — it carries their DeviceTypeList or PartsList.
 func reportedDescriptorLists(r *Report) (reported map[datatype.EndpointNumber]map[datatype.AttributeID]spec.Node, described map[datatype.EndpointNumber]bool) {
 	reported, described = map[datatype.EndpointNumber]map[datatype.AttributeID]spec.Node{}, map[datatype.EndpointNumber]bool{}
 	for i := range r.Attributes {
@@ -305,8 +303,8 @@ type imagePlace struct {
 // synchronizePartsList an endpoint for every part a PartsList names; the
 // image charges them once they exist, so admit's projection charges them
 // now — what a reported list would create, not only what the report
-// carries values for (review II, R2-P6-bound-2351, owner decision 54).
-// The structure code that creates them stays as it is.
+// carries values for. The structure code that creates them stays as it
+// is.
 func (s *structure) chargeDescriptorLists(kept []AttributeData, newEndpoints map[datatype.EndpointNumber]bool, newClusters map[imagePlace]bool) {
 	for i := range kept {
 		a := &kept[i]
@@ -386,7 +384,7 @@ func (s *structure) cutBackStored(stored []StoredEndpoint) []StoredEndpoint {
 		if !ok {
 			return spec.Node{}, false
 		}
-		v, err := decodeValue(b)
+		v, err := decodeReported(b)
 		if err != nil || !isList(v) {
 			return spec.Node{}, false
 		}
@@ -416,7 +414,7 @@ func (s *structure) cutBackStored(stored []StoredEndpoint) []StoredEndpoint {
 	}
 	// A cut that dropped nothing is no cut: the image loads above its
 	// quota as it is, and a report that would grow it is refused (and
-	// logged) as at any other time (review II, N3-finimg-1).
+	// logged) as at any other time.
 	if dropped > 0 {
 		s.log.Warn("matter.controller.client.image_cut_at_load", slog.Int("bytes", total), slog.Int("trimmed_bytes", total-storedImageBytes(out)),
 			slog.Int("max_bytes", quota), slog.Int("dropped", dropped),
@@ -429,15 +427,10 @@ func (s *structure) cutBackStored(stored []StoredEndpoint) []StoredEndpoint {
 // the endpoint; a failure is logged.
 func (s *structure) eraseStored(ep datatype.EndpointNumber, clusters []datatype.ClusterID, whole bool) {
 	if whole {
-		if err := s.p.store.EraseEndpoint(s.p.storeIO(), s.p.nodeID, ep); err != nil {
-			s.log.Warn("matter.controller.client.store_erase_failed", slog.Int("endpoint", int(ep)), slog.Any("err", err))
-		}
+		s.p.eraseEndpoint(ep)
 		return
 	}
 	for _, id := range clusters {
-		if err := s.p.store.EraseCluster(s.p.storeIO(), s.p.nodeID, ep, id); err != nil {
-			s.log.Warn("matter.controller.client.store_erase_failed", slog.Int("endpoint", int(ep)),
-				slog.Uint64("cluster", uint64(id)), slog.Any("err", err))
-		}
+		s.p.eraseCluster(ep, id)
 	}
 }

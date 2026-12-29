@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Command surfacecheck regenerates the surface snapshot: what a controller
 // sees of the reference daemon (examples/reference-bridge), composed with
-// its default flags and the zero-value surface policies (concept v11 C.10
-// item 1, ADR 0030). It builds the daemon, runs it with --dump-surface and
-// writes
+// its default flags and the zero-value surface policies (ADR 0030). It
+// builds the daemon, runs it with --dump-surface and writes
 //
 //   - script/surfacecheck/surface.json — the daemon's surface report as
 //     --dump-surface prints it: the assembled effective surface of the

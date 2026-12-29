@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -12,16 +12,15 @@ import (
 	"thingfabric.dev/go-fabric/clock"
 )
 
-// TestTrackOnExchangeRefusesWhileAMessageAwaitsItsAck (review II, hs 4b):
-// a second message of the same exchange and role is refused while the
-// first waits for its acknowledgement, and taken once it is acknowledged;
-// a message of the other role that shares the id is another exchange and
-// takes a slot of its own, the first keeping its retransmissions (review
-// II, phase 7, R2-P7-req-03).
+// TestTrackOnExchangeRefusesWhileAMessageAwaitsItsAck: a second message
+// of the same exchange and role is refused while the first waits for its
+// acknowledgement, and taken once it is acknowledged; a message of the
+// other role that shares the id is another exchange and takes a slot of
+// its own, the first keeping its retransmissions.
 func TestTrackOnExchangeRefusesWhileAMessageAwaitsItsAck(t *testing.T) {
 	t.Parallel()
-	tr := newOutboundReliableTracker(nil, clock.System{})
-	dest := &net.UDPAddr{IP: net.IPv6loopback, Port: 5540}
+	tr := newTestTracker(nil, clock.System{})
+	dest := udpRoute{&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}}
 	now := time.Now()
 	if err := tr.TrackOnExchange(1, 7, 0x10, false, []byte{1}, dest, now); err != nil {
 		t.Fatalf("first message: %v", err)

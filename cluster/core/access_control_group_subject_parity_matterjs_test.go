@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -17,8 +17,8 @@ import (
 // #getIsdFromMessage: `isd.subjects.push(subject.id)`). matter.js
 // AccessControlServer refuses group id 0 with ConstraintError, and GroupId()
 // refuses a value beyond 0xFFFF; a Group Node ID (0xFFFF_FFFF_FFFF_xxxx)
-// is no group id. The validator used to accept only the Group Node ID
-// range, which left every Group entry a controller writes unwritable.
+// is no group id. A validator that took the Group Node ID range instead
+// would refuse every Group entry a controller writes.
 func TestAccessControlGroupSubjectsAreGroupIDs(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

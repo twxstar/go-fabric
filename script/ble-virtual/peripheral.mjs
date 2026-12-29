@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 //
 // The BLE peripheral of the ble-virtual job (script/ble-virtual-test.sh,
 // ADR 0024 decision 5 as amended 2026-10-18): a matter.js on/off light that
@@ -7,10 +7,10 @@
 // btvirt controller, and a Wi-Fi NetworkCommissioning server that accepts
 // the credentials the commissioner sends and "connects".
 //
-// Modelled on matter.js's own BLE example at the pin 0ceb202d,
+// It ports parts of matter.js's own BLE example at 0ceb202d,
 // examples/device-onoff-advanced/src/DeviceNodeFull.ts (the ServerNode with
-// discoveryCapabilities.ble, ble.enable, the Wi-Fi variant behind
-// --ble-fake-wifi) and its cluster/DummyWifiNetworkCommissioningServer.ts
+// discoveryCapabilities.ble, ble.enable, the Wi-Fi variant behind the
+// variable ble.wifi.fake) and its cluster/DummyWifiNetworkCommissioningServer.ts
 // (the Wi-Fi server below follows it command for command). matter.js is
 // Apache-2.0, as this module is; this script only uses the published
 // packages (package.json pins them, package-lock.json locks them) and
@@ -65,7 +65,7 @@ function breadcrumb(behavior, value) {
     if (value !== undefined) behavior.agent.get(GeneralCommissioningBehavior).state.breadcrumb = value;
 }
 
-// DummyWifiNetworkCommissioningServer.ts at the pin, without the console
+// DummyWifiNetworkCommissioningServer.ts at 0ceb202d, without the console
 // noise: every command succeeds, ConnectNetwork marks the network connected
 // and restarts the advertisement so the node announces itself on IP.
 class WifiNetworkCommissioningServer extends NetworkCommissioningBehavior.with(
@@ -90,7 +90,7 @@ class WifiNetworkCommissioningServer extends NetworkCommissioningBehavior.with(
 
     addOrUpdateWiFiNetwork({ ssid, breadcrumb: crumb }) {
         console.log(`ble-virtual-peripheral: AddOrUpdateWiFiNetwork ssid=${Bytes.toString(ssid)}`);
-        this.env.get(DeviceCommissioner).assertFailsafeArmed("Failsafe timer needs to be armed to add or update networks.");
+        this.env.get(DeviceCommissioner).assertFailsafeArmed("no fail-safe is armed, so no network is added");
         breadcrumb(this, crumb);
         const networkingStatus = NetworkCommissioning.NetworkCommissioningStatus.Success;
         this.state.lastNetworkingStatus = networkingStatus;
@@ -99,7 +99,7 @@ class WifiNetworkCommissioningServer extends NetworkCommissioningBehavior.with(
     }
 
     removeNetwork({ breadcrumb: crumb }) {
-        this.env.get(DeviceCommissioner).assertFailsafeArmed("Failsafe timer needs to be armed to add or update networks.");
+        this.env.get(DeviceCommissioner).assertFailsafeArmed("no fail-safe is armed, so no network is added");
         breadcrumb(this, crumb);
         const networkingStatus = NetworkCommissioning.NetworkCommissioningStatus.Success;
         this.state.lastNetworkingStatus = networkingStatus;
@@ -109,7 +109,7 @@ class WifiNetworkCommissioningServer extends NetworkCommissioningBehavior.with(
 
     async connectNetwork({ breadcrumb: crumb }) {
         console.log("ble-virtual-peripheral: ConnectNetwork");
-        this.env.get(DeviceCommissioner).assertFailsafeArmed("Failsafe timer needs to be armed to add or update networks.");
+        this.env.get(DeviceCommissioner).assertFailsafeArmed("no fail-safe is armed, so no network is added");
         breadcrumb(this, crumb);
         this.state.networks[0].connected = true;
         const networkingStatus = NetworkCommissioning.NetworkCommissioningStatus.Success;

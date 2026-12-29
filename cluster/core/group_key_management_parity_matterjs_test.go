@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2026 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -46,7 +46,7 @@ func TestGroupKeyManagementParityMatterJS(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, FabricFiltered: true})
 	write := func(gkm *core.GroupKeyManagement, id uint16, policy uint8) error {
-		_, err := gkm.MatterInvoke(ctx, 0x00, keySetWrite(core.GroupKeySetStruct{
+		_, err := gkm.MatterInvoke(ctx, 0x00, keySetWrite(keySet{
 			GroupKeySetID: id, EpochKey0: make([]byte, 16), EpochStartTime0: 1, GroupKeyMulticastPolicy: policy,
 		}))
 		return err
@@ -70,8 +70,8 @@ func TestGroupKeyManagementParityMatterJS(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := resp.(core.KeySetReadResponse).GroupKeySet
-		if got.GroupKeyMulticastPolicy != core.GroupKeyMulticastPolicyPerGroupID || got.EpochKey0 != nil {
+		got := resp.(gkmdef.KeySetReadResponse).GroupKeySet
+		if got.GroupKeyMulticastPolicy == nil || *got.GroupKeyMulticastPolicy != gkmdef.GroupKeyMulticastPolicyPerGroupId || !got.EpochKey0.Null {
 			t.Fatalf("KeySetRead = %+v, want PerGroupID and no key", got)
 		}
 	})
@@ -90,7 +90,7 @@ func TestGroupKeyManagementParityMatterJS(t *testing.T) {
 		}
 		// matter.js lists the written key sets in write order, the store
 		// in id order; the list is a set, only key set 0 leading is pinned.
-		got := resp.(core.KeySetReadAllIndicesResponse).GroupKeySetIDs
+		got := resp.(gkmdef.KeySetReadAllIndicesResponse).GroupKeySetIds
 		if len(got) != 3 || got[0] != 0 || !slices.Contains(got, 3) || !slices.Contains(got, 9) {
 			t.Fatalf("GroupKeySetIDs = %v, want 0 followed by 3 and 9", got)
 		}
@@ -122,7 +122,7 @@ func TestGroupKeyManagementParityMatterJS(t *testing.T) {
 			{"application group ids within the cap", 2, []gkmdef.GroupKeyMapStruct{{GroupId: 1, GroupKeySetId: 1}, {GroupId: 0xFEFF, GroupKeySetId: 1}}, contract.StatusSuccess},
 			// GroupKeyMapStruct.GroupKeySetId carries "1 to 65535"
 			// (group-key-management.element.ts:109); matter.js validates
-			// every entry as the list accepts it (ListManager.ts:379-386),
+			// every entry as the list accepts it (ListManager.ts:374-382),
 			// before the $Changing reactor runs #validateGroupKeyMap, so the
 			// key set's ConstraintError wins over the other entries' rules.
 			{"key set 0 (the IPK) cannot be mapped", 0, []gkmdef.GroupKeyMapStruct{{GroupId: 5, GroupKeySetId: 0}}, contract.StatusConstraintError},
@@ -159,17 +159,16 @@ func TestGroupKeyManagementParityMatterJS(t *testing.T) {
 
 // TestGroupKeyMapWriteWithoutAccessingFabricIsUnsupportedAccess pins that an
 // IM write of the fabric-scoped GroupKeyMap list without an accessing
-// fabric (a PASE session before AddNOC) answers UnsupportedAccess and stores
-// nothing — whatever FabricIndex the entries carry. Parity: chip
-// src/app/WriteHandler.cpp:805-811 at 6170af84 and matter.js
-// packages/protocol/src/action/server/AccessControl.ts:358-365 at effbe2151
-// (authorizeWrite, "No accessing fabric", Status.UnsupportedAccess). A
-// local write — no request context — has no fabric and is refused too.
+// fabric (a PASE session before AddNOC has none) answers UnsupportedAccess and
+// stores nothing — whatever FabricIndex the entries carry. Parity: chip
+// src/app/WriteHandler.cpp:804-810 at 043d5633 and matter.js
+// packages/protocol/src/action/server/AccessControl.ts:363-365 at 2fc8945be
+// (authorizeWrite, "No accessing fabric", Status.UnsupportedAccess).
 func TestGroupKeyMapWriteWithoutAccessingFabricIsUnsupportedAccess(t *testing.T) {
 	t.Parallel()
 	keySet := func(t *testing.T, gkm *core.GroupKeyManagement, fabric datatype.FabricIndex) {
 		t.Helper()
-		if _, err := gkm.MatterInvoke(contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: fabric, FabricFiltered: true}), 0x00, keySetWrite(core.GroupKeySetStruct{
+		if _, err := gkm.MatterInvoke(contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: fabric, FabricFiltered: true}), 0x00, keySetWrite(keySet{
 			GroupKeySetID: 1, EpochKey0: make([]byte, 16), EpochStartTime0: 1,
 		})); err != nil {
 			t.Fatal(err)
@@ -207,30 +206,15 @@ func TestGroupKeyMapWriteWithoutAccessingFabricIsUnsupportedAccess(t *testing.T)
 			t.Errorf("%d mappings stored, want 0", n)
 		}
 	})
-
-	t.Run("a local write without any fabric", func(t *testing.T) {
-		t.Parallel()
-		fs := newFakeStore()
-		gkm, _ := core.NewGroupKeyManagement(core.GroupKeyMgmtConfig{Store: fs})
-		if got := gkmStatus(t, func() error {
-			_, err := gkm.MatterWrite(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x0000, []gkmdef.GroupKeyMapStruct{})
-			return err
-		}()); got != contract.StatusUnsupportedAccess {
-			t.Errorf("local GroupKeyMap write without a fabric: status %v, want UnsupportedAccess", got)
-		}
-		if n := mappings(t, fs); n != 0 {
-			t.Errorf("%d mappings stored, want 0", n)
-		}
-	})
 }
 
 // TestParityMatterJS_KeySetWriteDisablesBeforeTheChecks pins the order of
 // matter.js's KeySetWrite since 8f562cda9: an epoch slot whose start time
 // is MAX_64BIT_TIME is disabled first, its start time and key null
 // (packages/node/src/behaviors/group-key-management/GroupKeyManagementServer.ts:437-448
-// at effbe2151), and the checks read the key set so disabled (:450-497),
+// at 2fc8945be), and the checks read the key set so disabled (:450-497),
 // before the budget (:512-519). A disabled first slot is INVALID_COMMAND
-// ("EpochKey0 and EpochStartTime0 must be set", :461-463) and stores
+// (its key or its start time is missing, :461-463) and stores
 // nothing; a disabled slot 1 or 2 is an absent slot, so a null key beside
 // it is accepted and a slot 2 that needs slot 1 is refused. The order is
 // that of matter.js's handler and unit test, which pass the raw sentinel;
@@ -266,8 +250,8 @@ func TestParityMatterJS_KeySetWriteDisablesBeforeTheChecks(t *testing.T) {
 		gks := validCoreKeySet(7)
 		gks.EpochStartTime0 = max64
 		_, err = gkm.MatterInvoke(ctx, 0x00, keySetWrite(gks))
-		if gkmStatus(t, err) != contract.StatusInvalidCommand || !strings.Contains(err.Error(), "EpochKey0 and EpochStartTime0 must be set") {
-			t.Fatalf("KeySetWrite: %v, want INVALID_COMMAND \"EpochKey0 and EpochStartTime0 must be set\"", err)
+		if gkmStatus(t, err) != contract.StatusInvalidCommand || !strings.Contains(err.Error(), "EpochKey0 or EpochStartTime0 is missing") {
+			t.Fatalf("KeySetWrite: %v, want INVALID_COMMAND \"EpochKey0 or EpochStartTime0 is missing\"", err)
 		}
 		if _, err := fs.GetGroupKeySet(context.Background(), 1, 7); !errors.Is(err, mstore.ErrGroupKeySetNotFound) {
 			t.Fatalf("GetGroupKeySet after the refusal: %v, want ErrGroupKeySetNotFound", err)
@@ -383,7 +367,7 @@ func (s *commitFailStore) RemoveGroupKeySet(ctx context.Context, fabric datatype
 
 // TestParityMatterJS_FabricGroupsFollowTheCommittedState ports the two
 // commit-failure cases of GroupKeyManagementServerTest.ts "FabricGroups
-// sync" (matter.js 8f562cda9, at effbe2151) that have a Go counterpart:
+// sync" (matter.js 8f562cda9, at 2fc8945be) that have a Go counterpart:
 // the group state follows what was committed, so a KeySetWrite or
 // KeySetRemove whose store write fails leaves the fabric's key sets — in
 // the store and in the group state — as they were. matter.js syncs after
@@ -451,15 +435,15 @@ func TestParityMatterJS_FabricGroupsFollowTheCommittedState(t *testing.T) {
 }
 
 // TestParityMatterJS_GroupTableNameOfAJoinedGroup: a GroupTable entry
-// Groupcast JoinGroup created has no GroupName; one the Groups cluster
-// named keeps its name, "" included, when JoinGroup adds an endpoint; an
-// unnamed group stays unnamed; ViewGroup answers "" for it. Mirrors matter.js
-// packages/node/src/behaviors/group-key-management/GroupKeyManagementServer.ts:610-615,
-// :639-644 (addEndpointForGroup stores the groupName it is given, undefined
+// Groupcast JoinGroup created has no GroupName; one whose name is "" keeps
+// it when JoinGroup adds an endpoint; an unnamed group stays unnamed;
+// ViewGroup answers "" for it. Mirrors matter.js
+// packages/node/src/behaviors/group-key-management/GroupKeyManagementServer.ts:615-650
+// (addEndpointForGroup stores the groupName it is given, undefined
 // included), packages/node/src/behaviors/groupcast/GroupcastServer.ts:317,
 // :326 (JoinGroup passes existing?.groupName) and
 // packages/node/src/behaviors/groups/GroupsServer.ts:148 (groupName ?? "")
-// at effbe2151; TC-SC-5.1 step 12b (TC_SC_5_1.py:350-351 at connectedhomeip
+// at 2fc8945be; TC-SC-5.1 step 12b (TC_SC_5_1.py:350-351 at connectedhomeip
 // 043d5633) reads the joined group's name as absent.
 func TestParityMatterJS_GroupTableNameOfAJoinedGroup(t *testing.T) {
 	t.Parallel()
@@ -467,7 +451,7 @@ func TestParityMatterJS_GroupTableNameOfAJoinedGroup(t *testing.T) {
 	admin := as(1, 5)
 	nameOf := func(gid datatype.GroupID) (*string, bool) {
 		for _, e := range f.groupTable(t, 1) {
-			if e.GroupID == gid {
+			if e.GroupId == gid {
 				return e.GroupName, true
 			}
 		}
@@ -489,7 +473,7 @@ func TestParityMatterJS_GroupTableNameOfAJoinedGroup(t *testing.T) {
 		t.Errorf("joined group after a second JoinGroup: name %s, want none", show(name))
 	}
 	resp, err := f.ep3.MatterInvoke(admin, 0x01, groupsdef.ViewGroupRequest{GroupId: 0x0103})
-	if r, ok := resp.(core.ViewGroupResponse); err != nil || !ok || r.Status != contract.StatusSuccess || r.GroupName != "" {
+	if r, ok := resp.(groupsdef.ViewGroupResponse); err != nil || !ok || r.Status != contract.StatusSuccess || r.GroupName != "" {
 		t.Errorf("ViewGroup of the joined group = %+v, %v; want Success with \"\"", resp, err)
 	}
 

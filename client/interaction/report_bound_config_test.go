@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package interaction_test
 
@@ -60,7 +60,7 @@ func readPastBound(t *testing.T, s *scripted, c *interaction.Interaction) (sent,
 }
 
 // TestReportBoundFromConfig: Config.MaxReportBytesPerSession replaces the
-// default bound of an interaction's report chunks (owner decision 48).
+// default bound of an interaction's report chunks.
 func TestReportBoundFromConfig(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

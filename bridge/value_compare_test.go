@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -88,8 +88,8 @@ func (d freshStructDispatcher) Invoke(ctx context.Context, subject contract.Subj
 // fresh struct of nested pointers reports no change after a command that
 // left the value alone, and reports a changed nested field. Mirrors
 // matter.js's Datasource, which notes a property only when the committed
-// value is not isDeepEqual to the old one (Datasource.ts #noteIfChanged).
-// Found by TC-CLCTRL-5.1 (#419): step 4i matched a stale Latch report.
+// value is not isDeepEqual to the old one (#noteIfChanged,
+// Datasource.ts:1692-1697 at 2fc8945be).
 func TestInvokeChangesCompareByValue(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -60,10 +60,10 @@ func hasAll(got []datatype.AttributeID, want ...datatype.AttributeID) bool {
 	return true
 }
 
-// The Thread server reports what it changes outside a command of its own
-// (R3-par-3051): the fail-safe's expiry reverts Networks, InterfaceEnabled
-// and — with an empty backup — the three Last… attributes; Refresh and the
-// re-attach after an abandoned ConnectNetwork move Networks' Connected.
+// The Thread server reports what it changes outside a command of its own:
+// the fail-safe's expiry reverts Networks, InterfaceEnabled and — with an
+// empty backup — the three Last… attributes; Refresh and the re-attach
+// after an abandoned ConnectNetwork move Networks' Connected.
 func TestThreadNetworkCommissioningReportsChangesOutsideACommand(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModePASE})
@@ -80,7 +80,7 @@ func TestThreadNetworkCommissioningReportsChangesOutsideACommand(t *testing.T) {
 			t.Fatal(err)
 		}
 		heard.take() // the commands' own changes the bridge reports
-		n.OnFailSafeExpired(ctx)
+		n.OnFailSafeExpired(ctx, 0)
 		if got := heard.take(); !hasAll(got, netcommAttrNetworks, netcommAttrInterfaceEnabled,
 			netcommAttrLastNetworkingStatus, netcommAttrLastNetworkID, netcommAttrLastConnectErrorValue) {
 			t.Errorf("the expiry's revert to an empty backup reported %v, want Networks, InterfaceEnabled and the three Last… attributes", got)
@@ -125,12 +125,12 @@ func TestThreadNetworkCommissioningReportsChangesOutsideACommand(t *testing.T) {
 	})
 }
 
-// TestFailSafeParticipantsReportTheirChanges is the standing guard of
-// R3-par-3051's class: every server of this package that changes state at
-// the fail-safe's expiry (an OnFailSafeExpired method) does so outside a
-// command, so it has an OnAttributeChange through which the bridge hears
-// it. Read from the package source, so a new participant is checked
-// without a list to extend.
+// TestFailSafeParticipantsReportTheirChanges is a standing guard: every
+// server of this package that changes state at the fail-safe's expiry (an
+// OnFailSafeExpired method) does so outside a command, so it has an
+// OnAttributeChange through which the bridge hears it. Read from the
+// package source, so a new participant is checked without a list to
+// extend.
 func TestFailSafeParticipantsReportTheirChanges(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()

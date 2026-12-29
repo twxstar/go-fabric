@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -96,7 +96,7 @@ func TestQuickstartControllerPairErrors(t *testing.T) {
 	defer func() { _ = c.Close(ctx) }()
 	short, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
-	if _, err := c.Pair(short, "34970112332", controller.PairOptions{}); !errors.Is(err, controller.ErrNoDevice) {
+	if _, err := c.Pair(short, controller.ByCode("34970112332"), controller.PairOptions{}); !errors.Is(err, controller.ErrNoDevice) {
 		t.Errorf("pair on a silent network = %v, want ErrNoDevice", err)
 	}
 }

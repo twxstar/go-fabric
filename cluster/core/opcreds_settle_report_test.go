@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -25,7 +25,7 @@ import (
 // A NOC command that finds a row an earlier rollback could not land
 // settles it at its entry; the fabric-removed hook of that settle runs
 // after nocMu is released, as the rule at nocMu says, so a host hook that
-// calls back into the server does not block (review II, R2-P6-conc-1003).
+// calls back into the server does not block.
 func TestSettleReportRunsWithoutNOCLock(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -76,8 +76,7 @@ func TestSettleReportRunsWithoutNOCLock(t *testing.T) {
 
 // A fail-safe that ends between AddTrustedRootCertificate's fail-safe
 // check and its store of the root waits for the command (nocMu) and then
-// clears the root: no root outlives the window that admitted it (review
-// II, R2-P6-conc-1005).
+// clears the root: no root outlives the window that admitted it.
 func TestAddTrustedRootExpiryInBetweenLeavesNoRoot(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModePASE})
@@ -90,7 +89,7 @@ func TestAddTrustedRootExpiryInBetweenLeavesNoRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	rootRaw := buildCoreSignedCert(t, rootPriv, true, rootPriv)
-	expired := make(chan struct{})
+	var expired <-chan struct{}
 	var once sync.Once
 	oc.ReplaceFailSafeForTest(core.FuncFailSafe(func() (datatype.FabricIndex, bool) {
 		first := false
@@ -101,16 +100,11 @@ func TestAddTrustedRootExpiryInBetweenLeavesNoRoot(t *testing.T) {
 		// The window ends while the command is at its fail-safe check: the
 		// rollback either waits for the command (it holds nocMu) or runs
 		// to its end before the command goes on.
-		waits := make(chan struct{})
-		oc.OnRollbackWaitsForNOC(func() { close(waits) })
-		go func() {
-			oc.OnFailSafeExpiry(ctx, 0)
-			close(expired)
-		}()
-		select {
-		case <-waits:
-		case <-expired:
+		done, waits := expireAgainstNOC(ctx, t, oc)
+		if !waits {
+			t.Error("the expiry did not wait for AddTrustedRootCertificate")
 		}
+		expired = done
 		return 0, true
 	}))
 	if _, err := oc.MatterInvoke(ctx, 0x0B, opcredsdef.AddTrustedRootCertificateRequest{RootCaCertificate: rootRaw}); err != nil {
@@ -125,10 +119,10 @@ func TestAddTrustedRootExpiryInBetweenLeavesNoRoot(t *testing.T) {
 
 // UpdateFabricLabel without an accessing fabric answers UnsupportedAccess
 // on a direct call after an AddNOC: the fabric the last AddNOC installed
-// never stands in for the request's (review II, R2-P6-sec-1006). UpdateNOC
-// lost the same fallback; its own guards refuse a request without a fabric
-// before it (the CSR for an update needs one, and a session fabric 0 does
-// not match a fabric's fail-safe).
+// never stands in for the request's. UpdateNOC lost the same fallback; its
+// own guards refuse a request without a fabric before it (the CSR for an
+// update needs one, and a session fabric 0 does not match a fabric's
+// fail-safe).
 func TestFabricScopedOpcredsCommandsWithoutFabricAreRefused(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModePASE})
@@ -149,7 +143,7 @@ func TestFabricScopedOpcredsCommandsWithoutFabricAreRefused(t *testing.T) {
 		NocValue: buildCoreSignedCertForPubKey(t, pendingPub, false, rootPriv, testDefaultFabricID, testDefaultNodeID),
 		IpkValue: make([]byte, 16), CaseAdminSubject: uint64(testDefaultNodeID), AdminVendorId: 0xFFF1,
 	})
-	if noc, ok := resp.(core.NOCResponse); err != nil || !ok || noc.StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+	if noc, ok := nocAnswerOf(resp); err != nil || !ok || noc.StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 		t.Fatalf("AddNOC = %#v, %v", resp, err)
 	}
 	for _, c := range []struct {
@@ -188,8 +182,7 @@ func (s *removeFabricFailStore) RemoveFabric(ctx context.Context, fabricIndex da
 }
 
 // RemoveFabric answers InvalidFabricIndex only for a fabric the store does
-// not hold; a store failure on a fabric it holds is the command's FAILURE
-// (review II, R2-P6-err-1027).
+// not hold; a store failure on a fabric it holds is the command's FAILURE.
 func TestRemoveFabricStoreFailureIsFailure(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -206,13 +199,13 @@ func TestRemoveFabricStoreFailureIsFailure(t *testing.T) {
 		t.Errorf("RemoveFabric over a failing store = %#v, %v (status %v), want FAILURE", resp, err, got)
 	}
 	resp, err = oc.MatterInvoke(fabricCtx(1), 0x0A, opcredsdef.RemoveFabricRequest{FabricIndex: 9})
-	if noc, ok := resp.(core.NOCResponse); err != nil || !ok || noc.StatusCode != opcredsdef.NodeOperationalCertStatusInvalidFabricIndex {
+	if noc, ok := nocAnswerOf(resp); err != nil || !ok || noc.StatusCode != opcredsdef.NodeOperationalCertStatusInvalidFabricIndex {
 		t.Errorf("RemoveFabric of an unknown index = %#v, %v, want NOCResponse InvalidFabricIndex", resp, err)
 	}
 }
 
 // A CSRRequest whose CSR build fails leaves no key pair behind it: the
-// pair it drew goes with the failure (review II, N4-coresec-2).
+// pair it drew goes with the failure.
 func TestCSRBuildFailureDropsTheDrawnKeyPair(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -231,7 +224,7 @@ func TestCSRBuildFailureDropsTheDrawnKeyPair(t *testing.T) {
 
 // The fail-safe's rollback removes a pending AddNOC row whatever fabric the
 // expiry names — 0 included, as for an AddNOC the expiry overtook before
-// it re-stamped the fail-safe (review II, R2-P6-fsm-1024).
+// it re-stamped the fail-safe.
 func TestFailSafeExpiryRollsBackThePendingRowWhateverFabricItNames(t *testing.T) {
 	t.Parallel()
 	for _, named := range []uint8{0, 1, 7} {

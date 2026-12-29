@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package levelcontrol_test
 
@@ -20,12 +20,12 @@ import (
 	"thingfabric.dev/go-fabric/internal/wrapseam"
 )
 
-// The origin audits of the LevelControl server (gate-2 consumer, defects 1
-// and 2, brief BY-1 §1): every path that changes CurrentLevel reaches the
-// change listeners — the host's OnChanged — at once, with its origin, as
-// every observer of matter.js's currentLevel$Changed sees each committed
-// change (packages/node/src/behavior/state/managed/Datasource.ts:1702-1708
-// at db91886c); a controller's write reaches them as the written attribute.
+// The origin audits of the LevelControl server: every path that changes
+// CurrentLevel reaches the change listeners — the host's OnChanged — at
+// once, with its origin, as every observer of matter.js's
+// currentLevel$Changed sees each committed change
+// (packages/node/src/behavior/state/managed/Datasource.ts:1702-1708 at
+// 2fc8945be); a controller's write reaches them as the written attribute.
 
 func moveTo(level uint8) spectest.OriginCase {
 	return spectest.OriginCase{
@@ -128,9 +128,9 @@ func TestEngineLevelControlOrigins(t *testing.T) {
 // second reach the change listeners each at once, from the host, while
 // the wire (contract.AttributeReportNotifier) reports the first at once
 // and the last once the quieter's interval has passed — matter.js's
-// QuietEvent throttles only its `online` view
-// (packages/node/src/behavior/Events.ts:269-296, ServerBehaviorBacking.ts
-// :258-266 at db91886c).
+// QuietEvent throttles only its `online` view (QuietEvent,
+// Events.ts:274-296; #quietObservers, ServerBehaviorBacking.ts:256-264 at
+// 2fc8945be).
 func TestHostSeesEveryChangeTheWireThrottles(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

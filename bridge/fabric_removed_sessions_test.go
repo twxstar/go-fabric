@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -47,10 +47,11 @@ func (r *fabricClosingRegistry) closedFabrics() []uint8 {
 	return append([]uint8(nil), r.closed...)
 }
 
-// TestEmitFabricRemovedClosesTheFabricsSessions pins matter.js
-// Fabric.remove: a removed fabric's sessions end — inside the RemoveFabric
-// command only once its response is out, outside a command at once
-// (TC-CADMIN-1.15 step 12).
+// TestEmitFabricRemovedClosesTheFabricsSessions: a removed fabric's
+// sessions end, as in matter.js, whose Fabric.delete closes them
+// (#closeSessions, Fabric.ts:487-497 at 2fc8945be) — inside the
+// RemoveFabric command only once its response is out, outside a command at
+// once (TC-CADMIN-1.15 step 12).
 func TestEmitFabricRemovedClosesTheFabricsSessions(t *testing.T) {
 	t.Parallel()
 	b := newUnstartedBridge(t)
@@ -99,7 +100,7 @@ func TestAddNOCOverPASEAdoptsTheSession(t *testing.T) {
 	b := newUnstartedBridge(t)
 	reg := &adoptingRegistry{}
 	b.AttachSessionRegistry(reg)
-	b.AttachSessionLookup(mustSessionLookup(t, noSession, paseIs5, SessionResolvers{}))
+	b.AttachSessionLookup(mustSessionLookup(t, noSession, paseIs5))
 	if err := b.AttachRootClusters([]contract.ClusterServer{fabricsOperationalCredentials{fabrics: []datatype.FabricIndex{3}}}); err != nil {
 		t.Fatal(err)
 	}

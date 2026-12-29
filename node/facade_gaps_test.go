@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -22,20 +22,20 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// TestSubscriptionSnapshot (brief M9-module §3 a): a controller's
-// subscription is listed by Subscriptions().Snapshot with its paths,
-// session and intervals, and its session in SessionDiagnostics carries
-// its id. matter.js tests no list of its own: SessionsBehaviorTest checks
-// the sessions' activity and intervals, SubscriptionsServerTest the
-// persisted records across restarts — the record Snapshot copies
-// (SubscriptionsServer.ts:148-158 at effbe2151).
+// TestSubscriptionSnapshot: a controller's subscription is listed by
+// Subscriptions().Snapshot with its paths, session and intervals, and its
+// session in SessionDiagnostics carries its id. matter.js tests no list
+// of its own: SessionsBehaviorTest checks the sessions' activity and
+// intervals, SubscriptionsServerTest the persisted records across
+// restarts — the record Snapshot copies (SubscriptionsServer.ts:148-158
+// at 2fc8945be).
 func TestSubscriptionSnapshot(t *testing.T) {
 	t.Parallel()
 	site := quietSite(t)
 	p := site.CommissionedPair(fabrictest.PairOptions{})
 	ctx := parityCtx(t)
 	path := lifecycleAttr(0, bidef.ClusterID, bidef.AttrNodeLabel)
-	sub, err := fabrictest.Subscribe(ctx, p, client.SubscribeRequest{Attributes: []im.ConcreteAttributePath{path}, MinIntervalFloor: new(time.Second), MaxIntervalCeiling: new(30 * time.Second)})
+	sub, err := fabrictest.Subscribe(ctx, p, client.SubscribeRequest{Attributes: []im.ConcreteAttributePath{path}, MinIntervalFloor: client.Interval(time.Second), MaxIntervalCeiling: client.Interval(30 * time.Second)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,12 +75,11 @@ func TestSubscriptionSnapshot(t *testing.T) {
 	}
 }
 
-// TestTopologyScopeTagsLabels (brief M9-module §3 b, c): a device added to
-// a named partition shows its scope and is found as Added; one in the
-// default partition shows Scope; neither shows tags, as a bridged
-// Descriptor serves no TagList (the tagged case is
-// TestTagsAndLabelsOfServers); FixedLabel and UserLabel entries are listed
-// as declared.
+// TestTopologyScopeTagsLabels: a device added to a named partition shows
+// its scope and is found as Added; one in the default partition shows
+// Scope; neither shows tags, as a bridged Descriptor serves no TagList
+// (the tagged case is TestTagsAndLabelsOfServers); FixedLabel and
+// UserLabel entries are listed as declared.
 func TestTopologyScopeTagsLabels(t *testing.T) {
 	t.Parallel()
 	site := quietSite(t)
@@ -125,13 +124,14 @@ func TestTopologyScopeTagsLabels(t *testing.T) {
 	}
 }
 
-// TestOnAttributeChanged (brief M9-module §3 d): a controller's write to a
-// bridged endpoint reaches OnAttributeChanged once, with the endpoint,
-// the cluster, the attribute and OriginControllerWrite — inline through
-// Config.Observers and queued through ObserveAsync. The node observer
-// tests' counterpart in matter.js is the per-behavior `$Changed` event
-// (packages/node/src/behavior/Events.ts:52-56 at effbe2151); matter.js has
-// no node-wide one to port.
+// TestOnAttributeChanged: a controller's write to a bridged endpoint
+// reaches OnAttributeChanged once, with the endpoint, the cluster, the
+// attribute and OriginControllerWrite — inline through Config.Observers
+// and queued through ObserveAsync. matter.js's node-wide counterpart is the
+// `change` observable of ChangeNotificationService
+// (packages/node/src/node/integration/ChangeNotificationService.ts:33-36 at
+// 2fc8945be), which names the endpoint, the behavior and the properties and
+// carries no origin.
 func TestOnAttributeChanged(t *testing.T) {
 	t.Parallel()
 	site := quietSite(t)

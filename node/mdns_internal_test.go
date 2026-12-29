@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node
 
@@ -40,15 +40,15 @@ func newMDNSTestNode(t *testing.T, cfg Config) *Node {
 	return n
 }
 
-// A nil Advertiser is the mDNS responder, Noop under Network.MDNS.Off; a host's
-// advertiser stays the host's. The nodes are never started: nothing is
-// published.
+// TestDefaultAdvertiser: Network.MDNS as MDNSResponder is the node's mDNS
+// responder, as MDNSOff a Noop; the advertiser of an MDNSAdvertiser stays
+// the host's. The nodes are never started: nothing is published.
 func TestDefaultAdvertiser(t *testing.T) {
 	cfg := mdnsTestConfig(t)
 	cfg.Network.MDNS = MDNSOff{}
 	n := newMDNSTestNode(t, cfg)
 	if _, ok := n.advertiser.(*mdns.Noop); !ok || !n.ownsAdvertiser {
-		t.Fatalf("Disabled: advertiser %T, want the node's *mdns.Noop", n.advertiser)
+		t.Fatalf("MDNSOff: advertiser %T, want the node's *mdns.Noop", n.advertiser)
 	}
 	if n.MDNSEnabled() || n.DiagnoseMDNS() != nil || len(n.MDNSServices()) != 0 {
 		t.Fatal("a Noop advertiser reads as advertising")
@@ -59,7 +59,7 @@ func TestDefaultAdvertiser(t *testing.T) {
 	n = newMDNSTestNode(t, cfg)
 	r, ok := n.advertiser.(*mdns.Responder)
 	if !ok || !n.ownsAdvertiser || r.HostName != "bs-host" {
-		t.Fatalf("nil Advertiser: %T, want the node's *mdns.Responder with the host name", n.advertiser)
+		t.Fatalf("MDNSResponder: advertiser %T, want the node's *mdns.Responder with the host name", n.advertiser)
 	}
 	if !n.MDNSEnabled() {
 		t.Fatal("the responder reads as not advertising")
@@ -93,7 +93,7 @@ func (a *connectedAdvertiser) ServiceConnected(instance, serviceType string) {
 
 // TestOperationalConnectedEndsTheBroadcast: a CASE session on a fabric
 // tells the advertiser that fabric's operational service is connected
-// (matter.js DeviceAdvertiser.ts:114-129); a session without a loaded
+// (matter.js DeviceAdvertiser.ts:121-136); a session without a loaded
 // identity, or a PASE session's fabric index 0, tells it nothing.
 func TestOperationalConnectedEndsTheBroadcast(t *testing.T) {
 	adv := &connectedAdvertiser{Noop: mdns.NewNoop()}

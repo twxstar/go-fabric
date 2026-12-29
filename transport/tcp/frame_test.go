@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package tcp
 
@@ -11,9 +11,10 @@ import (
 )
 
 // TestFramingConstantsMirrorMatterJS pins the constants to the values
-// read in matter.js: TcpChannel.ts:28 (FRAMING_HEADER_SIZE = 4), :32
-// (MAX_RECEIVE_BUFFER_FACTOR = 2), packages/general/src/net/tcp/TcpConnection.ts:11
-// (DEFAULT_MAX_TCP_MESSAGE_SIZE = 64_000), TcpTransport.ts:28 and :31.
+// read in matter.js: TcpChannel.ts:29 (FRAMING_HEADER_SIZE = 4),
+// packages/general/src/net/tcp/TcpConnection.ts:15
+// (DEFAULT_MAX_TCP_MESSAGE_SIZE = 64_000), TcpTransport.ts:28 and :31 at
+// 2fc8945be.
 func TestFramingConstantsMirrorMatterJS(t *testing.T) {
 	if FramingHeaderSize != 4 || DefaultMaxPayloadSize != 64_000 {
 		t.Fatalf("framing constants drifted: header=%d max=%d", FramingHeaderSize, DefaultMaxPayloadSize)
@@ -42,7 +43,7 @@ func TestEncodeFrameLittleEndianLength(t *testing.T) {
 }
 
 func TestEncodeFrameRejectsAboveMaxMessageSize(t *testing.T) {
-	// The limit excludes the length prefix (TcpChannel.ts:116 at effbe2151).
+	// The limit excludes the length prefix (TcpChannel.ts:116 at 2fc8945be).
 	if _, err := encodeFrame(make([]byte, 16), 16); err != nil {
 		t.Fatalf("16 bytes at max payload 16 must fit: %v", err)
 	}
@@ -113,9 +114,9 @@ func TestAssemblerOversizedAnnouncedLengthCloses(t *testing.T) {
 }
 
 func TestAssemblerNoReceiveBufferCap(t *testing.T) {
-	// Since the db021da0 lift the buffered bytes have no cap of their own
-	// (TcpChannel.ts:204 at effbe2151): a chunk of many complete frames is
-	// taken whole, an incomplete one is bounded by the header check.
+	// The buffered bytes have no cap of their own (TcpChannel.ts:204 at
+	// 2fc8945be): a chunk of many complete frames is taken whole, an
+	// incomplete one is bounded by the header check.
 	a := newAssembler(16)
 	chunk := bytes.Repeat(frameOf(make([]byte, 16)), 8) // 160 bytes, ten times the limit
 	msgs, err := a.push(chunk)
@@ -127,8 +128,8 @@ func TestAssemblerNoReceiveBufferCap(t *testing.T) {
 // TestFrameLengthBoundsTheUnsignedLength: the announced length is bounded
 // as the unsigned value on the wire before it becomes an int. Run with
 // int32 as well, the width of int on linux/arm and linux/386, where a
-// length of 0x80000000 or more converted first turned negative, passed
-// both checks and reached make([]byte, n) in the connection's reader.
+// length of 0x80000000 or more, converted first, would turn negative, pass
+// both checks and reach make([]byte, n) in the connection's reader.
 func TestFrameLengthBoundsTheUnsignedLength(t *testing.T) {
 	for _, announced := range []uint32{DefaultMaxPayloadSize + 1, 0x7FFF_FFFF, 0x8000_0000, 0xFFFF_FFFF} {
 		if n, err := frameLength[int32](announced, DefaultMaxPayloadSize); !errors.Is(err, ErrFrameTooLarge) {

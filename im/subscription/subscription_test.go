@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package subscription_test
 
@@ -45,7 +45,7 @@ func TestSendInterval_LongMaxIntervalStillBeatsSessionIdleTimeout(t *testing.T) 
 // TestSendInterval_FloorAboveSessionIdleTimeoutIsKept: a subscriber's
 // MinIntervalFloor is its rate limit and is not shortened to fit the idle
 // reaper's timeout; the reaper spares a session that carries a live
-// subscription instead (review II, R2-P2-sess-02, owner decision 43).
+// subscription instead.
 func TestSendInterval_FloorAboveSessionIdleTimeoutIsKept(t *testing.T) {
 	t.Parallel()
 	m := newManager(subscription.Config{}, nil)

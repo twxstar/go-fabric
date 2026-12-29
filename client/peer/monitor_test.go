@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
@@ -200,7 +200,7 @@ func TestMonitorAllProbesFail(t *testing.T) {
 // address first, cooldown or not (PeerAddressMonitor.ts:177-180), then —
 // this module's, BD-Matter-SuspectProbeWalksAlternates — the other
 // discovered addresses before the session is lost; a joiner whose context
-// ends returns without cancelling the run (:121-126).
+// ends returns without cancelling the run (:122-126).
 func TestMonitorSessionSuspect(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -261,9 +261,9 @@ func TestMonitorScheduledByAServiceChange(t *testing.T) {
 	})
 }
 
-// TestSessionMoveCarriesOperationalAddress (W4-ctlnet-02): a session the
-// exchange manager moves to a new address — here through SetAddr, the
-// path a node-opened exchange from another address takes — carries the
+// TestSessionMoveCarriesOperationalAddress: a session the exchange
+// manager moves to a new address — here through SetRoute, the path a
+// node-opened exchange from another address takes — carries the
 // descriptor's operational address with it (Peer.ts:161-163).
 func TestSessionMoveCarriesOperationalAddress(t *testing.T) {
 	t.Parallel()
@@ -282,29 +282,34 @@ func TestSessionMoveCarriesOperationalAddress(t *testing.T) {
 // the address-change run's result, which may come without any probe
 // (nothing discovered, or within the cooldown). matter.js hands every
 // caller the run in flight whatever its reason
-// (PeerAddressMonitor.ts:111-112, :122 at db91886c); the rule is this
-// module's (review II, R2-P6-conc-2111).
+// (PeerAddressMonitor.ts:111-112, :122 at 2fc8945be); the rule is this
+// module's.
 func TestMonitorSuspectCheckDoesNotTakeAnAddressChangeResult(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		h, p, n := monitored(t)
 		h.udp.drain()
-		// Hold the discovery loop, so the address-change run waits in it.
-		_, release := h.mdns.hold()
-		defer release()
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		go func() { _, _ = h.names.Browse(ctx, "_held._tcp.local") }()
+		// The session's address leaves the discovered set, so the
+		// address-change run probes it; the unanswered probe holds the run.
+		h.clock.Advance(time.Hour)
+		h.announceAddrs(t, "fd00::2")
 		synctest.Wait()
 		change := verifyAsync(context.Background(), p, ReasonAddressChange)
-		synctest.Wait()
+		probe := h.udp.nextTo(t, addr1)
 		suspect := verifyAsync(context.Background(), p, ReasonSessionSuspect)
 		synctest.Wait()
-		release()
-		if r := waitVerify(t, change); !r.ok {
-			t.Fatal("nothing discovered: the address-change run wants true without a probe")
+		select {
+		case r := <-change:
+			t.Fatalf("precondition: the address-change run ended (%+v) before its probe was answered, so the suspect check found none in flight", r)
+		case r := <-suspect:
+			t.Fatalf("the suspect check ended (%+v) with the address-change run in flight", r)
+		default:
 		}
-		n.answer(t, h.udp.next(t)) // the suspect run's own probe
+		n.answer(t, probe)
+		if r := waitVerify(t, change); !r.ok {
+			t.Fatal("the address-change run's probe was answered")
+		}
+		n.answer(t, h.udp.nextTo(t, addr1)) // the suspect run's own probe
 		if r := waitVerify(t, suspect); !r.ok || r.err != nil {
 			t.Fatalf("suspect check = %+v, want its own probe answered", r)
 		}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spec_test
 
@@ -12,7 +12,7 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// matter.js TlvString.ts:66-79 at effbe2151 bounds a string that carries an
+// matter.js TlvString.ts:66-81 at 2fc8945be bounds a string that carries an
 // IS1 by its whole length before it slices at the IS1: a 40-byte NodeLabel
 // ("max 32") whose sixth byte is 0x1F is a ValidationOutOfBoundsError —
 // CONSTRAINT_ERROR — not the accepted "ABCDE". One that fits is accepted

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -19,7 +19,7 @@ const redactedValue = "(redacted)"
 // loggedAttributeValue is an attribute value as the module's debug logs
 // carry it: the value with every part the model marks secret replaced.
 // The attribute read log of
-// matter.js packages/protocol/src/action/server/AttributeReadResponse.ts:303-306 at effbe2151
+// matter.js packages/protocol/src/action/server/AttributeReadResponse.ts:303-306 at 2fc8945be
 // passes the value through SecretRedaction.redact; this module redacts
 // always, without matter.js's Logger.redactSecrets switch.
 //
@@ -34,7 +34,7 @@ const redactedValue = "(redacted)"
 // [encodeValueIsolated]) or a form that does not read back is
 // logged as "(redacted)", never raw, and a secret-bearing list or struct
 // whose wire form is another type than its model is redacted whole
-// ([spec.Redact]; review II, R2-C2-sec-1303). A null stays null.
+// ([spec.Redact]). A null stays null.
 type loggedAttributeValue struct {
 	cluster   datatype.ClusterID
 	attribute datatype.AttributeID
@@ -66,7 +66,7 @@ func (l loggedAttributeValue) LogValue() slog.Value {
 // attribute) when it, or any member of it, is secret; nil for an attribute
 // without a secret and for a path no registered definition describes (no
 // model, nothing to redact: SecretRedaction.redact without a model,
-// matter.js packages/model/src/logic/SecretRedaction.ts:32-37 at effbe2151).
+// matter.js packages/model/src/logic/SecretRedaction.ts:32-37 at 2fc8945be).
 func secretBearingAttribute(cluster datatype.ClusterID, attribute datatype.AttributeID) *spec.Field {
 	def := spec.Lookup(cluster)
 	if def == nil {

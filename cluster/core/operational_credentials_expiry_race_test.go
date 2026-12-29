@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
 import (
 	"bytes"
 	"context"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 
@@ -43,9 +45,9 @@ func (s *stallingStore) stall(kind string) {
 	}
 }
 
-func (s *stallingStore) AddFabric(ctx context.Context, rec mstore.FabricRecord) (datatype.FabricIndex, error) {
+func (s *stallingStore) AddFabric(ctx context.Context, rec mstore.FabricRecord, held ...datatype.FabricIndex) (datatype.FabricIndex, error) {
 	s.stall("AddFabric")
-	return s.restartStore.AddFabric(ctx, rec)
+	return s.restartStore.AddFabric(ctx, rec, held...)
 }
 
 func (s *stallingStore) UpdateFabricCredentials(ctx context.Context, fabricIndex datatype.FabricIndex, c mstore.FabricCredentials) error {
@@ -53,26 +55,62 @@ func (s *stallingStore) UpdateFabricCredentials(ctx context.Context, fabricIndex
 	return s.restartStore.UpdateFabricCredentials(ctx, fabricIndex, c)
 }
 
+// expireAgainstNOC runs the fail-safe's expiry on a goroutine of its own and
+// returns once it is over (done is closed) or waits for the mutex a NOC
+// command holds, read from the goroutine's stack: the wait itself is
+// observed, not a time given to it.
+func expireAgainstNOC(ctx context.Context, t *testing.T, oc *core.OperationalCredentials) (done <-chan struct{}, waits bool) {
+	t.Helper()
+	header, ended := make(chan string), make(chan struct{})
+	go func() {
+		defer close(ended)
+		buf := make([]byte, 64)
+		head, _, _ := strings.Cut(string(buf[:runtime.Stack(buf, false)]), "[")
+		header <- head
+		oc.OnFailSafeExpiry(ctx, 0)
+	}()
+	self := <-header
+	buf := make([]byte, 1<<20)
+	stacks := func() string {
+		for {
+			// A full buffer may have cut the goroutine off.
+			if n := runtime.Stack(buf, true); n < len(buf) {
+				return string(buf[:n])
+			}
+			buf = make([]byte, 2*len(buf))
+		}
+	}
+	for range 1_000_000 {
+		select {
+		case <-ended:
+			return ended, false
+		default:
+		}
+		for g := range strings.SplitSeq(stacks(), "\n\n") {
+			if strings.HasPrefix(g, self+"[") && strings.Contains(g, "sync.(*Mutex).Lock") && !strings.Contains(g, "sync.(*RWMutex)") {
+				return ended, true
+			}
+		}
+		runtime.Gosched()
+	}
+	t.Error("the fail-safe's expiry neither ended nor waited for the command")
+	return ended, false
+}
+
 // expireDuringStall runs cmd, which stalls in the store, fires the
 // fail-safe expiry while it does, and returns once both are done. The
 // command is released only once the expiry has either finished — it must
 // not, because the NOC command has not recorded what it writes yet — or
-// reported that it waits for the command (OnRollbackWaitsForNOC): no
-// wall-clock wait decides the order (review II, R2-P1-dr-sec-05).
+// waits for the command ([expireAgainstNOC]): no wall-clock wait decides the
+// order.
 func expireDuringStall(t *testing.T, st *stallingStore, oc *core.OperationalCredentials, cmd func()) (expiryWaited bool) {
 	t.Helper()
-	waits := make(chan struct{})
-	var once sync.Once
-	oc.OnRollbackWaitsForNOC(func() { once.Do(func() { close(waits) }) })
 	cmdDone := make(chan struct{})
 	go func() { defer close(cmdDone); cmd() }()
 	<-st.entered
-	expiryDone := make(chan struct{})
-	go func() { defer close(expiryDone); oc.OnFailSafeExpiry(context.Background(), 0) }()
-	select {
-	case <-expiryDone:
-	case <-waits:
-		expiryWaited = true
+	expiryDone, expiryWaited := expireAgainstNOC(context.Background(), t, oc)
+	if !expiryWaited {
+		t.Error("the expiry did not wait for the NOC command")
 	}
 	close(st.release)
 	<-cmdDone
@@ -80,10 +118,10 @@ func expireDuringStall(t *testing.T, st *stallingStore, oc *core.OperationalCred
 	return expiryWaited
 }
 
-// TestOpcreds_ExpiryDuringAddNOC_RevertsTheFabric pins R2-P1-core-03: a
-// fail-safe that expires while AddNOC is between its fail-safe check and
-// recording the fabric as pending still rolls the fabric back — the
-// expiry waits for the command instead of finding nothing to revert.
+// TestOpcreds_ExpiryDuringAddNOC_RevertsTheFabric: a fail-safe that
+// expires while AddNOC is between its fail-safe check and recording the
+// fabric as pending still rolls the fabric back — the expiry waits for
+// the command instead of finding nothing to revert.
 func TestOpcreds_ExpiryDuringAddNOC_RevertsTheFabric(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModePASE})
@@ -99,8 +137,9 @@ func TestOpcreds_ExpiryDuringAddNOC_RevertsTheFabric(t *testing.T) {
 	}
 }
 
-// TestOpcreds_ExpiryDuringUpdateNOC_RestoresTheIdentity is the UpdateNOC
-// half of R2-P1-core-03.
+// TestOpcreds_ExpiryDuringUpdateNOC_RestoresTheIdentity: a fail-safe
+// that expires while an UpdateNOC runs restores the fabric's former
+// identity.
 func TestOpcreds_ExpiryDuringUpdateNOC_RestoresTheIdentity(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -158,17 +197,12 @@ func TestOpcreds_ExpiryDuringCSRRequest_LeavesNoPendingKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waits := make(chan struct{})
-	var waitOnce sync.Once
-	oc.OnRollbackWaitsForNOC(func() { waitOnce.Do(func() { close(waits) }) })
-	expiryDone := make(chan struct{})
+	var expiryDone <-chan struct{}
 	waited := false
 	ctx := sessionChallengeCtx(&drawnKeyCtx{Context: context.Background(), oc: oc, onDrawn: func() {
-		go func() { defer close(expiryDone); oc.OnFailSafeExpiry(context.Background(), 0) }()
-		select {
-		case <-expiryDone:
-		case <-waits:
-			waited = true
+		expiryDone, waited = expireAgainstNOC(context.Background(), t, oc)
+		if !waited {
+			t.Error("the expiry did not wait for CSRRequest")
 		}
 	}})
 	if _, err := oc.MatterInvoke(ctx, 0x04, opcredsdef.CsrRequestRequest{CsrNonce: make([]byte, 32)}); err != nil {

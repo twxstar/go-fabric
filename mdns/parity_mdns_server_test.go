@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021 Project CHIP Authors, Apache-2.0.
 
 // Parity tests for mDNS server query-handling behaviour against matter.js HEAD.
 //
@@ -8,167 +8,32 @@
 // go-fabric mapping:
 //   The wire-level cases of MdnsServerTest.ts run against the
 //   [Responder]'s answer engine in responder_server_parity_matterjs_test.go.
-//   This file keeps the structural anchors on the [Advertiser] contract
-//   (the record is in the Active set, an unknown name is not, the record
-//   content the builders produce) that hold for every advertiser, [Noop]
-//   included.
+//   This file holds the record content the builders produce.
 
 package mdns_test
 
 import (
-	"context"
 	"net"
 	"testing"
 
-	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/mdns"
 )
 
-// ─── Server responds to standard queries ─────────────────────────────────────
-
-// TestParityMdnsServer_RespondsToANYQuery verifies that after publishing a
-// service the advertiser's Active() set reflects the record.
-//
-// Mirrors matter.js packages/protocol/test/mdns/MdnsServerTest.ts:75
-// (case "server responds to an ANY query with different Query messageTypes (Query)").
-//
-// Note: wire-level DNS encode/decode is not exposed in the go-fabric
-// Advertiser interface; the test validates the structural invariant
-// (record is in Active set) rather than the wire bytes.
-func TestParityMdnsServer_RespondsToANYQuery(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-
-	adv := mdns.NewNoop()
-	svc := buildMdnsParityTestService(t, 0x01)
-
-	if err := adv.Publish(ctx, svc); err != nil {
-		t.Fatalf("Publish: %v", err)
-	}
-	if len(adv.Active()) != 1 {
-		t.Fatalf("Active() after Publish: len=%d, want 1", len(adv.Active()))
-	}
-}
-
-// ─── Answer suppression ───────────────────────────────────────────────────────
-
-// ─── Duplicate question suppression ──────────────────────────────────────────
-
-// ─── Unicast response mode ────────────────────────────────────────────────────
-
-// ─── Unknown-name query rejection ────────────────────────────────────────────
-
-// TestParityMdnsServer_NoResponseForUnknownName verifies that the advertiser
-// does NOT respond to queries for names it does not serve.
-//
-// Mirrors matter.js packages/protocol/test/mdns/MdnsServerTest.ts:1113
-// (case "does not respond to queries for names we do not serve").
-//
-// go-fabric mapping: Active() only contains explicitly Published services;
-// querying for an absent name produces no Active entry.
-func TestParityMdnsServer_NoResponseForUnknownName(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	adv := mdns.NewNoop()
-
-	svc := buildMdnsParityTestService(t, 0x02)
-	if err := adv.Publish(ctx, svc); err != nil {
-		t.Fatalf("Publish: %v", err)
-	}
-
-	// The active set should contain only the published service, not unrelated names.
-	active := adv.Active()
-	for _, a := range active {
-		if a.InstanceName == "UNKNOWN-INSTANCE" {
-			t.Error("unexpected UNKNOWN-INSTANCE found in Active()")
-		}
-	}
-}
-
-// TestParityMdnsServer_RespondsToHostARecordByHostname verifies that the
-// advertiser serves the A record when the host name is queried directly.
-//
-// Mirrors matter.js packages/protocol/test/mdns/MdnsServerTest.ts:1143
-// (case "responds to A-record host name even though it differs from the service qname").
-//
-// go-fabric mapping: after Publish, the service is in Active(); the
-// HostName field is separate from the InstanceName so both can be queried.
-func TestParityMdnsServer_RespondsToHostARecordByHostname(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	adv := mdns.NewNoop()
-
-	svc := buildMdnsParityTestService(t, 0x03)
-	if err := adv.Publish(ctx, svc); err != nil {
-		t.Fatalf("Publish: %v", err)
-	}
-
-	active := adv.Active()
-	if len(active) != 1 {
-		t.Fatalf("Active() len=%d, want 1", len(active))
-	}
-	if active[0].HostName == "" {
-		t.Error("HostName must be non-empty for A-record lookup")
-	}
-}
-
-// TestParityMdnsServer_RecordsGeneratorReplacement verifies that after
-// replacing the records generator, queries for the old name no longer match
-// and queries for the new name do.
-//
-// Mirrors matter.js packages/protocol/test/mdns/MdnsServerTest.ts:1276
-// (case "picks up new names after the records generator is replaced").
-//
-// go-fabric mapping: re-publishing replaces the active service record.
-func TestParityMdnsServer_RecordsGeneratorReplacement(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	adv := mdns.NewNoop()
-
-	old := buildMdnsParityTestService(t, 0x04)
-	if err := adv.Publish(ctx, old); err != nil {
-		t.Fatalf("Publish old: %v", err)
-	}
-
-	// Withdraw the old record and publish a new one with a different name.
-	if err := adv.Withdraw(ctx, old.InstanceName, old.ServiceType); err != nil {
-		t.Fatalf("Withdraw old: %v", err)
-	}
-
-	newSvc := buildMdnsParityTestService(t, 0x05)
-	if err := adv.Publish(ctx, newSvc); err != nil {
-		t.Fatalf("Publish new: %v", err)
-	}
-
-	active := adv.Active()
-	if len(active) != 1 {
-		t.Fatalf("Active() len=%d, want 1 (old replaced by new)", len(active))
-	}
-	// Old name must no longer be in the active set.
-	if active[0].InstanceName == old.InstanceName {
-		t.Errorf("old instance name still in Active() after replacement")
-	}
-}
-
-// ─── RFC 6762 §16 case-insensitive matching ────────────────────────────────
-
-// ─── helpers ──────────────────────────────────────────────────────────────────
-
 // ─── Commissionable TXT-schema lock ──────────────────────────────────────────
 
-// TestParityMdnsServer_CommissionableTXTSchemaLock verifies that
-// BuildCommissionableService emits ALL required TXT keys from the Matter
-// §4.3.1.6 mandatory set: {D, VP, CM, DT, SII, SAI, SAT, PH}.
+// TestParityMdnsServer_CommissionableTXTSchemaLock verifies the keys
+// BuildCommissionableService always writes for a device with a vendor id: D,
+// VP, CM, DT, SII, SAI, SAT and PH. Of these the specification makes VP
+// (§4.3.1.6), DT (§4.3.1.8), PH (§4.3.1.11) and the three intervals (§4.3.4)
+// optional.
 //
-// Mirrors matter.js packages/protocol/test/mdns/MdnsServerTest.ts:75–120
-// (commissionable record key assertions in "server responds to an ANY query")
-// and matter.js packages/protocol/src/mdns/MdnsBroadcaster.ts
-// buildCommissionableInstanceData — every one of those keys is emitted
-// unconditionally.
-//
-// Source-Origin: derived from matter.js MdnsBroadcaster.ts
-// buildCommissionableInstanceData and MdnsTest.ts commissionable record
-// assertions; matches chip src/lib/dnssd/TxtFields.cpp required keys.
+// matter.js writes D, CM, DT and PH always and VP unless the record is
+// privacy masked
+// (packages/protocol/src/advertisement/mdns/CommissionableMdnsAdvertisement.ts:73-99
+// at 2fc8945be), and SII, SAI and SAT only off their defaults
+// (MdnsAdvertisement.ts:187-208, an ICD apart); the builder writes those
+// three always (BD-mDNS-SAT-AlwaysEmitted). connectedhomeip knows the same
+// key names (txtFieldInfo, src/lib/dnssd/TxtFields.h:96-109 at 043d5633).
 func TestParityMdnsServer_CommissionableTXTSchemaLock(t *testing.T) {
 	t.Parallel()
 
@@ -191,17 +56,18 @@ func TestParityMdnsServer_CommissionableTXTSchemaLock(t *testing.T) {
 		txtMap[rec.Key] = rec.Value
 	}
 
-	// The Matter §4.3.1.6 mandatory commissionable TXT keys:
+	// The keys the builder always writes for a device with a vendor id:
 	required := []string{"D", "VP", "CM", "DT", "SII", "SAI", "SAT", "PH"}
 	for _, key := range required {
 		if _, ok := txtMap[key]; !ok {
-			t.Errorf("commissionable TXT missing mandatory key %q — Matter §4.3.1.6 + matter.js MdnsBroadcaster.ts buildCommissionableInstanceData", key)
+			t.Errorf("commissionable TXT missing key %q, which BuildCommissionableService always writes", key)
 		}
 	}
 
-	// SAI default must be 300 ms (not 0) per matter.js MATTER_COMMISSION_SAI_DEFAULT.
+	// SAI must be written and not be 0; the default is 300 ms (matter.js
+	// SessionIntervals.defaults.activeInterval).
 	if sai := txtMap["SAI"]; sai == "0" || sai == "" {
-		t.Errorf("commissionable SAI=%q, want 300 (matter.js MATTER_COMMISSION_SAI_DEFAULT)", sai)
+		t.Errorf("commissionable SAI=%q, want 300 (matter.js SessionIntervals.defaults)", sai)
 	}
 	// SII default must resolve to a non-zero value (500 ms — matter.js
 	// SessionIntervals.defaults.idleInterval), not be omitted.
@@ -210,23 +76,17 @@ func TestParityMdnsServer_CommissionableTXTSchemaLock(t *testing.T) {
 	}
 }
 
-// ─── Operational SII floor regression guard ──────────────────────────────────
+// ─── Operational SII and SAI defaults ────────────────────────────────────────
 
 // TestParityMdnsServer_OperationalSIIFloor500ms verifies that the operational
-// `_matter._tcp` record emits SII=500ms and SAI=300ms when the caller passes
-// zero (the "use spec default" signal). This is the regression guard for the
-// SII/SAI default mismatch that caused go-fabric to emit SII=5000 ms on the operational
-// record (the commissionable default) instead of the correct 500 ms, making
-// the bridge appear unreachable after post-CommissioningComplete CASE
-// reconnect because the controller's MRP retry budget was sized for a sleeping
-// commissioner, not an always-on bridge.
+// `_matter._tcp` record carries SII=500 and SAI=300 when the caller passes
+// zero, the module's "use the default".
 //
-// Mirrors matter.js packages/protocol/src/mdns/MdnsBroadcaster.ts
-// MATTER_OPERATION_SII_DEFAULT (500) and MATTER_OPERATION_SAI_DEFAULT (300)
-// and chip src/lib/dnssd/Advertiser_ImplMinimalMdns.cpp operational defaults.
-//
-// Source-Origin: derived from matter.js MdnsBroadcaster.ts operational
-// service defaults + MdnsTest.ts operational record assertions.
+// The values are matter.js's SessionIntervals.defaults, 500 ms idle and
+// 300 ms active (packages/protocol/src/session/SessionIntervals.ts:45-49 at
+// 2fc8945be). matter.js leaves a key at its default out of the record
+// (MdnsAdvertisement.ts:192-208); the builder writes it
+// (BD-mDNS-SAT-AlwaysEmitted).
 func TestParityMdnsServer_OperationalSIIFloor500ms(t *testing.T) {
 	t.Parallel()
 
@@ -236,8 +96,7 @@ func TestParityMdnsServer_OperationalSIIFloor500ms(t *testing.T) {
 		Port:               5540,
 		HostName:           "testbridge",
 		Addresses:          []net.IP{net.ParseIP("192.0.2.1")},
-		// Explicit zeros → must resolve to 500 / 300, NOT to 5000 / 300
-		// (commissionable defaults must not bleed into operational record).
+		// Zeros resolve to the defaults, 500 and 300.
 		SessionIdleInterval:   0,
 		SessionActiveInterval: 0,
 	})
@@ -247,39 +106,20 @@ func TestParityMdnsServer_OperationalSIIFloor500ms(t *testing.T) {
 		txtMap[rec.Key] = rec.Value
 	}
 
-	// SII must be 500ms (operational default), NOT 5000ms (commissionable).
+	// SII must be 500 ms, the default.
 	sii := txtMap["SII"]
 	if sii != "500" {
-		t.Errorf("operational SII=%q, want 500 (matter.js MATTER_OPERATION_SII_DEFAULT = 500ms; L7-D01 regression: emitting 5000ms breaks post-CASE MRP retry budget)", sii)
+		t.Errorf("operational SII=%q, want 500 (matter.js SessionIntervals.defaults.idleInterval)", sii)
 	}
 
 	// SAI must be 300ms.
 	sai := txtMap["SAI"]
 	if sai != "300" {
-		t.Errorf("operational SAI=%q, want 300 (matter.js MATTER_OPERATION_SAI_DEFAULT = 300ms)", sai)
+		t.Errorf("operational SAI=%q, want 300 (matter.js SessionIntervals.defaults.activeInterval)", sai)
 	}
 
-	// SII for operational must not equal the commissionable default (5000ms).
+	// 5000 ms is no default of either record.
 	if sii == "5000" {
-		t.Errorf("operational SII=5000ms — commissionable SII leaked into operational record (L7-D01 regression)")
+		t.Errorf("operational SII=5000ms, want the 500 ms default")
 	}
-}
-
-// ─── helpers ──────────────────────────────────────────────────────────────────
-
-// buildMdnsParityTestService builds a minimal operational service record for
-// parity tests. seed differentiates concurrent test instances.
-func buildMdnsParityTestService(t *testing.T, seed byte) mdns.Service {
-	t.Helper()
-	var cfabric [8]byte
-	cfabric[0] = seed
-	return mdns.BuildOperationalService(mdns.OperationalServiceConfig{
-		CompressedFabricID:    cfabric,
-		NodeID:                datatype.NodeID(uint64(seed)*0x1000 + 1),
-		Port:                  5540,
-		HostName:              "testbridge",
-		Addresses:             []net.IP{net.ParseIP("192.0.2.1")},
-		SessionIdleInterval:   5000,
-		SessionActiveInterval: 300,
-	})
 }

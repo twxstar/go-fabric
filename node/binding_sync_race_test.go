@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -47,11 +47,11 @@ func goroutineWaitsIn(frame string) bool {
 	return false
 }
 
-// TestBindingSyncFollowsTheNewestTopology (review II, R3-conc-3752): a
-// reassembly that lands while Start attaches the Binding servers — after
-// it read the topology, before it synced — is not undone by Start's sync
-// of the older topology: the binding manager ends on the Binding servers
-// of the topology the bridge serves.
+// TestBindingSyncFollowsTheNewestTopology: a reassembly that lands while
+// Start attaches the Binding servers — after it read the topology,
+// before it synced — is not undone by Start's sync of the older
+// topology: the binding manager ends on the Binding servers of the
+// topology the bridge serves.
 func TestBindingSyncFollowsTheNewestTopology(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -20,7 +20,7 @@ import (
 // with is the type Stored returns for a value of it, at one of the widths,
 // and Stored converts no further type name to a datatype type. One table
 // changed without the other would leave a typed State field that
-// spec.Assign passes over (review of PR A, L2 of reviewer 3).
+// spec.Assign passes over.
 func TestIdentifierTypesMatchStored(t *testing.T) {
 	t.Parallel()
 	typed := func(name string) string {

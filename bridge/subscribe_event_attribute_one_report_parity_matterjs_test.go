@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2022-2025 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
 // An attribute change and an event that are due together reach the
 // subscriber in one ReportData: matter.js
-// packages/node/src/node/server/ServerSubscription.ts:543-560 at db91886c
+// packages/node/src/node/server/ServerSubscription.ts:543-560 at 2fc8945be
 // (#sendUpdate takes the attribute filter and the events' minimum number
 // in one pass and calls #sendUpdateMessage once) and :898-925, :964-974
 // (#iterateDataUpdate yields the attributes, then the events, into one
-// DataReport). matter.js has no test for it at that commit; this one is
-// the module's own (review II, W2-conc-04).
+// DataReport). This test is the module's own; at that commit matter.js reads
+// both from one report in "resends attribute and event data of an update that
+// failed on its own session (characterization)"
+// (failed.events, ServerSubscriptionTest.ts:1801-1825).
 
 import (
 	"context"
@@ -38,17 +40,11 @@ func answerOngoingReport(t *testing.T, b *Bridge, sessionID datatype.SessionID, 
 	t.Helper()
 	var key mrp.ExchangeKey
 	settle(t, "a report waiting for its StatusResponse", func() bool {
-		found := false
-		b.routing.statusResponseWaits.Range(func(k, _ any) bool {
-			ek, ok := k.(mrp.ExchangeKey)
-			if ok && ek.SessionID == sessionID && ek.Initiator {
-				key, found = ek, true
-			}
-			return !found
-		})
+		var found bool
+		key, found = b.routing.reportWait(sessionID)
 		return found
 	})
-	if !b.signalStatusResponseRX(key.SessionID, key.ExchangeID, true, status) {
+	if !b.signalStatusResponseRX(mrp.ExchangeKey{SessionID: key.SessionID, ExchangeID: key.ExchangeID, Initiator: true}, status) {
 		t.Fatal("the StatusResponse found no waiting report")
 	}
 }
@@ -70,7 +66,7 @@ func readReportData(t *testing.T, peerConn deadlineConn, peerSess *channel.Sessi
 	if err != nil {
 		t.Fatalf("UnmarshalHeader: %v", err)
 	}
-	plain, _, err := peerSess.Decrypt(&hdr, securityFlagsByte(&hdr), buf[hdrLen:n])
+	plain, _, err := peerSess.Decrypt(&hdr, buf[hdrLen:n])
 	if err != nil {
 		t.Fatalf("peer.Decrypt: %v", err)
 	}
@@ -114,17 +110,18 @@ func TestEventAndAttributeChangeDueTogetherAreOneReportData(t *testing.T) {
 			FabricIndex: 1, PeerNodeID: 0xBBBB4444, SessionID: sessionID,
 			MinIntervalFloor: 1, MaxIntervalCeiling: 60,
 			AttributePaths: []im.ConcreteAttributePath{attrPath},
-			// One wildcard path with the subscriber's isUrgent flag, as Apple's
-			// MTRDevice subscribes.
+			// One wildcard path with the subscriber's isUrgent flag, as
+			// connectedhomeip's MTRDevice subscribes (mIsUrgentEvent,
+			// MTRDevice_Concrete.mm:3503 at 043d5633).
 			EventPaths: []im.ConcreteEventPath{{IsUrgent: true}},
 		})
 		if err != nil {
 			t.Fatalf("Subscribe: %v", err)
 		}
-		b.reports.targetMap().Store(sub.ID, subTarget{
+		b.plantTarget(sub.ID, subTarget{
 			subject: contract.Subject{AuthMode: datatype.AuthModePASE}, // a PASE subscriber: the report is not ACL-gated
 			src:     peerAddr, hasPeerSourceNodeID: true, peerSourceNodeID: 0xBBBB4444,
-			exchangeID: 31, sessionID: sessionID, peerInitiator: true,
+			sessionID: sessionID,
 		})
 		t0 := time.Now()
 		sub.TouchLastReport(t0)

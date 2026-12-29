@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -15,7 +15,7 @@ import (
 	"thingfabric.dev/go-fabric/fabrictest"
 )
 
-// TestSoftwareUpdatesAfterCloseFail (decision A9): a host that kept the
+// TestSoftwareUpdatesAfterCloseFail: a host that kept the
 // SoftwareUpdates of a controller — an Observe callback delivering an
 // event Close left queued does — and changes a consent or starts a check
 // after Close gets the controller's closed error, not a success the

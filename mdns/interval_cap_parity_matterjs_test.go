@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns_test
 
@@ -20,11 +20,13 @@ func txtValue(svc mdns.Service, key string) string {
 }
 
 // TestParityMatterJS_AdvertisedIntervalsAreCapped mirrors matter.js
-// db91886c packages/protocol/src/session/SessionIntervals.ts:69-91
+// 2fc8945be packages/protocol/src/session/SessionIntervals.ts:69-92
 // (forAdvertisement) on both records: SII and SAI above one hour
 // (maxAdvertisedInterval, :57) are advertised as 3600000, SAT above 65535
 // (maxActiveThreshold, :63) as 65535; a value at its bound is kept and
-// zero still means the default.
+// a zero SAI or SAT still means the default. But for that last one the
+// cases are those of packages/protocol/test/session/SessionIntervalsTest.ts:39-67
+// ("forAdvertisement").
 func TestParityMatterJS_AdvertisedIntervalsAreCapped(t *testing.T) {
 	t.Parallel()
 	build := map[string]func(sii, sai, sat uint32) mdns.Service{

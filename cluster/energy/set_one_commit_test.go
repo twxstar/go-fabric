@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package energy_test
 
@@ -21,7 +21,7 @@ import (
 
 // TestSetIsOneCommit: one host SetAttributes that changes several
 // attributes of an energy server is one commit — the change listeners
-// hear one Change (F-db91886c-10).
+// hear one Change.
 func TestSetIsOneCommit(t *testing.T) {
 	t.Parallel()
 	t.Run("CommodityPrice", func(t *testing.T) {

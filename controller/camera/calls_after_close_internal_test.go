@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera
 
@@ -13,16 +13,15 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestCallsAfterCloseAreRefused (review II, R2-P1-cam-b-04,
-// R2-P6-api-2207): after Close every call that would act on the camera
-// through the detached service — Provider.ProvideOffer, Provider.EndSession,
-// Snapshot, StopSession, Capabilities, ReleaseStream, StopByKey and a
-// Session's Stop, ProvideAnswer and ProvideICECandidates — is refused with
-// ErrClosed and sends nothing. Before, a raw ProvideOffer opened a session
-// and registered it with the requestor after Close, one nothing would end,
-// StopSession sent an EndSession and announced its end to the observer of
-// the closed service, and the six later ones still reached the camera.
-// Release stays a no-op once Close ended its owner's sessions.
+// TestCallsAfterCloseAreRefused: after Close every call that would act on
+// the camera through the detached service — Provider.ProvideOffer,
+// Provider.EndSession, Snapshot, StopSession, Capabilities, ReleaseStream,
+// StopByKey and a Session's Stop, ProvideAnswer and ProvideICECandidates —
+// is refused with ErrClosed and sends nothing. Before, a raw ProvideOffer
+// opened a session and registered it with the requestor after Close, one
+// nothing would end, StopSession sent an EndSession and announced its end to
+// the observer of the closed service, and the six later ones still reached
+// the camera. Release stays a no-op once Close ended its owner's sessions.
 func TestCallsAfterCloseAreRefused(t *testing.T) {
 	t.Parallel()
 	x := newReuseFixture(t, 42, 43)
@@ -35,10 +34,10 @@ func TestCallsAfterCloseAreRefused(t *testing.T) {
 	// The raw route's own commands reach the camera through the service's
 	// client I/O.
 	var raw []uint32
-	x.s.io = &clientIO{svc: x.s, send: func(_ context.Context, _ target, _ datatype.ClusterID, command datatype.CommandID, _ spec.Encodable) (any, error) {
+	x.s.io = &clientIO{link: &scriptedLink{send: func(_ context.Context, _ target, _ datatype.ClusterID, command datatype.CommandID, _ spec.Encodable) (any, error) {
 		raw = append(raw, uint32(command))
 		return nil, nil
-	}}
+	}}}
 	io := x.s.m.io.(routedIO).fakeIO
 	sentBefore, callsBefore, endsBefore, heldBefore := len(io.recorded()), len(x.f.callsNow()), len(ends), len(x.f.sessions())
 	node := cmdErrNode(t)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller
 
@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"slices"
 
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/mdns"
@@ -16,7 +17,7 @@ import (
 // (`_matterd._udp`, Matter §4.3.3), so a device that offers
 // commissioner discovery (user-directed commissioning) finds it: matter.js's
 // ServiceDescription.Commissioner (packages/protocol/src/advertisement/
-// ServiceDescription.ts:93-109 at effbe2151), broadcast by its
+// ServiceDescription.ts:93-109 at 2fc8945be), broadcast by its
 // CommissionerMdnsAdvertisement (packages/protocol/src/advertisement/mdns/
 // CommissionerMdnsAdvertisement.ts:21-76). matter.js advertises it only
 // when the program asks; so does [Config].Advertise.
@@ -51,7 +52,7 @@ func (c *Controller) advertise(ctx context.Context, a Advertise, adv Advertiser,
 	}
 	_, _ = rand.Read(cfg.InstanceID[:])
 	svc := mdns.BuildCommissionerService(cfg)
-	if err := adv.Publish(ctx, svc); err != nil {
+	if err := adv.Publish(ctx, svc, mdns.EventStartup); err != nil {
 		return fmt.Errorf("controller: commissioner advertisement: %w", err)
 	}
 	c.unadvertise = func(ctx context.Context) error {
@@ -61,14 +62,18 @@ func (c *Controller) advertise(ctx context.Context, a Advertise, adv Advertiser,
 }
 
 // openAdvertiser is the controller's advertiser: adv when given, else a
-// responder of its own that Close closes (mdns.NewResponder); opened once
-// for every record the controller publishes.
+// responder of its own that Close closes (mdns.NewResponder), on the interfaces
+// the controller is held to ([Config].Interfaces); opened once for every record the controller publishes.
 func (c *Controller) openAdvertiser(adv Advertiser) Advertiser {
 	if c.adv != nil {
 		return c.adv
 	}
 	if adv == nil {
-		adv = mdns.NewResponder()
+		r := mdns.NewResponder()
+		if len(c.interfaces) > 0 {
+			r.InterfaceFilter = func(name string) bool { return !slices.Contains(c.interfaces, name) }
+		}
+		adv = r
 		c.advOwn = true
 	}
 	c.adv = adv

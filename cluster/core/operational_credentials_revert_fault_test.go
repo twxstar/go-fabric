@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -18,10 +18,10 @@ import (
 	mstore "thingfabric.dev/go-fabric/store"
 )
 
-// A fail-safe's rollback that the store refuses, on the fabric row (owner
-// decision 36): the row stays pending — listed, served and rolled back by
-// the next fresh arm, fail-safe end or start — instead of an owed revert
-// in memory and a marker in the settings (review II, R2-P1-dr-sec-02).
+// A fail-safe's rollback that the store refuses, on the fabric row: the
+// row stays pending — listed, served and rolled back by the next fresh
+// arm, fail-safe end or start — instead of an owed revert in memory and a
+// marker in the settings.
 
 var errFault = errors.New("store fault")
 
@@ -110,7 +110,7 @@ func updateInFailSafe(ctx context.Context, t *testing.T, oc *core.OperationalCre
 	before := readCredentials(ctx, t, st, idx)
 	fabCtx := contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx, FabricFiltered: true})
 	nocRaw := mintUpdateNOC(fabCtx, t, oc, rootPriv, testDefaultFabricID, testDefaultNodeID+7)
-	if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || resp.(core.NOCResponse).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+	if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || nocAnswer(resp).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 		t.Fatalf("UpdateNOC: %+v, %v", resp, err)
 	}
 	if _, err := oc.MatterInvoke(fabCtx, 0x0C, opcredsdef.SetVidVerificationStatementRequest{VendorId: new(datatype.VendorID(0x1235)), VidVerificationStatement: new(bytes.Repeat([]byte{7}, 85))}); err != nil {
@@ -122,11 +122,11 @@ func updateInFailSafe(ctx context.Context, t *testing.T, oc *core.OperationalCre
 	return idx, before
 }
 
-// TestOpcreds_FailedUpdateRevertKeepsTheMarker pins R2-P1-dr-sec-02 on the
-// row: the fail-safe's rollback of an UpdateNOC — with a VID statement and
-// a new vendor id set inside the same fail-safe — meets a store fault.
-// The fabric then still holds the update and its row stays pending; the
-// second attempt — the next start, or the next fresh arm in the same run —
+// TestOpcreds_FailedUpdateRevertKeepsTheMarker, on the row: the
+// fail-safe's rollback of an UpdateNOC — with a VID statement and a new
+// vendor id set inside the same fail-safe — meets a store fault. The
+// fabric then still holds the update and its row stays pending; the second
+// attempt — the next start, or the next fresh arm in the same run —
 // restores every value and commits the row.
 func TestOpcreds_FailedUpdateRevertKeepsTheMarker(t *testing.T) {
 	t.Parallel()
@@ -164,12 +164,12 @@ func TestOpcreds_FailedUpdateRevertKeepsTheMarker(t *testing.T) {
 	}
 }
 
-// TestOpcreds_OwedUpdateRevertOutlivesTheNextCommissioning is the in-run
-// half of R2-P1-dr-sec-02 on the row: an UpdateNOC rollback the fail-safe's
-// end could not land stays pending through the next fail-safe. Its retry
-// at the fresh arm fails again; that window commissions another fabric,
-// and its CommissioningComplete commits only that fabric's row — never the
-// stale update's. Once the store recovers, the next arm lands the rollback.
+// TestOpcreds_OwedUpdateRevertOutlivesTheNextCommissioning, on the row: an
+// UpdateNOC rollback the fail-safe's end could not land stays pending
+// through the next fail-safe. Its retry at the fresh arm fails again; that
+// window commissions another fabric, and its CommissioningComplete commits
+// only that fabric's row — never the stale update's. Once the store
+// recovers, the next arm lands the rollback.
 func TestOpcreds_OwedUpdateRevertOutlivesTheNextCommissioning(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -199,11 +199,10 @@ func TestOpcreds_OwedUpdateRevertOutlivesTheNextCommissioning(t *testing.T) {
 	}
 }
 
-// TestOpcreds_OwedAddRevertKeepsItsMarker is the AddNOC side of
-// R2-P1-dr-sec-02 on the row: a fail-safe's end whose rollback of the
-// added fabric fails leaves its row pending; the next fresh arm retries
-// it and fails again; the one after it, over a healthy store, removes the
-// fabric — and a start would have, too.
+// TestOpcreds_OwedAddRevertKeepsItsMarker, on the row: a fail-safe's end
+// whose rollback of the added fabric fails leaves its row pending; the
+// next fresh arm retries it and fails again; the one after it, over a
+// healthy store, removes the fabric — and a start would have, too.
 func TestOpcreds_OwedAddRevertKeepsItsMarker(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

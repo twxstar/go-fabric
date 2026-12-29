@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node
 
@@ -25,7 +25,7 @@ import (
 // entry maximum, "max 3[max 4]") and in a struct — as matter.js's
 // datasource shortens stored values at load
 // (packages/node/src/behavior/state/managed/Datasource.ts:124-220 at
-// db91886c, #4995); a value within its bounds, and a bound that is not a
+// 2fc8945be, #4995); a value within its bounds, and a bound that is not a
 // number, cut nothing.
 func TestRestoreShortensStoredStrings(t *testing.T) {
 	t.Parallel()
@@ -117,6 +117,27 @@ func TestRestoreShortensStoredStrings(t *testing.T) {
 		conns, ok := v.(spec.List[padef.TransportConfigurationStruct])
 		if !ok || len(conns) != 1 || conns[0].TransportOptions == nil || conns[0].TransportOptions.Url != long[:2000] {
 			t.Fatalf("restored %#v; want the URL cut to 2000 bytes", v)
+		}
+	})
+
+	t.Run("a fabric-sensitive list with an entry of no fabric", func(t *testing.T) {
+		t.Parallel()
+		a := padef.Definition.Attribute(padef.AttrCurrentConnections)
+		for _, index := range []uint64{1, 0} {
+			v, _, err := decodeNonVolatile(a, stored(t, func(e *tlv.Encoder) {
+				e.StartArray(tlv.AnonymousTag())
+				e.StartStruct(tlv.AnonymousTag())
+				e.PutUint(tlv.ContextTag(0), 1)
+				e.PutUint(tlv.ContextTag(1), uint64(padef.TransportStatusInactive))
+				if index != 0 {
+					e.PutUint(tlv.ContextTag(254), index)
+				}
+				_ = e.EndContainer()
+				_ = e.EndContainer()
+			}))
+			if (err == nil) != (index != 0) {
+				t.Errorf("FabricIndex %d (0: left out): restored %#v, %v", index, v, err)
+			}
 		}
 	})
 

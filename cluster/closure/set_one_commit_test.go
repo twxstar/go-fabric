@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package closure_test
 
@@ -14,8 +14,8 @@ import (
 )
 
 // TestSetAttributesIsOneCommit: one host set of two attributes is one
-// commit (F-db91886c-10), for ClosureControl (MainState and
-// CurrentErrorList) and ClosureDimension (UnitRange and LimitRange).
+// commit, for ClosureControl (MainState and CurrentErrorList) and
+// ClosureDimension (UnitRange and LimitRange).
 func TestSetAttributesIsOneCommit(t *testing.T) {
 	t.Parallel()
 	ctl, err := closure.NewControl(closure.ControlConfig{Features: closure.PositioningVentilationFeatures})

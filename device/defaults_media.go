@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device
 
@@ -27,35 +27,31 @@ import (
 )
 
 // The kit's media servers (cluster/media, ADR 0022) on the ports their
-// declarations carry (brief BU-b): a cluster whose server needs a port
-// keeps the generated server without one; ApplicationBasic and WakeOnLan
-// need none, and are the kit's once the declaration's Initial holds what
-// they need. Each takes its state from the declaration's Initial
-// ([take], configfill_gen.go) over the device type's defaults. A port whose server
-// refuses the declaration — a list the state needs and the Initial does
-// not give, a feature whose commands the port does not implement — is a
-// configuration error rather than the generated server: the host declared
-// the port to have it served. A command the conformance makes optional is
+// declarations carry: a cluster whose server needs a port keeps the generated
+// server without one; ApplicationBasic and WakeOnLan need none, and are the kit's
+// once the declaration's Initial holds what they need. Each takes its state from
+// the declaration's Initial ([take], configfill_gen.go) over the device type's
+// defaults. A port whose server refuses the declaration — a list the state needs
+// and the Initial does not give, a feature whose commands the port does not
+// implement — is a configuration error rather than the generated server: the host
+// declared the port to have it served. A command the conformance makes optional is
 // accepted when the port implements it, as cluster/media accepts it.
 
-func init() {
-	for id, f := range map[datatype.ClusterID]serverFactory{
-		mpdef.ClusterID:       newMediaPlaybackServer,
-		keypaddef.ClusterID:   newKeypadInputServer,
-		launchdef.ClusterID:   newContentLauncherServer,
-		launcherdef.ClusterID: newApplicationLauncherServer,
-		inputdef.ClusterID:    newMediaInputServer,
-		outputdef.ClusterID:   newAudioOutputServer,
-		channeldef.ClusterID:  newChannelServer,
-		targetdef.ClusterID:   newTargetNavigatorServer,
-		lowpowerdef.ClusterID: newLowPowerServer,
-		logindef.ClusterID:    newAccountLoginServer,
-		woldef.ClusterID:      newWakeOnLanServer,
-		basicdef.ClusterID:    newApplicationBasicServer,
-		ccdef.ClusterID:       newContentControlServer,
-	} {
-		selfHeldDefaults[id] = f
-	}
+// mediaDefaults are the media servers ([selfHeldDefaults]).
+var mediaDefaults = map[datatype.ClusterID]serverFactory{
+	mpdef.ClusterID:       newMediaPlaybackServer,
+	keypaddef.ClusterID:   newKeypadInputServer,
+	launchdef.ClusterID:   newContentLauncherServer,
+	launcherdef.ClusterID: newApplicationLauncherServer,
+	inputdef.ClusterID:    newMediaInputServer,
+	outputdef.ClusterID:   newAudioOutputServer,
+	channeldef.ClusterID:  newChannelServer,
+	targetdef.ClusterID:   newTargetNavigatorServer,
+	lowpowerdef.ClusterID: newLowPowerServer,
+	logindef.ClusterID:    newAccountLoginServer,
+	woldef.ClusterID:      newWakeOnLanServer,
+	basicdef.ClusterID:    newApplicationBasicServer,
+	ccdef.ClusterID:       newContentControlServer,
 }
 
 // newMediaPlaybackServer is the module's MediaPlayback server

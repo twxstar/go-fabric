@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package specserver_test
 
@@ -290,8 +290,7 @@ func TestWrapper(t *testing.T) {
 	if wrapseam.Wrap[hepa.Server](srv).Underlying() != contract.ClusterServer(srv) {
 		t.Error("the wrapper does not hold its server")
 	}
-	// A server of another cluster is never bound to the typed server
-	// (review finding #102).
+	// A server of another cluster is never bound to the typed server.
 	if s, err := wrapseam.Of[hepa.Server](b, nil); s != nil || !errors.Is(err, specserver.ErrWrongCluster) {
 		t.Errorf("a server of another cluster bound: %v, %v", s, err)
 	}

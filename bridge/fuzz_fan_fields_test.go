@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -9,6 +9,8 @@ import (
 	"slices"
 	"testing"
 
+	"thingfabric.dev/go-fabric/cluster/wire"
+
 	"thingfabric.dev/go-fabric/cluster/spec"
 	fandef "thingfabric.dev/go-fabric/cluster/spec/fancontrol"
 	"thingfabric.dev/go-fabric/datatype"
@@ -16,10 +18,6 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// FuzzFanStepFieldsReader feeds arbitrary command fields to the FanControl
-// Step decoder, which a controller reaches with any payload: it must not
-// panic, and it must not accept a payload without the mandatory
-// Direction field. Seeded with the payloads matter.js encoded.
 // requestFieldID is the field id of name in the request of cmd, read from
 // the generated definition def.
 func requestFieldID(tb testing.TB, def *spec.Cluster, cmd datatype.CommandID, name string) uint8 {
@@ -32,6 +30,10 @@ func requestFieldID(tb testing.TB, def *spec.Cluster, cmd datatype.CommandID, na
 	return 0
 }
 
+// FuzzFanStepFieldsReader feeds arbitrary command fields to the FanControl
+// Step decoder, which a controller reaches with any payload: it must not
+// panic, and it must not accept a payload without the mandatory
+// Direction field. Seeded with the payloads matter.js encoded.
 func FuzzFanStepFieldsReader(f *testing.F) {
 	var fixtures []applicationWireFixture
 	if err := json.Unmarshal(applicationWireFixturesJSON, &fixtures); err != nil {
@@ -58,7 +60,7 @@ func FuzzFanStepFieldsReader(f *testing.F) {
 		}
 		generic := tlv.NewDecoder(payload)
 		_, _ = generic.Next()
-		fields, err := decodeGenericTagMap(generic)
+		fields, err := wire.DecodeGenericTagMap(generic)
 		if err != nil {
 			return // the generic salvage is stricter about nesting; nothing to compare
 		}

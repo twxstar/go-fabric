@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -41,10 +41,10 @@ func (*refusingLabels) LoadScenes(context.Context, endpoint.SourceKey) ([]byte, 
 
 func (*refusingLabels) SaveScenes(context.Context, endpoint.SourceKey, []byte) error { return nil }
 
-// TestDeviceRenameReturnsTheStoresRefusal (R2-P5-apidev-16, step 12): the
-// node's refusal to store a device's label reaches Device.Rename — before
-// the node assembled the endpoint and after — and a refused label is not
-// served; a stored one is, with one store write (decision 226).
+// TestDeviceRenameReturnsTheStoresRefusal: the node's refusal to store a
+// device's label reaches Device.Rename — before the node assembled the
+// endpoint and after — and a refused label is not served; a stored one
+// is, with one store write.
 func TestDeviceRenameReturnsTheStoresRefusal(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

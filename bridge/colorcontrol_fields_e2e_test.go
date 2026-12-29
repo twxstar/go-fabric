@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -37,10 +37,10 @@ func readColorFields(t *testing.T, command datatype.CommandID, fields func(*tlv.
 // TestCommandFieldsReader_ColorControl_MoveToHueAndSaturation proves that a
 // real TLV-encoded MoveToHueAndSaturation payload decodes through the
 // generated definition into the generated request the ColorControl server
-// takes (one decoder, gate 1 G1-2), and that a payload missing a mandatory
-// field is INVALID_COMMAND, as matter.js's request schema answers it
-// (CommandInvokeResponse.ts, ValidationMandatoryFieldMissingError) — the
-// hand-written decoder read it as 0.
+// takes (one decoder), and that a payload missing a mandatory field is
+// INVALID_COMMAND, as matter.js answers it: the InvalidAction of its
+// ValidationMandatoryFieldMissingError becomes Status.InvalidCommand
+// (CommandInvokeResponse.ts:535-541 at 2fc8945be).
 func TestCommandFieldsReader_ColorControl_MoveToHueAndSaturation(t *testing.T) {
 	t.Parallel()
 	got, err := readColorFields(t, ccdef.CmdMoveToHueAndSaturation, func(enc *tlv.Encoder) {

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
-// The proof of brief BA item 4: the module's commissioner commissions the
-// module's node with the simulated Wi-Fi interface — over the in-memory
-// BTP pair and over IP — including the network steps (AddOrUpdateWiFiNetwork,
-// ConnectNetwork), and the node is then reachable over CASE.
+// The proof: the module's commissioner commissions the module's node with the
+// simulated Wi-Fi interface — over the in-memory BTP pair and over IP —
+// including the network steps (AddOrUpdateWiFiNetwork, ConnectNetwork), and
+// the node is then reachable over CASE.
 
 import (
 	"bytes"
@@ -115,7 +115,7 @@ func TestLiveCommissioningOverBLEWithWiFi(t *testing.T) {
 	res, err := f.com.Commission(ctx, commissioner.Options{
 		Fabric: f.fab, Passcode: otaLivePasscode, NodeID: bleNodeID, Channel: ch,
 		WiFiNetwork:          &commissioner.WiFiNetwork{SSID: "lab", Credentials: "secret12"},
-		OnAttestationFailure: attestation.Accept(), Timeout: 30 * time.Second,
+		OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Timeout: 30 * time.Second,
 	})
 	if err != nil {
 		t.Fatalf("Commission over BLE with Wi-Fi: %v", err)
@@ -134,7 +134,7 @@ func TestLiveCommissioningOverIPWithWiFi(t *testing.T) {
 	res, err := f.com.Commission(ctx, commissioner.Options{
 		Fabric: f.fab, Passcode: otaLivePasscode, NodeID: bleNodeID, Addresses: []*net.UDPAddr{addr},
 		WiFiNetwork:          &commissioner.WiFiNetwork{SSID: "lab", Credentials: "secret12"},
-		OnAttestationFailure: attestation.Accept(), Timeout: 30 * time.Second,
+		OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Timeout: 30 * time.Second,
 	})
 	if err != nil {
 		t.Fatalf("Commission over IP with Wi-Fi: %v", err)
@@ -172,9 +172,10 @@ func (a *joinReannouncer) joins() int {
 
 // TestLiveWiFiJoinReannounces: a successful join announces the node's
 // DNS-SD records — the ConnectNetwork command's (commissioning over IP)
-// once, and the rejoin of the committed network at the next Start once —
-// and a failed join does not (matter.js
-// DummyWifiNetworkCommissioningServer.ts:132-133 at effbe2151).
+// once (as matter.js's example server does,
+// DummyWifiNetworkCommissioningServer.ts:132-133 at 2fc8945be), and the rejoin
+// of the committed network at the next Start once — and a failed join does
+// not.
 func TestLiveWiFiJoinReannounces(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -200,7 +201,7 @@ func TestLiveWiFiJoinReannounces(t *testing.T) {
 	if _, err := f.com.Commission(ctx, commissioner.Options{
 		Fabric: f.fab, Passcode: otaLivePasscode, NodeID: bleNodeID, Addresses: []*net.UDPAddr{addr},
 		WiFiNetwork:          &commissioner.WiFiNetwork{SSID: "lab", Credentials: "secret12"},
-		OnAttestationFailure: attestation.Accept(), Timeout: 30 * time.Second,
+		OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Timeout: 30 * time.Second,
 	}); err != nil {
 		t.Fatalf("Commission over IP with Wi-Fi: %v", err)
 	}
@@ -248,7 +249,7 @@ func TestLiveWiFiFailedConnectDoesNotReannounce(t *testing.T) {
 	if _, err := f.com.Commission(ctx, commissioner.Options{
 		Fabric: f.fab, Passcode: otaLivePasscode, NodeID: bleNodeID, Addresses: []*net.UDPAddr{addr},
 		WiFiNetwork:          &commissioner.WiFiNetwork{SSID: "lab", Credentials: "secret12"},
-		OnAttestationFailure: attestation.Accept(), Timeout: 30 * time.Second,
+		OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Timeout: 30 * time.Second,
 	}); err == nil {
 		t.Fatal("Commission succeeded with a failing ConnectNetwork")
 	}

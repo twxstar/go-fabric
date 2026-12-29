@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package btp
 
@@ -22,7 +22,7 @@ func (a Addr) String() string { return a.Peripheral }
 
 // Conn is a BTP session as a [transport.Conn]: one Matter message per
 // [Conn.Send], reliable, so the layers above run no MRP over it — matter.js
-// BleChannel (packages/protocol/src/ble/Ble.ts:36-41: isReliable true,
+// BleChannel (packages/protocol/src/ble/Ble.ts:44-46 at 2fc8945be: isReliable true,
 // maxPayloadSize MAX_MATTER_PAYLOAD_SIZE). Received messages arrive on the
 // session's [Callbacks].Message.
 type Conn struct {
@@ -39,8 +39,10 @@ func NewConn(s *Session, remote Addr) *Conn { return &Conn{s: s, remote: remote}
 func (c *Conn) Session() *Session { return c.s }
 
 // Send sends one Matter message. A message above [MaxMatterPayloadSize]
-// is refused, as matter.js's exchange layer refuses one above the
-// channel's maxPayloadSize.
+// is refused; matter.js's MessageChannel refuses one above the channel's
+// maxPayloadSize over TCP only, else it logs a warning and sends it
+// (packages/protocol/src/protocol/MessageChannel.ts:106-121 at 2fc8945be).
+// BD-chip-BTP-OversizedMessageRefused.
 func (c *Conn) Send(msg []byte) error {
 	if len(msg) > MaxMatterPayloadSize {
 		return &FlowError{Message: fmt.Sprintf("Matter message of %d bytes exceeds the BTP maximum of %d bytes", len(msg), MaxMatterPayloadSize)}
@@ -51,7 +53,7 @@ func (c *Conn) Send(msg []byte) error {
 // Remote is the peer's address.
 func (c *Conn) Remote() net.Addr { return c.remote }
 
-// Reliable is true: MRP does not run over BTP (Ble.ts:38).
+// Reliable is true: MRP does not run over BTP (Ble.ts:46).
 func (c *Conn) Reliable() bool { return true }
 
 // MaxMessageSize is the largest Matter message [Conn.Send] takes.

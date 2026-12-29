@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
@@ -190,11 +190,13 @@ type idsFailingStore struct{ MemoryStore }
 
 func (*idsFailingStore) NodeIDs(context.Context) ([]string, error) { return nil, errors.New("down") }
 
-// TestRegistryRestore: Peers.initialize — every stored node is restored in
-// id order, a commissioned one bound to its protocol peer from its record
-// (CommissioningClient.ts:139-142, :699-706); a node that cannot load is
-// logged and kept, unavailable (Peers.ts:144-161); the id counter passes
-// every stored peerN.
+// TestRegistryRestore: every stored node is restored (the restore loop of
+// Peers.ts:150-167 at 2fc8945be), here in id order, where matter.js takes
+// the order of its stores (knownIds, ClientNodeStores.ts:117-121); a
+// commissioned one is bound to its protocol peer from its record (#bindPeer,
+// CommissioningClient.ts:810-839); a node that cannot load is logged and
+// kept, unavailable; the id counter passes every stored peerN
+// (#nextAutomaticId, ClientNodeStores.ts:47-57).
 func TestRegistryRestore(t *testing.T) {
 	t.Parallel()
 	h := newRegHarness(t)
@@ -239,20 +241,20 @@ func TestRegistryRestore(t *testing.T) {
 		t.Fatalf("an unbound node read: %v", err)
 	}
 	// ForAddress allocates past peer12.
-	n13, err := r.ForAddress(exchange.PeerAddress{FabricIndex: 1, NodeID: 0x20}, "")
+	n13, err := r.ForAddress(t.Context(), exchange.PeerAddress{FabricIndex: 1, NodeID: 0x20}, "")
 	if err != nil || n13.ID() != "peer13" || !n13.IsCommissioned() || n13.peer() == nil || n13.Record().DiscoveredAt.IsZero() {
 		t.Fatalf("ForAddress %v %v", n13, err)
 	}
-	if again, err := r.ForAddress(exchange.PeerAddress{FabricIndex: 1, NodeID: 0x20}, ""); err != nil || again != n13 {
+	if again, err := r.ForAddress(t.Context(), exchange.PeerAddress{FabricIndex: 1, NodeID: 0x20}, ""); err != nil || again != n13 {
 		t.Fatal("ForAddress created a second node")
 	}
-	if _, err := r.ForAddress(exchange.PeerAddress{FabricIndex: 4, NodeID: 0x20}, ""); !errors.Is(err, ErrForeignFabric) {
+	if _, err := r.ForAddress(t.Context(), exchange.PeerAddress{FabricIndex: 4, NodeID: 0x20}, ""); !errors.Is(err, ErrForeignFabric) {
 		t.Fatalf("a foreign fabric: %v", err)
 	}
-	if _, err := r.ForAddress(exchange.PeerAddress{FabricIndex: 1, NodeID: 0x21}, "kitchen"); !errors.Is(err, ErrConfig) {
+	if _, err := r.ForAddress(t.Context(), exchange.PeerAddress{FabricIndex: 1, NodeID: 0x21}, "kitchen"); !errors.Is(err, ErrConfig) {
 		t.Fatalf("a taken id: %v", err)
 	}
-	if own, err := r.ForAddress(exchange.PeerAddress{FabricIndex: 1, NodeID: 0x22}, "hall"); err != nil || own.ID() != "hall" {
+	if own, err := r.ForAddress(t.Context(), exchange.PeerAddress{FabricIndex: 1, NodeID: 0x22}, "hall"); err != nil || own.ID() != "hall" {
 		t.Fatalf("an own id: %v", err)
 	}
 	// A restored record keeps its discovery time; a new node takes now.
@@ -306,7 +308,7 @@ func TestRegistryAutoStart(t *testing.T) {
 	if err := r.Start(t.Context()); !errors.Is(err, ErrClosed) {
 		t.Fatalf("Start after Close: %v", err)
 	}
-	if _, err := r.ForAddress(exchange.PeerAddress{FabricIndex: 1, NodeID: 0x30}, ""); !errors.Is(err, ErrClosed) {
+	if _, err := r.ForAddress(t.Context(), exchange.PeerAddress{FabricIndex: 1, NodeID: 0x30}, ""); !errors.Is(err, ErrClosed) {
 		t.Fatalf("ForAddress after Close: %v", err)
 	}
 	// The store keeps the nodes across Close.
@@ -315,8 +317,9 @@ func TestRegistryAutoStart(t *testing.T) {
 	}
 }
 
-// TestRegistryErase: Peers.erase deletes every node — store, registry and
-// protocol peer; a node that cannot be deleted is closed and dropped.
+// TestRegistryErase: erase deletes every node (Peers.ts:513-532 at
+// 2fc8945be): store, registry and protocol peer. The node whose deletion
+// fails is not covered here.
 func TestRegistryErase(t *testing.T) {
 	t.Parallel()
 	h := newRegHarness(t)
@@ -345,7 +348,7 @@ func TestRegistryBuildsWholeNodes(t *testing.T) {
 		cfg.MaxImageBytesPerNode = quota
 		cfg.Node.EventHistory = 7
 	})
-	fresh, err := r.ForAddress(exchange.PeerAddress{FabricIndex: 1, NodeID: 0x20}, "")
+	fresh, err := r.ForAddress(t.Context(), exchange.PeerAddress{FabricIndex: 1, NodeID: 0x20}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

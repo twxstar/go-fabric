@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node
 
@@ -38,7 +38,7 @@ func newEstablishingRig(t *testing.T) *establishingRig {
 func newEstablishingRigLogged(t *testing.T, logger *slog.Logger) *establishingRig {
 	t.Helper()
 	fx := newCaseFabricFixture(t)
-	r := &establishingRig{sessions: operational.NewManager(testStore(t)), peer: uint64(fx.peer.NodeID)}
+	r := &establishingRig{sessions: operational.NewManager(), peer: uint64(fx.peer.NodeID)}
 	fx.ids.testEstablishment = func(e *caseEstablishment) { r.est = e }
 	adapter, err := buildCaseAdapter(context.Background(), r.sessions, fx.ids, nil, logger, func(id datatype.SessionID) {
 		r.mu.Lock()
@@ -71,11 +71,7 @@ func newEstablishingRigLogged(t *testing.T, logger *slog.Logger) *establishingRi
 	if _, err := adapter.ProcessSigma3(sigma3); err != nil {
 		t.Fatalf("ProcessSigma3: %v", err)
 	}
-	snap := bridgeseam.AdapterOf(adapter).Responder()
-	if snap == nil {
-		t.Fatal("no responder")
-	}
-	r.id = uint16(snap.SessionID())
+	r.id = uint16(bridgeseam.AdapterOf(adapter).StakedSessionID())
 	return r
 }
 
@@ -86,11 +82,11 @@ func (r *establishingRig) openedIDs() []uint16 {
 }
 
 // TestCASEResponderSessionEstablishingOnTheDevice: the node's CASE responder
-// installs its session establishing (findings F-b25ed960-23): before the
-// Success is sent it routes (Get) but no picker returns it, it is not
-// listed and the host has not been told; the bridge's completion
-// establishes it, its failure closes it. matter.js CaseServer.ts:314-344,
-// SessionManager.ts:683-705, :1145-1149, :1266-1284 at db91886c.
+// installs its session establishing: before the Success is sent it routes
+// (Get) but no picker returns it, it is not listed and the host has not been
+// told; the bridge's completion establishes it, its failure closes it.
+// matter.js CaseServer.ts:324-354, SessionManager.ts:691-713, :1153-1157,
+// :1274-1292 at 2fc8945be.
 func TestCASEResponderSessionEstablishingOnTheDevice(t *testing.T) {
 	t.Parallel()
 	t.Run("no picker returns the session before its Success is sent", func(t *testing.T) {
@@ -191,11 +187,11 @@ func (l *recordedLogs) at(msg string) (levels []slog.Level, ids []int64) {
 	return levels, ids
 }
 
-// TestCASESessionEstablishedIsLoggedAtCompletion (owner decision 353):
-// the responder's install of a session logs case.session_establishing at
-// Debug, and case.session_established is logged once, at Info, when the
-// bridge's completion establishes the session — not before; a failed
-// handshake logs no establishment.
+// TestCASESessionEstablishedIsLoggedAtCompletion: the responder's
+// install of a session logs case.session_establishing at Debug, and
+// case.session_established is logged once, at Info, when the bridge's
+// completion establishes the session — not before; a failed handshake
+// logs no establishment.
 func TestCASESessionEstablishedIsLoggedAtCompletion(t *testing.T) {
 	t.Parallel()
 	t.Run("established at completion", func(t *testing.T) {

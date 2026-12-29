@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package alarmbase_test
 
@@ -112,9 +112,9 @@ func TestParityMatterJS_AlarmBaseDisallowed(t *testing.T) {
 
 // TestParityMatterJS_AlarmBaseSnapshot pins the snapshot facts the server
 // rests on: all three derive from AlarmBase with the same Mask, Latch,
-// State, Supported ids, Reset (RESET) and ModifyEnabledAlarms answered with
-// a status, an info Notify of four AlarmBitmap fields; the bitmaps are the
-// derivations' own; and the device types that offer each cluster.
+// State and Supported ids, Reset (RESET) answered with a status, the
+// ModifyEnabledAlarms id and a mandatory info Notify; one bit of each
+// derivation's own bitmap; and the device types that offer each cluster.
 func TestParityMatterJS_AlarmBaseSnapshot(t *testing.T) {
 	t.Parallel()
 	for _, id := range []uint32{uint32(dwa.ClusterID), uint32(rfa.ClusterID), uint32(tma.ClusterID)} {

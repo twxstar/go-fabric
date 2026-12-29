@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -39,7 +39,7 @@ func waitAttached(t *testing.T, n *node.Node, want []datatype.EndpointNumber) {
 
 // TestNodeBindingsFollowTheTopology: the node's binding manager listens to
 // the Binding server of every endpoint the bridge serves once the node
-// runs, and leaves one whose endpoint goes (BindingServer.ts:120-126,
+// runs, and leaves one whose endpoint goes (BindingServer.ts:120-125,
 // :160-163). Without Config.Client there is no peer set.
 func TestNodeBindingsFollowTheTopology(t *testing.T) {
 	t.Parallel()

@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Package core — BridgedDeviceBasicInformation cluster-server parity
 // tests against matter.js HEAD.
 //
 // matter.js does not ship a dedicated unit-test file for
 // BridgedDeviceBasicInformationServer in packages/node/test/behaviors/
-// as of HEAD (verified against matter.js HEAD). The parity invariants below are
+// at 2fc8945be. The parity invariants below are
 // derived directly from:
 //   - packages/model/src/standard/elements/bridged-device-basic-information.element.ts
 //   - packages/node/src/behaviors/bridged-device-basic-information/
 //     BridgedDeviceBasicInformationServer.ts
 //   - packages/node/test/endpoints/BridgeTest.ts (bridge-composition cases)
-//
-// Conversion pattern:
-//   - Each test header cites the matter.js source file + line.
-//   - Cases already fully exercised in bridged_device_basic_information_test.go
-//     are noted but not duplicated; the parity files add the matter.js
-//     citation frame around the invariant.
 
 package core_test
 
@@ -37,7 +31,7 @@ import (
 // TestParityMatterJS_BridgedServer_ClusterID pins 0x0039.
 //
 // Mirrors matter.js packages/model/src/standard/elements/
-// bridged-device-basic-information.element.ts:5 (id: 0x0039).
+// bridged-device-basic-information.element.ts:19 (id: 0x0039).
 func TestParityMatterJS_BridgedServer_ClusterID(t *testing.T) {
 	t.Parallel()
 	b := newValidBridged(t)
@@ -51,8 +45,7 @@ func TestParityMatterJS_BridgedServer_ClusterID(t *testing.T) {
 //
 // Mirrors matter.js packages/model/src/standard/elements/
 // bridged-device-basic-information.element.ts:20 (ClusterRevision
-// default: 6). Apple Home pair aborts when the advertised revision lags
-// the matter.js gold-standard value, so this pin is load-bearing.
+// default: 6).
 func TestParityMatterJS_BridgedServer_ClusterRevision6(t *testing.T) {
 	t.Parallel()
 	b := newValidBridged(t)
@@ -66,37 +59,32 @@ func TestParityMatterJS_BridgedServer_ClusterRevision6(t *testing.T) {
 }
 
 // TestParityMatterJS_BridgedServer_UniqueIDIsMandatory asserts that
-// UniqueID (0x0012) is mandatory — this is the key difference between
-// BridgedDeviceBasicInformation and BasicInformation (where UniqueID is
-// optional). Bridged devices MUST have a unique ID to avoid the
-// "all endpoints share same UniqueID" root cause of the Apple pair-abort
-// bug (2026-05 audit).
-//
-// Mirrors matter.js packages/model/src/standard/elements/
-// bridged-device-basic-information.element.ts UniqueID conformance "M".
+// UniqueID (0x0012) is served and not empty: it is mandatory from cluster
+// revision 4 on (matter.js packages/model/src/standard/elements/
+// bridged-device-basic-information.element.ts:43, UniqueId with the
+// conformance "Rev >= v4, O").
 func TestParityMatterJS_BridgedServer_UniqueIDIsMandatory(t *testing.T) {
 	t.Parallel()
 	b := newValidBridged(t)
 	v, ok := b.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x0012)
 	if !ok {
-		t.Fatalf("UniqueID (0x0012): ok=false — mandatory attribute absent (conformance M)")
+		t.Fatalf("UniqueID (0x0012): ok=false — mandatory attribute absent (mandatory from cluster revision 4)")
 	}
 	uid, ok := v.(string)
 	if !ok {
 		t.Fatalf("UniqueID type = %T, want string", v)
 	}
 	if uid == "" {
-		t.Error("UniqueID is empty — mandatory, non-empty per spec")
+		t.Error("UniqueID is empty — mandatory, and this server refuses an empty one")
 	}
 }
 
 // TestParityMatterJS_BridgedServer_UniqueIDRejectsEmptyConfig verifies
 // that NewBridgedDeviceBasicInformation rejects an empty UniqueID at
-// construction time — it cannot be left for a later call.
-//
-// Mirrors matter.js BridgedDeviceBasicInformationServer.ts validation —
-// the server always requires a non-empty uniqueId from the device
-// descriptor.
+// construction time. That is this module's own: matter.js creates an id when
+// none is given (BridgedDeviceBasicInformationServer.ts:39-43,
+// createUniqueId) and persists it (BridgedDeviceBasicInformationServer.ts:93-95,
+// enableUniqueIdPersistence).
 func TestParityMatterJS_BridgedServer_UniqueIDRejectsEmptyConfig(t *testing.T) {
 	t.Parallel()
 	cfg := validBridgedConfig()
@@ -126,12 +114,10 @@ func TestParityMatterJS_BridgedServer_ReachableIsMandatory(t *testing.T) {
 
 // TestParityMatterJS_BridgedServer_ReachableChangedEventFired verifies that
 // SetReachable emits the ReachableChanged event (id 0x0003) at priority
-// Critical. This mirrors matter.js BridgedDeviceBasicInformationServer.ts
-// which emits the event whenever the `reachable` state attribute changes.
+// Info.
 //
-// Mirrors matter.js packages/node/src/behaviors/bridged-device-basic-
-// information/BridgedDeviceBasicInformationServer.ts (state.reachable
-// setter → events.reachableChanged.emit) and packages/model/src/standard/
+// Mirrors matter.js BridgedDeviceBasicInformationServer.ts:37
+// (#emitReachableChange, the reaction to reachable$Changed) and packages/model/src/standard/
 // elements/bridged-device-basic-information.element.ts:55 (ReachableChanged
 // event, priority Info).
 func TestParityMatterJS_BridgedServer_ReachableChangedEventFired(t *testing.T) {
@@ -174,9 +160,10 @@ func TestParityMatterJS_BridgedServer_ReachableChangedEventFired(t *testing.T) {
 // ReachableChangedEvent payload's ReachableNewValue field. matter.js
 // emits the new value in the event payload (not the old value).
 //
-// Mirrors matter.js packages/model/src/standard/elements/
-// bridged-device-basic-information.element.ts:55-60 ReachableChanged
-// event field ReachableNewValue (id 0x0, type bool, conformance M).
+// The field is BasicInformation's, which the bridged cluster derives from:
+// matter.js packages/model/src/standard/elements/
+// basic-information.element.ts:118 (ReachableNewValue, id 0x0, type bool,
+// conformance M).
 func TestParityMatterJS_BridgedServer_ReachableChangedPayload(t *testing.T) {
 	t.Parallel()
 	cfg := validBridgedConfig()
@@ -211,20 +198,16 @@ func TestParityMatterJS_BridgedServer_ReachableChangedPayload(t *testing.T) {
 	}
 }
 
-// TestParityMatterJS_BridgedServer_BridgeMakesChildrenBridged pins the
-// device-type list contract that every bridged endpoint MUST include
-// BridgedNode (0x0013) as a secondary device type alongside the primary
-// application type.
+// TestParityMatterJS_BridgedServer_BridgeMakesChildrenBridged pins
+// that a Descriptor given the device types of a bridged light, the
+// application type and BridgedNode (0x0013), lists BridgedNode.
 //
-// Mirrors matter.js packages/node/test/endpoints/BridgeTest.ts:16-31
+// Mirrors matter.js packages/node/test/endpoints/BridgeTest.ts:18-33
 // (expectBridgedLight — descriptor.deviceTypeList includes BridgedNode
-// as a second entry alongside OnOffLight). This ensures Apple Home
-// correctly routes the endpoint to the "bridged" category.
+// as a second entry alongside OnOffLight).
 func TestParityMatterJS_BridgedServer_BridgeMakesChildrenBridged(t *testing.T) {
 	t.Parallel()
-	// Verify the Descriptor cluster's DeviceTypeList for a bridged endpoint
-	// contains BridgedNode (0x0013) per the BridgeTest.ts contract.
-	// We use the Descriptor directly since it stores the device-type list.
+	// The Descriptor directly: it stores the device-type list.
 	d, err := core.NewDescriptor(core.DescriptorConfig{DeviceTypes: []descdef.DeviceTypeStruct{
 		{DeviceType: 0x0100, Revision: 3}, // OnOffLight (primary)
 		{DeviceType: 0x0013, Revision: 3}, // BridgedNode (mandatory secondary for bridges)
@@ -245,23 +228,17 @@ func TestParityMatterJS_BridgedServer_BridgeMakesChildrenBridged(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("deviceTypeList %v does not contain BridgedNode (0x0013) — matter.js BridgeTest.ts:21 expects it as second entry", list)
+		t.Errorf("deviceTypeList %v does not contain BridgedNode (0x0013) — matter.js BridgeTest.ts:23-32 expects it as second entry", list)
 	}
 }
 
 // TestParityMatterJS_BridgedServer_NodeLabelWritePreservedAcrossRead
 // verifies that a write to NodeLabel (0x0005) is reflected in the next
-// read. This parity test covers the mutable-attribute round-trip that
-// matter.js BridgedDeviceBasicInformationServer.ts allows via `write`
-// access on NodeLabel.
+// read, so a controller can rename a bridged device.
 //
 // Source-Origin: derived from matter.js packages/model/src/standard/
-// elements/bridged-device-basic-information.element.ts:24 (NodeLabel
-// access "RW VO") and
-// packages/node/src/behaviors/bridged-device-basic-information/
-// BridgedDeviceBasicInformationServer.ts (nodeLabel attribute is
-// mutable via write). NodeLabel must round-trip correctly so that a
-// commissioner or Apple Home can rename a bridged device after pairing.
+// elements/bridged-device-basic-information.element.ts:30 (NodeLabel, with
+// the access "RW VM" of basic-information.element.ts:36).
 func TestParityMatterJS_BridgedServer_NodeLabelWritePreservedAcrossRead(t *testing.T) {
 	t.Parallel()
 	b := newValidBridged(t)
@@ -274,7 +251,7 @@ func TestParityMatterJS_BridgedServer_NodeLabelWritePreservedAcrossRead(t *testi
 	initial := v0.(string)
 	if initial == newLabel {
 		// The fixture must differ from the test value, or the write below
-		// exercises no transition (review II, R2-P5-tassert-10).
+		// exercises no transition.
 		t.Fatal("initial label already matches the test value — adjust validBridgedConfig to differ")
 	}
 
@@ -286,19 +263,18 @@ func TestParityMatterJS_BridgedServer_NodeLabelWritePreservedAcrossRead(t *testi
 		t.Fatal("NodeLabel after write: ok=false")
 	}
 	if got := v1.(string); got != newLabel {
-		t.Errorf("NodeLabel after write = %q, want %q (matter.js RW VO contract)", got, newLabel)
+		t.Errorf("NodeLabel after write = %q, want %q (write access VM)", got, newLabel)
 	}
 }
 
 // TestParityMatterJS_BridgedServer_MatterAttributesContainsMandatory
-// asserts that the description's Attributes() returns all mandatory attribute IDs
-// for BridgedDeviceBasicInformation. Apple Home's HAP service mapper
-// reads the full attribute set; missing mandatory attrs trigger the
-// "no cluster information" abort path.
-//
-// Mirrors matter.js packages/model/src/standard/elements/
-// bridged-device-basic-information.element.ts — NodeLabel (0x0005),
-// Reachable (0x0011), and UniqueID (0x0012) are conformance "M".
+// asserts that the description's Attributes lists the mandatory attributes of
+// BridgedDeviceBasicInformation, Reachable (0x0011) and UniqueID (0x0012,
+// from revision 4 on), and NodeLabel (0x0005), which is optional and served
+// here because the fixture states one (matter.js
+// packages/model/src/standard/elements/
+// bridged-device-basic-information.element.ts:42, Reachable; :43, UniqueId;
+// :30, NodeLabel).
 func TestParityMatterJS_BridgedServer_MatterAttributesContainsMandatory(t *testing.T) {
 	t.Parallel()
 	b := newValidBridged(t)
@@ -307,7 +283,7 @@ func TestParityMatterJS_BridgedServer_MatterAttributesContainsMandatory(t *testi
 	for _, id := range attrs {
 		attrSet[uint32(id)] = true
 	}
-	mandatory := []struct {
+	served := []struct {
 		id   uint32
 		name string
 	}{
@@ -315,9 +291,9 @@ func TestParityMatterJS_BridgedServer_MatterAttributesContainsMandatory(t *testi
 		{0x0011, "Reachable"},
 		{0x0012, "UniqueID"},
 	}
-	for _, m := range mandatory {
+	for _, m := range served {
 		if !attrSet[m.id] {
-			t.Errorf("description Attributes missing mandatory %s (0x%04X) — matter.js bridged-device-basic-information.element.ts conformance M", m.name, m.id)
+			t.Errorf("description Attributes lacks %s (0x%04X)", m.name, m.id)
 		}
 	}
 }
@@ -327,8 +303,8 @@ func TestParityMatterJS_BridgedServer_MatterAttributesContainsMandatory(t *testi
 // optional conformance in matter.js.
 //
 // Mirrors matter.js packages/model/src/standard/elements/
-// bridged-device-basic-information.element.ts ProductAppearance
-// conformance "O".
+// bridged-device-basic-information.element.ts ProductAppearance,
+// conformance "[Rev >= v2]" (:45).
 func TestParityMatterJS_BridgedServer_ProductAppearanceAbsentWhenUnset(t *testing.T) {
 	t.Parallel()
 	cfg := validBridgedConfig()
@@ -343,16 +319,13 @@ func TestParityMatterJS_BridgedServer_ProductAppearanceAbsentWhenUnset(t *testin
 	}
 }
 
-// TestParityMatterJS_BridgedServer_NodeLabelPersistenceAcrossMultipleWrites
-// is the L0-BD-02 regression guard: successive NodeLabel writes must each
-// be independently visible from the next read, and the final value must
-// equal the last write. Earlier go-fabric versions had a bug where
-// only the first write was retained; subsequent writes were silently
-// discarded (regression against the matter.js "RW" attribute contract).
+// TestParityMatterJS_BridgedServer_NodeLabelPersistenceAcrossMultipleWrites:
+// successive NodeLabel writes must each be visible in the next read, and
+// the final value must equal the last write.
 //
 // Source-Origin: derived from matter.js packages/model/src/standard/
-// elements/bridged-device-basic-information.element.ts:24 (NodeLabel
-// access "RW VO") — every write must replace the stored value.
+// elements/bridged-device-basic-information.element.ts:30 (NodeLabel, with
+// the access "RW VM" of basic-information.element.ts:36) — every write must replace the stored value.
 func TestParityMatterJS_BridgedServer_NodeLabelPersistenceAcrossMultipleWrites(t *testing.T) {
 	t.Parallel()
 	b := newValidBridged(t)
@@ -367,19 +340,18 @@ func TestParityMatterJS_BridgedServer_NodeLabelPersistenceAcrossMultipleWrites(t
 			t.Fatalf("NodeLabel read after writing %q: ok=false", label)
 		}
 		if got := v.(string); got != label {
-			t.Errorf("NodeLabel after writing %q = %q — L0-BD-02 regression: successive writes must each persist", label, got)
+			t.Errorf("NodeLabel after writing %q = %q — successive writes must each persist", label, got)
 		}
 	}
 }
 
 // TestParityMatterJS_BridgedServer_ReachableNoEmitOnSameValue pins the
-// idempotent path. matter.js BridgedDeviceBasicInformationServer.ts
-// only emits reachableChanged when the value actually transitions —
-// no-op writes must not fire spurious events.
+// idempotent path: setting the value Reachable already has emits no
+// ReachableChanged event.
 //
-// Mirrors matter.js packages/node/src/behaviors/bridged-device-basic-
-// information/BridgedDeviceBasicInformationServer.ts setter guard
-// `if (this.state.reachable !== reachable)`.
+// Mirrors matter.js, which emits on reachable$Changed
+// (BridgedDeviceBasicInformationServer.ts:37) and takes an equal value for
+// no change (#noteIfChanged, Datasource.ts:1692-1697).
 func TestParityMatterJS_BridgedServer_ReachableNoEmitOnSameValue(t *testing.T) {
 	t.Parallel()
 	cfg := validBridgedConfig()

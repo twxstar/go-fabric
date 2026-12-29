@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021 Project CHIP Authors, Apache-2.0.
 
 package sessionparams_test
 
@@ -59,8 +59,8 @@ func TestEncodeShapeMatchesTlvSessionParameters(t *testing.T) {
 }
 
 // TestMaxTCPMessageSizeOnlyWithTCP: tag 9 is written only when the
-// bitmap names TCP (SessionParameters.ts:58-63), and an unstated field
-// other than the bitmap is omitted.
+// bitmap names TCP (the sessionParameters getter, SessionManager.ts:445-454),
+// and an unstated field other than the bitmap is omitted.
 func TestMaxTCPMessageSizeOnlyWithTCP(t *testing.T) {
 	t.Parallel()
 	encode := func(p sessionparams.Parameters) []byte {
@@ -80,7 +80,7 @@ func TestMaxTCPMessageSizeOnlyWithTCP(t *testing.T) {
 	if !bytes.Contains(withTCP, []byte{0x26, 0x09, 0xDC, 0x05, 0x00, 0x00}) {
 		t.Fatalf("tag 9 missing with TCP: % X", withTCP)
 	}
-	// The bitmap is stated always, 0 without TCP (R2-P6-par-2905).
+	// The bitmap is stated always, 0 without TCP.
 	if got := encode(sessionparams.Parameters{}); !bytes.Equal(got, []byte{0x35, 0x05, 0x25, 0x08, 0x00, 0x00, 0x18}) {
 		t.Fatalf("empty structure = % X", got)
 	}
@@ -91,8 +91,8 @@ func TestMaxTCPMessageSizeOnlyWithTCP(t *testing.T) {
 
 // TestEffectiveTransportsGateOnMatter15: a peer below specification
 // version 1.5.0, or one that states none, gets its TCP bits cleared
-// (SessionParameters.ts:17, :50-54); a TCP-capable peer without a stated
-// size gets matter.js's 64000 fallback (:59-62).
+// (SessionParameters.ts:23, :57-64); a TCP-capable peer without a stated
+// size gets matter.js's 64000 fallback (:66-73).
 func TestEffectiveTransportsGateOnMatter15(t *testing.T) {
 	t.Parallel()
 	both := sessionparams.TransportTCPClient | sessionparams.TransportTCPServer
@@ -181,7 +181,7 @@ func TestDecodeSkipsDeepNesting(t *testing.T) {
 }
 
 // TestDecodeIsStrict: the session parameters are decoded as matter.js
-// decodes TlvSessionParameters (PaseMessages.ts:28-55 at effbe2151). Refused:
+// decodes TlvSessionParameters (PaseMessages.ts:28-55 at 2fc8945be). Refused:
 // a member without a context tag (TlvObject.ts:212-214), a known field of
 // another TLV type than an unsigned integer (TlvNumber.ts:124-131), a value
 // of fields 1-7 and 9 that does not fit its field (:145-155), and a bitmap
@@ -209,6 +209,7 @@ func TestDecodeIsStrict(t *testing.T) {
 		{"array at [5]", []byte{0x36, 0x05, 0x18}},
 		{"uint32 0x10000 at the uint16 [3]", []byte{0x26, 0x03, 0x00, 0x00, 0x01, 0x00}},
 		{"uint64 1<<32 at the uint32 [1]", []byte{0x27, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00}},
+		{"uint32 0x10000 at the uint16 [7]", []byte{0x26, 0x07, 0x00, 0x00, 0x01, 0x00}},
 		{"uint32 0x10000 at the uint16 bitmap [8]", []byte{0x26, 0x08, 0x00, 0x00, 0x01, 0x00}},
 	}
 	for _, c := range refused {
@@ -252,7 +253,7 @@ func TestDecodeIsStrict(t *testing.T) {
 
 // TestClampUnauthenticated: an unauthenticated peer's intervals above one
 // hour are reduced to one hour; values within the bound, a field not
-// stated and every other field are kept (review II, owner decision 45).
+// stated and every other field are kept.
 func TestClampUnauthenticated(t *testing.T) {
 	t.Parallel()
 	in := sessionparams.Parameters{

@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of the read, subscribe, write and invoke cases of matter.js
-// packages/node/test/endpoint/server/InteractionProtocolTest.ts at 862ad75f
+// packages/node/test/endpoint/server/InteractionProtocolTest.ts at 2fc8945be
 // that run end to end on a server node: matter.js calls
 // InteractionServer's handlers on mocked exchanges of a MockServerNode, the
 // port speaks over the wire from a commissioned fabrictest pair. The Go
 // node's composition differs from the mock's where the rows say so:
 // endpoint 1 is the Aggregator (the mock has none), so the mock's
-// "unsupported endpoint" paths address an endpoint the node does not have,
+// "unsupported endpoint" paths address a number no endpoint has here,
 // and data versions are seeded at random (the mock's are 0x80808081), so
-// the version cases read the version first. The cases that need a mocked
-// command server, a group or more than one message on one exchange are in
-// bridge:TestInteractionProtocolBridgeParityMatterJS.
+// the version cases read the version first. Invoke cases that need a
+// mocked command server or a group message are in
+// bridge:TestInteractionProtocolBridgeParityMatterJS; the register
+// (script/testparity/register.json) names the tests of the others and the
+// cases not ported.
 package node_test
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -31,7 +34,9 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/internal/fabrictestseam"
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/tlv"
 )
 
 const (
@@ -124,7 +129,7 @@ func TestInteractionProtocolParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :1238-1248 and :1250-1260 with READ_REQUEST_WILDCARD_EVENTS
+	// InteractionProtocolTest.ts:1238-1248 and :1250-1260 with READ_REQUEST_WILDCARD_EVENTS
 	// (:236-246): every event of endpoint 0 in ascending event numbers,
 	// the emitted StartUp last; with an event filter at its number only it.
 	t.Run("replies with events for wildcard read  returns correct order", func(t *testing.T) {
@@ -159,7 +164,7 @@ func TestInteractionProtocolParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :1339-1366 with INVALID_SUBSCRIBE_REQUEST (:542-555): no path matches
+	// InteractionProtocolTest.ts:1339-1366 with INVALID_SUBSCRIBE_REQUEST (:542-555): no path matches
 	// anything, the subscription is refused with INVALID_ACTION.
 	t.Run("errors when no path match the requested path's", func(t *testing.T) {
 		t.Parallel()
@@ -177,7 +182,7 @@ func TestInteractionProtocolParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :1429-1440 with WRITE_REQUEST and WRITE_RESPONSE (:557-627): one
+	// InteractionProtocolTest.ts:1429-1440 with WRITE_REQUEST and WRITE_RESPONSE (:558-623): one
 	// write, a status per path — unsupported attribute, cluster, endpoint;
 	// NodeLabel at the current version succeeds; Location at a stale
 	// version is DATA_VERSION_MISMATCH; the read-only ProductName is
@@ -190,7 +195,7 @@ func TestInteractionProtocolParityMatterJS(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		version, stale := cur.DataVersion, cur.DataVersion+15
+		version, stale := *cur.DataVersion, *cur.DataVersion+15
 		u8 := spec.Uint8(3)
 		writes := []interaction.WriteRequest{
 			{Path: biAttr(100), Value: u8},
@@ -219,43 +224,45 @@ func TestInteractionProtocolParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :1442-1479 with CHUNKED_ARRAY_WRITE_REQUEST (:715-771): a list write
-	// the client chunks — the REPLACE-ALL of an empty list, then one append
-	// per entry — succeeds, and the entries carry the session's fabric
-	// index whatever the request said. The controller's own Administer
-	// entry is one of them, so it keeps its access.
+	// InteractionProtocolTest.ts:1456-1493 with CHUNKED_ARRAY_WRITE_REQUEST (:715-771)
+	// and CHUNKED_ARRAY_WRITE_RESPONSE (:773-812): an empty ACL, then one append
+	// per entry — CASE without a FabricIndex, PASE with FabricIndex.NO_FABRIC,
+	// Group with FabricIndex 2. The PASE entry (authMode 1, :738-752) is refused
+	// with CONSTRAINT_ERROR (status 135, :792-800;
+	// AccessControlEntryAuthMode.Pase, AccessControlServer.ts:200-202); the others
+	// are stored under the session's fabric index, whatever the request said.
+	// The CASE entry grants Administer here, View in matter.js: after a refused
+	// entry the next one is authorized again, by the ACL written so far
+	// (BD-Matter-ChunkedWriteAuthorizedOnce), and the writer needs its access.
 	t.Run("write chunked array values with Fabric Index handling", func(t *testing.T) {
 		t.Parallel()
 		m := newMockPair(t, mockOptions{})
-		ctx := parityCtx(t)
-		fabrics, err := m.pair.Device.Node().FabricInfos(ctx)
-		if err != nil || len(fabrics) != 1 {
-			t.Fatalf("fabrics %+v (%v)", fabrics, err)
+		admin := writtenEntry{privilege: acldef.AccessControlEntryPrivilegeAdminister, mode: acldef.AccessControlEntryAuthModeCase}
+		statuses := writeACL(t, m, admin,
+			writtenEntry{privilege: acldef.AccessControlEntryPrivilegeView, mode: acldef.AccessControlEntryAuthModePase, fabric: new(uint64(0))},
+			writtenEntry{privilege: acldef.AccessControlEntryPrivilegeView, mode: acldef.AccessControlEntryAuthModeGroup, fabric: new(uint64(2))})
+		if want := []contract.Status{contract.StatusSuccess, contract.StatusSuccess, contract.StatusConstraintError, contract.StatusSuccess}; !slices.Equal(statuses, want) {
+			t.Errorf("statuses %v, want %v", statuses, want)
 		}
-		own := fabrics[0]
-		acl := spec.List[acldef.AccessControlEntryStruct]{
-			{Privilege: acldef.AccessControlEntryPrivilegeAdminister, AuthMode: acldef.AccessControlEntryAuthModeCase, Subjects: spec.ValueOf([]uint64{uint64(fabrictestControllerNodeID(t, m))}), Targets: spec.NullOf[[]acldef.AccessControlTargetStruct](), FabricIndex: 2},
-			{Privilege: acldef.AccessControlEntryPrivilegeView, AuthMode: acldef.AccessControlEntryAuthModeGroup, Subjects: spec.NullOf[[]uint64](), Targets: spec.NullOf[[]acldef.AccessControlTargetStruct](), FabricIndex: 2},
-		}
-		statuses := writeBatch(t, m, []interaction.WriteRequest{{Path: attrPath(0, acldef.ClusterID, acldef.AttrAcl), Value: acl}}, interaction.WriteOptions{})
-		for _, s := range statuses {
-			if s.Status != contract.StatusSuccess {
-				t.Fatalf("chunked ACL write: %+v", statuses)
-			}
-		}
-		entries, err := m.pair.Device.Node().Store().ListACL(ctx, own.FabricIndex)
-		if err != nil || len(entries) != 2 {
-			t.Fatalf("ACL %+v (%v), want two entries", entries, err)
-		}
-		for _, e := range entries {
-			if e.FabricIndex != own.FabricIndex {
-				t.Errorf("entry %+v carries fabric %d, want the session's %d", e, e.FabricIndex, own.FabricIndex)
-			}
-		}
+		wantACL(t, m, datatype.AuthModeCASE, datatype.AuthModeGroup)
 	})
 
-	// :2008-2026 and :2068-2085: a write inside a timed interaction
-	// succeeds.
+	// Not a case of matter.js: FabricIndex 0 in an entry that is stored is
+	// replaced by the session's index like any other. The PASE entry above
+	// is refused for its AuthMode, which hides it.
+	t.Run("an entry written with FabricIndex 0 is the session's fabric's", func(t *testing.T) {
+		t.Parallel()
+		m := newMockPair(t, mockOptions{})
+		statuses := writeACL(t, m, writtenEntry{privilege: acldef.AccessControlEntryPrivilegeAdminister, mode: acldef.AccessControlEntryAuthModeCase, fabric: new(uint64(0))})
+		if want := []contract.Status{contract.StatusSuccess, contract.StatusSuccess}; !slices.Equal(statuses, want) {
+			t.Errorf("statuses %v, want %v", statuses, want)
+		}
+		wantACL(t, m, datatype.AuthModeCASE)
+	})
+
+	// InteractionProtocolTest.ts:2065-2083 and :2165-2182: a write inside a timed interaction
+	// succeeds. The second case sends all of WRITE_REQUEST and checks its
+	// refused paths too; here both write NodeLabel alone.
 	for _, name := range []string{
 		"write values and return errors on invalid values timed interaction required by attribute success",
 		"write values and return errors on invalid values in timed interaction",
@@ -283,7 +290,7 @@ func TestInteractionProtocolParityMatterJS(t *testing.T) {
 		return v.Value.El.Bool
 	}
 
-	// :2112-2124: On with empty arguments turns the light on.
+	// InteractionProtocolTest.ts:2209-2221: On with empty arguments turns the light on.
 	t.Run("invoke command with empty args", func(t *testing.T) {
 		t.Parallel()
 		m := newMockPair(t, mockOptions{light: true})
@@ -295,7 +302,7 @@ func TestInteractionProtocolParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :2140-2152: a command the cluster does not have is
+	// InteractionProtocolTest.ts:2256-2268: a command the cluster does not have is
 	// UNSUPPORTED_COMMAND and changes nothing.
 	t.Run("invalid invoke command", func(t *testing.T) {
 		t.Parallel()
@@ -310,7 +317,7 @@ func TestInteractionProtocolParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :2193-2212: On and Off in one InvokeRequest, both run, Off last.
+	// InteractionProtocolTest.ts:2309-2328: On and Off in one InvokeRequest, both run, Off last.
 	t.Run("multi invoke commands are ok", func(t *testing.T) {
 		t.Parallel()
 		m := newMockPair(t, mockOptions{light: true})
@@ -326,7 +333,7 @@ func TestInteractionProtocolParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :2616-2632: a timed invoke succeeds.
+	// InteractionProtocolTest.ts:2833-2849: a timed invoke succeeds.
 	t.Run("invoke command with with timed interaction success", func(t *testing.T) {
 		t.Parallel()
 		m := newMockPair(t, mockOptions{light: true})
@@ -338,10 +345,11 @@ func TestInteractionProtocolParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :2653-2670 with INVOKE_COMMAND_REQUEST_TIMED_REQUIRED (:829-845): a
-	// command that requires a timed interaction succeeds inside one.
-	// matter.js's root serves the Basic feature and opens a basic window;
-	// the Go root does not (AdministratorCommissioning without BC), so the
+	// InteractionProtocolTest.ts:2870-2887 with INVOKE_COMMAND_REQUEST_TIMED_REQUIRED (:829-845): a
+	// command with the timed access flag succeeds inside a timed interaction.
+	// The test's root is built with the Basic feature and opens a basic
+	// window (InteractionProtocolTest.ts:1162); this node's root has the
+	// feature only with Commissioning.BasicCommissioning, unset here, so the
 	// port revokes a window the node opened — RevokeCommissioning requires
 	// a timed interaction as well.
 	t.Run("invoke command with timed interaction required by command success", func(t *testing.T) {
@@ -394,28 +402,83 @@ func invokeBatch(t *testing.T, m *mockPair, cmds []interaction.CommandRequest) [
 	return out
 }
 
-// fabrictestControllerNodeID is the pair's controller node id on the
-// device's fabric.
-func fabrictestControllerNodeID(t *testing.T, m *mockPair) datatype.NodeID {
+// wantACL checks that the ACL of the pair's fabric is one entry of each of
+// modes, in their order, each under the fabric's own index.
+func wantACL(t *testing.T, m *mockPair, modes ...datatype.AuthMode) {
 	t.Helper()
-	entries, err := m.pair.Device.Node().Store().ListACL(parityCtx(t), firstFabric(t, m))
+	fabrics, err := m.pair.Device.Node().FabricInfos(parityCtx(t))
+	if err != nil || len(fabrics) != 1 {
+		t.Fatalf("fabrics %+v (%v)", fabrics, err)
+	}
+	entries, err := m.pair.Device.Node().Store().ListACL(parityCtx(t), fabrics[0].FabricIndex)
+	if err != nil || len(entries) != len(modes) {
+		t.Fatalf("ACL %+v (%v), want the auth modes %v", entries, err, modes)
+	}
+	for i, e := range entries {
+		if e.AuthMode != modes[i] || e.FabricIndex != fabrics[0].FabricIndex {
+			t.Errorf("entry %d: %+v, want auth mode %v on fabric %d", i, e, modes[i], fabrics[0].FabricIndex)
+		}
+	}
+}
+
+// writtenEntry is an ACL entry for any subject on any target,
+// written with FabricIndex fabric, or without the field when nil: a generated
+// struct always writes it.
+type writtenEntry struct {
+	privilege acldef.AccessControlEntryPrivilegeEnum
+	mode      acldef.AccessControlEntryAuthModeEnum
+	fabric    *uint64
+}
+
+// EncodeTLV implements [spec.Encodable].
+func (w writtenEntry) EncodeTLV(e *tlv.Encoder, tag tlv.Tag) {
+	e.StartStruct(tag)
+	e.PutUint(tlv.ContextTag(1), uint64(w.privilege))
+	e.PutUint(tlv.ContextTag(2), uint64(w.mode))
+	e.PutNull(tlv.ContextTag(3))
+	e.PutNull(tlv.ContextTag(4))
+	if w.fabric != nil {
+		e.PutUint(tlv.ContextTag(254), *w.fabric)
+	}
+	_ = e.EndContainer()
+}
+
+// writeACL writes the root's ACL as an empty list and one append per entry, in
+// one WriteRequest, and returns the statuses the device answered. The client
+// has no such write of an ACL: it sends the list whole
+// ([interaction.ListChunked]) and leaves every FabricIndex out
+// ([spec.EncodeWritten]).
+func writeACL(t *testing.T, m *mockPair, entries ...writtenEntry) []contract.Status {
+	t.Helper()
+	path := attrPath(0, acldef.ClusterID, acldef.AttrAcl)
+	req := im.WriteRequest{Writes: []im.AttributeWrite{{Path: path, Value: im.AttributeValue{Value: spec.List[acldef.AccessControlEntryStruct]{}}}}}
+	path.HasListIndex, path.ListAppend = true, true
+	for _, e := range entries {
+		req.Writes = append(req.Writes, im.AttributeWrite{Path: path, Value: im.AttributeValue{Value: e}})
+	}
+	body := encodeRequest(t, func(enc *tlv.Encoder) {
+		if err := req.MarshalTLV(enc, func(enc *tlv.Encoder, tag tlv.Tag, v im.AttributeValue) error {
+			v.Value.(spec.Encodable).EncodeTLV(enc, tag)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	n, err := m.pair.Node()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range entries {
-		if len(e.Subjects) > 0 {
-			return datatype.NodeID(e.Subjects[0])
+	addr, _ := n.PeerAddress()
+	var resp im.WriteResponse
+	converse(t, m.site, fabrictestseam.ControllerOf(m.pair.Controller).Peers().Get(addr), func(ctx context.Context, c conversation) {
+		msg := c.say(ctx, im.OpcodeWriteRequest, body)
+		if resp, err = im.UnmarshalWriteResponseTLV(tlv.NewDecoder(msg.Payload)); msg.Opcode != im.OpcodeWriteResponse || err != nil {
+			t.Errorf("opcode %#x, %v; want a WriteResponse", msg.Opcode, err)
 		}
+	})
+	statuses := make([]contract.Status, 0, len(resp.Responses))
+	for _, r := range resp.Responses {
+		statuses = append(statuses, r.Status.Status)
 	}
-	t.Fatal("no CASE subject in the commissioned ACL")
-	return 0
-}
-
-func firstFabric(t *testing.T, m *mockPair) datatype.FabricIndex {
-	t.Helper()
-	fabrics, err := m.pair.Device.Node().FabricInfos(parityCtx(t))
-	if err != nil || len(fabrics) == 0 {
-		t.Fatalf("fabrics %+v (%v)", fabrics, err)
-	}
-	return fabrics[0].FabricIndex
+	return statuses
 }

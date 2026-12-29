@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package node_test
 
@@ -76,9 +76,10 @@ func (r *requestorStack) End(_ context.Context, _ wrdef.WebRTCSessionStruct, rea
 // session on both sides, as the controller's ProvideOffer and the
 // requestor's host would have, then the camera's Answer, IceCandidates and
 // End reach the requestor's port over a CASE session the camera's node
-// initiates (connectedhomeip webrtc-provider-manager.cpp:860-1328 at
-// 6170af84: FindOrEstablishSession on the session's ScopedNodeId, the
-// command at originatingEndpointId). The signals are Large Message
+// initiates (connectedhomeip at 043d5633: EstablishCaseSession on the
+// session's ScopedNodeId, webrtc-provider-manager.cpp:1029-1043, and the
+// command at originatingEndpointId, as SendEndCommand,
+// webrtc-provider-manager.cpp:1434-1462). The signals are Large Message
 // commands, so the session runs over TCP: both nodes take the TCP roles,
 // on a loopback site (docs/adr/0032). The requestor's Operate entry is the
 // one the node installs (webrtc_requestor_acl.go).
@@ -135,13 +136,13 @@ func TestCameraProviderSignalsReachTheRequestor(t *testing.T) {
 	// The session, registered on both sides by the hosts.
 	if err := prov.UpsertSession(context.Background(), wpdef.WebRTCSessionStruct{
 		Id: 1, PeerNodeId: ctlFabric.NodeID, PeerEndpointId: ctlEp, FabricIndex: camFabric.FabricIndex, StreamUsage: wpdef.StreamUsageLiveView,
-		VideoStreams: &[]uint16{1}, // a session names a stream ("O.a+", review II R2-P6-par-1304)
+		VideoStreams: &[]uint16{1}, // a session names a stream ("O.a+")
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := req.UpsertSession(context.Background(), wrdef.WebRTCSessionStruct{
 		Id: 1, PeerNodeId: camFabric.NodeID, PeerEndpointId: camEp, FabricIndex: ctlFabric.FabricIndex, StreamUsage: wrdef.StreamUsageLiveView,
-		VideoStreams: &[]uint16{1}, // a session names a stream ("O.a+", review II R2-P6-par-1304)
+		VideoStreams: &[]uint16{1}, // a session names a stream ("O.a+")
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +185,7 @@ func TestCameraProviderSignalsReachTheRequestor(t *testing.T) {
 // overhead fit one) reaches the requestor: the signal is a Large Message
 // command and goes over TCP (connectedhomeip sends its signals with
 // TransportPayloadCapability::kLargePayload,
-// webrtc-provider-manager.cpp:860-942 at 6170af84). Without TCP the camera
+// webrtc-provider-manager.cpp:1029-1043 at 043d5633). Without TCP the camera
 // refuses it before sending (TestPeerPathWithoutTCPRefusesTheSignal).
 func TestCameraProviderLargeSignalOverTCP(t *testing.T) {
 	site := tcpSite(t)
@@ -217,14 +218,14 @@ func TestCameraProviderLargeSignalOverTCP(t *testing.T) {
 	prov := cam.Server(wpdef.ClusterID).(*camera.Provider)
 	if err := prov.UpsertSession(context.Background(), wpdef.WebRTCSessionStruct{
 		Id: 1, PeerNodeId: ctlFabric.NodeID, PeerEndpointId: ctlEp, FabricIndex: camFabric.FabricIndex, StreamUsage: wpdef.StreamUsageLiveView,
-		VideoStreams: &[]uint16{1}, // a session names a stream ("O.a+", review II R2-P6-par-1304)
+		VideoStreams: &[]uint16{1}, // a session names a stream ("O.a+")
 	}); err != nil {
 		t.Fatal(err)
 	}
 	req := ctl.Server(wrdef.ClusterID).(*camera.Requestor)
 	if err := req.UpsertSession(context.Background(), wrdef.WebRTCSessionStruct{
 		Id: 1, PeerNodeId: camFabric.NodeID, PeerEndpointId: camEp, FabricIndex: ctlFabric.FabricIndex, StreamUsage: wrdef.StreamUsageLiveView,
-		VideoStreams: &[]uint16{1}, // a session names a stream ("O.a+", review II R2-P6-par-1304)
+		VideoStreams: &[]uint16{1}, // a session names a stream ("O.a+")
 	}); err != nil {
 		t.Fatal(err)
 	}

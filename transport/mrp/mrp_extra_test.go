@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mrp_test
 
@@ -19,7 +19,7 @@ func TestNewCounterRandomSeed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCounter: %v", err)
 	}
-	// Peek should return the seed (random but non-zero with extremely high probability).
+	// Peek returns the seed; TestNewCounter_SeedsWithin28BitRange holds its range.
 	peek := c.Peek()
 	_ = peek // just verify no panic
 }
@@ -51,7 +51,7 @@ func TestEncodeStatusReportMinimalPayload(t *testing.T) {
 
 // TestEncodeStatusReportWithPayload verifies that the protocol data is
 // appended after the 8-byte header, and that a vendor id lands in the
-// upper 16 bits of the protocol id word.
+// high half of the protocol id word.
 func TestEncodeStatusReportWithPayload(t *testing.T) {
 	t.Parallel()
 

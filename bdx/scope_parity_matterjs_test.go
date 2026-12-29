@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bdx_test
 
@@ -17,7 +17,7 @@ import (
 // The responder's start offset, scope restrictions and cancel: matter.js
 // packages/protocol/test/bdx/BdxTest.ts "ReceiveInit with a start offset,
 // as an OTA requestor resuming a download", "scope restrictions" and
-// "BdxMessenger cancel" (at effbe2151), ported by meaning.
+// "BdxMessenger cancel" (at 2fc8945be), ported by meaning.
 
 func TestBdxReceiveInitWithAStartOffset(t *testing.T) {
 	t.Parallel()
@@ -175,7 +175,7 @@ func (h *scopeHarness) receive(t *testing.T, fd string, observe func(context.Con
 		}
 	}()
 	defer func() { <-done }()
-	m := bdx.NewMessenger(a, 0)
+	m := bdx.NewMessenger(a, nil, 0)
 	if observe != nil {
 		observe(ctx, m)
 	}
@@ -475,7 +475,7 @@ func (h *scopeHarness) tapReceive(t *testing.T) *tapEnd {
 	// The client gives up shortly after the server went quiet.
 	rctx, rcancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer rcancel()
-	_, _ = bdx.Receive(rctx, bdx.NewMessenger(a, 0), bdx.ReceiveOptions{TransferFileDesignator: bdx.FileDesignator("ota/data"), Sink: &memSink{}, PreferredDriverModes: receiverDriveOnly})
+	_, _ = bdx.Receive(rctx, bdx.NewMessenger(a, nil, 0), bdx.ReceiveOptions{TransferFileDesignator: bdx.FileDesignator("ota/data"), Sink: &memSink{}, PreferredDriverModes: receiverDriveOnly})
 	<-done
 	return server
 }
@@ -489,7 +489,7 @@ func TestBdxMessengerCancel(t *testing.T) {
 		t.Parallel()
 		a, _ := newPipe(bdxTestPayload)
 		waiting := make(chan struct{})
-		m := bdx.NewMessenger(signalOnReceive{pipeEnd: a, entered: waiting}, time.Minute)
+		m := bdx.NewMessenger(signalOnReceive{pipeEnd: a, entered: waiting}, nil, time.Minute)
 		read := make(chan error, 1)
 		go func() {
 			_, _, err := m.ReadBlockQuery(t.Context())
@@ -506,7 +506,7 @@ func TestBdxMessengerCancel(t *testing.T) {
 		t.Parallel()
 		a, b := newPipe(bdxTestPayload)
 		_ = b.Send(t.Context(), successStatus.ProtocolID, successStatus.Opcode, successStatus.Payload)
-		m := bdx.NewMessenger(a, time.Minute)
+		m := bdx.NewMessenger(a, nil, time.Minute)
 		m.Cancel(reason)
 		if _, _, err := m.ReadBlockQuery(t.Context()); !errors.Is(err, reason) {
 			t.Fatalf("read ended with %v, want the reason", err)
@@ -518,7 +518,7 @@ func TestBdxMessengerCancel(t *testing.T) {
 		a, b := newPipe(bdxTestPayload)
 		_ = b.Send(t.Context(), successStatus.ProtocolID, successStatus.Opcode, successStatus.Payload)
 		var m *bdx.Messenger
-		m = bdx.NewMessenger(cancelOnReceive{pipeEnd: a, cancel: func() { m.Cancel(reason) }}, time.Minute)
+		m = bdx.NewMessenger(cancelOnReceive{pipeEnd: a, cancel: func() { m.Cancel(reason) }}, nil, time.Minute)
 		if _, _, err := m.ReadBlockQuery(t.Context()); !errors.Is(err, reason) {
 			t.Fatalf("read ended with %v, want the reason", err)
 		}
@@ -527,7 +527,7 @@ func TestBdxMessengerCancel(t *testing.T) {
 	t.Run("sends nothing once cancelled, but still a status", func(t *testing.T) {
 		t.Parallel()
 		a, b := newPipe(bdxTestPayload)
-		m := bdx.NewMessenger(a, time.Minute)
+		m := bdx.NewMessenger(a, nil, time.Minute)
 		m.Cancel(reason)
 		if err := m.SendBlockQuery(t.Context(), 0); !errors.Is(err, reason) {
 			t.Fatalf("send after the cancel: %v", err)

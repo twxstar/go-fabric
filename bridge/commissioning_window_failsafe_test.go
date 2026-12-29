@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge_test
 
@@ -27,12 +27,12 @@ func windowOverGC(t *testing.T) (*bridge.CommissioningWindow, *core.GeneralCommi
 	return w, gc
 }
 
-// TestCommissioningWindow_OpenArmsNoFailSafe pins owner decision 47
-// (review II, R2-P2-comm-08): opening a commissioning window arms no
-// fail-safe — the commissioner's ArmFailSafe, or the 60 s arm of its PASE
-// session, does, as matter.js has it (AdministratorCommissioningServer.ts
-// openCommissioningWindow starts the window only; GeneralCommissioningServer.ts
-// #handleAddedPaseSessions arms 60 s per PASE session at db021da0).
+// TestCommissioningWindow_OpenArmsNoFailSafe: opening a commissioning window arms no fail-safe — the
+// commissioner's ArmFailSafe, or the 60 s arm of its PASE session, does, as in matter.js at 2fc8945be
+// (packages/node/src/behaviors/administrator-commissioning/AdministratorCommissioningServer.ts:70-113,
+// openCommissioningWindow opens the window;
+// packages/node/src/behaviors/general-commissioning/GeneralCommissioningServer.ts:57-67,
+// #handleAddedPaseSessions arms 60 s per PASE session).
 func TestCommissioningWindow_OpenArmsNoFailSafe(t *testing.T) {
 	t.Parallel()
 	w, gc := windowOverGC(t)
@@ -44,9 +44,9 @@ func TestCommissioningWindow_OpenArmsNoFailSafe(t *testing.T) {
 	}
 }
 
-// TestCommissioningWindow_RevokeExpiresOnlyThePASEFailSafe pins owner
-// decision 42: RevokeCommissioning expires the fail-safe armed over the
-// PASE session and leaves one an administrator armed over CASE alone.
+// TestCommissioningWindow_RevokeExpiresOnlyThePASEFailSafe:
+// RevokeCommissioning expires the fail-safe armed over the PASE session
+// and leaves one an administrator armed over CASE alone.
 func TestCommissioningWindow_RevokeExpiresOnlyThePASEFailSafe(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -75,7 +75,7 @@ func TestCommissioningWindow_RevokeExpiresOnlyThePASEFailSafe(t *testing.T) {
 // fail-safe checker is not built, and the zero-value window, which has
 // none, answers every OpenWindow Busy — the pre-condition
 // core.AdministratorCommissioning checks has no path on which the window
-// skips it (review K3, A-K3b).
+// skips it.
 func TestCommissioningWindow_FailSafeCheckerRequired(t *testing.T) {
 	t.Parallel()
 	if w, err := bridge.NewCommissioningWindow(bridge.CommissioningWindowConfig{}); !errors.Is(err, bridge.ErrFailSafeCheckerMissing) || w != nil {

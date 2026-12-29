@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package alarm_test
 
@@ -221,8 +221,9 @@ func TestReadsProjectTheHostState(t *testing.T) {
 
 func TestWithoutSourceTheInitialStateOfMatterJSIsReported(t *testing.T) {
 	t.Parallel()
-	// matter.js SmokeCoAlarmBaseServer.initialize: everything Normal /
-	// false; the sensitivity reads Standard.
+	// Without a value given, matter.js sets the states the cluster or an
+	// enabled feature mandates to Normal or false (SmokeCoAlarmBaseServer
+	// initialize, SmokeCoAlarmServer.ts:19-41 at 2fc8945be).
 	srv, err := alarm.New(alarm.Config{Features: smokedef.FeatureSmokeAlarm | smokedef.FeatureCoAlarm, Attributes: []datatype.AttributeID{smokedef.AttrContaminationState}})
 	if err != nil {
 		t.Fatal(err)
@@ -319,7 +320,7 @@ func TestSmokeSensitivityLevelWrite(t *testing.T) {
 		t.Error("DataVersion did not move on a write that changed the level")
 	}
 	// The level the alarm holds, written again, changes nothing and leaves
-	// the version (Datasource.ts:1672-1673, :1695 at db91886c).
+	// the version (Datasource.ts:1672-1673, :1695 at 2fc8945be).
 	before = srv.MatterDataVersion()
 	if changedIDs, err := srv.MatterWrite(ctx, smokedef.AttrSmokeSensitivityLevel, uint64(smokedef.SensitivityLow)); err != nil || (len(changedIDs) > 0) || srv.MatterDataVersion() != before {
 		t.Errorf("an unchanged level: changed %v, %v, version %d → %d", (len(changedIDs) > 0), err, before, srv.MatterDataVersion())
@@ -363,7 +364,8 @@ func TestSelfTestRequest(t *testing.T) {
 		t.Errorf("GeneratedCommandList = %v, want empty (status response)", got)
 	}
 
-	// Busy while alarming or testing (resource :201-204).
+	// Busy while alarming or testing
+	// (smoke-co-alarm-cluster.resource.ts:201-204).
 	for name, st := range map[string]smokedef.State{
 		"smoke":              {SmokeState: smokedef.AlarmStateWarning},
 		"co":                 {CoState: smokedef.AlarmStateCritical},

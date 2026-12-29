@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package otbr
 
@@ -16,8 +16,7 @@ import (
 // Two overlapping activations onto no dataset, both refused with a 4xx —
 // the first's answer held until the second's refusal has returned — wrote
 // nothing, so together they leave nothing armed: the dataset is configured,
-// and a network another writer forms afterwards survives the next revert
-// (review II, R5-fsm-5401).
+// and a network another writer forms afterwards survives the next revert.
 func TestTwoOverlappingRefusedActivationsLeaveNothingArmed(t *testing.T) {
 	t.Parallel()
 	ds := fakeDataset(t)
@@ -44,7 +43,7 @@ func TestTwoOverlappingRefusedActivationsLeaveNothingArmed(t *testing.T) {
 	srv.Fail(http.MethodPut, "/node/dataset/active", 0)
 
 	br.mu.Lock()
-	configured := br.configured
+	configured := len(br.pending) == 0
 	br.mu.Unlock()
 	if !configured {
 		t.Error("two refused activations left the dataset not configured")

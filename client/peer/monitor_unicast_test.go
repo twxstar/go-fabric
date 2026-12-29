@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package peer
 
@@ -14,8 +14,7 @@ import (
 // the connection's filter (unicastDestination) to the discovered
 // addresses: an awaited LIT ICD adopts a unicast address and never a
 // multicast or unspecified one, a set of only such addresses leaves its
-// session where it is, and the probe walk never probes one (review II,
-// R3-bound-3551, the residual of R2-P3-ctl-lan-09).
+// session where it is, and the probe walk never probes one.
 func TestMonitorTakesOnlyUnicastDestinations(t *testing.T) {
 	t.Parallel()
 	lit := func() bool { return true }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -16,7 +16,7 @@ import (
 
 // loadFailingOtaStore fails ListDefaultOTAProviders while fail is set.
 type loadFailingOtaStore struct {
-	OtaRequestorStore
+	OTARequestorStore
 	fail atomic.Bool
 }
 
@@ -24,18 +24,18 @@ func (s *loadFailingOtaStore) ListDefaultOTAProviders(ctx context.Context) ([]st
 	if s.fail.Load() {
 		return nil, errors.New("store down")
 	}
-	return s.OtaRequestorStore.ListDefaultOTAProviders(ctx)
+	return s.OTARequestorStore.ListDefaultOTAProviders(ctx)
 }
 
-// TestOTARequestor_StartAfterLoadFailureRetries (R3-err-3152): a Start
-// whose load fails leaves the requestor not started, so a later Start —
-// the store recovered — loads, adds the default providers and schedules
-// the first query, rather than answering "already started" for good.
+// TestOTARequestor_StartAfterLoadFailureRetries: a Start whose load
+// fails leaves the requestor not started, so a later Start — the store
+// recovered — loads, adds the default providers and schedules the first
+// query, rather than answering "already started" for good.
 func TestOTARequestor_StartAfterLoadFailureRetries(t *testing.T) {
 	t.Parallel()
 	var failing *loadFailingOtaStore
 	h := newOtaHarness(t, func(c *OTARequestorConfig) {
-		failing = &loadFailingOtaStore{OtaRequestorStore: c.Store}
+		failing = &loadFailingOtaStore{OTARequestorStore: c.Store}
 		c.Store = failing
 		c.Rand = func(int) int { return 5 }
 	})

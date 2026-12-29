@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package measurement
 
@@ -133,21 +133,22 @@ func writeChangesNothing(t *testing.T, srv contract.ClusterServer) {
 
 // TestElectricalValuesDecodeThroughTheGeneratedCodecs encodes the
 // Accuracy and CumulativeEnergyImported values the electrical servers
-// report and decodes them with the attribute decoders of matter.js's
-// elements: the wire shape a typed controller reads is the generated one.
+// report and decodes them with the generated decoders (Accuracy with the
+// attribute's, CumulativeEnergyImported with its struct's): the wire shape
+// a typed controller reads is the generated one.
 func TestElectricalValuesDecodeThroughTheGeneratedCodecs(t *testing.T) {
 	t.Parallel()
 	f := stubFloatSrc(12.5)
 	v, ok := mustServer(NewElectricalPower(ElectricalPowerConfig{Source: f})).MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), epmdef.AttrAccuracy)
-	list, isList := v.([]AccuracyStruct)
+	list, isList := v.([]epmdef.MeasurementAccuracyStruct)
 	if !ok || !isList || len(list) != 4 {
 		t.Fatalf("ElectricalPowerMeasurement Accuracy = %T (%v), want an entry per served measurement type", v, ok)
 	}
-	if _, err := epmdef.Definition.Attribute(epmdef.AttrAccuracy).Decode(spectest.Decode(t, spectest.Encode(t, AccuracyList(list)))); err != nil {
+	if _, err := epmdef.Definition.Attribute(epmdef.AttrAccuracy).Decode(spectest.Decode(t, spectest.Encode(t, spec.List[epmdef.MeasurementAccuracyStruct](list)))); err != nil {
 		t.Errorf("ElectricalPowerMeasurement Accuracy does not decode: %v", err)
 	}
 	v, ok = mustServer(NewElectricalEnergy(ElectricalEnergyConfig{Source: f})).MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), eemdef.AttrAccuracy)
-	acc, isStruct := v.(AccuracyStruct)
+	acc, isStruct := v.(eemdef.MeasurementAccuracyStruct)
 	if !ok || !isStruct {
 		t.Fatalf("ElectricalEnergyMeasurement Accuracy = %T (%v), want one AccuracyStruct", v, ok)
 	}
@@ -190,7 +191,7 @@ func (unobservedReadings) HasEnergy() bool                                      
 // element: an attribute reads null only when the element gives it quality
 // X. A non-nullable attribute reads its default instead — matter.js's
 // default of a non-nullable member is never null (packages/model/src/
-// logic/SelectDefaultValue.ts:164-166 at db91886c, null only
+// logic/SelectDefaultValue.ts:164-166 at 2fc8945be, null only
 // `if (member.nullable)`).
 func TestUnobservedReadsAreNullOnlyWhereTheDefinitionAllows(t *testing.T) {
 	t.Parallel()
@@ -249,12 +250,11 @@ func TestUnobservedReadsAreNullOnlyWhereTheDefinitionAllows(t *testing.T) {
 // ElectricalPowerMeasurement serves is change-reported. matter.js
 // broadcasts the changes of a behavior's state, a quieter property's when
 // its QuietEvent emits and a changes-omitted one's never
-// (packages/node/src/behavior/internal/ServerBehaviorBacking.ts:168-173,
-// :235-267 at db91886c); Voltage, ActiveCurrent, ActivePower and
+// (packages/node/src/behavior/internal/ServerBehaviorBacking.ts:167-172,
+// :233-265 at 2fc8945be); Voltage, ActiveCurrent, ActivePower and
 // Frequency are all of
 // the quieter quality (packages/model/src/standard/elements/
 // electrical-power-measurement.element.ts:54-55, :58-59, :70-71, :94-95).
-// Review II, phase 4.
 func TestElectricalPowerReportsItsServedReadings(t *testing.T) {
 	t.Parallel()
 	srv := mustServer(NewElectricalPower(ElectricalPowerConfig{Source: specReadings{}, Readings: specReadings{}}))

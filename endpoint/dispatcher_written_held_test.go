@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package endpoint
 
@@ -59,11 +59,11 @@ func (s *heldStub) MatterInvoke(context.Context, datatype.CommandID, any) (any, 
 // bounds answer CONSTRAINT_ERROR and the server is not called (the only
 // writable lists with a count constraint, Thermostat Presets and
 // Schedules, are the server's to judge: script/clustergen/relaxed.go) — as matter.js validates the value entering the behavior's state
-// (packages/node/src/behavior/state/managed/Datasource.ts:833-842 at
-// db91886c; the enum validator
+// (packages/node/src/behavior/state/managed/Datasource.ts:833-843 at
+// 2fc8945be; the enum validator
 // packages/node/src/behavior/state/validation/ValueValidator.ts:162-185,
-// createEnumValidator). A hand-written server takes
-// the generated write form, read by the generated names (review finding #39).
+// createEnumValidator). A hand-written server takes the generated write form,
+// read by the generated names.
 func TestWrittenValueIsHeldByTheDefinition(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -92,7 +92,7 @@ func TestWrittenValueIsHeldByTheDefinition(t *testing.T) {
 			// GroupKeySetId "1 to 65535" (group-key-management.element.ts:109),
 			// read from the generated form; its FabricIndex 0 is the
 			// accessing fabric's to fill and not judged
-			// (AttributeWriteResponse.ts:466-472).
+			// (AttributeWriteResponse.ts:477-484, `tlv.injectField`).
 			name:   "the generated form: GroupKeyMap mapping key set 0",
 			srv:    &heldStub{id: uint32(gkmdef.ClusterID), attrs: []datatype.AttributeID{gkmdef.AttrGroupKeyMap}},
 			attrID: gkmdef.AttrGroupKeyMap, value: []gkmdef.GroupKeyMapStruct{{GroupId: 1, GroupKeySetId: 0}}, want: contract.StatusConstraintError,
@@ -104,7 +104,7 @@ func TestWrittenValueIsHeldByTheDefinition(t *testing.T) {
 		},
 		{
 			// ProxyView's conformance is "D", which matter.js compiles as
-			// optional (conformance-compiler.ts:234-241); TC_ACL_2_4.py step
+			// optional (conformance-compiler.ts:234-240); TC_ACL_2_4.py step
 			// 16 writes it and expects SUCCESS.
 			name:   "an ACL entry with the deprecated ProxyView privilege",
 			srv:    &heldStub{id: uint32(acldef.ClusterID), attrs: []datatype.AttributeID{acldef.AttrAcl}},

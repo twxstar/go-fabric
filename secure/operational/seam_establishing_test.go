@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package operational
 
@@ -13,15 +13,15 @@ import (
 // session establishing puts it under its stake's id, out of the listing
 // until CompleteEstablishment establishes it once; a released stake
 // installs nothing (ErrStakeLost), and a session closed while it was
-// establishing never becomes established (matter.js NodeSession.ts:241-251).
+// establishing never becomes established (matter.js NodeSession.ts:248-258).
 func TestOpenEstablishingAndComplete(t *testing.T) {
 	t.Parallel()
-	m := NewManager(newMinimalFakeStore())
+	m := NewManager()
 	s, err := m.AllocateStake()
 	if err != nil {
 		t.Fatalf("AllocateStake: %v", err)
 	}
-	e, err := m.OpenEstablishing(s, 1, 0x10, 0x20, 0x2000, nil, closeParityKeys(1), nil)
+	e, err := m.OpenEstablishing(s, CASESession{FabricIndex: 1, LocalNodeID: 0x10, PeerNodeID: 0x20, PeerSessionID: 0x2000, Keys: closeParityKeys(1)})
 	if err != nil {
 		t.Fatalf("OpenEstablishing: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestOpenEstablishingAndComplete(t *testing.T) {
 		t.Fatalf("AllocateStake: %v", err)
 	}
 	m.ReleaseStake(lost)
-	if _, err := m.OpenEstablishing(lost, 1, 0x10, 0x21, 0x2001, nil, closeParityKeys(2), nil); !errors.Is(err, ErrStakeLost) {
+	if _, err := m.OpenEstablishing(lost, CASESession{FabricIndex: 1, LocalNodeID: 0x10, PeerNodeID: 0x21, PeerSessionID: 0x2001, Keys: closeParityKeys(2)}); !errors.Is(err, ErrStakeLost) {
 		t.Fatalf("OpenEstablishing under a released stake: %v, want ErrStakeLost", err)
 	}
 
@@ -63,7 +63,7 @@ func TestOpenEstablishingAndComplete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AllocateStake: %v", err)
 	}
-	c, err := m.OpenEstablishing(closing, 1, 0x10, 0x22, 0x2002, nil, closeParityKeys(3), nil)
+	c, err := m.OpenEstablishing(closing, CASESession{FabricIndex: 1, LocalNodeID: 0x10, PeerNodeID: 0x22, PeerSessionID: 0x2002, Keys: closeParityKeys(3)})
 	if err != nil {
 		t.Fatalf("OpenEstablishing: %v", err)
 	}

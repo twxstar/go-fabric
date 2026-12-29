@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"sync"
 	"testing"
@@ -51,12 +52,12 @@ func TestParityMatterJS_OTAProviderDefinition(t *testing.T) {
 }
 
 // TestParityMatterJS_OTAProviderConstants: the server's numbers are
-// OtaSoftwareUpdateProviderServer.ts's — the 32-byte token (:53), the
-// day-long DelayedActionTime cap (:51), Busy for two minutes while an
-// update runs (:218, :235) and five when BDX cannot be enabled (:304), the
-// 120-second consent retry (:248), the two-minute Discontinue (:435), the
-// five-minute transfer idle timeout (:296) and OTA_PROGRESS_TIMEOUT
-// (OtaProgress.ts:15, 15 minutes).
+// OtaSoftwareUpdateProviderServer.ts's — the 32-byte token (:42), the
+// day-long DelayedActionTime cap (:40), Busy for two minutes while an
+// update runs (:193) and five when BDX cannot be enabled (:271), the
+// 120-second consent retry (:206), the two-minute Discontinue (:363), the
+// five-minute transfer idle timeout (:262) and OTA_PROGRESS_TIMEOUT
+// (OtaProgress.ts:14, 15 minutes).
 func TestParityMatterJS_OTAProviderConstants(t *testing.T) {
 	t.Parallel()
 	for name, got := range map[string][2]time.Duration{
@@ -75,13 +76,13 @@ func TestParityMatterJS_OTAProviderConstants(t *testing.T) {
 	}
 }
 
-// TestParityMatterJS_OTAProviderResponseFields: every field of the three
-// answers goes out as OP builds it — NotAvailable alone (:175-177), Busy
-// with DelayedActionTime (:233-236), UpdateAvailable with ImageUri,
+// TestParityMatterJS_OTAProviderResponseFields: two answers go out with
+// the fields matter.js gives them — UpdateAvailable with ImageUri,
 // SoftwareVersion, SoftwareVersionString, UpdateToken, UserConsentNeeded
-// only when true and MetadataForRequestor when set (:393-401),
-// ApplyUpdateResponse with both mandatory fields (:456-459) — and decodes
-// with the generated codecs the requestor uses.
+// and MetadataForRequestor (OtaSoftwareUpdateProviderServer.ts:313-321)
+// and without DelayedActionTime, ApplyUpdateResponse Discontinue with a
+// DelayedActionTime of 120 s (OtaSoftwareUpdateProviderServer.ts:360-365)
+// — and decode with the generated codecs the requestor uses.
 func TestParityMatterJS_OTAProviderResponseFields(t *testing.T) {
 	t.Parallel()
 	f := newOTAFixture(t, otaDelegatesConsent) // UserConsentNeeded goes out only for a delegated consent
@@ -100,7 +101,8 @@ func TestParityMatterJS_OTAProviderResponseFields(t *testing.T) {
 		back.DelayedActionTime != nil {
 		t.Fatalf("UpdateAvailable %+v", back)
 	}
-	// A version other than the token's is refused (the apply table's row 3).
+	// A version other than the token's is refused (#applyAllowed,
+	// SoftwareUpdateManager.ts:1961-1966).
 	a := f.apply(t, *r.UpdateToken, 3)
 	ab, err := spec.DecodeStruct[provdef.ApplyUpdateResponse](spectest.Decode(t, spectest.Encode(t, a)))
 	if err != nil || ab.Action != provdef.ApplyUpdateActionDiscontinue || ab.DelayedActionTime != 120 {
@@ -109,14 +111,14 @@ func TestParityMatterJS_OTAProviderResponseFields(t *testing.T) {
 }
 
 // The provider's answers of matter.js packages/node/test/behaviors/ota/OtaTest.ts
-// at db91886c. matter.js drives a requestor to the provider on a MockSite
-// pair and rewrites its requests (applyRewritten :1767-1851, the admission
-// table :5425-5545); the provider's answer is the observable, so these run
+// at 2fc8945be. matter.js drives a requestor to the provider on a MockSite
+// pair and rewrites its requests (applyRewritten :1778-1862, the admission
+// table :5680-5824); the provider's answer is the observable, so these run
 // on the provider (otaFixture) and its default manager
 // (NewOTAStandaloneManager), the requests as the requestor sends them. A
 // removed consent is the manager's removeConsent on the attempts
 // (OTAUpdateAttempts.RemoveConsent, SoftwareUpdateManager.ts:1670-1692);
-// the queue's half of each case is controller/softwareupdate's.
+// the queue's half of each case is controller/internal/updates'.
 
 // removeConsent is SoftwareUpdateManager.removeConsent's half on the
 // attempts, as a manager with a consent list runs it.
@@ -128,15 +130,18 @@ func (f *otaFixture) removeConsent(version uint32, all bool) {
 }
 
 // TestParityMatterJS_OTAProviderApplyTable ports the apply rows of
-// OtaTest.ts :1853-1945 (applyRewritten), :1647 and :4975 at db91886c:
-// the table of SoftwareUpdateManager.applyUpdate (:1897-1956).
+// OtaTest.ts:1864-1960 (applyRewritten), :1658 and :5227 at 2fc8945be:
+// the table of applyUpdate (SoftwareUpdateManager.ts:1913-1972). The two
+// rows whose consent moved to the next version (newVersion + 1,
+// OtaTest.ts:1876-1882; consent "moved-to-next-version",
+// OtaTest.ts:1896-1900) are controller/internal/updates'.
 func TestParityMatterJS_OTAProviderApplyTable(t *testing.T) {
 	t.Parallel()
 	unknownToken := []byte{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08}
 	removed := func(f *otaFixture) { f.removeConsent(2, false) }
 	staleAfterRemoval := func(f *otaFixture) {
 		f.removeConsent(2, false)
-		// A new query of the node finds the attempt stale and ends it.
+		// The node's next query ends the attempt, which is stale by now.
 		f.clock.Advance(16 * time.Minute)
 		if r := f.query(t, 8, provdef.QueryImageRequest{VendorId: 0xFFF1, ProductId: 0x8001, SoftwareVersion: 1}); r.Status != provdef.StatusDownloadProtocolNotSupported {
 			t.Fatalf("the query that ends the stale attempt: %+v", r)
@@ -195,6 +200,8 @@ func TestParityMatterJS_OTAProviderApplyTable(t *testing.T) {
 		}
 	})
 
+	// The provider's half of OtaTest.ts:1658-1691: both requests get
+	// Proceed. That the update is reported applying once is not checked.
 	t.Run("answers a resent apply request of an applying attempt again and reports it applying once", func(t *testing.T) {
 		t.Parallel()
 		f := newOTAFixture(t, nil)
@@ -206,8 +213,8 @@ func TestParityMatterJS_OTAProviderApplyTable(t *testing.T) {
 		}
 	})
 
-	// The C-24 regression of F-b25ed960-57: the removal of the consent of
-	// an applying update no longer stops it (:1951).
+	// The removal of the consent of an applying update does not stop it
+	// (OtaTest.ts:5227-5251).
 	t.Run("lets an applying update apply again once its consent is removed, which hasConsent() no longer reports", func(t *testing.T) {
 		t.Parallel()
 		f := newOTAFixture(t, nil)
@@ -221,7 +228,7 @@ func TestParityMatterJS_OTAProviderApplyTable(t *testing.T) {
 }
 
 // TestParityMatterJS_OTAProviderApplyDelay ports the wire half of OtaTest.ts
-// :2007-2027 at db91886c: what a Proceed sends under the provider's apply
+// :2018-2038 at 2fc8945be: what a Proceed sends under the provider's apply
 // delay, set by OTAProviderConfig's ApplyDelay field. The
 // RebootResubscribeArmer half is SoftwareUpdateManager's (the register
 // names it).
@@ -250,7 +257,7 @@ func TestParityMatterJS_OTAProviderApplyDelay(t *testing.T) {
 	}
 
 	// The attempt of an apply with a delay is not stale while the device
-	// waits it out (:2028, OtaUpdateAttempts.ts:107-110).
+	// waits it out (OtaTest.ts:2039, OtaUpdateAttempts.ts:107-110).
 	t.Run("does not count an update as stalled while the device waits out its apply delay", func(t *testing.T) {
 		t.Parallel()
 		f := newOTAFixture(t, func(c *OTAProviderConfig) { c.ApplyDelay = time.Hour })
@@ -267,14 +274,14 @@ func TestParityMatterJS_OTAProviderApplyDelay(t *testing.T) {
 }
 
 // TestParityMatterJS_OTAProviderAdmission ports the admission table of
-// OtaTest.ts at effbe2151 ("admits a new query of a node with a running
+// OtaTest.ts at 2fc8945be ("admits a new query of a node with a running
 // attempt", the rows of 91df584ef included) on the default manager: the
-// rows that read the attempts and the transfer
-// (SoftwareUpdateManager.admitQuery, :1801-1897 at effbe2151). The linked-update half (stillLinked, the suppressed
-// startUp) is controller/softwareupdate's; "answers busy and keeps the
-// attempt when the transfer of a node that restarted cannot be cancelled"
-// needs a failing cancel, which the BDX responder's forced close never
-// is — it is ported on the manager's seam.
+// rows that read the attempts and the transfer (admitQuery,
+// SoftwareUpdateManager.ts:1826-1897 at 2fc8945be). The linked-update half
+// (stillLinked, the suppressed startUp) is controller/internal/updates';
+// "answers busy and keeps the attempt when the transfer of a node that
+// restarted cannot be cancelled" needs a failing cancel, which the BDX
+// responder's forced close never is — it is ported on the manager's seam.
 func TestParityMatterJS_OTAProviderAdmission(t *testing.T) {
 	t.Parallel()
 	// activity has the transfer's session (7) last active at transfer and
@@ -295,8 +302,8 @@ func TestParityMatterJS_OTAProviderAdmission(t *testing.T) {
 		name            string
 		transfer, query time.Duration
 		download, stale bool
-		// attemptEnded ends the attempt outside the manager before the
-		// query, so only its transfer is left.
+		// attemptEnded ends the attempt outside the manager, so that the
+		// query meets a transfer without one.
 		attemptEnded      bool
 		querySession      uint16
 		admitted, ended   bool
@@ -315,25 +322,22 @@ func TestParityMatterJS_OTAProviderAdmission(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var reboots []uint16
-			var mu sync.Mutex
+			restarts := &restartLog{}
 			start := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
 			var mgr *otaStandaloneManager
 			f := newOTAFixture(t, func(c *OTAProviderConfig) {
 				m := NewOTAStandaloneManager(OTAStandaloneManagerConfig{
-					BDX: c.BDX, Clock: c.Clock, Logger: c.Logger,
+					BDX: c.BDX, Clock: c.Clock, Logger: slog.New(restarts),
 					SessionActivity: activity(start, tc.transfer, tc.query),
 				}).(*otaStandaloneManager)
-				m.restartedForTests = func(sessionID datatype.SessionID) {
-					mu.Lock()
-					reboots = append(reboots, uint16(sessionID))
-					mu.Unlock()
-				}
 				c.Manager = m
 				mgr = m
 			})
 			r := f.query(t, 7, bdxQuery())
 			var done chan struct{}
+			if tc.stale {
+				f.holdTransfers()
+			}
 			if tc.download {
 				_, done = f.startDownload(t, 7, *r.ImageUri)
 			}
@@ -343,7 +347,7 @@ func TestParityMatterJS_OTAProviderAdmission(t *testing.T) {
 			first := f.p.mgr.AttemptFor(context.Background(), otaTestPeer, *r.UpdateToken)
 			if tc.attemptEnded {
 				mgr.mu.Lock()
-				mgr.set.End(first)
+				mgr.set.EndAttempt(first)
 				mgr.mu.Unlock()
 			}
 			second := f.query(t, datatype.SessionID(tc.querySession), bdxQuery())
@@ -356,11 +360,9 @@ func TestParityMatterJS_OTAProviderAdmission(t *testing.T) {
 			if first.Ended() != tc.ended {
 				t.Errorf("first attempt ended %v, want %v", first.Ended(), tc.ended)
 			}
-			mu.Lock()
-			if len(reboots) != tc.rebootQueries || (tc.rebootQueries > 0 && reboots[0] != tc.querySession) {
-				t.Errorf("reboot queries %v, want %d on session %d", reboots, tc.rebootQueries, tc.querySession)
+			if got := restarts.sessions(); len(got) != tc.rebootQueries || (tc.rebootQueries > 0 && got[0] != uint64(tc.querySession)) {
+				t.Errorf("queries admitted for a restart %v, want %d on session %d", got, tc.rebootQueries, tc.querySession)
 			}
-			mu.Unlock()
 			if done != nil {
 				if tc.transferCancelled {
 					limit, stop := context.WithTimeout(context.Background(), 5*time.Second)
@@ -379,8 +381,49 @@ func TestParityMatterJS_OTAProviderAdmission(t *testing.T) {
 	}
 }
 
+// restartLog collects the sessions of the queries the manager logs as
+// admitted for the requestor's restart: a cancelled transfer whose attempt
+// still ran.
+type restartLog struct {
+	mu  sync.Mutex
+	ids []uint64
+}
+
+func (l *restartLog) sessions() []uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.ids)
+}
+
+func (*restartLog) Enabled(context.Context, slog.Level) bool { return true }
+func (l *restartLog) WithAttrs([]slog.Attr) slog.Handler     { return l }
+func (l *restartLog) WithGroup(string) slog.Handler          { return l }
+
+func (l *restartLog) Handle(_ context.Context, r slog.Record) error {
+	if r.Message != "ota.provider.transfer_cancelled" {
+		return nil
+	}
+	var session uint64
+	orphaned := true
+	r.Attrs(func(a slog.Attr) bool {
+		switch a.Key {
+		case "session_id":
+			session = a.Value.Uint64()
+		case "orphaned":
+			orphaned = a.Value.Bool()
+		}
+		return true
+	})
+	if !orphaned {
+		l.mu.Lock()
+		l.ids = append(l.ids, session)
+		l.mu.Unlock()
+	}
+	return nil
+}
+
 // TestParityMatterJS_OTAProviderConsentWhileQuerying ports OtaTest.ts
-// :4733, :5547 and :6290 at db91886c: a query whose attempt ends while the
+// :4985, :5826 and :6699 at 2fc8945be: a query whose attempt ends while the
 // consent is asked for answers NotAvailable without a status of its own
 // (offerUpdate false, SoftwareUpdateManager.ts:1754-1761), and one whose
 // consent is granted reports Querying for its offer.
@@ -417,11 +460,11 @@ func TestParityMatterJS_OTAProviderConsentWhileQuerying(t *testing.T) {
 		})
 	}
 
-	// :4564: an offer whose consent the requestor obtains is its own
+	// OtaTest.ts:4816: an offer whose consent the requestor obtains is its own
 	// consent — the offer allows the apply (OtaUpdateAttempts.ts:81).
 	t.Run("lets a requestor that obtains consent itself apply the newest image it was offered without a consent", func(t *testing.T) {
 		t.Parallel()
-		f := newOTAFixture(t, otaDelegatesConsent) // delegateConsent: true (:4567)
+		f := newOTAFixture(t, otaDelegatesConsent) // delegateConsent: true (OtaTest.ts:4819)
 		r := f.query(t, 7, canConsentQuery())
 		if r.UserConsentNeeded == nil || !*r.UserConsentNeeded {
 			t.Fatalf("response %+v, want UserConsentNeeded", r)
@@ -431,17 +474,17 @@ func TestParityMatterJS_OTAProviderConsentWhileQuerying(t *testing.T) {
 		}
 	})
 
-	// Delegation is off by default (SoftwareUpdateManager.ts:2171 at
-	// db91886c, mayDelegateConsentTo :638-647). Off, an image that needs a
+	// Delegation is off by default (SoftwareUpdateManager.ts:2187 at
+	// 2fc8945be, mayDelegateConsentTo :638-647). Off, an image that needs a
 	// consent is not delegated to a requestor that can consent: the
 	// provider asks its consent port, which without one declines —
-	// NotAvailable (OtaSoftwareUpdateProviderServer.ts:201-231, the default
-	// hook :382-393); that is the mechanism of OtaTest.ts:4696, whose
+	// NotAvailable (OtaSoftwareUpdateProviderServer.ts:202-232, the default
+	// hook :389-400); that is the mechanism of OtaTest.ts:4948, whose
 	// assertion is the asked hook. On, the offer goes out with the newest
-	// version (:201-202, :312). OtaTest.ts:4666 itself is the manager's
-	// choice (updateExistsFor, SoftwareUpdateManager.ts:673-715, the choice
-	// :698-705), ported in
-	// controller/softwareupdate:TestManagerDelegatesConsentOnlyWhenOnParity.
+	// version (OtaSoftwareUpdateProviderServer.ts:202-203, :319).
+	// OtaTest.ts:4918 itself is the manager's choice (updateExistsFor,
+	// SoftwareUpdateManager.ts:673-715, the choice :698-705), ported in
+	// controller/internal/updates:TestManagerDelegatesConsentOnlyWhenOnParity.
 	t.Run("asks its consent port instead of delegating while delegation is off, and delegates while it is on", func(t *testing.T) {
 		t.Parallel()
 		off := newOTAFixture(t, otaNeedsRequestorConsent)
@@ -456,9 +499,10 @@ func TestParityMatterJS_OTAProviderConsentWhileQuerying(t *testing.T) {
 }
 
 // TestParityMatterJS_OTAProviderUpdateApplied ports the attempt's half of
-// OtaTest.ts :1682 and :4357 at db91886c: NotifyUpdateApplied ends the
-// attempt of its token Done (#updateApplied :1970-1980), and one under an
-// unknown token ends none.
+// OtaTest.ts :1693 and :4609 at 2fc8945be: NotifyUpdateApplied ends the
+// attempt of its token Done (#updateApplied,
+// SoftwareUpdateManager.ts:1986-1996), and one under an unknown token
+// ends none.
 func TestParityMatterJS_OTAProviderUpdateApplied(t *testing.T) {
 	t.Parallel()
 	f := newOTAFixture(t, nil)

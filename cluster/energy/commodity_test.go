@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025-2026 Project CHIP Authors, Apache-2.0.
 
 package energy_test
 
@@ -37,9 +37,9 @@ func read(t *testing.T, srv interface {
 	return v
 }
 
-// The PriceUpdate trigger's price (connectedhomeip examples/
-// energy-gateway-app/commodity-price/src/CommodityPriceEventTriggers.cpp:
-// 34-76): 15.916 p/kWh, level 3, "Medium", ExVAT and VAT components.
+// The PriceUpdate trigger's price (connectedhomeip
+// SetTestEventTrigger_PriceUpdate, CommodityPriceEventTriggers.cpp:34-76):
+// 15.916 p/kWh, level 3, "Medium", ExVAT and VAT components.
 func triggerPrice(start uint32) cp.CommodityPriceStruct {
 	amount := int64(15916)
 	return cp.CommodityPriceStruct{
@@ -325,7 +325,7 @@ func tariffComponent(id uint32, price int64, level int16, threshold spec.Nullabl
 		AuxiliaryLoad:     &ct.AuxiliaryLoadSwitchSettingsStruct{Number: 1},
 		PeakPeriod:        &ct.PeakPeriodStruct{Severity: ct.PeakPeriodSeverityLow, PeakPeriod: 1},
 		// PowerThreshold and ApparentPowerThreshold are a choice of one,
-		// "O.b" (review II, R2-P6-par-1304; the app's sample sets both).
+		// "O.b" (the app's sample sets both).
 		PowerThreshold: &ct.PowerThresholdStruct{PowerThreshold: ptrTo(int64(2400000)), PowerThresholdSource: spec.ValueOf(ct.PowerThresholdSourceContract)},
 		Threshold:      threshold,
 		Label:          ptrTo(spec.ValueOf(label)),
@@ -334,8 +334,9 @@ func tariffComponent(id uint32, price int64, level int16, threshold spec.Nullabl
 }
 
 // sample2 is the app's second preset (CommodityTariffSamples.h:211-352,
-// :396-414): seven 4-hour day entries on every day, three components with
-// thresholds under BlockMode Combined, three periods.
+// :396-414): six 4-hour day entries and a seventh of one hour at minute
+// 1440 on every day, three components with thresholds under BlockMode
+// Combined, three periods.
 func sample2() energy.Tariff {
 	entry := func(id uint32, start, duration uint16) ct.DayEntryStruct {
 		return ct.DayEntryStruct{DayEntryId: id, StartTime: start, Duration: &duration, RandomizationOffset: ptrTo(int16(0)), RandomizationType: ptrTo(ct.DayEntryRandomizationTypeNone)}
@@ -382,9 +383,10 @@ func newTariff(t *testing.T) (*energy.CommodityTariffServer, *clocktest.Fake) {
 }
 
 // TestCommodityTariffDerived runs the SETRF-2.3 sequence on the second
-// preset: the current and next day and day entry after the update, after
-// a 4-hour and after a 24-hour time shift (TC_SETRF_2_3.py at the pin),
-// then GetTariffComponent, GetDayEntry and the clear.
+// preset (TC_SETRF_2_3.py at the pin): the current and next day and day
+// entry after the update, the entry dates and the current day after a 4-hour
+// time shift, the two days after a 24-hour one; then GetTariffComponent,
+// GetDayEntry and the clear.
 func TestCommodityTariffDerived(t *testing.T) { //nolint:funlen // one sequence
 	t.Parallel()
 	srv, clock := newTariff(t)
@@ -415,8 +417,8 @@ func TestCommodityTariffDerived(t *testing.T) { //nolint:funlen // one sequence
 		t.Errorf("NextTariffComponents %+v", c)
 	}
 
-	// Change Time: the day entry moves on, the day does not
-	// (TC_SETRF_2_3.py steps 12-16).
+	// Change Time: the day entry moves on, the day does not (from
+	// TC_SETRF_2_3.py steps 12-16; the NextDay of step 16 is not read).
 	clock.Advance(4 * time.Hour)
 	if err := srv.SyncTime(context.Background()); err != nil {
 		t.Fatal(err)
@@ -430,7 +432,8 @@ func TestCommodityTariffDerived(t *testing.T) { //nolint:funlen // one sequence
 	if !reflect.DeepEqual(read(t, srv, ct.AttrCurrentDay), day) {
 		t.Error("CurrentDay moved on a 4-hour shift")
 	}
-	// Change Day (steps 17-21).
+	// Change Day (from steps 17-21; the entry dates of steps 18 and 20
+	// are not read).
 	nextDay := read(t, srv, ct.AttrNextDay)
 	clock.Advance(24 * time.Hour)
 	if err := srv.SyncTime(context.Background()); err != nil {
@@ -440,7 +443,8 @@ func TestCommodityTariffDerived(t *testing.T) { //nolint:funlen // one sequence
 		t.Error("the days did not move on a 24-hour shift")
 	}
 
-	// GetTariffComponent and GetDayEntry (Server.cpp:1099-1241).
+	// GetTariffComponent and GetDayEntry
+	// (commodity-tariff-server.cpp:1099-1241).
 	resp, err := srv.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), ct.CmdGetTariffComponent, ct.GetTariffComponentRequest{TariffComponentId: 10})
 	if err != nil {
 		t.Fatal(err)
@@ -490,9 +494,9 @@ func TestCommodityTariffDerived(t *testing.T) { //nolint:funlen // one sequence
 	}(), contract.StatusUnsupportedWrite)
 }
 
-// TestCommodityTariffDelayed holds an update whose StartDate lies ahead
-// until SyncTime reaches it (Server.cpp:64-68, :316-328), and refuses a
-// new one meanwhile.
+// TestCommodityTariffDelayed holds an update whose StartDate lies ahead until
+// SyncTime reaches it (commodity-tariff-server.cpp:64-68, :316-328), and
+// refuses a new one meanwhile.
 func TestCommodityTariffDelayed(t *testing.T) {
 	t.Parallel()
 	srv, clock := newTariff(t)
@@ -519,8 +523,9 @@ func TestCommodityTariffDelayed(t *testing.T) {
 	if read(t, srv, ct.AttrTariffInfo) == nil {
 		t.Error("not activated at its StartDate")
 	}
-	// The first calendar period starts with the tariff, so the current
-	// day is found only on the day it starts (FindDay, Server.cpp:704-709).
+	// The first calendar period starts with the tariff, so the current day is
+	// found only on the day it starts (FindDay,
+	// commodity-tariff-server.cpp:704-709).
 	if day, ok := read(t, srv, ct.AttrCurrentDay).(ct.DayStruct); !ok || day.DayType != ct.DayTypeStandard {
 		t.Errorf("CurrentDay %v", read(t, srv, ct.AttrCurrentDay))
 	}
@@ -537,8 +542,35 @@ func TestCommodityTariffDelayed(t *testing.T) {
 	}
 }
 
-// TestCommodityTariffRules runs each validation rule against one
-// mutation of the second preset.
+// TestCommodityTariffDelayedIsACopy: an update that waits is what the host
+// handed over, whatever it does with its lists meanwhile.
+func TestCommodityTariffDelayedIsACopy(t *testing.T) {
+	t.Parallel()
+	srv, clock := newTariff(t)
+	tariff := sample2()
+	start := uint32(1748736000-946684800) + 3600
+	tariff.StartDate = &start
+	tariff.CalendarPeriods[0].StartDate = spec.ValueOf(start)
+	if err := srv.UpdateTariff(context.Background(), tariff); err != nil {
+		t.Fatal(err)
+	}
+	want := tariff.DayEntries[0].DayEntryId
+	tariff.DayEntries[0].DayEntryId, start = 0xFFFF, 0
+	clock.Advance(time.Hour)
+	if err := srv.SyncTime(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := read(t, srv, ct.AttrDayEntries).(spec.List[ct.DayEntryStruct])
+	if len(entries) == 0 || entries[0].DayEntryId != want {
+		t.Errorf("DayEntries %+v, want the first id %d", entries, want)
+	}
+	if got := read(t, srv, ct.AttrStartDate); got != uint32(1748736000-946684800)+3600 {
+		t.Errorf("StartDate %v, want the one of the update", got)
+	}
+}
+
+// TestCommodityTariffRules: each row is one mutation of the second preset
+// that a validation rule refuses, the tariff left as it was.
 func TestCommodityTariffRules(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	cases := []struct {
@@ -642,6 +674,47 @@ func TestCommodityTariffRules(t *testing.T) { //nolint:funlen // a table
 		srv, _ := energy.NewCommodityTariff(energy.CommodityTariffConfig{Features: f})
 		if err := srv.UpdateTariff(context.Background(), sample2()); !errors.Is(err, energy.ErrTariffInvalid) {
 			t.Errorf("features 0x%X: %v", f, err)
+		}
+	}
+}
+
+// TestCommodityMeteringEqualListPassesTheChecks: a list equal to the stored
+// one is accepted whatever became of MaximumMeteredQuantities since, and the
+// comparison is with the list as given: one that is longer than what is kept
+// of it is checked again (CommodityMeteringCluster.cpp:173-200 at 043d5633).
+func TestCommodityMeteringEqualListPassesTheChecks(t *testing.T) {
+	t.Parallel()
+	entry := func(ids int) []commtr.MeteredQuantityStruct {
+		return []commtr.MeteredQuantityStruct{{TariffComponentIds: make([]uint32, ids), Quantity: 1}, {Quantity: 2}}
+	}
+	for name, c := range map[string]struct {
+		ids     int
+		maximum *uint16
+		again   int
+		want    error
+	}{
+		"the maximum null":                 {3, nil, 3, nil},
+		"the maximum smaller":              {3, ptrTo(uint16(1)), 3, nil},
+		"cut, the kept part":               {130, nil, 128, nil},
+		"cut, the whole again":             {130, nil, 130, energy.ErrMeteringNoMaximum},
+		"cut, the whole again, too long":   {130, ptrTo(uint16(1)), 130, energy.ErrMeteringListLength},
+		"another list, the maximum null":   {3, nil, 4, energy.ErrMeteringNoMaximum},
+		"another list, the maximum passed": {3, ptrTo(uint16(1)), 4, energy.ErrMeteringListLength},
+	} {
+		srv, err := energy.NewCommodityMetering(energy.CommodityMeteringConfig{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(srv.SetMaximumMeteredQuantities(t.Context(), ptrTo(uint16(2))), srv.SetMeteredQuantity(t.Context(), entry(c.ids)),
+			srv.SetMaximumMeteredQuantities(t.Context(), c.maximum)); err != nil {
+			t.Fatal(err)
+		}
+		version := srv.MatterDataVersion()
+		if err := srv.SetMeteredQuantity(t.Context(), entry(c.again)); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+		if srv.MatterDataVersion() != version {
+			t.Errorf("%s: the data version moved", name)
 		}
 	}
 }

@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/ota/OtaTest.ts at
-// 862ad75f: the requestor's cases, on two devices of one site.
+// 2fc8945be: the requestor's cases, on two devices of one site.
 //
 // matter.js hosts the OTA provider endpoint and its SoftwareUpdateManager
 // on the controller and the requestor on the device (initOtaSite,
-// ota-utils.ts:202-239). The Go provider is a node's
+// ota-utils.ts:204-246). The Go provider is a node's
 // (node.Config.OTAProvider), so the port commissions two fabrictest
 // devices onto one controller (otaSite): the provider device, whose
 // OTAImageSource holds the test image (addTestOtaImage, ota-utils.ts
-// :169-199: 50 KiB, the requestor's version + 1) and whose OnStatusChange
-// records the update's states, and the requestor device, whose OtaApplier
+// :179-202: 50 KiB, the requestor's version + 1) and whose OnStatusChange
+// records the update's states, and the requestor device, whose OTAApplier
 // records what applyUpdate got (InstrumentedOtaRequestorServer,
-// ota-utils.ts:271-345). The manager's two moves are the controller's:
+// ota-utils.ts:280-373). The manager's two moves are the controller's:
 // announceAsDefaultProvider is a DefaultOTAProviders write naming the
 // provider device, forceUpdate the AnnounceOTAProvider command it sends
 // (reason UpdateAvailable). The image travels over BDX on the site. The
 // requestor's StateTransition events are the node's event log, its stored
-// update the store's requestor state (ota-utils.ts storageFor, the key
+// update the store's requestor state (its key
 // updateInProgressDetails). A device restart into a version is
 // Device.Stop, the version the next start's BasicInformation carries, and
 // Device.Start on the same store (restartDeviceFromStorage,
-// ota-utils.ts:246-269).
+// ota-utils.ts:255-278).
 package node_test
 
 import (
@@ -59,7 +59,7 @@ const otaTestFile = "fff1-8001-v1.ota"
 
 // otaSource is the provider's image catalogue: the test image for a
 // requestor below its version (checkUpdateAvailable, ota-utils.ts
-// :483-497, which defers to the provider's default check), or none.
+// :523-537, which defers to the provider's default check), or none.
 type otaSource struct {
 	mu      sync.Mutex
 	img     mattercore.OTAImage
@@ -120,9 +120,9 @@ type otaApplied struct {
 	image   []byte
 }
 
-// otaRecApplier is the requestor's OtaApplier: it records the version and
-// the image's bytes (InstrumentedOtaRequestorServer.applyUpdate,
-// ota-utils.ts:290-320) and runs during, when set — a failure, a slow
+// otaRecApplier is the requestor's OTAApplier: it records the version and
+// the image's bytes (applyUpdate of InstrumentedOtaRequestorServer,
+// ota-utils.ts:343-363) and runs during, when set — a failure, a slow
 // apply.
 type otaRecApplier struct {
 	mu      sync.Mutex
@@ -200,8 +200,8 @@ type otaSiteOptions struct {
 	prepare func(*otaSource)
 }
 
-// newOTASite is initOtaSite (ota-utils.ts:202-239) and addTestOtaImage
-// (:169-199): the provider and the requestor (version 0) commissioned onto
+// newOTASite is initOtaSite (ota-utils.ts:204-246) and addTestOtaImage
+// (:179-202): the provider and the requestor (version 0) commissioned onto
 // one controller, the requestor's DefaultOTAProviders naming the provider.
 func newOTASite(t *testing.T, o otaSiteOptions) *otaSite {
 	t.Helper()
@@ -230,7 +230,7 @@ func newOTASite(t *testing.T, o otaSiteOptions) *otaSite {
 			ImageSource: s.src, Consent: s.consent,
 			// matter.js's provider sits on the controller, whose own fabric
 			// gets the provider's ACL entry (OtaSoftwareUpdateProviderServer.ts
-			// :99-141 at db91886c); the site's one fabric stands for it.
+			// :100-142 at 2fc8945be); the site's one fabric stands for it.
 			GrantFabric: func(node.FabricInfo) bool { return true },
 		}
 	}})
@@ -245,8 +245,9 @@ func newOTASite(t *testing.T, o otaSiteOptions) *otaSite {
 		cfg.BasicInformation.SoftwareVersion, cfg.BasicInformation.SoftwareVersionString = v, ""
 		cfg.OTA = &node.OTAConfig{Dir: dir, Applier: s.applier}
 	}})
-	// The requestor was built at version 1 by AddDevice's start; it runs
-	// version 0, as the matter.js device does (BasicInformation default).
+	// The requestor runs version 0, as the matter.js device does
+	// (setDefault("softwareVersion", 0), BasicInformationServer.ts:59),
+	// and starts again on its store before it is commissioned.
 	if err := s.req.Restart(parityCtx(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -344,41 +345,27 @@ func (s *otaSite) storedInProgress(t *testing.T, d *fabrictest.Device) bool {
 	return has && string(v) != "null"
 }
 
-// otaStep is the step the OTA cases move the site's fake clock by. The
-// requestor's waits are minutes long (an announcement's query 1-600 s
-// later, the minimum query interval) and the nodes keep timers of a few
-// hundred milliseconds running, so stepping deadline by deadline
-// (Site.Eventually) would take minutes of wall time; a second at a time,
-// settling after each, every exchange still completes within its step —
-// matter.js's MockTime.advance stepping the timers in order.
-const otaStep = time.Second
-
-// eventually waits for cond, moving the site's clock a step at a time
-// (Site.Step: quiet, advance, quiet).
+// eventually waits for cond, moving the site's clock from deadline to
+// deadline (Site.Eventually). The requestor's waits are minutes long (an
+// announcement's query 1-600 s later, the minimum query interval); nodes
+// without work or a subscription hold no short timer, so they take few steps.
 func (s *otaSite) eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	ctx := parityCtx(t)
-	if err := s.site.Settle(ctx); err != nil {
-		t.Fatalf("waiting for %s: %v", what, err)
-	}
-	for !cond() {
-		if err := s.site.Step(ctx, otaStep); err != nil {
-			t.Fatalf("waiting for %s: %v", what, err)
-		}
+	if err := s.site.Eventually(parityCtx(t), what, cond); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// advance moves the site's clock by d a step at a time (Site.Step). The
-// first step waits for the site to be quiet before it moves the clock: a
-// provider the test just released answers before time passes (the
-// TestOtaParityMatterJS flake, brief CG §3).
+// advance moves the site's clock by d, deadline by deadline. The site is
+// quiet before the clock moves: a provider the test just released answers
+// before time passes.
 func (s *otaSite) advance(t *testing.T, d time.Duration) {
 	t.Helper()
-	ctx := parityCtx(t)
-	for ; d > 0; d -= otaStep {
-		if err := s.site.Step(ctx, min(d, otaStep)); err != nil {
-			t.Fatal(err)
-		}
+	var passed atomic.Bool
+	s.site.Fake().AfterFunc(d, func() { passed.Store(true) })
+	s.eventually(t, d.String()+" to pass", passed.Load)
+	if err := s.site.Settle(parityCtx(t)); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -410,14 +397,16 @@ func transitionsOf(evs []otadef.StateTransitionEvent) []otaTransition {
 
 var errSimulatedApply = errors.New("simulated apply failure")
 
-// TestOtaParityMatterJS ports the requestor's cases of the describe "Ota"
-// (OtaTest.ts:60-2819).
+// TestOtaParityMatterJS ports six of the requestor's cases of the
+// describe "Ota", "Successfully processes a software update" to "handles an
+// announcement only after a running query, so no second query overlaps it"
+// (OtaTest.ts:273-762).
 func TestOtaParityMatterJS(t *testing.T) {
 	holdSite(t)
 
 	// matter.js's canConsent is false by default
 	// (OtaSoftwareUpdateRequestorServer.ts:1420-1425), and requestorCanConsent
-	// goes into the QueryImage only with it (:864 at effbe2151): the site's requestor
+	// goes into the QueryImage only with it (:864 at 2fc8945be): the site's requestor
 	// configures no CanConsent and queries without the field.
 	t.Run("CanConsent false is the default", func(t *testing.T) {
 		if (node.OTAConfig{}).CanConsent {
@@ -440,7 +429,7 @@ func TestOtaParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :91-219.
+	// OtaTest.ts:273-397.
 	t.Run("Successfully processes a software update", func(t *testing.T) {
 		s := newOTASite(t, otaSiteOptions{})
 		if v, _ := s.requestor().MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), otadef.AttrDefaultOtaProviders); v == nil {
@@ -475,7 +464,7 @@ func TestOtaParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// applyUpdateThenRestart (:221-307): the update to its apply, the
+	// applyUpdateThenRestart (OtaTest.ts:403-490): the update to its apply, the
 	// requestor's Applying → Idle, then a restart into restartVersion.
 	applyThenRestart := func(t *testing.T, restartVersion func(target, previous uint32) uint32) (s *otaSite, persisted bool) {
 		t.Helper()
@@ -495,8 +484,8 @@ func TestOtaParityMatterJS(t *testing.T) {
 		return s, persisted
 	}
 
-	// :309-357. The controller's outcome after five minutes is
-	// SoftwareUpdateManager's (the register names it); the provider's Done
+	// OtaTest.ts:492-540. The controller's outcome after five minutes is
+	// SoftwareUpdateManager's, which the site has not; the provider's Done
 	// is its counterpart here.
 	t.Run("reports the update applied once restarted from storage into the new version", func(t *testing.T) {
 		s, persisted := applyThenRestart(t, func(target, _ uint32) uint32 { return target })
@@ -512,11 +501,11 @@ func TestOtaParityMatterJS(t *testing.T) {
 		}
 		// The record is cleared after the outcome is reported, as matter.js
 		// sets updateInProgressDetails to null once #handlePreviousUpdateOnStart
-		// returned (OtaSoftwareUpdateRequestorServer.ts:241-244): wait for it.
+		// returned (OtaSoftwareUpdateRequestorServer.ts:250-253): wait for it.
 		s.eventually(t, "the update in progress cleared from storage", func() bool { return !s.storedInProgress(t, s.req) })
 	})
 
-	// :359-383.
+	// OtaTest.ts:542-566.
 	t.Run("reports a failed update once restarted from storage into the previous version", func(t *testing.T) {
 		s, _ := applyThenRestart(t, func(_, previous uint32) uint32 { return previous })
 		s.eventually(t, "Applying → Idle", func() bool { return len(s.transitions()) > 0 })
@@ -531,11 +520,11 @@ func TestOtaParityMatterJS(t *testing.T) {
 		}
 		// The record is cleared after the outcome is reported, as matter.js
 		// sets updateInProgressDetails to null once #handlePreviousUpdateOnStart
-		// returned (OtaSoftwareUpdateRequestorServer.ts:241-244): wait for it.
+		// returned (OtaSoftwareUpdateRequestorServer.ts:250-253): wait for it.
 		s.eventually(t, "the update in progress cleared from storage", func() bool { return !s.storedInProgress(t, s.req) })
 	})
 
-	// :385-458.
+	// OtaTest.ts:568-641.
 	t.Run("returns to idle, forgets the update and asks the provider again on the next announcement when applying it fails", func(t *testing.T) {
 		s := newOTASite(t, otaSiteOptions{})
 		var storedDuring bool
@@ -573,7 +562,7 @@ func TestOtaParityMatterJS(t *testing.T) {
 		s.eventually(t, "the provider asked again", func() bool { return s.src.queryCount() > queries })
 	})
 
-	// :460-531.
+	// OtaTest.ts:643-714.
 	t.Run("does not query while an update is being applied", func(t *testing.T) {
 		s := newOTASite(t, otaSiteOptions{})
 		release := make(chan struct{})
@@ -605,7 +594,7 @@ func TestOtaParityMatterJS(t *testing.T) {
 		s.eventually(t, "Idle", func() bool { return s.updateState() == otadef.UpdateStateIdle })
 	})
 
-	// :533-579. The provider's queryImage blocks; the source holding the
+	// OtaTest.ts:716-762. The provider's queryImage blocks; the source holding the
 	// query is its Go form.
 	t.Run("handles an announcement only after a running query, so no second query overlaps it", func(t *testing.T) {
 		hold, arrived := make(chan struct{}), make(chan struct{})
@@ -623,12 +612,12 @@ func TestOtaParityMatterJS(t *testing.T) {
 		})
 		// The announcement arrives while the query runs. matter.js holds its
 		// answer until the query's transaction ends; the Go requestor
-		// answers at once and handles it after the query (fix: the
-		// announcement's query is scheduled once the running one ended,
+		// answers at once and handles it after the query
+		// (BD-Matter-OTARequestor-AnnouncementAnsweredAtOnce,
 		// cluster/core TestOTARequestor_AnnouncementDuringQuery). The
 		// provider answers the held query after 20 s rather than matter.js's
 		// 700: a provider answering later than the requestor's exchange
-		// waits is a lost answer here (the report names it).
+		// waits is a lost answer here.
 		if err := s.announce(t, otadef.AnnouncementReasonUrgentUpdateAvailable); err != nil {
 			t.Fatalf("the announcement during the query: %v", err)
 		}
@@ -644,11 +633,13 @@ func TestOtaParityMatterJS(t *testing.T) {
 	})
 }
 
-// otaBusyConsent is BusyOtaProviderServer (OtaTest.ts:583-598): every
+// otaBusyConsent is BusyOtaProviderServer (OtaTest.ts:766-777): every
 // query answered Busy with a delayedActionTime of 60 s, the time of each
 // answer recorded. The Go provider answers Busy with the consent port's
-// delay while it obtains a consent the requestor cannot give (OP:269-273),
-// so the port that is always obtaining is its Go form.
+// delay while it obtains a consent the requestor cannot give, as matter.js
+// does for OtaSoftwareUpdateConsentState.Obtaining
+// (OtaSoftwareUpdateProviderServer.ts:219-223), so the port that is always
+// obtaining is its Go form.
 type otaBusyConsent struct {
 	clk interface{ Now() time.Time }
 	mu  sync.Mutex
@@ -669,7 +660,7 @@ func (b *otaBusyConsent) answeredAt() []time.Time {
 }
 
 // TestOtaBusyParityMatterJS ports the describe "with a provider that
-// answers Busy" (OtaTest.ts:581-705). The first query is the requestor's
+// answers Busy" (OtaTest.ts:764-887). The first query is the requestor's
 // own, 30 s after its commissioning (#scheduleInitialQuery), as in
 // matter.js.
 func TestOtaBusyParityMatterJS(t *testing.T) {
@@ -695,7 +686,7 @@ func TestOtaBusyParityMatterJS(t *testing.T) {
 		}
 	}
 
-	// :635-660.
+	// OtaTest.ts:818-843.
 	t.Run("waits in DelayedOnQuery while the retry is armed, and queries again when it is due", func(t *testing.T) {
 		s, busy := newBusySite(t)
 		s.eventually(t, "the second DelayedOnQuery", into(s, otadef.UpdateStateDelayedOnQuery, 2))
@@ -712,14 +703,13 @@ func TestOtaBusyParityMatterJS(t *testing.T) {
 		if len(at) != 2 {
 			t.Fatalf("%d answers, want 2", len(at))
 		}
-		// The provider asked for 60 s; the minimum query interval of 120 s
-		// is longer.
+		// Not the provider's 60 s: the requestor waits its own minimum.
 		if gap := at[1].Sub(at[0]); gap < 120*time.Second || gap > 130*time.Second {
 			t.Errorf("the second query %v after the first, want 120-130 s", gap)
 		}
 	})
 
-	// :662-679.
+	// OtaTest.ts:845-862.
 	t.Run("gives up on the provider after three Busy retries", func(t *testing.T) {
 		s, busy := newBusySite(t)
 		s.eventually(t, "Idle", into(s, otadef.UpdateStateIdle, 1))
@@ -736,7 +726,7 @@ func TestOtaBusyParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :681-704. updatePossible = false is the requestor's SetUpdatePossible.
+	// OtaTest.ts:864-886. updatePossible = false is the requestor's SetUpdatePossible.
 	t.Run("returns to Idle when updates are disabled while it waits", func(t *testing.T) {
 		s, busy := newBusySite(t)
 		s.eventually(t, "DelayedOnQuery", into(s, otadef.UpdateStateDelayedOnQuery, 1))

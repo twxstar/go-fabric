@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package endpoint
 
@@ -14,16 +14,16 @@ import (
 // view whose NetworkCommissioning FeatureMap has not arrived answers the
 // network-interface conditions as unknown, not false, so a requirement
 // whose conformance names one — here a synthetic server mandated by
-// "!Ethernet" — is not judged; once the FeatureMap arrives it is (review
-// II, R2-P6-err-0661). Before, Ethernet read as false and the requirement
-// was judged on data the view did not have.
+// "!Ethernet" — is not judged; once the FeatureMap arrives it is. Before,
+// Ethernet read as false and the requirement was judged on data the view
+// did not have.
 func TestUnknownNetworkCommissioningFeaturesLeaveInterfacesUnknown(t *testing.T) {
 	t.Parallel()
 	const wiredID, switchID uint32 = 0x7ff3, 0xfff1_0010
-	notEthernet := schema.Conformance{Text: "!Ethernet", Op: "!", Args: []schema.Conformance{confName(condEthernet)}}
+	notEthernet := schema.Conformance{Text: "!Ethernet", Op: "!", Args: []schema.Conformance{confName(string(schema.ConditionEthernet))}}
 	l := syntheticModel(
 		&schema.DeviceTypeDefinition{
-			Name: "Base", Classification: "base", Conditions: []schema.Condition{condEthernet, condWiFi, condThread},
+			Name: "Base", Classification: "base", Conditions: []schema.Condition{schema.ConditionEthernet, schema.ConditionWiFi, schema.ConditionThread},
 			Requirements: []schema.DeviceTypeRequirement{clusterReq("Wired", wiredID, notEthernet)},
 		},
 		&schema.DeviceTypeDefinition{ID: dtRootNode, Name: "RootNode", Classification: "node"},

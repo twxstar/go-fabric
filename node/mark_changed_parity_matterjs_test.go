@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behavior/internal/MarkChangedTest.ts
-// at db91886c: a server reporting an attribute it computes on read, which
-// change detection never sees change (ServerBehaviorBacking.ts:179-211
+// at 2fc8945be: a server reporting an attribute it computes on read, which
+// change detection never sees change (ServerBehaviorBacking.ts:178-210
 // markChanged).
 //
 // matter.js serves onOff from an accessor of the behavior's State
@@ -12,10 +12,11 @@
 // ahead of the stored value, so a host's change of what the Source reads
 // from moves no Set. markChanged is specserver.Server.MarkChanged (the typed
 // route <cluster>def.Server.MarkChanged). matter.js's `reported` list is
-// the protocol's attrsChanged (:94-99); here it is the server's change
+// the protocol's attrsChanged (MarkChangedTest.ts:95-99); here it is the
+// server's change
 // listener, and the two cases that report run on a commissioned
 // fabrictest pair, so a subscriber sees the report and the data version it
-// carries. The servers are generic spec.Servers over the committed
+// carries. The servers are generic specserver.Servers over the committed
 // definitions with their commands left unimplemented: OnOff for the
 // computed light, GeneralDiagnostics (UpTime: changes omitted, "C") and
 // Identify (IdentifyTime: quieter, "Q").
@@ -59,7 +60,7 @@ func (c *computedOnOff) MatterAttribute(_ context.Context, attrID datatype.Attri
 	return nil, false
 }
 
-// computedServer is computedNode's server (MarkChangedTest.ts:91-104)
+// computedServer is computedNode's server (MarkChangedTest.ts:91-103)
 // and the attribute ids its change listener saw.
 type computedServer struct {
 	srv      *specserver.Server
@@ -183,15 +184,15 @@ func TestMarkChangedParityMatterJS(t *testing.T) {
 		if got := c.srv.MatterDataVersion(); got != before+1 {
 			t.Fatalf("data version %d, want %d", got, before+1)
 		}
-		if a := awaitOnOff(t, site, ep, reports, true); a.DataVersion != read.DataVersion+1 {
-			t.Fatalf("the report carries data version %d, want %d", a.DataVersion, read.DataVersion+1)
+		if a := awaitOnOff(t, site, ep, reports, true); *a.DataVersion != *read.DataVersion+1 {
+			t.Fatalf("the report carries data version %d, want %d", *a.DataVersion, *read.DataVersion+1)
 		}
 	})
 
 	t.Run("refuses a report that names no attribute", func(t *testing.T) {
 		c := newComputedServer(t)
 		before := c.srv.MatterDataVersion()
-		if err := c.srv.MarkChanged(context.Background()); !errors.Is(err, specserver.ErrNotReportable) || !refusedWith(err, "without naming an attribute") {
+		if err := c.srv.MarkChanged(context.Background()); !errors.Is(err, specserver.ErrNotReportable) || !refusedWith(err, "no attribute named") {
 			t.Fatalf("MarkChanged() = %v, want ErrNotReportable without naming an attribute", err)
 		}
 		if c.srv.MatterDataVersion() != before {
@@ -202,7 +203,7 @@ func TestMarkChangedParityMatterJS(t *testing.T) {
 	t.Run("refuses an attribute the behavior does not support", func(t *testing.T) {
 		c := newComputedServer(t)
 		// OnTime is optional (LT) and not served without the Lighting feature.
-		if err := c.srv.MarkChanged(context.Background(), onoffdef.AttrOnTime); !errors.Is(err, specserver.ErrNotServed) || !refusedWith(err, "not an attribute") {
+		if err := c.srv.MarkChanged(context.Background(), onoffdef.AttrOnTime); !errors.Is(err, specserver.ErrNotServed) || !refusedWith(err, "does not serve attribute") {
 			t.Fatalf("MarkChanged(OnTime) = %v, want ErrNotServed, not an attribute", err)
 		}
 	})
@@ -211,7 +212,7 @@ func TestMarkChangedParityMatterJS(t *testing.T) {
 		c := newComputedServer(t)
 		// The Source's own state has no attribute id; an id OnOff does not
 		// define is the nearest the Go surface can name.
-		if err := c.srv.MarkChanged(context.Background(), 0x00F0); !errors.Is(err, specserver.ErrNotServed) || !refusedWith(err, "not an attribute") {
+		if err := c.srv.MarkChanged(context.Background(), 0x00F0); !errors.Is(err, specserver.ErrNotServed) || !refusedWith(err, "does not serve attribute") {
 			t.Fatalf("MarkChanged(0x00F0) = %v, want ErrNotServed, not an attribute", err)
 		}
 		if got := c.seen(); len(got) != 0 {
@@ -228,7 +229,7 @@ func TestMarkChangedParityMatterJS(t *testing.T) {
 
 	t.Run("refuses an attribute the specification omits change reporting for", func(t *testing.T) {
 		srv := serverOf(t, gendiagdef.Definition)
-		if err := srv.MarkChanged(context.Background(), gendiagdef.AttrUpTime); !errors.Is(err, specserver.ErrNotReportable) || !refusedWith(err, "omits change reporting") {
+		if err := srv.MarkChanged(context.Background(), gendiagdef.AttrUpTime); !errors.Is(err, specserver.ErrNotReportable) || !refusedWith(err, "never reports a change") {
 			t.Fatalf("MarkChanged(UpTime) = %v, want ErrNotReportable, omits change reporting", err)
 		}
 	})
@@ -236,13 +237,13 @@ func TestMarkChangedParityMatterJS(t *testing.T) {
 	t.Run("carries an implementation that refuses, for backings that do not own their version", func(t *testing.T) {
 		// A self-held server owns no specserver.Server's version: the typed route
 		// refuses it, as BehaviorBacking.markChanged refuses a backing that
-		// is not a server's (BehaviorBacking.ts:463-467 at effbe2151).
+		// is not a server's (BehaviorBacking.ts:463-467 at 2fc8945be).
 		self, err := onoff.New(onoff.Config{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := specserver.MarkChanged(context.Background(), self, onoffdef.AttrOnOff); !errors.Is(err, specserver.ErrNoMarkChanged) || !refusedWith(err, "only a server") {
-			t.Fatalf("MarkChangedOf(self-held) = %v, want ErrNoMarkChanged, only a server", err)
+			t.Fatalf("specserver.MarkChanged(self-held) = %v, want ErrNoMarkChanged, only a server", err)
 		}
 	})
 

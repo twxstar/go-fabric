@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package main implements the exported-API reachability analyzer for go-fabric.
 //
@@ -27,8 +27,8 @@
 // Fuzz* and Example* function in a test package, and the package initializer of
 // every test package that holds one — a test binary runs it before any test, and
 // through it the initializer of every package it links, so code reached from a
-// package-level var's initializer or an init function is measured, not exempted
-// (R2-P6-test-2805). The question that answers is
+// package-level var's initializer or an init function is measured, not exempted.
+// The question that answers is
 //
 //	which exported API does no test reach?
 //
@@ -37,15 +37,15 @@
 // can break without this module noticing.
 //
 // The population is every exported package-level identifier and every exported
-// method of an exported defined type (listed as "Type.Method"; R2-P6-test-2806):
-// a host calls methods at least as often as functions. A method of an interface
-// type is a declaration, not code, and is not listed; nor is a method promoted
-// from an embedded exported type, which is listed on the type that declares it.
-// One an unexported embedded type declares is listed on every exported type it
-// is promoted into (R2-C2-test-2803). A
-// method counts as reached when a test's call path calls it or takes its value
-// ([calledFrom]); RTA's own verdict would count every exported method of a type
-// that reaches an interface value, since reflection might call it.
+// method of an exported defined type (listed as "Type.Method"): a host calls
+// methods at least as often as functions. A method of an interface type is a
+// declaration, not code, and is not listed; nor is a method promoted from an
+// embedded exported type, which is listed on the type that declares it. One an
+// unexported embedded type declares is listed on every exported type it is
+// promoted into. A method counts as reached when a test's call path calls it or
+// takes its value ([calledFrom]); RTA's own verdict would count every exported
+// method of a type that reaches an interface value, since reflection might call
+// it.
 //
 // "Reached" means referenced from a test's call graph, not tested: one test
 // that merely names an identifier — passes a sentinel to errors.Is, takes a
@@ -103,13 +103,12 @@
 // type aliases (every use of an alias resolves to the aliased type, so RTA can
 // never observe the alias itself as reachable). Nothing else. Every annotation
 // and the name-pattern rule are held on an exact ratchet per class
-// (TestReachabilityWhitelistOnItsRatchet, R2-P6-test-2804): an annotation takes an
-// identifier out of the unreached count, so adding one is a decision the commit
-// that raises the ratchet states. The reference
-// daemon carries a long list of path-keyed auto-whitelist rules for its
-// reflectively mounted REST handlers and registry-dispatched device profiles;
-// none of those constructs exist here, and a rule that can never fire is dead
-// weight that reads like a live exemption.
+// (TestReachabilityWhitelistOnItsRatchet): an annotation takes an identifier out
+// of the unreached count, so adding one is a decision the commit that raises the
+// ratchet states. The reference daemon carries a long list of path-keyed
+// auto-whitelist rules for its reflectively mounted REST handlers and
+// registry-dispatched device profiles; none of those constructs exist here, and a
+// rule that can never fire is dead weight that reads like a live exemption.
 package main
 
 import (
@@ -194,8 +193,8 @@ type Inventory struct {
 	Whitelisted  []WhitelistEntry   `json:"whitelisted"`
 	// RedundantAnnotations are the annotated identifiers a test reaches
 	// all the same: an exemption that states a reason the analyzer does
-	// not need (R2-C2-test-2802). They stay whitelisted; the list is held
-	// on its ratchet (TestReachabilityRedundantAnnotationsOnTheirRatchet).
+	// not need. They stay whitelisted; the list is held on its ratchet
+	// (TestReachabilityRedundantAnnotationsOnTheirRatchet).
 	RedundantAnnotations []WhitelistEntry `json:"redundant_annotations"`
 	Disagreement         int              `json:"variant_disagreements"`
 }
@@ -448,11 +447,11 @@ func isTestRootName(name string) bool {
 // edges, resolved by rtaEdges — and adds every function an operand of a reached
 // function names (a method value's bound wrapper, a function value).
 //
-// It is what a method's verdict rests on (R2-P6-test-2806), not RTA's Reachable:
-// RTA counts every exported method of every runtime type as reachable, since
-// reflection may call it (golang.org/x/tools/go/callgraph/rta, rta.go:30-32), so
-// a method would read as reached once its type reached an interface value —
-// a test that only prints a value would reach every exported method of its type.
+// It is what a method's verdict rests on, not RTA's Reachable: RTA counts every
+// exported method of every runtime type as reachable, since reflection may call
+// it (golang.org/x/tools/go/callgraph/rta, rta.go:30-32), so a method would read
+// as reached once its type reached an interface value — a test that only prints
+// a value would reach every exported method of its type.
 func calledFrom(res *rta.Result, roots []*ssa.Function) map[string]bool {
 	edges := newRTAEdges(res, roots[0].Prog)
 	seen := make(map[*ssa.Function]bool)
@@ -495,17 +494,17 @@ func calledFrom(res *rta.Result, roots []*ssa.Function) map[string]bool {
 // go/callgraph/rta/rta.go):
 //
 //   - a static call in a reachable function: an edge to its callee (visitFunc,
-//     :275);
+//     rta.go:275);
 //   - an invoke-mode call through interface I: an edge to C's method for every
-//     concrete runtime type C that implements I (visitInvoke :246, addRuntimeType
-//     :454-460, addInvokeEdge :238 — prog.LookupMethod);
+//     concrete runtime type C that implements I (visitInvoke rta.go:246, addRuntimeType
+//     rta.go:454-460, addInvokeEdge rta.go:238 — prog.LookupMethod);
 //   - any other non-builtin call of signature S: an edge to every address-taken
-//     function of signature S (visitDynCall :220, visitAddrTakenFunc :171), a
+//     function of signature S (visitDynCall rta.go:220, visitAddrTakenFunc rta.go:171), a
 //     function being address-taken when it is an operand, the call position
-//     excepted, of an instruction in a reachable function (visitFunc :284-296);
+//     excepted, of an instruction in a reachable function (visitFunc rta.go:284-296);
 //   - (*reflect.Value).Call, when the program has it: an edge to every
-//     address-taken function, whatever its signature (visitAddrTakenFunc :205,
-//     Analyze :334-337).
+//     address-taken function, whatever its signature (visitAddrTakenFunc rta.go:205,
+//     Analyze rta.go:334-337).
 //
 // RTA visits every reachable function once and adds each edge whichever of its
 // two ends it meets first, so its final graph is exactly these products over the
@@ -588,12 +587,12 @@ func newRTAEdges(res *rta.Result, prog *ssa.Program) *rtaEdges {
 	return e
 }
 
-// methodFingerprint is rta.go's fingerprint scheme (:468-484): one bit per
+// methodFingerprint is rta.go's fingerprint scheme (rta.go:468-484): one bit per
 // method id, parameter and result count, so that a concrete type lacking a bit of the
 // interface's mask is rejected before types.Implements — which, called for every
 // pair, took three quarters of this tool's CPU. It only prunes: a type that
 // passes is still decided by types.Implements, as rta.go's implements does
-// (:488-493).
+// (rta.go:488-493).
 func methodFingerprint(mset *types.MethodSet) uint64 {
 	var space [64]byte
 	var mask uint64
@@ -686,8 +685,8 @@ func (e *rtaEdges) appendImplementations(queue []*ssa.Function, call *ssa.CallCo
 // holds a test root: `go test` runs it before the first test, and SSA's
 // synthesized init calls the initializer of every package it imports, so RTA
 // follows it into each package-level var initializer and init function the test
-// binary runs (R2-P6-test-2805). Seeding the init of every loaded package instead
-// would count code no test binary links as reached.
+// binary runs. Seeding the init of every loaded package instead would count code
+// no test binary links as reached.
 func collectInitializers(roots []*ssa.Function) []*ssa.Function {
 	seen := make(map[*ssa.Package]bool)
 	var inits []*ssa.Function
@@ -751,7 +750,7 @@ type identClass struct {
 	whitelisted *WhitelistEntry
 	unreachable *UnreachableEntry
 	// redundant is set when an annotation whitelists the identifier and a
-	// variant reaches it all the same (R2-C2-test-2802).
+	// variant reaches it all the same.
 	redundant bool
 }
 
@@ -826,7 +825,7 @@ func classify(
 					cls.whitelisted = &e
 				}
 				// Whitelisted all the same; asked so a redundant
-				// exemption is listed (R2-C2-test-2802).
+				// exemption is listed.
 				cls.redundant = cls.redundant || isReachable(member, reachableFuncs, refs, p)
 				continue
 			}
@@ -862,8 +861,8 @@ func classify(
 // method an exported type declares is listed on that type only, wherever
 // it is promoted to; one an unexported type declares has no exported type
 // of its own to be listed on, so it is listed on each exported type it is
-// promoted into (R2-C2-test-2803) — for a generic declarer, as its
-// generic method, which counts as reached when any instance is.
+// promoted into — for a generic declarer, as its generic method, which
+// counts as reached when any instance is.
 func exportedMethods(member ssa.Member) []*types.Func {
 	t, ok := member.(*ssa.Type)
 	if !ok {
@@ -1324,8 +1323,8 @@ func writeInventory(absRoot, outPath string, inv Inventory) error {
 	}
 	enc := json.NewEncoder(f)
 	enc.SetIndent("", "  ")
-	// A failed close is a failed write (R2-P6-err-2855): the file may be
-	// truncated, and the run must not exit 0 over it.
+	// A failed close is a failed write: the file may be truncated, and the
+	// run must not exit 0 over it.
 	if err := errors.Join(enc.Encode(inv), f.Close()); err != nil {
 		return fmt.Errorf("write inventory: %w", err)
 	}
@@ -1437,7 +1436,7 @@ func writeSummaryMD(path string, inv Inventory) error {
 	if err != nil {
 		return fmt.Errorf("create summary file: %w", err)
 	}
-	// Close's error is the write's (R2-P6-err-2855), as in writeInventory.
+	// Close's error is the write's, as in writeInventory.
 	return errors.Join(tmpl.Execute(f, templateData{
 		RootSet:     inv.RootSet,
 		EntryPoints: inv.EntryPoints, Initializers: inv.Initializers, EntryPkgs: inv.EntryPkgs,

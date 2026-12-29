@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bletest_test
 
@@ -16,6 +16,24 @@ import (
 	"thingfabric.dev/go-fabric/controller/ble/bletest"
 	"thingfabric.dev/go-fabric/transport/btp"
 )
+
+// TestScanAdvertisesInTheOrderAdded: a scan advertises every peripheral
+// once, in the order they were added; one added again keeps its place.
+func TestScanAdvertisesInTheOrderAdded(t *testing.T) {
+	c := bletest.NewCentral()
+	want := []string{"dd", "aa", "cc", "bb"}
+	for _, a := range append(slices.Clone(want), "aa") {
+		c.Add(&bletest.Peripheral{Address: a})
+	}
+	var got []string
+	c.SetDiscoveryCallback(func(p ble.Peripheral, _ []byte) { got = append(got, p.Address) })
+	if err := c.StartScanning(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("advertised %v, want %v", got, want)
+	}
+}
 
 func TestCentralScansAndPeripheralServes(t *testing.T) {
 	got := make(chan []byte, 1)
@@ -92,15 +110,15 @@ func TestConnectionOperations(t *testing.T) {
 	if err := conn.UnsubscribeC2(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	// A peripheral that refuses the BTP version drops the connection.
+	// No peripheral has this address: Advertise reports nothing.
 	c.Advertise("unknown")
 }
 
 // TestPeripheralStallAndFaults drives a stalled peripheral and its GATT
 // faults through the connection: the handshake completed at the offered
 // size and the data withheld, the unsubscribe that lets a new handshake
-// start, each fault, the pending ATT_MTU exchange and the dropped
-// connection.
+// start, each fault but HangUnsubscribeC2From, the pending ATT_MTU
+// exchange and the dropped connection.
 func TestPeripheralStallAndFaults(t *testing.T) {
 	request := func(segment int) []byte {
 		return btp.EncodeHandshakeRequest(btp.HandshakeRequest{Versions: btp.SupportedVersions, ATTMTU: uint16(segment), ClientWindowSize: 4}) //nolint:gosec // a segment size

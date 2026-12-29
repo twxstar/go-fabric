@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core
 
@@ -20,7 +20,7 @@ import (
 // faultHost is a host's fault port with matter.js's convenience methods:
 // register appends a fault not yet active, clear removes one
 // (GeneralDiagnosticsServer.ts registerHardwareFault, clearHardwareFault
-// and their radio and network siblings, :296-411 at effbe2151), each
+// and their radio and network siblings, :307-399 at 2fc8945be), each
 // followed by the notification a host fires after a change.
 type faultHost struct {
 	mu     sync.Mutex
@@ -153,7 +153,7 @@ func (e *faultEvents) take() []faultEmitted {
 	return out
 }
 
-// newFaultDevice is the test's createFaultDevice (:421-436): the three
+// newFaultDevice is the test's createFaultDevice (GeneralDiagnosticsServerTest.ts:421-436): the three
 // lists enabled and empty, the change events recorded.
 func newFaultDevice(t *testing.T) (*GeneralDiagnostics, *faultHost, *faultEvents) {
 	t.Helper()
@@ -186,7 +186,7 @@ func wantEmitted(t *testing.T, got, want []faultEmitted) {
 
 // TestGeneralDiagnosticsFaultsParityMatterJS ports the five "faults"
 // cases of matter.js packages/node/test/behaviors/general-diagnostics/
-// GeneralDiagnosticsServerTest.ts at effbe2151 (:420-534) by meaning: the
+// GeneralDiagnosticsServerTest.ts at 2fc8945be (:420-534) by meaning: the
 // host's register and clear become a FaultSource notification, and each
 // change of a list emits one change event with the current and the
 // previous list.
@@ -198,7 +198,7 @@ func TestGeneralDiagnosticsFaultsParityMatterJS(t *testing.T) {
 		jammed, connectionFailed = uint8(gendiagdef.NetworkFaultNetworkJammed), uint8(gendiagdef.NetworkFaultConnectionFailed)
 	)
 
-	// :442-464.
+	// GeneralDiagnosticsServerTest.ts:442-464.
 	t.Run("registers and clears hardware faults with one event per change", func(t *testing.T) {
 		t.Parallel()
 		g, host, events := newFaultDevice(t)
@@ -215,7 +215,7 @@ func TestGeneralDiagnosticsFaultsParityMatterJS(t *testing.T) {
 		})
 	})
 
-	// :466-478.
+	// GeneralDiagnosticsServerTest.ts:466-478.
 	t.Run("registers and clears radio faults with one event per change", func(t *testing.T) {
 		t.Parallel()
 		g, host, events := newFaultDevice(t)
@@ -230,7 +230,7 @@ func TestGeneralDiagnosticsFaultsParityMatterJS(t *testing.T) {
 		})
 	})
 
-	// :480-492.
+	// GeneralDiagnosticsServerTest.ts:480-492.
 	t.Run("registers and clears network faults with one event per change", func(t *testing.T) {
 		t.Parallel()
 		g, host, events := newFaultDevice(t)
@@ -245,7 +245,7 @@ func TestGeneralDiagnosticsFaultsParityMatterJS(t *testing.T) {
 		})
 	})
 
-	// :494-519 (§11.12.6.6: one instance of a value per list).
+	// GeneralDiagnosticsServerTest.ts:494-519 (§11.12.6.6: one instance of a value per list).
 	t.Run("emits nothing when an active fault is registered again", func(t *testing.T) {
 		t.Parallel()
 		g, host, events := newFaultDevice(t)
@@ -275,7 +275,7 @@ func TestGeneralDiagnosticsFaultsParityMatterJS(t *testing.T) {
 		wantEmitted(t, events.take(), nil)
 	})
 
-	// :521-533.
+	// GeneralDiagnosticsServerTest.ts:521-533.
 	t.Run("emits nothing when an absent fault is cleared", func(t *testing.T) {
 		t.Parallel()
 		g, host, events := newFaultDevice(t)
@@ -289,7 +289,7 @@ func TestGeneralDiagnosticsFaultsParityMatterJS(t *testing.T) {
 }
 
 // TestGeneralDiagnosticsFaultsAbsentWithoutPort: without a fault port the
-// lists and their events stay off the cluster's surface, as before; with
+// lists and their events stay off the cluster's surface; with
 // one they join the attribute and event lists.
 func TestGeneralDiagnosticsFaultsAbsentWithoutPort(t *testing.T) {
 	t.Parallel()

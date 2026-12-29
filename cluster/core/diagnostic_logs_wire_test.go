@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2025-2026 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -38,7 +38,7 @@ func diagLogsWire(t *testing.T, d *core.DiagnosticLogs, req diaglogsdef.Retrieve
 	if err != nil {
 		return err
 	}
-	ctx, _ := invokeCtx()
+	ctx, _ := invokeCtx(newDLOpener())
 	if err := specserver.CheckRequest(ctx, diaglogsdef.Definition, 0, diaglogsdef.CmdRetrieveLogsRequest, fields, nil); err != nil {
 		return err
 	}

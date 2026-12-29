@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -18,11 +18,11 @@ import (
 )
 
 // TestReassembleRemovingAnEndpointEndsNoSubscription: a Reassemble that
-// removes an endpoint ends no subscription, the paths naming it select
-// nothing from then on, and the subscription's other paths go on being
-// reported. matter.js drops a removed endpoint from the protocol
+// removes an endpoint ends no subscription, and the subscription's other
+// paths go on being reported. matter.js drops a removed endpoint from the
+// protocol
 // collections only (packages/node/src/node/integration/ProtocolService.ts
-// :225-229 at db91886c, deleteEndpoint, called at :314); a subscription is
+// :230-234 at 2fc8945be, deleteEndpoint, called at :316); a subscription is
 // closed by the peer, its session or its failed updates, never by the
 // removal of an endpoint it names.
 func TestReassembleRemovingAnEndpointEndsNoSubscription(t *testing.T) {

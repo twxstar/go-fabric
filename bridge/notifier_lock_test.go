@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -18,15 +18,13 @@ import (
 )
 
 // A host notifier is called — to register, to unregister — outside the
-// bridge's mutex (review II, W2-conc-07), and Stop unregisters what the
-// last wiring registered (W2-conc-10). The callback the bridge registers
-// re-enters the bridge: a BooleanState change emits StateChange through
-// EmitEvent, which reads the subscription manager under b.mu. Before,
-// the registration and the stale unsubscribers ran while Reassemble and
-// AttachSubscriptionManager held b.mu for writing, so a notifier within
-// its contract — one whose unsubscribe waits for a callback in flight, or
-// one that replays its value while registering — stopped the bridge for
-// good.
+// bridge's mutex, and Stop unregisters what the last wiring registered.
+// The callback the bridge registers re-enters the bridge: a BooleanState
+// change emits StateChange through EmitEvent, which reads the
+// subscription manager under b.mu. Were the registration and the stale
+// unsubscribers run while b.mu is held for writing, a notifier within its
+// contract — one whose unsubscribe waits for a callback in flight, or one
+// that replays its value while registering — would stop the bridge for good.
 
 // waitingContact is a contact source whose unsubscribe waits for the
 // callback in flight, and which can replay its value while a callback

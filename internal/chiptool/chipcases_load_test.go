@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2024-2026 Project CHIP Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -12,7 +12,7 @@ import (
 )
 
 // swtchDescriptor is the shape /lib/test-descriptor.json gives TC_SWTCH.py
-// at chip 6170af84 (the harness image's descriptor, read 2026-11-24): 2.2
+// at chip 6170af84: 2.2
 // a plain case of run1, 2.3 a multi-run suite of run2 and run3 only (the
 // file's CI arguments name test_TC_SWTCH_2_3 in run2 and run3, :40-63),
 // 2.6 a plain case of run2. Configs cut to the endpoint.
@@ -32,10 +32,10 @@ const swtchDescriptor = `{"name": "chip", "format": 2, "kind": "suite", "members
    {"kind": "py", "name": "run2", "path": "/src/python_testing/TC_X.py", "config": {"script-args": ["--endpoint", "2"]}},
    {"kind": "py", "name": "run1", "path": "/src/python_testing/TC_X.py", "config": {"script-args": ["--endpoint", "1"]}}]}]}]}`
 
-// TestParseChipCasesMultiRun holds decision 648 of review II: a multi-run
-// Python case keeps one run — run1 when the descriptor lists it, else the
-// lowest-numbered run — so a case CHIP's CI runs only in run2 and run3
-// (TC-SWTCH-2.3, 2.4) enters its family instead of being dropped.
+// TestParseChipCasesMultiRun: a multi-run Python case keeps one run —
+// run1 when the descriptor lists it, else the lowest-numbered run — so a
+// case CHIP's CI runs only in run2 and run3 (TC-SWTCH-2.3, 2.4) enters
+// its family instead of being dropped.
 func TestParseChipCasesMultiRun(t *testing.T) {
 	cases, err := parseChipCases([]byte(swtchDescriptor))
 	if err != nil {
@@ -56,10 +56,10 @@ func TestParseChipCasesMultiRun(t *testing.T) {
 	}
 }
 
-// TestMergeWebRTCCases holds decisions 644 and 647 of review II: a case
-// only the WebRTC descriptor files joins its family, in the generator's
-// order, and runs with the WebRTC controller; a case the base descriptor
-// files keeps its entry and the base image's python3.
+// TestMergeWebRTCCases: a case only the WebRTC descriptor files joins
+// its family, in the generator's order, and runs with the WebRTC
+// controller; a case the base descriptor files keeps its entry and the
+// base image's python3.
 func TestMergeWebRTCCases(t *testing.T) {
 	py := func(fam, name string) chipCase {
 		return chipCase{ID: fam + "/" + name, Family: fam, Name: name, Kind: "py"}
@@ -98,10 +98,10 @@ func TestMergeWebRTCCases(t *testing.T) {
 	}
 }
 
-// pqcDescriptor is the shape generate-test-descriptor gives a case whose
-// header names its runs ml-dsa-44 and ml-dsa-65 (TC_DA_1_10.py:19-20, :42
-// at chip 043d5633): a suite of two runs with the method's PICS and steps
-// each. Configs cut to the storage path.
+// pqcDescriptor is the shape generate-test-descriptor gives a case with a run
+// per ML-DSA parameter set, 44 and 65 (TC_DA_1_10.py:19-20, :42 at chip
+// 043d5633): a suite of two runs with the method's PICS and steps each.
+// Configs cut to the storage path.
 const pqcDescriptor = `{"name": "chip", "format": 2, "kind": "suite", "members": [
  {"name": "DA", "kind": "suite", "members": [
   {"kind": "suite", "path": "/src/python_testing/TC_DA_1_10.py", "name": "1.10", "members": [
@@ -178,9 +178,9 @@ func TestApplyPICSEdit(t *testing.T) {
 }
 
 // TestParseChipCasesStartUncommissioned: the descriptor's
-// startUncommissioned (TC-ICDB-2.1 in the harness image's descriptor, read
-// 2026-12-21; matter.js support/chip/support/generate-test-descriptor:421-422
-// at effbe2151) reaches the case, so the runner starts it factory-fresh and
+// startUncommissioned (TC-ICDB-2.1 in the harness image's descriptor;
+// matter.js support/chip/support/generate-test-descriptor:421-422
+// at 2fc8945be) reaches the case, so the runner starts it factory-fresh and
 // hands it the setup code alone.
 func TestParseChipCasesStartUncommissioned(t *testing.T) {
 	cases, err := parseChipCases([]byte(`{"name": "chip", "format": 2, "kind": "suite", "members": [

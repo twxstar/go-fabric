@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package measurement
 
@@ -57,9 +57,9 @@ func loadFlowSnapshot(t *testing.T) flowSnapshot {
 
 // TestParityMatterJS_FlowMeasurementSurface pins the served surface of
 // FlowServer against matter.js HEAD flow-measurement.element.ts: the
-// revision, the empty FeatureMap, the attribute ids by name, an
-// attribute list equal to every non-global attribute matter.js defines
-// (all four are M or O, none feature-gated), no commands and no events.
+// empty FeatureMap, the attribute ids by name, an attribute list equal to
+// every non-global attribute matter.js defines (all four are M or O, none
+// feature-gated), and no commands and no events in the snapshot.
 func TestParityMatterJS_FlowMeasurementSurface(t *testing.T) {
 	t.Parallel()
 	js := loadFlowSnapshot(t)

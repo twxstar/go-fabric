@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package attestids
 
@@ -12,11 +12,9 @@ import (
 // content bytes as text, whatever its DER string tag — matter.js
 // parseSubjectOrIssuer, `Bytes.toString(Bytes.of(valueNode._bytes))` with
 // no look at the tag (packages/protocol/src/certificate/kinds/Certificate.ts:321-326
-// at effbe2151). So "FFF1" in UTF8String, PrintableString, IA5String,
+// at 2fc8945be). So "FFF1" in UTF8String, PrintableString, IA5String,
 // T61String, NumericString or OCTET STRING is 0xFFF1, and in BMPString
-// (UTF-16) or UniversalString (UTF-32) it is malformed. Before, the value
-// came from crypto/x509's decoded name: BMPString read as 0xFFF1, OCTET
-// STRING as malformed (review II, R2-P6-par-2904, F-db021da0-49).
+// (UTF-16) or UniversalString (UTF-32) it is malformed.
 func TestParityMatterJS_DNValueTags(t *testing.T) {
 	t.Parallel()
 	utf16 := []byte{0, 'F', 0, 'F', 0, 'F', 0, '1'}

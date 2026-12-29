@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagreport
 
@@ -11,8 +11,7 @@ import "time"
 // whether a change reached its controllers, whether a controller used a
 // new endpoint, a removed one, and the identity changes of the bridged
 // devices. What an ecosystem shows after a delivered change is its own
-// decision: the node sees delivery and use, not display
-// (notes/reads/2026-12-14-fact-composition-command-report.md §A.3, §A.4).
+// decision: the node sees delivery and use, not display.
 type Composition struct {
 	// Trigger is why the report was cut: [TriggerOnDemand].
 	Trigger string `json:"trigger"`
@@ -62,7 +61,7 @@ type CompChange struct {
 	// root BasicInformation's; this module raises it when a returning
 	// endpoint's surface differs, not for an added or a removed endpoint
 	// (ahead of matter.js, which leaves every raise to the application:
-	// BasicInformationServer.ts:132-138 at effbe2151).
+	// BasicInformationServer.ts:132-138 at 2fc8945be).
 	ConfigurationVersionBefore uint32 `json:"configuration_version_before,omitempty"`
 	ConfigurationVersionAfter  uint32 `json:"configuration_version_after,omitempty"`
 	// Identity are the changes of a bridged device's identity the change
@@ -123,7 +122,7 @@ type FabricDelivery struct {
 	// change and covered a PartsList it moved; Wildcard reports a
 	// subscription of the fabric with an attribute path without an
 	// endpoint — only such a subscription receives a new endpoint's data
-	// by report (fact note §E.3).
+	// by report.
 	Subscriptions int    `json:"subscriptions"`
 	Wildcard      bool   `json:"wildcard,omitempty"`
 	State         string `json:"state"`

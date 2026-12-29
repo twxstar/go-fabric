@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2024 Project CHIP Authors, Apache-2.0.
 
 package otbr
 
@@ -11,13 +11,29 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/clock/clocktest"
 	"thingfabric.dev/go-fabric/thread/otbr/otbrtest"
 )
 
-// hookTransport hands each request to the real transport; before, refuse
-// fails it with a transport error without sending it and pause blocks it
-// until released, and after, hold blocks its answer until released.
+// testTransport is a transport of the test's own, as the default client's
+// (ownTransport): one on http.DefaultTransport loses its connections to every
+// httptest.Server a parallel test closes. Its idle connections are closed at
+// the end of the test.
+func testTransport(t *testing.T) *http.Transport {
+	t.Helper()
+	tr, ok := ownTransport().(*http.Transport)
+	if !ok {
+		t.Fatal("http.DefaultTransport is no *http.Transport")
+	}
+	t.Cleanup(tr.CloseIdleConnections)
+	return tr
+}
+
+// hookTransport hands each request to next, which newHookedBR sets; before,
+// refuse fails it with a transport error without sending it and pause blocks
+// it until released, and after, hold blocks its answer until released.
 type hookTransport struct {
+	next   http.RoundTripper
 	refuse func(*http.Request) bool
 	pause  func(*http.Request) bool
 	hold   func(*http.Request) bool
@@ -33,7 +49,7 @@ func (h *hookTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		h.held <- struct{}{}
 		<-h.resume
 	}
-	resp, err := http.DefaultTransport.RoundTrip(r)
+	resp, err := h.next.RoundTrip(r)
 	if h.hold != nil && h.hold(r) {
 		h.held <- struct{}{}
 		<-h.resume
@@ -45,7 +61,8 @@ func newHookedBR(t *testing.T, opts otbrtest.Options, h *hookTransport) (*Border
 	t.Helper()
 	srv := otbrtest.New(opts)
 	t.Cleanup(srv.Close)
-	c, err := NewClient(Config{Host: srv.Host(), Port: srv.Port(), Timeout: 2 * time.Second, HTTPClient: &http.Client{Transport: h}})
+	h.next = testTransport(t)
+	c, err := NewClient(Config{Host: srv.Host(), Port: srv.Port(), Clock: clocktest.New(time.Unix(0, 0)), HTTPClient: &http.Client{Transport: h}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,9 +80,9 @@ func isPut(r *http.Request, path string) bool {
 // An activation whose outcome is not known — the PUT failed in transport,
 // or the border router answered 5xx — may have written the dataset, so
 // the revert stays owed, as in chip, which saves the flag false before the
-// attach and leaves it on an error (GenericThreadBorderRouterDelegate.cpp
-// :131, :136-140 at 6170af84): only a 4xx proves nothing was written
-// (review II, R4-fsm-4302).
+// attach and leaves it on an error (`SaveActiveDatasetConfigured(false)`,
+// GenericThreadBorderRouterDelegate.cpp:137-146 at 043d5633): only a 4xx
+// proves nothing was written.
 func TestActivationOfUnknownOutcomeKeepsTheRevertOwed(t *testing.T) {
 	t.Parallel()
 	ds := fakeDataset(t)
@@ -85,7 +102,7 @@ func TestActivationOfUnknownOutcomeKeepsTheRevertOwed(t *testing.T) {
 		refuse.Store(false)
 		srv.Fail(http.MethodPut, "/node/dataset/active", 0)
 		br.mu.Lock()
-		configured := br.configured
+		configured := len(br.pending) == 0
 		br.mu.Unlock()
 		if configured {
 			t.Errorf("%s: an activation of unknown outcome left the dataset configured, want the revert owed", name)
@@ -95,7 +112,7 @@ func TestActivationOfUnknownOutcomeKeepsTheRevertOwed(t *testing.T) {
 
 // A clear in flight does not drop an activation that started while it ran:
 // the activation's "not configured" survives the clear's end, and the next
-// revert clears the activation's dataset (review II, R4-fsm-4303).
+// revert clears the activation's dataset.
 func TestClearKeepsAnActivationThatOverlapsIt(t *testing.T) {
 	t.Parallel()
 	ds := fakeDataset(t)
@@ -142,8 +159,7 @@ func TestClearKeepsAnActivationThatOverlapsIt(t *testing.T) {
 // A refused activation returns the flag to what it was before it, not to
 // configured: an earlier activation of this delegate that is still
 // uncommitted, and whose PUT lands after the refused one read no active
-// dataset, is still cleared by the revert (review II, R4-fsm-4302, the
-// Fable diff read's B1).
+// dataset, is still cleared by the revert.
 func TestRefusedActivationKeepsAnEarlierUncommittedOne(t *testing.T) {
 	t.Parallel()
 	ds := fakeDataset(t)
@@ -173,7 +189,7 @@ func TestRefusedActivationKeepsAnEarlierUncommittedOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	br.mu.Lock()
-	configured := br.configured
+	configured := len(br.pending) == 0
 	br.mu.Unlock()
 	if configured {
 		t.Error("the refused activation marked the earlier uncommitted one configured")
@@ -186,11 +202,11 @@ func TestRefusedActivationKeepsAnEarlierUncommittedOne(t *testing.T) {
 	}
 }
 
-// TestDiagnosticsFailureIsAnError holds review finding #157: only a
-// /diagnostics the firmware lacks (404, CodeUnsupported) reads as "no
-// records" and lets ThreadVersion fall back to the configured version; a
-// transport failure, a cancelled ctx or a protocol error of /diagnostics
-// is the error of Diagnostics and ThreadVersion alike.
+// TestDiagnosticsFailureIsAnError: only a /diagnostics the firmware
+// lacks (404, CodeUnsupported) reads as "no records" and lets
+// ThreadVersion fall back to the configured version; a transport
+// failure, a cancelled ctx or a protocol error of /diagnostics is the
+// error of Diagnostics and ThreadVersion alike.
 func TestDiagnosticsFailureIsAnError(t *testing.T) {
 	t.Parallel()
 	isDiag := func(r *http.Request) bool { return r.URL.Path == "/diagnostics" }
@@ -210,7 +226,7 @@ func TestDiagnosticsFailureIsAnError(t *testing.T) {
 		t.Parallel()
 		srv := otbrtest.New(otbrtest.Options{})
 		t.Cleanup(srv.Close)
-		c, err := NewClient(Config{Host: srv.Host(), Port: srv.Port(), Timeout: 2 * time.Second})
+		c, err := NewClient(Config{Host: srv.Host(), Port: srv.Port(), Clock: clocktest.New(time.Unix(0, 0))})
 		if err != nil {
 			t.Fatal(err)
 		}

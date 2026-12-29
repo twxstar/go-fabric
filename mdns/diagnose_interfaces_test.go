@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns
 
@@ -76,9 +76,9 @@ func TestDiagnoseInterfaces(t *testing.T) {
 
 // TestAllowListAdvertisesOnNamedInterfaceOnly: with an allow-list the
 // advertise policy publishes the named interface's addresses alone — the
-// br10 address the reflector relayed stays out — and the responder on the
-// fake wire announces on that interface only and answers no query on the
-// other (issue 450, BD-matterjs-mdns-interface-allowlist).
+// address of br10 stays out — and the responder on the fake wire announces
+// on that interface only and answers no query on the other (issue 450,
+// BD-matterjs-mdns-interface-allowlist).
 func TestAllowListAdvertisesOnNamedInterfaceOnly(t *testing.T) {
 	t.Parallel()
 	ifaces := testIfaces()

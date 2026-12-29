@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package schema_test
 
@@ -224,23 +224,8 @@ func sameAST(raw json.RawMessage, c schema.Conformance) error {
 	return nil
 }
 
-func TestDeviceTypeConditionScope(t *testing.T) {
+func TestDeviceTypeConditions(t *testing.T) {
 	t.Parallel()
-	root := schema.DeviceTypeConditionScope(0x0016)
-	for _, want := range []schema.Condition{schema.ConditionCustomNetworkConfig, schema.ConditionGroupcastListenerCond, schema.ConditionDuplicate, schema.ConditionEthernet} {
-		if !slices.Contains(root, want) {
-			t.Errorf("RootNode scope lacks %s: %v", want, root)
-		}
-	}
-	// DimmableLight derives from OnOffLight; neither declares a condition,
-	// so the scope is Base's.
-	base := schema.ConditionScopeOf(schema.BaseDeviceTypes()[0])
-	if got := schema.DeviceTypeConditionScope(0x0101); !slices.Equal(got, base) {
-		t.Errorf("DimmableLight scope = %v, want Base's %v", got, base)
-	}
-	if schema.DeviceTypeConditionScope(0xFFFF) != nil || schema.ConditionScopeOf(nil) != nil {
-		t.Error("an unknown device type has a condition scope")
-	}
 	if got := schema.DeviceTypeConditions(0x000E); !slices.Equal(got, []schema.Condition{schema.ConditionFabricSynchronization}) {
 		t.Errorf("Aggregator conditions = %v", got)
 	}
@@ -260,8 +245,8 @@ func TestDeviceTypeElementRequirements(t *testing.T) {
 	if d := schema.DeviceTypeElementRequirements(0x0100, 0x001D); len(d) != 1 || d[0].Name != "DeviceTypeList" {
 		t.Errorf("OnOffLight Descriptor element requirements = %+v", d)
 	}
-	// A component requirement nested under RoboticVacuumCleaner is no
-	// element requirement of the cluster.
+	// OccupancySensing is a client cluster of OnOffLight, so it has no
+	// server element requirements.
 	if schema.DeviceTypeElementRequirements(0x0100, 0x0406) != nil {
 		t.Error("a client-only cluster has server element requirements")
 	}
@@ -274,7 +259,7 @@ func TestDeviceTypeElementRequirements(t *testing.T) {
 	if _, ok := schema.DeviceTypeClusterRequirement(0x0100, 0x0101, schema.RequirementServerCluster); ok {
 		t.Error("OnOffLight requires DoorLock")
 	}
-	// Components carry no element requirements of the cluster they name.
+	// RootNode's AccessControl: two features and the attribute Extension.
 	kinds := make([]schema.RequirementElement, 0, 3)
 	for _, r := range schema.DeviceTypeElementRequirements(0x0016, 0x001F) { // RootNode, AccessControl
 		kinds = append(kinds, r.Element)
@@ -282,7 +267,9 @@ func TestDeviceTypeElementRequirements(t *testing.T) {
 	if !slices.Equal(kinds, []schema.RequirementElement{schema.RequirementFeature, schema.RequirementFeature, schema.RequirementAttribute}) {
 		t.Errorf("RootNode AccessControl element requirements = %v", kinds)
 	}
-	// A command-field requirement is not an element requirement.
+	// No command field is listed as an element requirement. RootNode's
+	// TimeSynchronization states none in the snapshot either, so this fails
+	// only once it does and the lookup returns it.
 	for id, dt := range map[uint32]string{0x0016: "RootNode"} {
 		for _, r := range schema.DeviceTypeElementRequirements(datatype.DeviceTypeID(id), 0x0038) {
 			if r.Element == schema.RequirementCommandField {

@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package exchange
 
 // A port of matter.js packages/protocol/test/protocol/MessageExchangeTest.ts
-// at 862ad75f: peer-loss declaration, the unacked state, the BDX liveness
+// at 2fc8945be: peer-loss declaration, the unacked state, the BDX liveness
 // kick and retransmission cap, timers that outlive their message, activity,
-// close, cross-protocol StatusReports and the ack-wait abort; at b25ed960
-// the onTransmitted hook of a send (TestMessageExchangeOnTransmitted).
+// close, cross-protocol StatusReports, the ack-wait abort and the
+// onTransmitted hook of a send (TestMessageExchangeOnTransmitted). The
+// backoff margin, the padded BDX cap and a second close are in
+// margins_parity_matterjs_test.go. Not ported: "emits closed but not
+// closing when destroyed", "emits closing for an ack-only exchange on a
+// reliable channel, which sends nothing" and "does not wake a sleeping LIT
+// peer on an outbound message".
 //
 // matter.js drives MessageExchange through ProtocolMocks.NodeSession and
 // calls onMessageReceived directly; the Go exchange runs on a secure session
@@ -84,7 +89,7 @@ type mxEnv struct {
 	lost  chan error
 }
 
-// mxNew is createExchange's setting (MessageExchangeTest.ts:43-60): a secure
+// mxNew is createExchange's setting (MessageExchangeTest.ts:58-75): a secure
 // session (ProtocolMocks.NodeSession) whose peer loss is recorded.
 func mxNew(t *testing.T, suppress bool, timing *sessionparams.Parameters) *mxEnv {
 	t.Helper()
@@ -142,7 +147,7 @@ func (e *mxEnv) firstCounter(t *testing.T) uint32 {
 	return uint32(e.peer.decode(t, e.conn.datagrams()[0]).hdr.MessageCounter)
 }
 
-// inbound is fakeInboundMessage (MessageExchangeTest.ts:67-87).
+// inbound is fakeInboundMessage (MessageExchangeTest.ts:82-103).
 func inbound(x *Exchange, counter datatype.MessageCounter, protocol uint16, opcode uint8) *Message {
 	return &Message{Counter: counter, ProtocolID: protocol, Opcode: opcode, ExchangeID: x.ID()}
 }
@@ -267,7 +272,7 @@ func TestMessageExchangeHasUnackedMessage(t *testing.T) {
 	})
 }
 
-// slowPeer is SLOW_PEER (MessageExchangeTest.ts:203): both intervals 7 s,
+// slowPeer is SLOW_PEER (MessageExchangeTest.ts:219): both intervals 7 s,
 // so the BDX cap of 7.4 s is the armed interval.
 func slowPeer(threshold uint16) *sessionparams.Parameters {
 	return &sessionparams.Parameters{SessionIdleInterval: 7000, SessionActiveInterval: 7000, SessionActiveThreshold: threshold}
@@ -281,7 +286,7 @@ type kickOptions struct {
 	drainToRemaining int // 0: no drain
 }
 
-// sendThenDuplicate is MessageExchangeTest.ts:209-285.
+// sendThenDuplicate is MessageExchangeTest.ts:225-301.
 func sendThenDuplicate(t *testing.T, o kickOptions) (retransmissions, standaloneAcks int) {
 	t.Helper()
 	if o.timing == nil {
@@ -353,6 +358,40 @@ func TestMessageExchangeLivenessKickOnDuplicate(t *testing.T) {
 	}
 }
 
+// TestMessageExchangeResentReplyCountsAsATransmission: the reply sent again
+// because the peer repeated the message it acknowledges is the exchange's last
+// transmission (MessageExchange.ts:529-530 at 2fc8945be), so a duplicate right
+// after it kicks no retransmission; and the resend marks no activity of the
+// session.
+func TestMessageExchangeResentReplyCountsAsATransmission(t *testing.T) {
+	t.Parallel()
+	e := mxNew(t, false, slowPeer(200))
+	x := e.exchange(t, bdxProtocolID)
+	query := inbound(x, 10, bdxProtocolID, 1)
+	query.RequiresAck = true
+	x.onMessageReceived(query, false)
+	done := sendAsync(x, 1, nil, SendOptions{})
+	e.conn.waitSent(t, 1)
+	if !x.HasUnackedMessage() {
+		t.Fatal("not unacked")
+	}
+	e.clock.Advance(7100 * time.Millisecond) // a duplicate now would kick (TestMessageExchangeLivenessKickOnDuplicate)
+	active := x.session.lastTimestamp()
+	x.onMessageReceived(query, false)
+	if sends, _ := e.counts(t); sends != 2 {
+		t.Fatalf("%d transmissions, want the reply sent again", sends)
+	}
+	if got := x.session.lastTimestamp(); !got.Equal(active) {
+		t.Errorf("the session was active at %v, before the resend at %v", got, active)
+	}
+	x.onMessageReceived(query, true)
+	if sends, acks := e.counts(t); sends != 2 || acks != 1 {
+		t.Errorf("transmissions = %d, standalone acks = %d after the duplicate, want 2 and 1", sends, acks)
+	}
+	x.onMessageReceived(acking(inbound(x, 11, bdxProtocolID, 1), datatype.MessageCounter(e.firstCounter(t))), false)
+	_ = waitErr(t, done)
+}
+
 func TestMessageExchangeRetransmissionTimersDoNotOutliveTheirMessage(t *testing.T) {
 	t.Parallel()
 	t.Run("stops retransmitting when the ack arrives while a transmission is in flight", func(t *testing.T) {
@@ -390,8 +429,8 @@ func TestMessageExchangeRetransmissionTimersDoNotOutliveTheirMessage(t *testing.
 	})
 }
 
-// retransmissionsWithin is MessageExchangeTest.ts:414-469 without the
-// network-profile delay.
+// retransmissionsWithin is MessageExchangeTest.ts:430-485 without the
+// local margin (localAdditionalMrpDelay).
 func retransmissionsWithin(t *testing.T, protocol uint16, window time.Duration, timing *sessionparams.Parameters) int {
 	t.Helper()
 	e := mxNew(t, false, timing)
@@ -414,7 +453,7 @@ func retransmissionsWithin(t *testing.T, protocol uint16, window time.Duration, 
 
 func TestMessageExchangeBDXRetransmissionIntervalCap(t *testing.T) {
 	t.Parallel()
-	// SLEEPY, MessageExchangeTest.ts:501.
+	// SLEEPY, MessageExchangeTest.ts:517.
 	sleepy := &sessionparams.Parameters{SessionIdleInterval: 20000, SessionActiveInterval: 300}
 	t.Run("caps a slow peer's idle cadence too, since a peer mid-transfer is not idle", func(t *testing.T) {
 		t.Parallel()
@@ -492,7 +531,7 @@ func TestMessageExchangeCrossProtocolStatusReport(t *testing.T) {
 		t.Parallel()
 		e := mxNew(t, false, nil)
 		x := e.exchange(t, bdxProtocolID)
-		report := []byte{0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x1f, 0x00} // MessageExchangeTest.ts:619
+		report := []byte{0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x1f, 0x00} // MessageExchangeTest.ts:657
 		msg := inbound(x, 1, mrp.SecureChannelProtocolID, uint8(mrp.SCOpcodeStatusReport))
 		msg.Payload = report
 		x.onMessageReceived(msg, false)
@@ -648,7 +687,7 @@ func TestMessageExchangeAckWaitAbort(t *testing.T) {
 }
 
 // TestMessageExchangeOnTransmitted ports describe "onTransmitted"
-// (MessageExchangeTest.ts:1005-1070 at effbe2151): SendOptions.OnTransmitted.
+// (MessageExchangeTest.ts:1005-1070 at 2fc8945be): SendOptions.OnTransmitted.
 func TestMessageExchangeOnTransmitted(t *testing.T) {
 	t.Parallel()
 	t.Run("runs once, after the first transmission and before the ack, not for retransmissions or acks", func(t *testing.T) {

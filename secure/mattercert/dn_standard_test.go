@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mattercert
 
@@ -8,19 +8,25 @@ import (
 	"testing"
 )
 
-// TestBuildDNStandardAttributes checks the string type and the OID each
-// standard X.520 DN tag is written with: a UTF8String for 1-15, an
+// TestBuildDNStandardAttributes checks the string type and the OID a
+// standard X.520 DN tag is written with, on four of them (1, 7, 16 and
+// 132) beside one Matter attribute; the rule is a UTF8String for 1-15, an
 // IA5String for domainComponent (16), a PrintableString for 129-143, in
 // arrival order among the Matter attributes — matter.js
 // packages/protocol/src/certificate/kinds/DistinguishedName.ts:489-583 and
-// packages/general/src/crypto/X520.ts:28-79 at effbe2151.
+// packages/general/src/crypto/X520.ts:28-79 at 2fc8945be.
 func TestBuildDNStandardAttributes(t *testing.T) {
 	dn := DistinguishedName{
-		MatterRCACID: 0xCACACACA00000001, HasRCACID: true,
-		Attributes: []DNAttribute{{Tag: 132, Value: "US"}, {Tag: 7, Value: "Google"}, {Tag: 16, Value: "example"}, {Tag: 1, Value: "Matter Root"}},
-		Order:      []uint8{132, 7, 16, dnTagMatterRCACID, 1},
+		{Tag: 132, Text: "US"}, {Tag: 7, Text: "Google"}, {Tag: 16, Text: "example"}, {Tag: DNRCACID, ID: 0xCACACACA00000001}, {Tag: 1, Text: "Matter Root"},
 	}
-	rdns := buildDN(dn)
+	name, err := dnToDER(dn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rdns []asn1.RawValue
+	if _, err := asn1.Unmarshal(name.FullBytes, &rdns); err != nil {
+		t.Fatal(err)
+	}
 	want := []struct {
 		oid asn1.ObjectIdentifier
 		tag int

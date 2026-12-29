@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
 import (
 	"testing"
+
+	"thingfabric.dev/go-fabric/cluster/wire"
 
 	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 
@@ -15,10 +17,11 @@ import (
 )
 
 // TestGeneralDiagnosticsResponsesCrossTheWire pins the two GeneralDiagnostics
-// responses on the wire (general-diagnostics.element.ts:103-119): the
-// response command ids TimeSnapshotResponse 0x02 and PayloadTestResponse
-// 0x04, and their fields. Before, TimeSnapshot went out under its request's
-// id with an empty struct — the default arm of the fields writer.
+// responses on the wire: the response command ids TimeSnapshotResponse 0x02
+// (TimeSnapshotResponse, general-diagnostics.element.ts:102-106) and
+// PayloadTestResponse 0x04 (PayloadTestResponse,
+// general-diagnostics.element.ts:118-121), and their fields. A response left
+// to the default arm of the fields writer would go out as an empty struct.
 func TestGeneralDiagnosticsResponsesCrossTheWire(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -44,7 +47,7 @@ func TestGeneralDiagnosticsResponsesCrossTheWire(t *testing.T) {
 	}
 	for _, tc := range cases {
 		ent := im.InvokeResponseEntry{Path: im.ConcreteCommandPath{Cluster: 0x0033, Command: 0x01}, Response: tc.resp, HasResponse: true}
-		rewriteInvokeResponseCommand(&ent)
+		wire.ResponseCommandOf(&ent)
 		if ent.Path.Command != datatype.CommandID(tc.wantCmd) {
 			t.Errorf("%T: response command 0x%02X, want 0x%02X", tc.resp, ent.Path.Command, tc.wantCmd)
 		}
@@ -58,7 +61,7 @@ func TestGeneralDiagnosticsResponsesCrossTheWire(t *testing.T) {
 		if _, err := dec.Next(); err != nil {
 			t.Fatal(err)
 		}
-		m, err := decodeGenericTagMap(dec)
+		m, err := wire.DecodeGenericTagMap(dec)
 		if err != nil {
 			t.Fatal(err)
 		}

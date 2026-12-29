@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package groups
 
@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/cluster/spec"
+	bindingdef "thingfabric.dev/go-fabric/cluster/spec/binding"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/tlv"
 )
@@ -24,12 +26,12 @@ func (l u8List) EncodeTLV(enc *tlv.Encoder, tag tlv.Tag) {
 	_ = enc.EndContainer()
 }
 
-// TestSenderWriteListChunked: a group write of a list value is the
-// unicast write's list chunking in one message — REPLACE-ALL with the
-// empty list, then one append per element (matter.js
-// ClientGroupInteraction.write → ClientInteraction.write → Write(),
-// Write.ts:162-184 at db91886c); AccessControl's ACL is not chunked
-// (:26-29, :164-169), nor a write with DisableListChunking.
+// TestSenderWriteListChunked: a group write of a list value is the unicast
+// write's list chunking in one message — REPLACE-ALL with the empty list, then
+// one append per element (matter.js ClientGroupInteraction.write →
+// ClientInteraction.write → Write(), Write.ts:169-191 at 2fc8945be);
+// AccessControl's ACL is not chunked (Write.ts:33-36, :171-176), nor a write
+// with DisableListChunking.
 func TestSenderWriteListChunked(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -81,10 +83,9 @@ func TestSenderWriteListChunked(t *testing.T) {
 	}
 }
 
-// TestSenderWriteRefusesAValueOfNoElement (review C-G2 M1): a value whose
-// EncodeTLV writes no element — a spec.Nullable of a map — is
-// im.ErrUnencodableValue, never a WriteRequest whose AttributeDataIB has
-// no Data.
+// TestSenderWriteRefusesAValueOfNoElement: a value whose EncodeTLV writes
+// no element — a spec.Nullable of a map — is im.ErrUnencodableValue,
+// never a WriteRequest whose AttributeDataIB has no Data.
 func TestSenderWriteRefusesAValueOfNoElement(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -96,5 +97,60 @@ func TestSenderWriteRefusesAValueOfNoElement(t *testing.T) {
 	path := im.ConcreteAttributePath{Cluster: 0x0006, Attribute: 0x4001, HasCluster: true, HasAttribute: true}
 	if err := s.Write(ctx, path, spec.ValueOf(map[string]int{"a": 1}), RequestOptions{}); !errors.Is(err, im.ErrUnencodableValue) {
 		t.Errorf("a value of no element: %v, want ErrUnencodableValue", err)
+	}
+}
+
+// TestSenderInvokeRefusesAStringWithAnIS1: a group command whose fields hold a
+// character string with U+001F is refused, as a unicast one.
+func TestSenderInvokeRefusesAStringWithAnIS1(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	m, _, _ := senderSetup(t)
+	s, err := m.Sender(ctx, 1, 257)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := spec.CustomRequest{Cluster: 0x0030, Command: 2, Fields: spec.Node{
+		El:       tlv.Element{Type: tlv.TypeStructure, IsContainer: true},
+		Children: []spec.Node{{El: tlv.Element{Tag: tlv.ContextTag(1), Type: tlv.TypeUTF8Str1, String: "a\x1F"}}},
+	}}
+	if err := s.Invoke(ctx, req, RequestOptions{}); !errors.Is(err, im.ErrUnencodableValue) {
+		t.Errorf("a string with an IS1: %v, want ErrUnencodableValue", err)
+	}
+}
+
+// TestSenderWriteLeavesOutTheFabricIndex: a group write sends no entry's
+// field 254, whole list and append alike, as a unicast write.
+func TestSenderWriteLeavesOutTheFabricIndex(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	m, st, tr := senderSetup(t)
+	rx, _ := NewManager(st, nil)
+	s, err := m.Sender(ctx, 1, 257)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(_ im.ConcreteAttributePath, el tlv.Element, dec *tlv.Decoder) (im.AttributeValue, error) {
+		n, err := spec.ReadContainer(dec, el)
+		return im.AttributeValue{Value: n}, err
+	}
+	node := datatype.NodeID(5)
+	path := im.ConcreteAttributePath{Cluster: bindingdef.ClusterID, Attribute: bindingdef.AttrBinding, HasCluster: true, HasAttribute: true}
+	for _, whole := range []bool{false, true} {
+		if err := s.Write(ctx, path, spec.List[bindingdef.TargetStruct]{{Node: &node, FabricIndex: 4}}, RequestOptions{DisableListChunking: whole}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _ := decodeSent(t, rx, tr)
+		w, err := im.UnmarshalWriteRequestTLV(tlv.NewDecoder(payload), read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry := w.Writes[len(w.Writes)-1].Value.Value.(spec.Node)
+		if whole {
+			entry = entry.Children[0]
+		}
+		if len(entry.Children) != 1 || entry.Children[0].El.Tag != tlv.ContextTag(1) {
+			t.Errorf("whole=%v: entry sent as %+v, want its Node alone", whole, entry.Children)
+		}
 	}
 }

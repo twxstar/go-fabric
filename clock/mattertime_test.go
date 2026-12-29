@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package clock_test
 
@@ -39,5 +39,19 @@ func TestMatterTimeOf(t *testing.T) {
 	}
 	if _, ok := clock.MatterTimeOf(nil)(); !ok {
 		t.Error("the system clock reads no Matter time")
+	}
+}
+
+// TestMatterMicros: microseconds since the Matter epoch, none before it.
+func TestMatterMicros(t *testing.T) {
+	t.Parallel()
+	epoch := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	for at, want := range map[time.Time]uint64{epoch: 0, epoch.Add(90*time.Second + time.Microsecond): 90_000_001} {
+		if got, ok := clock.MatterMicros(at); !ok || got != want {
+			t.Errorf("%v: %d %v, want %d", at, got, ok, want)
+		}
+	}
+	if got, ok := clock.MatterMicros(epoch.Add(-time.Microsecond)); ok || got != 0 {
+		t.Errorf("before the epoch: %d %v", got, ok)
 	}
 }

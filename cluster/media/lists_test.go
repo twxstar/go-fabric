@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021 Project CHIP Authors, Apache-2.0.
 
 package media_test
 
@@ -355,6 +355,8 @@ func (b *basicTuner) SkipChannel(ctx context.Context, st *channeldef.State, req 
 	return b.inner.SkipChannel(ctx, st, req)
 }
 
+// channels are three of the channels connectedhomeip's example app has
+// (examples/chef/common/clusters/channel/ChannelManager.cpp:38-60).
 func channels() []channeldef.ChannelInfoStruct {
 	return []channeldef.ChannelInfoStruct{
 		{MajorNumber: 6, MinorNumber: 0, Name: spectest.Ptr("ABC")},

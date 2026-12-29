@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package exchange
 
@@ -30,10 +30,10 @@ func oneMRPSpan(t *testing.T, rec *tracetest.Recorder) tracetest.Record {
 	return spans[0]
 }
 
-// TestMRPSendSpanRetransmitThenAck (concept v16 §E, B10): a reliable send
-// retransmitted once and then acknowledged is one matter.mrp.send span,
-// a child of the caller's, with one retransmit event, one retransmission,
-// the message counter and the exchange's ids, and no failure.
+// TestMRPSendSpanRetransmitThenAck: a reliable send retransmitted once
+// and then acknowledged is one matter.mrp.send span, a child of the
+// caller's, with one retransmit event, one retransmission, the message
+// counter and the exchange's ids, and no failure.
 func TestMRPSendSpanRetransmitThenAck(t *testing.T) {
 	t.Parallel()
 	rec := tracetest.New(t)
@@ -45,7 +45,7 @@ func TestMRPSendSpanRetransmitThenAck(t *testing.T) {
 	go func() { done <- x.Send(parent, im.OpcodeReadRequest, nil, SendOptions{}) }()
 	first := p.decode(t, conn.nextOn(t, x).bytes)
 	iv, active := s.timing()
-	clock.Advance(RetransmissionInterval(0, iv, active, 0.5))
+	clock.Advance(RetransmissionInterval(0, iv, active, 0.5, Pad{}))
 	conn.next(t)
 	p.send(t, s.ID(), ackFor(x.ID(), first.hdr.MessageCounter), nil)
 	if err := waitErr(t, done); err != nil {
@@ -80,8 +80,8 @@ func TestMRPSendSpanRetransmitThenAck(t *testing.T) {
 	}
 }
 
-// TestMRPSendSpanGiveUp (concept v16 §E): a reliable send the peer never
-// acknowledges within the MRP budget fails its span with the send's
+// TestMRPSendSpanGiveUp: a reliable send the peer never acknowledges
+// within the MRP budget fails its span with the send's
 // PeerUnresponsiveError, a retransmit event per retransmission.
 func TestMRPSendSpanGiveUp(t *testing.T) {
 	t.Parallel()
@@ -118,9 +118,9 @@ func TestMRPSendSpanGiveUp(t *testing.T) {
 	})
 }
 
-// TestMRPSendSpanOnlyReliable (concept v16 B10): a send without an
-// acknowledgement — SuppressAck or DisableMRP — begins no span; a send
-// on a closed exchange begins one and fails it with the send's error.
+// TestMRPSendSpanOnlyReliable: a send without an acknowledgement —
+// SuppressAck or DisableMRP — begins no span; a send on a closed
+// exchange begins one and fails it with the send's error.
 func TestMRPSendSpanOnlyReliable(t *testing.T) {
 	t.Parallel()
 	rec := tracetest.New(t)
@@ -203,8 +203,9 @@ func sendRoundAllocs(t *testing.T, m *Manager) float64 {
 // sendRoundAllocsBefore is sendRoundAllocs measured at e70ff625c, before
 // Send began spans: the round's own allocations — the seal, the peer's
 // ack, the receive path. A change of the send path that moves it updates
-// it in the same commit.
-const sendRoundAllocsBefore = 45
+// it in the same commit: two fewer since Encrypt returns the ciphertext
+// itself.
+const sendRoundAllocsBefore = 43
 
 // TestSendOffPathAllocs (rule T5): without a tracer a reliable send
 // allocates exactly what it did before the span was added — an equality

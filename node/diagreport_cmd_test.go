@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package node_test
 
@@ -32,11 +32,9 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// The device side's command report (concept v14 §H row `command`): each
-// Invoke and Write with its status and the layer that created it, the
-// handler's run, the payload's summary, and whether the target attribute
-// took the implied value (notes/reads/2026-12-14-fact-composition-command-report.md
-// §B, §E.4).
+// The device side's command report: each Invoke and Write with its status and the
+// layer that created it, the handler's run, the payload's summary, and whether the
+// target attribute took the implied value.
 
 // hostSink is an OnOff host port the test steers.
 type hostSink struct {
@@ -562,10 +560,10 @@ func TestNodeCommandBudgetFollowsTheController(t *testing.T) {
 	}
 	// Just past the default budget, not midway to long: long models a
 	// chip controller's round trip (cmdRecorder.budget), but this
-	// module's own controller gives up after its response wait (41.4 s
-	// here, exchange.MaxPeerResponseTimePadded). A handler past that wait
+	// module's own controller gives up after its response wait
+	// (exchange.MaxPeerResponseTime). A handler past that wait
 	// fails the Invoke, and the entry may not be recorded yet when the
-	// report is read (flaked about 1 in 15 under -race, PR 803).
+	// report is read.
 	handler := short + time.Second
 	sink.set(func(context.Context, bool) error {
 		site.Fake().Advance(handler)

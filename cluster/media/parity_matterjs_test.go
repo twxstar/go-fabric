@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package media_test
 
@@ -31,7 +31,7 @@ import (
 // TestParityMatterJS_MediaServers: each of the fourteen servers serves its
 // generated definition, held against the matter.js snapshot
 // (spectest.CheckDefinition), with the cluster id and revision of its
-// element file at 0ceb202d (packages/model/src/standard/elements/
+// element file at 2fc8945be (packages/model/src/standard/elements/
 // <name>.element.ts: the Cluster(...) id and the ClusterRevision default),
 // and a full feature selection checked against the conformance
 // (spectest.CheckServer: mandatory elements present, disallowed ones
@@ -86,7 +86,7 @@ func TestParityMatterJS_MediaServers(t *testing.T) {
 		{"media-input", 0x0507, 1, inputdef.Definition, must(media.NewInputs(media.InputsConfig{
 			Port: &inputs{}, Features: 1, Initial: inputdef.State{InputList: []inputdef.InputInfoStruct{}},
 		})), 1},
-		// low-power.element.ts:16-19
+		// low-power.element.ts:16-20
 		{"low-power", 0x0508, 1, lowpowerdef.Definition, must(media.NewLowPower(media.LowPowerConfig{Port: &sleeper{}})), 0},
 		// wake-on-lan.element.ts:12-14
 		{"wake-on-lan", 0x0503, 1, woldef.Definition, must(media.NewWakeOnLan(media.WakeOnLanConfig{})), 0},

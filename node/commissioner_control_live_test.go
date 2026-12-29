@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2024 Project CHIP Authors, Apache-2.0.
 
 package node_test
 
@@ -40,6 +40,7 @@ import (
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/route"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
@@ -80,7 +81,7 @@ func newCCFabric(t *testing.T, fabricID datatype.FabricID, rootNodeID datatype.N
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = l.Serve(serveCtx, func(buf []byte, src *net.UDPAddr) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
+		_ = l.ServeOrdered(serveCtx, message.SessionOrderKey, func(buf []byte, src *net.UDPAddr, _ func()) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
 	}()
 	conn := &groupLiveMDNS{out: make(chan mdns.QueryResponse, 64)}
 	names := discovery.NewNames(conn, log)
@@ -138,7 +139,7 @@ func (f *ccFabric) commission(ctx context.Context, addr *net.UDPAddr, nodeID dat
 	f.dns.out <- mdns.QueryResponse{Msg: b}
 	res, err := f.com.Commission(ctx, commissioner.Options{
 		Fabric: f.fab, Passcode: passcode, NodeID: nodeID, Addresses: []*net.UDPAddr{addr},
-		OnAttestationFailure: attestation.Accept(), Timeout: timeout,
+		OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Timeout: timeout,
 	})
 	if err != nil {
 		return nil, err

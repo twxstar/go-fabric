@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package tcp
 
 // A port of matter.js packages/protocol/test/transport/tcp/TcpChannelTest.ts
-// at 862ad75f: the TCP channel's send-after-close, properties, name,
-// size limits, zero-length frames, close and message delivery.
+// at 2fc8945be: the TCP channel's send-after-close, properties, name,
+// size limits, zero-length frames, close and message delivery. The framing
+// cases ("send framing", TcpChannelTest.ts:49-68, and the four "receive …"
+// groups, TcpChannelTest.ts:81-168) are held by frame_test.go;
+// the priority of the listeners over the iterator queue (:496) has no Go
+// form.
 //
 // The Go surface differs: TcpChannel is *Conn, its onMessage listener is
 // the Handler, its onClose listener is Closed(), and the async iterator
@@ -100,7 +104,7 @@ func TestTcpChannelSendAfterClose(t *testing.T) {
 	t.Run("rejects with a typed error rather than an untyped one", func(t *testing.T) {
 		_, c, _ := tcpChannelPair(t, "1.2.3.4", 5000)
 		_ = c.Close(context.Background())
-		// TransportClosedError is the typed ErrConnClosed (TcpChannel.ts:120-122).
+		// TransportClosedError is the typed ErrConnClosed (TcpChannel.ts:111-113).
 		err := c.Send([]byte{0xde, 0xad, 0xbe, 0xef})
 		if !errors.Is(err, ErrConnClosed) {
 			t.Fatalf("send after close: %v, want ErrConnClosed", err)
@@ -159,7 +163,7 @@ func TestTcpChannelName(t *testing.T) {
 
 func TestTcpChannelOversizedMessageHandling(t *testing.T) {
 	// The four cases of matter.js #4793 (TcpChannelTest.ts:226-311 at
-	// db91886c): MAX_TCP_MESSAGE_SIZE excludes the length header, and
+	// 2fc8945be): MAX_TCP_MESSAGE_SIZE excludes the length header, and
 	// several complete frames in one read are all taken.
 	t.Run("rejects a message one byte over MAX_TCP_MESSAGE_SIZE", func(t *testing.T) {
 		client, c, msgs := tcpChannelPair(t, "1.2.3.4", 5000)
@@ -318,7 +322,7 @@ func TestTcpChannelAsyncIteration(t *testing.T) {
 		_ = client.Close()
 		tcpChannelAwaitClosed(t, c)
 		// The message completed before the remote end reached the
-		// handler before Closed fired (TcpChannel.ts:85-98, :183-185).
+		// handler before Closed fired (TcpChannel.ts:81-95, :176-178).
 		select {
 		case m := <-msgs:
 			if string(m) != "\x12\x34" {

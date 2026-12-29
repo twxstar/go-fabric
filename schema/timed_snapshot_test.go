@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package schema_test
 
@@ -45,7 +45,7 @@ func TestTimedInvokeMatchesSnapshot(t *testing.T) {
 		for _, m := range c.Commands {
 			// The effective direction, as the generator selects request
 			// commands (commandDirection): a derived cluster's override
-			// states none of its own (R2-P6-sec-2701).
+			// states none of its own.
 			dir := m.Direction
 			if m.Effective != nil && m.Effective.Direction != "" {
 				dir = m.Effective.Direction
@@ -75,9 +75,9 @@ func TestTimedInvokeMatchesSnapshot(t *testing.T) {
 
 // TestTimedWriteMatchesSnapshot holds IsTimedWrite against the snapshot:
 // true for exactly the attributes whose effective access carries "timed"
-// (matter.js Write.ts:188), across every cluster. None does at the pin, so
-// this also fails when the extractor starts recording one and timed_gen.go
-// was not regenerated.
+// (`effectiveAccess.timed`, matter.js Write.ts:202), across every cluster.
+// None does at the pin, so this also fails when the extractor starts
+// recording one and timed_gen.go was not regenerated.
 func TestTimedWriteMatchesSnapshot(t *testing.T) {
 	t.Parallel()
 	var snap struct {

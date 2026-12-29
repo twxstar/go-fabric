@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -23,7 +23,7 @@ func TestSessionMissBurst_FiresAtThreshold(t *testing.T) {
 	now := time.Now()
 
 	// First seven misses must not emit — that's a normal MRP retransmit
-	// clutch (capped at four retries per Matter §4.11.2.1) plus a
+	// clutch (capped at four retries per Matter §4.12.8) plus a
 	// little headroom for cross-stack overlap.
 	for i := range sessionMissBurstThreshold - 1 {
 		if b.record(42, now.Add(time.Duration(i)*time.Millisecond)) {
@@ -146,8 +146,7 @@ func TestSessionMissBurst_StaleEntriesAreReclaimed(t *testing.T) {
 	now := time.Now()
 
 	// One-shot misses on 1000 distinct session-ids — never revisited,
-	// exactly the shape that never touches the window-reset branch and
-	// so previously sat in the map forever.
+	// exactly the shape that never touches the window-reset branch.
 	for id := range uint16(1000) {
 		b.record(datatype.SessionID(id), now)
 	}
@@ -203,11 +202,11 @@ func TestSessionMissBurst_HardCapStopsGrowth(t *testing.T) {
 }
 
 // TestSessionMissBurstAtItsExactLimits pins the burst tracker's four
-// bounds at the exact limit (R2-P6-bound-0813): a miss exactly one window
-// after the window's first still counts in it; a burst exactly one
-// cooldown after the last emission is emitted; the sweep runs again
-// exactly one sweep interval after the last; and an entry quiet for exactly
-// the window plus the cooldown is not yet reclaimed.
+// bounds at the exact limit: a miss exactly one window after the window's
+// first still counts in it; a burst exactly one cooldown after the last
+// emission is emitted; the sweep runs again exactly one sweep interval
+// after the last; and an entry quiet for exactly the window plus the
+// cooldown is not yet reclaimed.
 func TestSessionMissBurstAtItsExactLimits(t *testing.T) {
 	t.Parallel()
 	t0 := time.Unix(1_700_000_000, 0)

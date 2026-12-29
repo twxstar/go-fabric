@@ -20,15 +20,15 @@ A host names none of the packages below for these:
 | Need | Facade route |
 | --- | --- |
 | The store | `node.StorePath` (the node opens and closes the SQLite file), `node.StoreDB` for the host's own handle, or `node.StorePorts` for the host's own stores |
-| DNS-SD | a nil `Network.MDNS`: the module's mDNS responder, shaped by `MDNSResponder` (`HostName`, `Interfaces`) or turned off by `MDNSOff`, and `Network.InterfaceCheck` (how often it and GeneralDiagnostics compare the host's interfaces; negative disables); `Node.MDNSEnabled`, `MDNSServices`, `DiagnoseMDNS`, `TriggerReannounce` |
+| DNS-SD | a nil `Network.MDNS`: the module's mDNS responder, shaped by `MDNSResponder` (`HostName`, `PublishHostAddresses`, `IPv4Only`, `Interfaces`) or turned off by `MDNSOff`, and `Network.InterfaceCheck` (how often it and GeneralDiagnostics compare the host's interfaces; negative disables); `Node.MDNSEnabled`, `MDNSServices`, `DiagnoseMDNS`, `TriggerReannounce` |
 | The socket | `Network.Listen`, or `Network.OpenListener` for a socket the host bound or an in-memory network's (`udp.NewFromConn`); `ClientConfig.OpenListener` and `Config.PeerClient` for the client stacks' sockets |
 | Attestation | `node.AttestationFromFiles`; its `BlockCommissioningOnError` and `Node.AttestationError` for a host that keeps running on a broken chain |
 | Credentials | `node.NewCommissioningCredentials`, `node.NewWindowCredentials(timeout)`, `Commissioning.WindowCredentials`, `node.ValidateSetupPIN`, `node.MaxDiscriminator`, `node.PBKDFIterationsMin`/`Max`, `node.PBKDFSaltMin`/`Max`; `Node.PairingCodesFor`, `Node.SetupPayload` (the configured passcode, discriminator, vendor and product id with both codes) |
-| The commissioning window | `Node.Window()`: open, kind (`WindowOwn`, `WindowBasic`, `WindowEnhanced`, `WindowAdministratorBasic`), advertised discriminator and mode, opened-at, deadline and timeout on the node's clock — the value `OnWindowTransition` receives; `Node.OpenOwnWindow` (the configured credentials), `Node.OpenBasicWindow` (the host's), `Node.CloseWindow` (whoever opened it), `Node.SetCommissioningBlocked`. The bridge's window type with its `Set…` wiring is reached only through `Node.Bridge()`: its `OnTransition` adds a host callback that runs after the facade's own |
+| The commissioning window | `Node.Window()`: open, kind (`WindowOwn`, `WindowBasic`, `WindowEnhanced`, `WindowAdministratorBasic`), advertised discriminator and mode, opened-at, deadline and timeout on the node's clock — the value `OnWindowTransition` receives; `Node.OpenOwnWindow` (the configured credentials), `Node.OpenBasicWindow` (the host's), `Node.CloseWindow` (whoever opened it), `Node.SetCommissioningBlocked`. The bridge's window type with its `Set…` wiring is reached only through `Node.Bridge()`: its `OnTransition` adds a host callback, handed the `WindowState` the transition left, that runs after the facade's own |
 | Health | `Config.Health{Interval}`, `Node.OnHealthSample` / `OnHealthSampleAsync`, `Node.Health`, `Node.LocalAddr` |
 | Fabrics | `Node.FabricInfos`, `Node.RemoveFabric`, `Config.Observers`, and `Node.Observe` / `Node.ObserveAsync` for hooks registered on a running node |
 | The served surface | `Node.Surface()`: the policies' digest, level, profiles, extensions, the effective surface, every decision, the withheld elements and the announced changes; `Observers.OnSurfaceChanged` for each change as it is announced |
-| Sessions | `Node.SessionDiagnostics()`: each session's id, fabric, peer and local node id, PASE or CASE, subscription count, last activity and idle ages, the session intervals the peer reported in its handshake (`PeerIdleInterval`, `PeerActiveInterval`, `PeerActiveThreshold`), and the session table's occupancy — read-only; `Node.Clock()` for ages a host computes itself; `Observers.OnSessionOpened`, `OnSessionClosed`, `OnSubscriptionsChanged` report each change with the session's `SessionInfo` (CASE sessions; matter.js `SessionsBehavior` events) |
+| Sessions | `Node.SessionDiagnostics()`: each session's id, fabric, peer and local node id, PASE or CASE, subscription count, last activity and idle ages, the session intervals the peer reported in its handshake (`PeerIdleInterval`, `PeerActiveInterval`, `PeerActiveThreshold`), and the session table's occupancy (live sessions, ids a handshake reserved, ids held for the sessions the node opened itself) — read-only; `Node.Clock()` for ages a host computes itself; `Observers.OnSessionOpened`, `OnSessionClosed`, `OnSubscriptionsChanged` report each change with the session's `SessionInfo` (CASE sessions; matter.js `SessionsBehavior` events) |
 | UniqueID | `Node.UniqueID`; `Config.RotateUniqueIDs` for the development rotation (per node; a host assembler sets `endpoint.Config.UniqueIDSalt` itself) |
 | The served topology | `Node.Topology()`: the Aggregator's endpoint and each bridged device's key, endpoint, device type and its revision, name, reachability, mounted clusters (id, schema name, revision: `node.ClusterInfo`) and parts (`node.BridgeTopology`, `node.BridgedDevice`); `Node.Endpoints()`: every endpoint by number with its parent and its Descriptor's PartsList, DeviceTypeList and ServerList (`node.EndpointInfo`) — the controller's view of the same tree |
 | A device's lifecycle | `Device.SetReachable`, `Device.Rename` (a persisted label, as a controller writes it), `Device.Update` (the host's statements: name, addresses — persisted nowhere, a written label wins), `Device.EndpointNumber`; `Aggregator.Add`, `Remove` (the key keeps its endpoint number for its return), `Replace`, `Forget` (frees it) |
@@ -40,7 +40,7 @@ A host names none of the packages below for these:
 | Peers (seam) | `Node.Peers()` returns the client stack's peer set, `*node.PeerSet` (`peer.Set`; nil without `Config.Client`); no facade route yet |
 | Bindings (seam) | `Node.Bindings()` returns the `*node.BindingManager` (`binding.Manager`) that resolves the Binding servers' entries into peers; no facade route yet |
 | The commissioner's collaborators (seam) | `controller/commissioner.Context` (what a `Commissioner` works with: the exchange manager, the peer set, the attestation trust store, the clock — matter.js ControllerCommissionerContext) and `commissioner.Channel` (the PASE carrier when it is not the UDP socket: a BLE connection's BTP session, `controller/ble.Channel`); a host that commissions through `controller/client` never builds either |
-| A controller program | `controller.New(ctx, controller.Config{DB, Attestation, …})` builds the role's stack in one call and `Controller.Pair` commissions by pairing code, `Controller.PairDiscovered` a device `Controller.Discover` found by its passcode; `Controller.Registry()`, `Commissioner()`, `Fabric()` and `Peers()` are the role's seams, for a host that drives the registry, the commissioner's options, the fabric record or a peer it did not pair through the registry itself; `Config.CAKey` takes the CA root key out of the database |
+| A controller program | `controller.New(ctx, controller.Config{DB, Attestation, …})` builds the role's stack in one call and `Controller.Pair` commissions by pairing code (`controller.ByCode`), by discovery identifier and passcode (`ByPasscode`), or a device `Controller.Discover` found by its passcode (`Discovered`); `Controller.Registry()`, `Commissioner()`, `Fabric()` and `Peers()` are the role's seams, for a host that drives the registry, the commissioner's options, the fabric record or a peer it did not pair through the registry itself; `Config.CAKey` takes the CA root key out of the database |
 | The controller's reads and writes | the role's own types in `controller/client` (`AttributePath`, `ReadRequest`, `SubscribeRequest`, `Report`, `WriteRequest`, `Result`, `StatusError`, `PeerAddress`, `Device`, `Timing`, …, with `AttributeAt`, `ClusterAt`, `EventAt`; an invoke takes the endpoint and a generated request or `CustomRequest`); a written scalar is a `spec.Value` (`spec.Int16(2250)`), a written null `spec.NullOf[uint16]()`; a typed read is the generated `<cluster>def.StateFrom` over a client cluster or `Report.Values` |
 | What Matter and the ecosystems make of a source | `eligibility` (`Classify`, `DeriveMatterEligibility`, `EcosystemForVendor`, `VendorName`, `Compat`): a package of the typed surface beside `schema`, not a seam — it imports only `contract` and `schema` and reaches nothing below the facade, so it needs no route |
 | OTA provider values and image files | `node.OTAImage`, `node.OTAFileDesignator`, `node.OTABlob` (what an `OTAImageSource` returns), `node.OTAConsentGranted` … `OTAConsentUnknown`; `node.CreateOTAImage(node.OTAImageOptions)` and `node.ReadOTAImage` (the image file format, `node.OTAImageHeader`) |
@@ -55,7 +55,7 @@ A host names none of the packages below for these:
 | The EV charger | the kit's `energy.EvseServer` is the EnergyEvse default: a state machine whose hardware inputs (`SetHardwareState`, `SetFault`, the hardware limits, `ReportRFID`, `DiagnosticsComplete`) and `Close` are `energyevsedef.Server.Host()`, the attributes it computes refused by `Set`; a charger with an `EvseHost` is `cluster/energy.NewEnergyEvse` mounted with `energyevsedef.Declare{HostServer: …}` (seam), and `Host()` reaches it too, since it is the kit's type |
 | A kit server's own methods | `<cluster>def.Server.Host()`: the methods of the kit's server that `Set`, `Get` and the typed handlers do not reach, as the cluster's `Host` interface ([Host ports](ports.md#clusterdefhost-the-kit-servers-host-methods)); nil over a server that does not implement it |
 | ContentAppObserver (seam) | CastingVideoClient serves it optionally, as matter.js's `casting-video-client.ts` lists it, through the generated `contentappobserverdef.Declare`; `cluster/media.NewContentAppObserver` through `device.HostServer` is the seam for the hand-written server (matter.js's ContentApp lists the cluster as a client, `ObserverClient`) |
-| Lower-layer types on `Node` (seams) | `Node.SessionParameters()` (`node.SessionParameters`), `Node.OTAProvider()` (`node.OTAProviderServer`), `Node.BDX()` (`node.BDXResponder`), `Node.CommissionerControl()` (`node.CommissionerControlServer`), `ClientConfig.Names` (`node.DiscoveryNames`), `Node.Bridge()` (`node.Bridge`), `Node.Store()` (`node.StorePort`), `Node.Clock()` (`node.Clock`), `Node.Surface()` (`node.SurfaceReport`), `Network.OpenListener` (`node.UDPListener`), `StoreDB.Endpoints` (`node.EndpointStore`), `Endpoint.Spec` (`node.EndpointSpec`): the lower packages' types under names the facade owns — `script/archcheck` holds every exported signature of `node` and `controller` to them (wave v0.36.0, C7) — for a host that drives the provider's transfers, the commissioner control or its own DNS-SD cache |
+| Lower-layer types on `Node` (seams) | `Node.SessionParameters()` (`node.SessionParameters`), `Node.OTAProvider()` (`node.OTAProviderServer`), `Node.BDX()` (`node.BDXResponder`), `Node.CommissionerControl()` (`node.CommissionerControlServer`), `ClientConfig.Names` (`node.DiscoveryNames`), `Node.Bridge()` (`node.Bridge`), `Node.Store()` (`node.StorePort`), `Node.Clock()` (`node.Clock`), `Node.Surface()` (`node.SurfaceReport`), `Network.OpenListener` (`node.UDPListener`), `StoreDB.Endpoints` (`node.EndpointStore`), `Endpoint.Spec` (`node.EndpointSpec`): the lower packages' types under names the facade owns — `script/archcheck` holds every exported signature of `node` and `controller` to them — for a host that drives the provider's transfers, the commissioner control or its own DNS-SD cache |
 | Window errors | `node.ErrAdministratorWindowOpen`, `ErrCommissioningBlocked` (the bridge's values, for `errors.Is`) |
 
 An alias is the type of the lower package under a second name, not a new
@@ -329,8 +329,8 @@ node's attestation validated when it was commissioned
 Warn line, `ota.manager.attested_identity_mismatch`, and answered as any
 other query: nothing is refused on it. The ids are kept only when the
 attestation verified the DAC chain against the trust store up to a
-production root, the Certification Declaration is not signed by the Matter
-test CD signer and no error finding stands; a node commissioned before the
+production root, the Certification Declaration is no test one
+and no error finding stands; a node commissioned before the
 record kept them, without a trust store, under a test root or a test-signed
 declaration, or with a failed attestation or an error finding the policy
 accepted, is not judged.
@@ -367,9 +367,19 @@ border routers on the LAN (`Controller.BorderRouters`, package
 `thread/brdiscovery`, after matter.js's `BorderRouterRegistry`): its DNS-SD
 cache admits `_meshcop._udp.local` and `_trel._udp.local`, and the registry
 keys each border router by its extended address (TXT `xa`, or a TREL
-instance's name) with its extended PAN id, network, vendor and model names,
-host name and when it was last seen; an entry no instance carries any more
-is pruned 24 h later. `topology.New` builds with it — a neighbour the
+instance's name). An entry (`brdiscovery.Entry`) has the extended PAN id,
+the network, vendor, model and host names, the host's addresses and the
+MeshCoP and TREL ports, the versions, the border-agent id, the state bitmap,
+the active timestamp and the partition id, the kinds of instance that carry
+it (`Sources`) and when it was last seen. Its addresses are `netip.Addr`s, a
+link-local one zoned to the interface it was announced on; a changed address
+or port is an `EventUpdated`, and when the records expire the entry keeps the
+last ones. An entry no instance carries any more
+is pruned 24 h later. The registry sends nothing to a border router;
+`brdiscovery.Rank` orders the entries a request could be sent to, and
+`Controller.ThreadDiagnostics` asks them for the diagnostics of their networks
+when the host gives it a transport
+([Thread Border Router](thread-border-router.md#diagnostics-of-the-networks-around)). `topology.New` builds with it — a neighbour the
 registry knows is a `border_router` node with those fields, a Thread node
 without a network name of its own takes the registry's for its extended
 PAN id — and rebuilds on its events. `controller.Config.BorderRouters`
@@ -424,3 +434,65 @@ svc.Changed() // a debounced rebuild
 ```
 
 *Source: `controller/topology/build.go`, `controller/topology/thread.go`, `controller/topology/service.go`, `thread/brdiscovery/registry.go`, `client/discovery/watch.go`, `controller/controller.go` (`BorderRouters`).*
+
+## `controller/refresh`
+
+**Gives.** Attributes that a subscription does not keep current, read
+again on a schedule. What the model gives the changes-omitted quality, a
+node leaves out of its reports by design, and some products leave out
+more. A `refresh.Rule` has a `Select`, which names the
+attributes to read of a node by its image, an `Interval` (60 s at least)
+and the time to the `First` round (30 s at least). `refresh.New` runs the
+rules over a controller: one node after the other, two seconds apart, a
+long-idle-time node when it wakes. The values land in the node's image
+and reach its observers as reported ones do. Two rules rest on the
+standard data model:
+
+- `refresh.ThreadTables()` — the neighbour table, the route table and the
+  network interfaces of every Thread node, once a day, so that a
+  `topology.Service` over the same controller does not age.
+- `refresh.ChangesOmitted(every, clusters...)` — the attributes with
+  that quality, of the clusters named. There is no default set: every read
+  costs a mesh airtime and a battery charge.
+
+**When.** You draw a Thread graph over days, you show a diagnostics
+counter, or a product keeps a value in a cluster of its vendor's and does
+not report it. What a product needs is the host's knowledge, so go-fabric
+has no rule for one; the host writes it over the definition of the
+cluster it brings:
+
+```go
+svc := refresh.New(ctrl, refresh.Config{Rules: []refresh.Rule{
+	refresh.ThreadTables(),
+	{
+		Name: "example plug", Interval: time.Minute, First: 45 * time.Second,
+		Select: func(n *client.Node) (paths []client.AttributePath) {
+			root := n.Endpoint(0)
+			info, _ := basicinformation.StateFrom(root.Cluster(basicinformation.ClusterID))
+			if info.VendorId != vendorID {
+				return nil
+			}
+			for _, ep := range n.Endpoints() {
+				if ep.Cluster(electricalpowermeasurement.ClusterID) != nil {
+					return nil // its firmware has the standard cluster, which it reports
+				}
+				if _, ok := ep.Cluster(plug.ClusterID).Value(plug.AttrWatt); ok {
+					paths = append(paths, client.AttributeAt(ep.Number(), plug.ClusterID, plug.AttrWatt))
+				}
+			}
+			return paths
+		},
+	},
+}})
+defer svc.Close(context.Background()) // before the controller's
+```
+
+`Select` runs as a node connects, as its structure changes and before
+each read, on any goroutine; it reads the image and nothing else.
+
+A rule without a `Select` does not run, and an `Interval` or `First`
+that is set below its minimum is raised to it; the log has a warning for
+either. When the controller closes before the service, its nodes go
+offline and the rounds stop with them.
+
+*Source: `controller/refresh/refresh.go`, `controller/refresh/rules.go`, `controller/refresh/vendor_rule_test.go`.*

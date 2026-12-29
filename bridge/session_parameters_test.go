@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2023 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -21,13 +21,11 @@ import (
 // when the host set nothing: matter.js SessionParameters.defaults, with
 // MaxPathsPerInvoke, the revisions and SpecificationVersion equal to what
 // BasicInformation reports. A responder the host configured keeps its own.
-// Found by the CHIP Python harness (TC-IDM-1.4), whose controller reads
-// MaxPathsPerInvoke from the CASE session parameters.
+// connectedhomeip's TC-IDM-1.4 reads MaxPathsPerInvoke from these CASE session
+// parameters (maxPathsPerInvoke, TC_IDM_1_4.py:106 at 043d5633).
 func TestNewCaseAdapterDefaultsSessionParameters(t *testing.T) {
 	t.Parallel()
-	r := sigma.NewResponder(nil, nil, 1)
-	NewCaseAdapter(r)
-	p := r.SessionParameters()
+	p := NewCaseAdapter(CaseConfig{Responder: sigma.ResponderConfig{SessionID: 1}}).responder.SessionParameters()
 	if p == nil {
 		t.Fatal("NewCaseAdapter left the responder without session parameters")
 	}
@@ -64,10 +62,8 @@ func TestNewCaseAdapterDefaultsSessionParameters(t *testing.T) {
 	}
 
 	own := &sessionparams.Parameters{MaxPathsPerInvoke: 3}
-	r2 := sigma.NewResponder(nil, nil, 2)
-	r2.SetSessionParameters(own)
-	NewCaseAdapter(r2)
-	if r2.SessionParameters() != own {
+	r2 := sigma.ResponderConfig{SessionID: 2, SessionParameters: own}
+	if got := NewCaseAdapter(CaseConfig{Responder: r2}).responder.SessionParameters(); got == nil || *got != *own {
 		t.Error("NewCaseAdapter replaced the host's own session parameters")
 	}
 }

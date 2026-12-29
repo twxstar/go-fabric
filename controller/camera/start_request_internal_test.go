@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera
 
 import (
+	"errors"
 	"regexp"
 	"testing"
 
@@ -11,8 +12,8 @@ import (
 	wpdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportprovider"
 )
 
-// TestStartRequestTracks holds review C #37: a track is one value — the
-// zero value defers, DemandVideo/DemandAudio demand within bounds,
+// TestStartRequestTracks: a track is one value — the zero value defers,
+// DemandVideo/DemandAudio demand within bounds,
 // DeclineVideo/DeclineAudio decline — so a declined and bounded track
 // cannot be stated, and each reaches the start's arguments as stated.
 func TestStartRequestTracks(t *testing.T) {
@@ -70,7 +71,7 @@ func TestStartRequestTracks(t *testing.T) {
 }
 
 // snakeKey is a lower-case word joined by an underscore: a WebSocket
-// argument's key, which the Go API's refusals do not name (review C #37).
+// argument's key, which the Go API's refusals do not name.
 var snakeKey = regexp.MustCompile(`\b[a-z]+_[a-z_]+\b`)
 
 // TestStartRequestRefusalsNameGoFields: every refusal of a start names the
@@ -105,8 +106,8 @@ func TestStartRequestRefusalsNameGoFields(t *testing.T) {
 	}
 }
 
-// TestOwner holds review C #161: an owner is named by OwnerOf, and the
-// zero Owner is no owner, not the name "".
+// TestOwner: an owner is named by OwnerOf, and the zero Owner is no
+// owner, not the name "".
 func TestOwner(t *testing.T) {
 	t.Parallel()
 	o := OwnerOf("conn-1")
@@ -116,5 +117,23 @@ func TestOwner(t *testing.T) {
 	var none Owner
 	if !none.IsZero() || none.Name() != "" || none.String() != "(no owner)" || OwnerOf("") != none {
 		t.Fatalf("the zero Owner = %+v", none)
+	}
+}
+
+// TestStartNamesEachCodecOnce: a start that finds no codec in common names the
+// camera's codecs, each once, however many trade-off points have it.
+func TestStartNamesEachCodecOnce(t *testing.T) {
+	t.Parallel()
+	m, _, _ := managerWith(&cameraState{
+		features: csdef.FeatureVideo,
+		rateDistortionPoints: []rateDistortionPoint{
+			{codec: csdef.VideoCodecH264, resolution: resolution{640, 360}},
+			{codec: csdef.VideoCodecH264, resolution: resolution{1920, 1080}},
+		},
+	}, func(*recordedInvoke) (any, error) { return nil, nil })
+	_, err := m.startStream(t.Context(), startArgs{t: tTarget, connectionID: "c", usage: liveView, videoCodecs: []string{"AV1"}})
+	var e *IncompatibleError
+	if !errors.As(err, &e) || len(e.Device) != 1 || e.Device[0] != "H264" {
+		t.Fatalf("%v (%+v), want the camera's one codec named once", err, e)
 	}
 }

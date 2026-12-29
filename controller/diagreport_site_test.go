@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -31,7 +31,7 @@ func pairReport(t *testing.T, site *fabrictest.Site, c *controller.Controller, c
 	defer cancel()
 	var err error
 	_ = site.Run(ctx, func(ctx context.Context) error {
-		_, err = c.Pair(ctx, code, opts)
+		_, err = c.Pair(ctx, controller.ByCode(code), opts)
 		return nil
 	})
 	sums := c.DiagnosticReports(diagreport.KindPairing)
@@ -67,7 +67,7 @@ func TestPairingReportOnASite(t *testing.T) {
 		return []diagreport.Section{{Source: "test-host", Title: "Host", Attrs: []diagreport.Attr{{Key: "attempt", Value: r.ID}}}}
 	})
 
-	r, err := pairReport(t, site, c, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Reject()})
+	r, err := pairReport(t, site, c, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Reject}})
 	if err == nil || r.Diagnosis.Code != diagreport.CodeAttestationTestDevice || r.Outcome != diagreport.OutcomeFailed {
 		t.Fatalf("test attestation: %v, diagnosis %+v", err, r.Diagnosis)
 	}
@@ -99,7 +99,7 @@ func TestPairingReportOnASite(t *testing.T) {
 	_ = site.Run(cctx, func(ctx context.Context) error {
 		pctx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		_, err = c.Pair(pctx, manualCode(t, dev), controller.PairOptions{Progress: func(_ context.Context, st controller.PairingStep) {
+		_, err = c.Pair(pctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{Progress: func(_ context.Context, st controller.PairingStep) {
 			if st.Name == "PASE" && st.Phase == controller.PairingStarted {
 				cancel()
 			}
@@ -113,7 +113,16 @@ func TestPairingReportOnASite(t *testing.T) {
 		t.Fatalf("cancel: %v, report %+v", err, r)
 	}
 
-	r, err = pairReport(t, site, c, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+	// Cancelled while its PBKDFParamRequest waits for the acknowledgement,
+	// a pairing sends no failure report (client/handshake.PASE): the device
+	// may have taken the request and then refuses another pairing for a
+	// minute.
+	sctx, cancelStep := context.WithTimeout(context.Background(), time.Minute)
+	defer cancelStep()
+	if err := site.Step(sctx, time.Minute+time.Second); err != nil {
+		t.Fatal(err)
+	}
+	r, err = pairReport(t, site, c, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 	if err != nil || r.Outcome != diagreport.OutcomeSucceeded || !r.Compact || r.Messages != nil || r.Log != nil || r.Diagnosis.Code != "" {
 		t.Fatalf("success: %v, report outcome %s compact %v", err, r.Outcome, r.Compact)
 	}
@@ -155,7 +164,7 @@ func TestPairingReportPasscodeMismatch(t *testing.T) {
 	if cerr != nil {
 		t.Fatal(cerr)
 	}
-	r, err := pairReport(t, site, c, code, controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+	r, err := pairReport(t, site, c, code, controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 	if err == nil || r.Diagnosis.Code != diagreport.CodePasscodeMismatch {
 		t.Fatalf("wrong passcode: %v, diagnosis %+v", err, r.Diagnosis)
 	}
@@ -165,10 +174,9 @@ func TestPairingReportPasscodeMismatch(t *testing.T) {
 	}
 }
 
-// TestPairingReportHoldsNoSecret (concept v14 §D.3): a pairing with a
-// known passcode, a Wi-Fi password and a Thread dataset with its network
-// key and PSKc — and the fabric's IPK — leaves no trace of them in either variant of its report —
-// JSON or Markdown, the log capture included.
+// TestPairingReportHoldsNoSecret: a pairing with a known passcode, a Wi-Fi password and a Thread
+// dataset with its network key and PSKc — and the fabric's IPK — leaves no trace of them in
+// either variant of its report — JSON or Markdown, the log capture included.
 func TestPairingReportHoldsNoSecret(t *testing.T) {
 	t.Parallel()
 	site, dev, c := siteController(t, fabrictest.Topology{}, nil)
@@ -200,8 +208,8 @@ func TestPairingReportHoldsNoSecret(t *testing.T) {
 		hex.EncodeToString(ipk), strings.ToUpper(hex.EncodeToString(ipk)), base64.StdEncoding.EncodeToString(ipk),
 	}
 	opts := []controller.PairOptions{
-		{OnAttestationFailure: attestation.Reject(), WiFi: &controller.WiFiNetwork{SSID: "HomeNet", Credentials: "wifi-pass-Xyzzy-42"}},
-		{OnAttestationFailure: attestation.Reject(), Thread: &controller.ThreadNetwork{OperationalDataset: ds}},
+		{OnAttestationFailure: attestation.Policy{On: attestation.Reject}, WiFi: &controller.WiFiNetwork{SSID: "HomeNet", Credentials: "wifi-pass-Xyzzy-42"}},
+		{OnAttestationFailure: attestation.Policy{On: attestation.Reject}, Thread: &controller.ThreadNetwork{OperationalDataset: ds}},
 	}
 	for i, o := range opts {
 		r, _ := pairReport(t, site, c, code, o)
@@ -243,7 +251,7 @@ func TestPairingReportArgumentErrors(t *testing.T) {
 	defer cancel()
 	var err error
 	_ = site.Run(ctx, func(ctx context.Context) error {
-		_, err = c.Pair(ctx, "not a code", controller.PairOptions{})
+		_, err = c.Pair(ctx, controller.ByCode("not a code"), controller.PairOptions{})
 		return nil
 	})
 	if err == nil || len(c.DiagnosticReports(diagreport.KindPairing)) != 0 {

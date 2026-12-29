@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -17,7 +17,7 @@ import (
 )
 
 // missLookup is a session lookup that knows no session.
-type missLookup struct{}
+type missLookup struct{ *OperationalSessionLookup }
 
 func (*missLookup) Lookup(datatype.SessionID) (*channel.Session, bool) { return nil, false }
 
@@ -25,10 +25,10 @@ func (*missLookup) DescriptorFor(datatype.SessionID) (SessionDescriptor, bool) {
 	return SessionDescriptor{}, false
 }
 
-// TestRequiredPortsAreFixedOnceStarted pins owner decision C-O9 for the
-// bridge's required ports: once Start has begun, each Attach of a required
-// port — a replacement and a removal (nil) alike — returns
-// ErrRequiredPortFixed and leaves the port Start checked in place.
+// TestRequiredPortsAreFixedOnceStarted, the bridge's required ports: once
+// Start has begun, each Attach of a required port — a replacement and a
+// removal (nil) alike — returns ErrRequiredPortFixed and leaves the port
+// Start checked in place.
 func TestRequiredPortsAreFixedOnceStarted(t *testing.T) {
 	t.Parallel()
 	b, err := New(wbEmptySnapshotter, newFakeAdvertiser(), Config{Listen: "127.0.0.1:0"}, nil)
@@ -60,7 +60,7 @@ func TestRequiredPortsAreFixedOnceStarted(t *testing.T) {
 		return b.aclLister == endpoint.ACLLister(acl) && b.sessions == SessionLookup(lookup) &&
 			b.sessionRegistry == SessionRegistry(reg) && b.ackTracker == tracker &&
 			b.subManager == subs && b.caseProvider == CaseHandlerProvider(provider) &&
-			b.registryCloseStop != nil && b.caseEvictStop != nil
+			b.registryClose.stop != nil && b.caseEvictStop != nil
 	}
 	attempts := []struct {
 		name   string

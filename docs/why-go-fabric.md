@@ -13,7 +13,7 @@ come from matter.js, each with a fixed word for it:
 | What | Word | Where it is visible |
 | --- | --- | --- |
 | The Matter data model — cluster and device-type definitions, ids, revisions, conformance, constraints, defaults, access | **extracted** from matter.js at a pinned commit and shipped embedded | [`parity/schema.json`](https://github.com/thingfabric/go-fabric/blob/main/parity/schema.json) (`matter.sourceCommit`); `schema/`, `cluster/spec/` and `device/` are generated from it |
-| Behaviour — defaults, status codes, wire shape, ordering, the adaptations to Apple Home, Google Home and Alexa | **mirrored**; a comment names the matter.js file and function | `// Mirrors matter.js …` comments; the [parity contract](matter-parity-contract.md) |
+| Behaviour — defaults, status codes, wire shape, ordering, what matter.js adapted to the ecosystems it was tested with (its [README](https://github.com/matter-js/matter.js/blob/2fc8945be5066dea9957abb4d86a361b947fb400/README.md#compatibility-with-popular-ecosystems)) | **mirrored**; a comment names the matter.js file and function | `// Mirrors matter.js …` comments; the [parity contract](matter-parity-contract.md) |
 | Tests | **ported** by meaning | the `*parity_matterjs_test.go` files; [`notes/parity/matterjs_tests.md`](https://github.com/thingfabric/go-fabric/blob/main/notes/parity/matterjs_tests.md) counts them against matter.js's test files at the pin |
 | Several packages, among them `cluster/switch`, `controller/dcl` and the commissioner's NOC update | **a port of** a named matter.js file, function by function, with matter.js's comment sentences carried over where they explain the same step | the package doc or the file's comments name the matter.js source file; the commit is named where a citation carries line numbers |
 
@@ -44,7 +44,12 @@ matter.js and the parts derived from it; matter.js's own `NOTICE` is
 reproduced unchanged in
 [`licenses/NOTICE-matter.js.txt`](https://github.com/thingfabric/go-fabric/blob/main/licenses/NOTICE-matter.js.txt);
 [`THIRD-PARTY-NOTICES.md`](https://github.com/thingfabric/go-fabric/blob/main/THIRD-PARTY-NOTICES.md)
-quotes its copyright line, "Copyright 2022-2026 Matter.js Authors".
+quotes its copyright line, "Copyright 2022-2026 Matter.js Authors". `NOTICE` and
+`THIRD-PARTY-NOTICES.md` also name what is ported from connectedhomeip (joint
+commissioning, the energy management and diagnostic logs servers, unit
+tests) and from matterjs-server (the controller's camera and topology
+packages), both Apache-2.0; connectedhomeip's `NOTICE` is reproduced in
+[`licenses/NOTICE-connectedhomeip.txt`](https://github.com/thingfabric/go-fabric/blob/main/licenses/NOTICE-connectedhomeip.txt).
 `v0.2.0` to `v0.4.0` were released under MIT. `THIRD-PARTY-NOTICES.md` and
 the reproduced matter.js NOTICE were in the tree from the first commit;
 `NOTICE` came with the licence change.

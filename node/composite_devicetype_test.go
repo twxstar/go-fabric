@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -13,12 +13,12 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// The composite device types (brief 27-B §4) pass the node's strict
-// device-type validation with their components as parts — matter.js
-// counts a simple component on an endpoint below the composite
-// (DeviceTypeConformance.ts:596-613 at effbe2151) — and fail it without
-// them (StandardDeviceTypeCorpusTest.ts:328-358, "component endpoints are
-// the developer's to add").
+// The composite device types pass the node's strict device-type
+// validation with their components as parts — matter.js counts a simple
+// component on an endpoint below the composite
+// (DeviceTypeConformance.ts:602-619 at 2fc8945be) — and fail it without
+// them (FloodlightCamera, StandardDeviceTypeCorpusTest.ts:328-332, and
+// VideoDoorbell, StandardDeviceTypeCorpusTest.ts:355-359).
 func TestCompositeDeviceTypesValidate(t *testing.T) {
 	opts := func(key string) device.Options { return device.Options{StableKey: endpoint.StringKey(key), Name: key} }
 	must := func(err error) {

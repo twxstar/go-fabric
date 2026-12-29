@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package light_test
 
@@ -20,9 +20,9 @@ import (
 // generated request (value or pointer) alone; any other shape is
 // INVALID_COMMAND. The tag map of a case is the wire payload, decoded
 // through the definition as the bridge decodes it ([invokeWire]), with the
-// statuses it answers (R2-P6-api-1411): every field is mandatory, so an
-// absent one is INVALID_COMMAND, a value that is not an integer of the
-// field's signedness is INVALID_COMMAND, and one wider than the field is
+// statuses it answers: every field is mandatory, so an absent one is
+// INVALID_COMMAND, a value that is not an integer of the field's
+// signedness is INVALID_COMMAND, and one wider than the field is
 // CONSTRAINT_ERROR. The table is the guard over every decoder: each tag of
 // each command's payload is dropped in turn.
 func TestColorControlFieldShapes(t *testing.T) {
@@ -208,7 +208,7 @@ func TestColorControlStopMoveStepWithoutFields(t *testing.T) {
 // writes nothing on a light without managed transitions, so such a command
 // succeeds and the mode switches; MoveSaturation and MoveColor move to
 // their bound, which such a light takes at once (ColorControlServer.ts
-// :714-722, :909-918 at effbe2151).
+// :714-722, :909-918 at 2fc8945be).
 func TestColorControlRefusedModeSwitch(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

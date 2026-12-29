@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -37,13 +37,12 @@ func (*offerCountingPort) End(context.Context, wrdef.WebRTCSessionStruct, wrdef.
 // TestRequestorSignalOverUDPIsNeverHeld: the WebRtcTransportRequestor's
 // signalling commands carry the Large Message quality
 // (schema/large_message_gen.go, WebRtcTransportRequestor), and a session
-// over UDP carries no Large Message (routeCarriesLargeMessages, conn.go),
+// over UDP carries no Large Message (carriesLargeMessages, conn.go),
 // so an Offer over UDP is answered InvalidTransportType by the invoke gate
 // before the requestor sees it — also while the host holds the peer's
 // unknown signals. A held signal, and with it a reliable message whose
 // response waits for a registration, exists only over TCP, where MRP does
-// not run; no standalone acknowledgement of a held Invoke is owed on UDP
-// (P1-G repair, Fable finding F4).
+// not run; no standalone acknowledgement of a held Invoke is owed on UDP.
 func TestRequestorSignalOverUDPIsNeverHeld(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

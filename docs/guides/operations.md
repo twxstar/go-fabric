@@ -71,7 +71,7 @@ So the operator's rules are the persistence guide's
 | --- | --- | --- |
 | UDP `node.Config.Network.Listen` | `:5540` | Every Matter message — commissioning, operational sessions, reports — arrives here. |
 | TCP on the same port | off | Only with `Network.TCP.Incoming`: the node then also accepts Matter over TCP and says so in its session parameters, and the TCP listener takes the UDP socket's port. It holds at most `Network.TCP.MaxInboundConnections` connections in all (zero is 4; see the limits guide). |
-| IPv6 on the LAN | required | Matter's operational network is IPv6: the node advertises its IPv6 addresses and controllers reach it there. `Network.PreferIPv4` forces an IPv4-only socket, for a test network. |
+| IPv6 on the LAN | required | Matter's operational network is IPv6: the node advertises its IPv6 addresses and controllers reach it there. `Network.PreferIPv4` forces IPv4-only sockets (UDP and TCP), for a test network. A host whose kernel has no IPv6 stack binds an IPv4 socket by itself and logs `matter.transport.ipv6_unavailable`; the group sender then answers `groups.ErrNoInterface`. |
 | UDP 5353, multicast `224.0.0.251` and `ff02::fb` | required | DNS-SD over mDNS, below. |
 
 A firewall in front of the node lets in UDP 5540 (and TCP 5540 with TCP on)
@@ -124,8 +124,8 @@ so a central that never starts PASE, or idles after a failed attempt,
 does not hold the one place.
 
 `ble/bluez` speaks BlueZ's D-Bus API and shares the adapter with
-bluetoothd. It needs the system-bus rights its central needs (the
-`bluetooth` group on most distributions) and an adapter that is powered on.
+bluetoothd. It needs the system-bus rights its central needs
+([README](../../ble/bluez/README.md), "Rights") and an adapter that is powered on.
 The reference daemon has no BLE flag: `examples/ble-wifi-light` is the
 example node with BLE and Wi-Fi.
 
@@ -252,7 +252,7 @@ again. While the responder closes (its goodbyes included) every miss logs
 at Debug.
 
 The responder answers a query only from a source on the link of the
-interface the query arrived on: an IPv6 link-local address (`fe80::/10`),
+interface the query arrived on: a link-local one of IPv6 (`fe80::/10`),
 or an address inside one of the prefixes of that interface's own
 addresses. Its socket binds the wildcard address, so a unicast query from
 anywhere reaches port 5353; one from off the link gets no answer, by
@@ -273,6 +273,15 @@ the check refuses:
 - a unicast query from across a router. A query an mDNS reflector re-sends
   from its own address on the link is answered.
 
+A question that asks for a unicast answer (the QU bit of RFC 6762 §5.4) is
+answered to its sender. While the records were not sent by multicast lately,
+or when another question of the query does not ask for unicast, the answer
+goes by multicast too. One source gets at most two unicast answers with a
+service's records a second, one in place of a multicast and one beside it;
+beyond them it is answered by multicast alone
+([Limits](limits.md#mdns-responder)). A packet capture that only listens on
+the multicast groups does not show the direct answers.
+
 A host that already runs avahi-daemon keeps it: this project's own
 chip-tool harness runs the node on hosts with a running avahi-daemon. A
 host that must not answer mDNS sets `Network.MDNS` to `node.MDNSOff{}`; no controller
@@ -292,7 +301,11 @@ not have is accepted — interfaces come and go, and the interface check
 picks it up when it appears — and `Node.DiagnoseMDNS()` reports it
 (`interface_not_found`), as it does a named bridge (`interface_filtered`)
 and a named interface without an advertised address
-(`interface_no_addresses`). The list does not scope the UDP listen socket;
+(`interface_no_addresses`). The controller's list,
+`controller.Config.Interfaces`, takes the same names but refuses an unknown
+one at start: an advertiser may wait for its interface, while a controller
+told a wrong name would only report devices it cannot find
+([interfaces of a controller](../getting-started/controller.md#network-interfaces)). The list does not scope the UDP listen socket;
 `Network.Listen` takes a host address for that.
 
 A node may start with no multicast interface up at all — a node
@@ -364,7 +377,7 @@ failing. The zero value runs no probe.
 Every table a peer can fill has a fixed size; the [limits page](limits.md)
 lists them all. The three an operator meets first:
 
-- **Fabrics: 5** (`node.Config.Limits.SupportedFabrics`, up to 254). Each
+- **Fabrics: 5** (`node.Config.Limits.SupportedFabrics`, 5 to 254). Each
   controller ecosystem the node is paired with is one fabric; a sixth
   pairing is answered `TableFull`.
 - **PASE failures per commissioning window: 20**, then a lockout of
@@ -435,7 +448,12 @@ A new go-fabric release can move three things a running daemon notices:
   idempotent; an upgrade step runs once); the
   [persistence guide](persistence.md#schema-changes) describes the versioned
   migrations and the fingerprint for a host that runs its own tool. Back
-  the file up before an upgrade.
+  the file up before an upgrade: there is no way back without the copy. A
+  release writes its schema version into the store at the first boot, and
+  an older release then refuses the file (`store.ErrSchemaNewer`) without
+  writing to it. v0.46.0 moves it from 12 to 13. To go
+  back, stop the daemon, restore the copy and start the older release; what
+  was commissioned since the copy was taken is not in it.
 - **The API.** [`CHANGELOG.md`](https://github.com/thingfabric/go-fabric/blob/main/CHANGELOG.md)
   is the single place a break is announced: every `**Break:**` line names
   what moved and its replacement, and the
@@ -443,4 +461,5 @@ A new go-fabric release can move three things a running daemon notices:
   that changed the facade. Read both before a bump.
 
 *Source: [`schema/schema_provenance_gen.go`](https://github.com/thingfabric/go-fabric/blob/main/schema/schema_provenance_gen.go),
+[`store/schema.go`](https://github.com/thingfabric/go-fabric/blob/main/store/schema.go) (`SchemaVersion`, `ErrSchemaNewer`),
 [`README.md`](https://github.com/thingfabric/go-fabric/blob/main/README.md) (API stability).*

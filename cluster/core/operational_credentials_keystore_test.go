@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2025 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -75,8 +75,8 @@ func nocPublicKey(ctx context.Context, t *testing.T, st core.StoreFacade, idx da
 
 // TestOpcredsKeystore_AddNOCExpiryDiscardsTheKey: the key an AddNOC
 // activated signs for the new fabric before CommissioningComplete
-// (OperationalKeystore.h:87-88), and the fail-safe's end discards it — no
-// signature with it afterwards, nothing pending.
+// (connectedhomeip src/crypto/OperationalKeystore.h:87-88 at 043d5633),
+// and the fail-safe's end discards it — no signature with it afterwards, nothing pending.
 func TestOpcredsKeystore_AddNOCExpiryDiscardsTheKey(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -102,8 +102,8 @@ func TestOpcredsKeystore_AddNOCExpiryDiscardsTheKey(t *testing.T) {
 
 // TestOpcredsKeystore_UpdateNOCExpiryRestoresTheKey: after an UpdateNOC the
 // new key signs; the fail-safe's end before CommissioningComplete brings the
-// replaced key back (OperationalKeystore.h:179-180) — in the keystore and
-// in the store row it reads at the next start.
+// replaced key back (connectedhomeip src/crypto/OperationalKeystore.h:179-182
+// at 043d5633) — in the keystore and in the store row it reads at the next start.
 func TestOpcredsKeystore_UpdateNOCExpiryRestoresTheKey(t *testing.T) {
 	t.Parallel()
 	for name, open := range restartStores {
@@ -122,7 +122,7 @@ func TestOpcredsKeystore_UpdateNOCExpiryRestoresTheKey(t *testing.T) {
 			fabCtx := contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx, FabricFiltered: true})
 			nocRaw := mintUpdateNOC(fabCtx, t, oc, rootPriv, testDefaultFabricID, testDefaultNodeID)
 			resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw})
-			if err != nil || resp.(core.NOCResponse).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+			if err != nil || nocAnswer(resp).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 				t.Fatalf("UpdateNOC = %+v, %v", resp, err)
 			}
 			newPub := nocPublicKey(ctx, t, st, idx)
@@ -161,7 +161,7 @@ func TestOpcredsKeystore_RestartWithAPendingKey(t *testing.T) {
 			oldPub := nocPublicKey(ctx, t, st, committed)
 			fabCtx := contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: committed, FabricFiltered: true})
 			nocRaw := mintUpdateNOC(fabCtx, t, oc, rootPriv, testDefaultFabricID, testDefaultNodeID)
-			if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || resp.(core.NOCResponse).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+			if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || nocAnswer(resp).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 				t.Fatalf("UpdateNOC = %+v, %v", resp, err)
 			}
 			restarted := restartOpcreds(t, st)
@@ -184,13 +184,13 @@ func TestOpcredsKeystore_RestartWithAPendingKey(t *testing.T) {
 	}
 }
 
-// TestOpcredsKeystore_DisarmDrawsANewPair is W2-D6c: the pair belongs to
-// one fail-safe context. A repeated CSRRequest in it answers over the same
-// pair (matter.js FailsafeContext.ts:185 at effbe2151); after ArmFailSafe
+// TestOpcredsKeystore_DisarmDrawsANewPair: the pair belongs to one
+// fail-safe context. A repeated CSRRequest in it answers over the same
+// pair (matter.js FailsafeContext.ts:185 at 2fc8945be); after ArmFailSafe
 // with ExpiryLengthSeconds 0 — which runs OperationalCredentials' rollback
 // — and a new arm, the next CSRRequest draws another, and an AddNOC with a
 // NOC over the old key answers InvalidPublicKey (TC_OPCREDS_3_1.py
-// :542-546 at 6170af84). The old key never signs.
+// :542-546 at 043d5633). The old key never signs.
 func TestOpcredsKeystore_DisarmDrawsANewPair(t *testing.T) {
 	t.Parallel()
 	ctx := overPASE(context.Background())
@@ -230,7 +230,7 @@ func TestOpcredsKeystore_DisarmDrawsANewPair(t *testing.T) {
 	if bytes.Equal(second, first) {
 		t.Fatal("the CSRRequest after the disarm answered over the old pair")
 	}
-	add := func(pub []byte) core.NOCResponse {
+	add := func(pub []byte) nocResult {
 		t.Helper()
 		resp, err := r.oc.MatterInvoke(ctx, 0x06, opcredsdef.AddNocRequest{
 			NocValue:         buildCoreSignedCertForPubKey(t, pub, false, rootPriv, testDefaultFabricID, testDefaultNodeID),
@@ -241,7 +241,7 @@ func TestOpcredsKeystore_DisarmDrawsANewPair(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AddNOC: %v", err)
 		}
-		return resp.(core.NOCResponse)
+		return nocAnswer(resp)
 	}
 	if got := add(first); got.StatusCode != opcredsdef.NodeOperationalCertStatusInvalidPublicKey {
 		t.Fatalf("AddNOC over the old pair = %d (%s), want InvalidPublicKey", got.StatusCode, got.DebugText)
@@ -383,8 +383,8 @@ func (s opaqueSigner) Sign(rnd io.Reader, digest []byte, opts crypto.SignerOpts)
 }
 
 // TestOpcredsKeystore_HostKeystoreKeepsTheKey: with a host keystore the key
-// never reaches the store — the identity row holds an empty key across
-// AddNOC, CommissioningComplete and UpdateNOC — and the fabric signs
+// never reaches the store — the identity row holds an empty key after
+// CommissioningComplete and after UpdateNOC — and the fabric signs
 // through the keystore, the VID verification response among it.
 func TestOpcredsKeystore_HostKeystoreKeepsTheKey(t *testing.T) {
 	t.Parallel()
@@ -419,7 +419,7 @@ func TestOpcredsKeystore_HostKeystoreKeepsTheKey(t *testing.T) {
 			}
 			fabCtx := contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx, FabricFiltered: true})
 			nocRaw := mintUpdateNOC(fabCtx, t, oc, rootPriv, testDefaultFabricID, testDefaultNodeID)
-			if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || resp.(core.NOCResponse).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+			if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || nocAnswer(resp).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 				t.Fatalf("UpdateNOC = %+v, %v", resp, err)
 			}
 			emptyKey("UpdateNOC")
@@ -433,7 +433,7 @@ func TestOpcredsKeystore_HostKeystoreKeepsTheKey(t *testing.T) {
 			if err != nil {
 				t.Fatalf("SignVIDVerificationRequest: %v", err)
 			}
-			if sig := resp.(core.SignVidVerificationResponse).Signature; len(sig) != 64 {
+			if sig := resp.(opcredsdef.SignVidVerificationResponse).Signature; len(sig) != 64 {
 				t.Fatalf("SignVIDVerificationRequest signature of %d bytes", len(sig))
 			}
 		})
@@ -451,13 +451,13 @@ func (k *opaqueKeystore) pendingTarget() (datatype.FabricIndex, bool) {
 	return k.pending.fabric, true
 }
 
-// TestOpcredsKeystore_CSRForAnotherTargetDrawsANewPair is W2-D6g: in one
-// fail-safe context a CSRRequest for the same target answers over the
-// pending pair, one for another target (UpdateNOC's accessing fabric,
-// AddNOC's NoFabric) reverts the pending key and draws a new pair bound to
-// the new target. The host keystore refuses New while a key for another
-// target is pending (connectedhomeip's default keystore does too,
-// PersistentStorageOperationalKeystore.cpp:205-209 at 6170af84), so the
+// TestOpcredsKeystore_CSRForAnotherTargetDrawsANewPair: in one fail-safe
+// context a CSRRequest for the same target answers over the pending pair,
+// one for another target (UpdateNOC's accessing fabric, AddNOC's NoFabric)
+// reverts the pending key and draws a new pair bound to the new target.
+// The host keystore refuses New while a key for another target is pending
+// (connectedhomeip's default keystore does too,
+// PersistentStorageOperationalKeystore.cpp:205-209 at 043d5633), so the
 // requests succeed only because the server reverts first; the UpdateNOC
 // over the last pair activates it for the fabric. This module's own
 // behaviour, between matter.js's one pair per context and
@@ -497,7 +497,7 @@ func TestOpcredsKeystore_CSRForAnotherTargetDrawsANewPair(t *testing.T) {
 		t.Fatal("a CSRRequest back to UpdateNOC answered over an earlier pair")
 	}
 	nocRaw := buildCoreSignedCertForPubKey(t, back, false, rootPriv, testDefaultFabricID, testDefaultNodeID)
-	if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || resp.(core.NOCResponse).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+	if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || nocAnswer(resp).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 		t.Fatalf("UpdateNOC over the last pair = %+v, %v", resp, err)
 	}
 	if !signsWith(t, ks.Signer(idx), back) {
@@ -521,11 +521,11 @@ func (k *refusingKeystore) Commit(ctx context.Context, fabric datatype.FabricInd
 	return k.opaqueKeystore.Commit(ctx, fabric)
 }
 
-// TestOpcredsKeystore_CommitRefusedDeletesTheFabric is W2-D6d: a keystore
-// that refuses to commit the key after the store committed the row leaves
-// no fabric — not after AddNOC, not after UpdateNOC — and the commit fails,
-// as connectedhomeip deletes the fabric when the commit of its pending data
-// fails, on an update as well (FabricTable.cpp:2064-2071 at 6170af84). A
+// TestOpcredsKeystore_CommitRefusedDeletesTheFabric: a keystore that
+// refuses to commit the key after the store committed the row leaves no
+// fabric — not after AddNOC, not after UpdateNOC — and the commit fails, as
+// connectedhomeip deletes the fabric when the commit of its pending data
+// fails, on an update as well (FabricTable.cpp:2064-2071 at 043d5633). A
 // restart finds no fabric either.
 func TestOpcredsKeystore_CommitRefusedDeletesTheFabric(t *testing.T) {
 	t.Parallel()
@@ -543,7 +543,7 @@ func TestOpcredsKeystore_CommitRefusedDeletesTheFabric(t *testing.T) {
 				removed := 0
 				oc.OnFabricRemoved(func(context.Context, datatype.FabricIndex) { removed++ })
 				// The fabric leaves before its row goes, as RemoveFabric's
-				// does (review W2 B4): the hook still finds the row.
+				// does: the hook still finds the row.
 				left, rowWhileLeaving := 0, false
 				oc.OnFabricLeaving(func(ctx context.Context, f datatype.FabricIndex) {
 					left++
@@ -555,7 +555,7 @@ func TestOpcredsKeystore_CommitRefusedDeletesTheFabric(t *testing.T) {
 					commitForTest(t, oc)
 					fabCtx := contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx, FabricFiltered: true})
 					nocRaw := mintUpdateNOC(fabCtx, t, oc, rootPriv, testDefaultFabricID, testDefaultNodeID)
-					if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || resp.(core.NOCResponse).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+					if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || nocAnswer(resp).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 						t.Fatalf("UpdateNOC = %+v, %v", resp, err)
 					}
 				}
@@ -586,10 +586,10 @@ func TestOpcredsKeystore_CommitRefusedDeletesTheFabric(t *testing.T) {
 	}
 }
 
-// TestOpcredsKeystore_DefaultKeystoreFailsClosedOnAKeylessRow is W2-D6e: a
-// committed row whose stored key is empty (a host keystore's), short or
-// zero loads no key into the default keystore — the start goes on — and
-// its signer never signs: no panic, no zero key.
+// TestOpcredsKeystore_DefaultKeystoreFailsClosedOnAKeylessRow: a committed
+// row whose stored key is empty (a host keystore's), short or zero loads
+// no key into the default keystore — the start goes on — and its signer
+// never signs: no panic, no zero key.
 func TestOpcredsKeystore_DefaultKeystoreFailsClosedOnAKeylessRow(t *testing.T) {
 	t.Parallel()
 	for name, open := range restartStores {
@@ -645,10 +645,10 @@ func sealedSQLite(t *testing.T) restartStore {
 	return st
 }
 
-// TestOpcredsKeystore_HostKeystoreUpdateRollbackOnASealedStore is review W2
-// B1 on the server: with a host keystore the identity's key is empty, and
-// under a sealer the fail-safe's end after an UpdateNOC rolls the row back
-// — it does not stay pending — and the node starts again afterwards.
+// TestOpcredsKeystore_HostKeystoreUpdateRollbackOnASealedStore: with a host
+// keystore the identity's key is empty, and under a sealer the fail-safe's
+// end after an UpdateNOC rolls the row back — it does not stay pending —
+// and the node starts again afterwards.
 func TestOpcredsKeystore_HostKeystoreUpdateRollbackOnASealedStore(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -664,7 +664,7 @@ func TestOpcredsKeystore_HostKeystoreUpdateRollbackOnASealedStore(t *testing.T) 
 	oldNOC := nocPublicKey(ctx, t, st, idx)
 	fabCtx := contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx, FabricFiltered: true})
 	nocRaw := mintUpdateNOC(fabCtx, t, oc, rootPriv, testDefaultFabricID, testDefaultNodeID)
-	if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || resp.(core.NOCResponse).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+	if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || nocAnswer(resp).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 		t.Fatalf("UpdateNOC = %+v, %v", resp, err)
 	}
 	oc.OnFailSafeExpiry(ctx, idx)
@@ -701,11 +701,11 @@ func (s *stuckStore) RollbackFabric(ctx context.Context, fabricIndex datatype.Fa
 	return s.restartStore.RollbackFabric(ctx, fabricIndex)
 }
 
-// TestOpcredsKeystore_KeyCommittedWithItsRow is review W2 B2: when
-// CommissioningComplete commits the fail-safe's row and then fails on a
-// second row (the accessing fabric's, left pending by an earlier end), the
-// first row's key is committed with it — it does not stay pending, and the
-// fail-safe's end that follows does not take it away.
+// TestOpcredsKeystore_KeyCommittedWithItsRow: when CommissioningComplete
+// commits the fail-safe's row and then fails on a second row (the
+// accessing fabric's, left pending by an earlier end), the first row's key
+// is committed with it — it does not stay pending, and the fail-safe's end
+// that follows does not take it away.
 func TestOpcredsKeystore_KeyCommittedWithItsRow(t *testing.T) {
 	t.Parallel()
 	for name, keys := range map[string]func() contract.OperationalKeystore{
@@ -758,10 +758,10 @@ func TestOpcredsKeystore_KeyCommittedWithItsRow(t *testing.T) {
 	}
 }
 
-// TestOpcredsKeystore_NoCommitWithoutAKey is review W2 B5 (i): a keystore
-// that holds no key for the fail-safe's fabric fails CommissioningComplete
-// before the store commits the row (FabricTable.cpp:1905-1912 at
-// 043d5633): the row stays pending for the fail-safe's end.
+// TestOpcredsKeystore_NoCommitWithoutAKey: a keystore that holds no key
+// for the fail-safe's fabric fails CommissioningComplete before the store
+// commits the row (FabricTable.cpp:1905-1912 at 043d5633): the row stays
+// pending for the fail-safe's end.
 func TestOpcredsKeystore_NoCommitWithoutAKey(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -793,10 +793,10 @@ func (k *activateFailingKeystore) Activate(context.Context, datatype.FabricIndex
 	return k.err
 }
 
-// TestOpcredsKeystore_ActivateErrorsMapAsChip is review W2 B3: a keystore's
-// Activate error answers AddNOC with the NOCResponse status
-// connectedhomeip's ConvertToNOCResponseStatus gives it
-// (OperationalCredentialsCluster.cpp:133-177 at 6170af84), and the row the
+// TestOpcredsKeystore_ActivateErrorsMapAsChip: a keystore's Activate error
+// answers AddNOC with the NOCResponse status connectedhomeip's
+// ConvertToNOCResponseStatus gives it
+// (OperationalCredentialsCluster.cpp:133-177 at 043d5633), and the row the
 // command wrote goes.
 func TestOpcredsKeystore_ActivateErrorsMapAsChip(t *testing.T) {
 	t.Parallel()
@@ -823,7 +823,7 @@ func TestOpcredsKeystore_ActivateErrorsMapAsChip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := resp.(core.NOCResponse).StatusCode; got != tc.want {
+			if got := nocAnswer(resp).StatusCode; got != tc.want {
 				t.Fatalf("AddNOC with Activate failing %v = %d, want %d", tc.err, got, tc.want)
 			}
 			if fabrics, _ := st.ListFabrics(ctx); len(fabrics) != 0 {

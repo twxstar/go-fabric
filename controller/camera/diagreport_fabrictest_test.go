@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera_test
 
@@ -40,6 +40,12 @@ type camReportSite struct {
 
 func newCamReportSite(t *testing.T, deviceTCP bool) *camReportSite {
 	t.Helper()
+	return newCamSite(t, deviceTCP, camera.Config{})
+}
+
+// newCamSite is [newCamReportSite] with the service's configuration.
+func newCamSite(t *testing.T, deviceTCP bool, svcCfg camera.Config) *camReportSite {
+	t.Helper()
 	s := &camReportSite{t: t, site: fabrictest.NewSite(t, fabrictest.Options{Loopback: true})}
 	var err error
 	if s.cam, err = cameratest.New(cameratest.Options{}); err != nil {
@@ -58,14 +64,14 @@ func newCamReportSite(t *testing.T, deviceTCP bool) *camReportSite {
 		if err != nil {
 			return err
 		}
-		s.n, err = s.c.Pair(ctx, code, controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		s.n, err = s.c.Pair(ctx, controller.ByCode(code), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	var ok bool
 	if s.ep, ok = dev.EndpointOf("camera"); !ok {
 		t.Fatal("no camera endpoint")
 	}
-	if s.svc, err = camera.New(context.Background(), s.c, camera.Config{}); err != nil {
+	if s.svc, err = camera.New(context.Background(), s.c, svcCfg); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.run(s.svc.Close) })

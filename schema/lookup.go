@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package schema
 
@@ -12,7 +12,7 @@ import (
 )
 
 // The generated tables of clusters.go and devicetypes.go are unexported:
-// a table of the pin is no API a caller may change (#19). Callers read them
+// a table of the pin is no API a caller may change. Callers read them
 // through the accessors below; the slices those return are copies.
 
 // Clusters yields every cluster of the snapshot, its id and its canonical
@@ -107,9 +107,8 @@ func DeviceTypeName(id datatype.DeviceTypeID) (string, bool) {
 // a thermostat that serves either is non-conformant even though the cluster
 // appears in its requirement list.
 //
-// Callers must distinguish the two return values: an unknown device type
-// (known=false) means the snapshot cannot answer the question, which is not
-// the same as a definite "no".
+// Callers must distinguish the two return values: for an unknown device type
+// (known=false) the snapshot has no answer, and allowed is no "no" then.
 func DeviceTypeAllowsServerCluster(deviceType datatype.DeviceTypeID, clusterID datatype.ClusterID) (allowed, known bool) {
 	ids, ok := deviceTypeServerClusters[deviceType]
 	if !ok {
@@ -123,10 +122,10 @@ func DeviceTypeAllowsServerCluster(deviceType datatype.DeviceTypeID, clusterID d
 
 // DeviceTypeRequiresServerCluster reports whether the Matter Device Library
 // makes clusterID an unconditionally mandatory server cluster of
-// deviceType (conformance M) — a cluster matter.js mounts on every
-// endpoint of that type by default (packages/node/src/devices/<name>.ts,
-// `requirements.server.mandatory`). An unknown device type requires
-// nothing.
+// deviceType (conformance M). The servers Base mandates for the type, which
+// matter.js has in `requirements.server.mandatory` too
+// (packages/node/src/devices/<name>.ts), are not among them. An unknown
+// device type requires nothing.
 func DeviceTypeRequiresServerCluster(deviceType datatype.DeviceTypeID, clusterID datatype.ClusterID) bool {
 	return slices.Contains(deviceTypeMandatoryServerClusters[deviceType], clusterID)
 }
@@ -140,7 +139,7 @@ func DeviceTypeRequiresServerCluster(deviceType datatype.DeviceTypeID, clusterID
 // conformance D), AttributeList (attribute-list.element.ts:13), FeatureMap
 // (feature-map.element.ts:13) and ClusterRevision
 // (cluster-revision.element.ts:13), all under
-// packages/model/src/standard/elements/ at effbe2151.
+// packages/model/src/standard/elements/ at 2fc8945be.
 var globalAttributeNames = map[datatype.AttributeID]string{
 	0xFFF8: "GeneratedCommandList",
 	0xFFF9: "AcceptedCommandList",

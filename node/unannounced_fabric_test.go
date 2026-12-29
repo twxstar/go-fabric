@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -13,11 +13,10 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// TestFailedAddNOCIsNotReportedAsRemoved (review II, rework2): an AddNOC
-// that fails after its fabric row was written, and whose own rollback
-// fails too, never reached the host as an added fabric; when the
-// fail-safe's end rolls the row back, the host is not told of a removal
-// either.
+// TestFailedAddNOCIsNotReportedAsRemoved: an AddNOC that fails after its
+// fabric row was written, and whose own rollback fails too, never
+// reached the host as an added fabric; when the fail-safe's end rolls
+// the row back, the host is not told of a removal either.
 func TestFailedAddNOCIsNotReportedAsRemoved(t *testing.T) {
 	t.Parallel()
 	db := openDB(t, filepath.Join(t.TempDir(), "node.db"))

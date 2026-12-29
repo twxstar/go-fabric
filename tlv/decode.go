@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2023 Project CHIP Authors, Copyright 2013-2017 Nest Labs, Inc, Apache-2.0.
 
 package tlv
 
@@ -71,7 +71,7 @@ func (d *Decoder) Next() (Element, error) {
 		// A conformant encoder always pairs EndOfContainer with an
 		// anonymous tag-control -- see [Encoder.EndContainer], which
 		// emits the bare 0x18 byte. A non-anonymous tag-control here is
-		// a malformed stream; mirrors chip TLVReader.cpp:852-856
+		// a malformed stream; mirrors chip TLVReader.cpp:844-849 (at 043d5633)
 		// VerifyElement (CHIP_ERROR_INVALID_TLV_TAG when
 		// mElemTag != AnonymousTag() for EndOfContainer).
 		if kind != TagKindAnonymous {
@@ -105,9 +105,9 @@ func (d *Decoder) readTag(kind TagKind) (Tag, error) {
 		// tag bytes are read. Mirrors matter.js
 		// packages/types/src/tlv/TlvCodec.ts:169-171 readTag (throws
 		// UnexpectedDataError "Implicit profile tag … cannot be resolved");
-		// chip's TLVReader.cpp:916-923 (at 6170af84) ReadTag yields UnknownImplicitTag
+		// chip's TLVReader.cpp:908-915 (at 043d5633) ReadTag yields UnknownImplicitTag
 		// without an ImplicitProfileId, which VerifyElement refuses at
-		// :861-862 (CHIP_ERROR_UNKNOWN_IMPLICIT_TLV_TAG). The module sets no
+		// :853-854 (CHIP_ERROR_UNKNOWN_IMPLICIT_TLV_TAG). The module sets no
 		// implicit profile, so there is nothing to resolve the tag against.
 		return tag, fmt.Errorf("%w (tag control %d) at pos %d", ErrImplicitProfileTag, kind, d.pos-1)
 	case TagKindCommonProfile2:
@@ -209,16 +209,14 @@ func (d *Decoder) readValue(el *Element) error { //nolint:funlen // wire/dispatc
 		if err != nil {
 			return err
 		}
-		// Per Matter §7.19.2.40 only the bytes before the first IS1 (0x1F,
-		// Information Separator 1) are the textual content of a character
-		// string; conformant peers never emit IS1. Truncate at the first IS1
-		// so we interpret only the text. Mirrors matter.js
-		// packages/types/src/tlv/TlvString.ts decodeTlvInternalValue (#3977).
-		// Octet strings are left untouched.
+		// Cut at IS1 (0x1F): Matter gives what follows it no meaning as text
+		// (§7.19.2.40), and only a peer that breaks the rule sends any.
+		// Mirrors matter.js packages/types/src/tlv/TlvString.ts
+		// decodeTlvInternalValue (#3977). Octet strings are left untouched.
 		if i := bytes.IndexByte(body, 0x1F); i >= 0 {
 			// The length a bounded consumer checks first, in UTF-8 bytes
 			// of the decoded string (U+FFFD for an ill-formed sequence),
-			// as matter.js TlvString.ts:69-77 at effbe2151 measures the
+			// as matter.js TlvString.ts:69-77 at 2fc8945be measures the
 			// decoded value with byteLengthOf before it slices.
 			n := uint64(len(decodeUTF8(body)))
 			if n > math.MaxUint32 {
@@ -299,18 +297,19 @@ func (d *Decoder) need(n int) error {
 
 // Validate walks buf with chip-strict tag/container rules and
 // returns the first violation. Strict rules enforced (mirroring chip
-// TLVReader.cpp:850-878 VerifyElement at 6170af84 + TLVWriter.cpp:WriteElementHead):
+// TLVReader.cpp:842-876 VerifyElement + TLVWriter.cpp:688-718
+// WriteElementHead at 043d5633):
 //
 //   - Context tag at top level (no enclosing container) →
-//     CHIP_ERROR_INVALID_TLV_TAG (chip TLVReader.cpp:865-867).
+//     CHIP_ERROR_INVALID_TLV_TAG (chip TLVReader.cpp:857-859).
 //   - Anonymous tag inside Structure (except EndOfContainer) →
-//     CHIP_ERROR_INVALID_TLV_TAG (chip TLVReader.cpp:869-871).
+//     CHIP_ERROR_INVALID_TLV_TAG (chip TLVReader.cpp:861-863).
 //   - Non-anonymous tag inside Array →
-//     CHIP_ERROR_INVALID_TLV_TAG (chip TLVReader.cpp:873-875).
+//     CHIP_ERROR_INVALID_TLV_TAG (chip TLVReader.cpp:865-867).
 //
 // Returns nil when buf parses cleanly under the strict rules. Used
 // by [im.WireRoundTripGuard]-style tests + by north-bound code that
-// wants to refuse self-produced bytes Apple would silently drop.
+// wants to refuse self-produced bytes a chip reader would refuse.
 func Validate(buf []byte) error {
 	d := NewDecoder(buf)
 	containers := make([]ElementType, 0, 8)

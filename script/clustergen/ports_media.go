@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
-// The host ports of the media servers (brief BU-b, ADR 0022): each is the
-// port its server in cluster/media runs on, in the generated types, and
+// The host ports of the media servers (ADR 0022): each is the port its
+// server in cluster/media runs on, in the generated types, and
 // cluster/media names it by alias — one form. A command of a cluster with
 // state hands the port the state the attributes report (*State) to
 // change; the server commits the change when the command succeeds. The

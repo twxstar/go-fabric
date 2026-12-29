@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -18,16 +18,16 @@ import (
 // TestPin_AddNOC_LengthCap pins that AddNOC refuses NOC and ICAC payloads
 // larger than 400 bytes with the IM status ConstraintError, before the TLV
 // decoder sees them: NocValue and IcacValue carry "max 400" in the model
-// (matter.js db91886c packages/model/src/standard/elements/
+// (matter.js 2fc8945be packages/model/src/standard/elements/
 // operational-credentials.element.ts:96-97), which matter.js's request
 // validation enforces before addNoc runs
-// (packages/protocol/src/action/server/CommandInvokeResponse.ts:484-486).
+// (packages/protocol/src/action/server/CommandInvokeResponse.ts:490-492).
 //
 // The 400-byte case is the negative control that ties the assertion to the
 // boundary itself: a payload exactly at the cap passes the length gate and
 // is answered in band, for a different reason (no trusted root, the first
-// of addNoc's checks). Without it a broken cap (say, "reject everything")
-// would still satisfy the over-cap cases.
+// of addNoc's in-band answers). Without it a broken cap (say, "reject
+// everything") would still satisfy the over-cap cases.
 func TestPin_AddNOC_LengthCap(t *testing.T) {
 	t.Parallel()
 
@@ -81,7 +81,7 @@ func TestPin_AddNOC_LengthCap(t *testing.T) {
 			if err != nil {
 				t.Fatalf("AddNOC at the cap: unexpected IM error: %v", err)
 			}
-			nocResp, ok := resp.(core.NOCResponse)
+			nocResp, ok := nocAnswerOf(resp)
 			if !ok {
 				t.Fatalf("AddNOC response type = %T, want core.NOCResponse", resp)
 			}
@@ -94,10 +94,10 @@ func TestPin_AddNOC_LengthCap(t *testing.T) {
 
 // TestAddNOCRequestLengthsAreJudgedBeforeTheHandler holds that AddNOC's
 // length constraints (IpkValue "16", NocValue and IcacValue "max 400",
-// operational-credentials.element.ts:96-98 at effbe2151) are judged before
+// operational-credentials.element.ts:96-98 at 2fc8945be) are judged before
 // the handler's own checks: matter.js validates the request against its
 // schema before the invoker runs (packages/protocol/src/action/server/
-// CommandInvokeResponse.ts:484-487 at effbe2151), so a request that also
+// CommandInvokeResponse.ts:490-493 at 2fc8945be), so a request that also
 // names a reserved AdminVendorId (the handler's first check,
 // OperationalCredentialsServer.ts:218-223) or arrives without an armed
 // fail-safe answers CONSTRAINT_ERROR.

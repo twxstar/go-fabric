@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package handshake_test
 
@@ -13,8 +13,8 @@ import (
 
 // TestMemoryResumptionStore_DeleteForgetsThePeer: DeleteResumptionRecord
 // removes a peer's record and reports whether there was one (matter.js
-// SessionManager.deleteResumptionRecord, session/SessionManager.ts:565-577
-// at effbe2151); the record handed out is a copy.
+// SessionManager.deleteResumptionRecord, session/SessionManager.ts:573-585
+// at 2fc8945be); the record handed out is a copy.
 func TestMemoryResumptionStore_DeleteForgetsThePeer(t *testing.T) {
 	t.Parallel()
 	store := &handshake.MemoryResumptionStore{}

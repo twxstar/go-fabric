@@ -31,7 +31,7 @@ messages (the module's package documentation cites them).
 
 A proxy forwards advertisements, and answers GATT requests, to exactly one
 API client: the last one that subscribed (ESPHome's `bluetooth_proxy`
-component, "the newest subscriber wins"). Home Assistant's Bluetooth
+component), whoever had it before. Home Assistant's Bluetooth
 integration is usually that client. While the central scans or holds a
 connection it is the subscriber, and Home Assistant loses the proxy until
 it subscribes again — which takes the proxy back from the central.
@@ -62,7 +62,7 @@ if err != nil {
 }
 defer central.Close()
 
-node, err := ctl.Pair(ctx, code, controller.PairOptions{
+node, err := ctl.Pair(ctx, controller.ByCode(code), controller.PairOptions{
 	BLE:  central,
 	WiFi: &commissioner.WiFiNetwork{SSID: "lab", Credentials: "secret12"},
 })

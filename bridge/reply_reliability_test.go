@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -8,9 +8,7 @@ package bridge
 // shipped MRP-reliably (NeedsAck=true, tracked for retransmission) via
 // [Bridge.sendReplyReliable] rather than best-effort [Bridge.sendReply].
 // A dropped InvokeResponse or WriteResponse leaves the controller
-// waiting on a command that already executed — Apple Home surfaces
-// this as "Not Responding" even though the underlying device state
-// changed. A dropped TimedRequest StatusResponse strands the
+// waiting on a command that already executed. A dropped TimedRequest StatusResponse strands the
 // commissioner's timed Write/Invoke follow-up, which never arrives
 // because the go-ahead was lost.
 //
@@ -60,7 +58,7 @@ func dispatchReliabilityTestRequest(t *testing.T, proto, payload []byte) []byte 
 	b.AttachAckTracker(mrp.NewAckTracker(50 * time.Millisecond))
 
 	peerConn := memPeer(t, nw)
-	peerAddr := peerConn.UDPAddr()
+	peerAddr := udpRoute{peerConn.UDPAddr()}
 
 	if err := b.dispatch(context.Background(), buf, peerAddr); err != nil {
 		t.Fatalf("dispatch: %v", err)
@@ -109,8 +107,8 @@ func encodeReliabilityTestTimedRequest(t *testing.T, timeoutMs uint16) []byte {
 }
 
 // TestDispatchInvokeRequest_ReplyIsMRPReliable is the highest-value
-// case: a lost InvokeResponse is what surfaces to Apple Home as
-// "Not Responding" even though the command already executed. Drives a
+// case: after a lost InvokeResponse the controller takes a command that
+// executed for a failed one. Drives a
 // plain (non-timed) OnOff.Off invoke against an endpoint absent from
 // the bridge's topology — the dispatcher answers UnsupportedEndpoint,
 // but dispatchInvokeRequest still ships that status via

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package chipdm
 
@@ -24,8 +24,8 @@ var classTitles = []struct {
 	class Class
 	title string
 }{
-	{ClassMatterJS, "(i) matter.js is right or deliberately different"},
-	{ClassCHIP, "(ii) CHIP is right, the snapshot is wrong"},
+	{ClassMatterJS, "(i) kept as matter.js models it"},
+	{ClassCHIP, "(ii) the snapshot differs from CHIP's data model, which the certification cases use"},
 	{ClassHarness, "(iv) the harness excuses it"},
 }
 
@@ -62,8 +62,8 @@ func (in ReportInput) Render() string {
 		normalized += n
 	}
 	p("### Differences by class\n\n| Class | Differences |\n| --- | ---: |\n")
-	p("| (i) matter.js right or deliberate | %d |\n", counts[ClassMatterJS])
-	p("| (ii) CHIP right, snapshot wrong | %d |\n", counts[ClassCHIP])
+	p("| (i) kept as matter.js | %d |\n", counts[ClassMatterJS])
+	p("| (ii) differs from CHIP, certification-relevant | %d |\n", counts[ClassCHIP])
 	p("| (iii) representation, normalized in code | %d |\n", normalized)
 	p("| (iv) excused by the harness | %d |\n", counts[ClassHarness])
 	p("| unexplained | %d |\n\n", len(in.Reconciliation.Unexplained))
@@ -78,11 +78,10 @@ func (in ReportInput) Render() string {
 		p("| %s | %d | %s |\n", k, in.Result.NotCompared[k], esc(notCarried[k]))
 	}
 
-	p("\n### Provisional clusters\n\nCHIP marks these cluster ids provisional. A certification run rejects a provisional " +
-		"cluster on a device under test (`device_conformance_tests.py` `check_conformance`), whatever the snapshot says.\n\n")
-	for _, name := range in.Result.Provisional {
-		p("- %s\n", name)
-	}
+	p("\n### Provisional clusters\n\nCHIP marks %d cluster ids provisional. A certification run rejects a provisional "+
+		"cluster on a device under test (`device_conformance_tests.py` `check_conformance`), whatever the snapshot says. "+
+		"The names are CHIP's list and are not repeated here; `TestChipDataModelCrosscheck` logs them.\n",
+		len(in.Result.Provisional))
 
 	for _, ct := range classTitles {
 		var rows []int

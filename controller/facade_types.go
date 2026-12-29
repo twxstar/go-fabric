@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller
 
@@ -16,6 +16,7 @@ import (
 	"thingfabric.dev/go-fabric/controller/commissioner"
 	"thingfabric.dev/go-fabric/controller/link"
 	"thingfabric.dev/go-fabric/controller/softwareupdate"
+	"thingfabric.dev/go-fabric/controller/timesync"
 	"thingfabric.dev/go-fabric/dcl"
 	"thingfabric.dev/go-fabric/diag"
 	"thingfabric.dev/go-fabric/diagevent"
@@ -24,6 +25,7 @@ import (
 	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/store"
 	"thingfabric.dev/go-fabric/thread/brdiscovery"
+	"thingfabric.dev/go-fabric/thread/netdiag"
 	"thingfabric.dev/go-fabric/transport/route"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
@@ -33,7 +35,7 @@ import (
 // in brackets, so a value moves between the facade and the seam without a
 // conversion. script/archcheck holds every exported signature of
 // controller to its own types, these aliases, controller/client and the
-// facade packages (wave v0.36.0, C7).
+// facade packages.
 
 // The seams [Controller] hands out.
 type (
@@ -49,9 +51,6 @@ type (
 	// BDXResponder serves the BDX exchanges peers open, [Controller.BDX]
 	// ([bdx.Responder]).
 	BDXResponder = bdx.Responder
-	// Groups is the controller's group state, [Controller.Groups]
-	// ([groups.Manager]).
-	Groups = groups.Manager
 	// Links is the controller's link operation, [Controller.Links]
 	// ([link.Operator]).
 	Links = link.Operator
@@ -67,6 +66,17 @@ type (
 	// BorderRouterRegistry is the passive border-router registry,
 	// [Controller.BorderRouters] ([brdiscovery.Registry]).
 	BorderRouterRegistry = brdiscovery.Registry
+	// BorderRouter is an entry of the [BorderRouterRegistry] ([brdiscovery.Entry]).
+	BorderRouter = brdiscovery.Entry
+	// ThreadDiagnostics collects the diagnostics of Thread networks,
+	// [Controller.ThreadDiagnostics] ([netdiag.Service]).
+	ThreadDiagnostics = netdiag.Service
+	// ThreadDiagnosticsTransport is a way to ask a border router for them,
+	// [ThreadDiagnosticsConfig] ([netdiag.Transport]).
+	ThreadDiagnosticsTransport = netdiag.Transport
+	// ThreadDiagnosticsBatch is what [ThreadDiagnostics] has of a network
+	// ([netdiag.Batch]).
+	ThreadDiagnosticsBatch = netdiag.Batch
 )
 
 // The collaborators [Config] takes.
@@ -104,6 +114,12 @@ type (
 	// TrustMode is which roots the attestation check trusts
 	// ([attestation.TrustMode]).
 	TrustMode = attestation.TrustMode
+	// TrustStore is the [PAAStore] [Trust] builds, to which a host adds
+	// revocation sets and roots of its own ([attestation.TrustStore]).
+	TrustStore = attestation.TrustStore
+	// TrustOptions configures [Trust] and [ProductionTrust]
+	// ([attestation.TrustOptions]).
+	TrustOptions = attestation.TrustOptions
 	// DCLStore keeps what the ledger answered across runs, the store of
 	// [DCLConfig].VendorStore ([dcl.Store]).
 	DCLStore = dcl.Store
@@ -173,6 +189,15 @@ type (
 	DiagnosticSectionSource = diagreport.SectionSource
 )
 
+// The time the nodes get ([TimeConfig], [Time]).
+type (
+	// TimeSource is the clock and the time zone a host vouches for
+	// ([timesync.Source]).
+	TimeSource = timesync.Source
+	// TimeResult is what a node made of the time ([timesync.Result]).
+	TimeResult = timesync.Result
+)
+
 // The software updates ([SoftwareUpdates], [OTAConfig]).
 type (
 	// OTAImages is the image store over blobs and the ledgers
@@ -187,8 +212,8 @@ type (
 	// OTAConsentState is the answer of a consent request
 	// ([mattercore.OTAConsentState]).
 	OTAConsentState = mattercore.OTAConsentState
-	// OTATarget names the update a consent applies to and how to transfer
-	// it ([softwareupdate.Target]).
+	// OTATarget is an update to consent to: the node's vendor and product, the
+	// version, and the BDX options of its transfer ([softwareupdate.Target]).
 	OTATarget = softwareupdate.Target
 	// OTAPeerUpdate is a node with an update
 	// ([softwareupdate.PeerUpdate]).

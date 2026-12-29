@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package exchange
 
 // A port of matter.js packages/protocol/test/protocol/TcpSessionBindingTest.ts
-// at effbe2151: sessions bound to TCP connections (ExchangeManager.ts:674-787)
+// at 2fc8945be: sessions bound to TCP connections (ExchangeManager.ts:674-787)
 // — a dropped connection evicts its sessions, a connection outlives a
 // session while another uses it and closes with its last, the transport of
 // a session. A fake Channel stands in for TcpChannel. The TCP session
 // selection cases are client/peer's (TestPeerTCPSessionSelectionParity).
+// Not here: the two cases on the origin of the log lines a drop produces
+// and the three that test the mock transport itself.
 
 import (
 	"context"
@@ -186,7 +188,7 @@ func TestTCPSessionBindingParity(t *testing.T) {
 		t.Parallel()
 		t.Run("TCP connection is NOT closed by MessageChannel.close()", func(t *testing.T) {
 			// A session closing leaves the connection to the other session
-			// on it (ExchangeManager.ts:668-680).
+			// on it (ExchangeManager.ts:742-754).
 			m := bindingManager(t)
 			ch := newFakeChannel(5540)
 			s1, _ := sessionOn(t, m, 1, ch), sessionOn(t, m, 2, ch)
@@ -262,12 +264,12 @@ func TestTCPSessionBindingParity(t *testing.T) {
 }
 
 // TestRouteBindsTheCarrier: the route names the carrier, not a pointer's
-// identity (#159). A UDP route to the very address of an attached TCP
-// channel is another route and never selects the channel — on an
-// unsecured session, a secure one, or the session a datagram from the
-// socket opens; the session's transport is read off its route; a TCP
-// route of no attached channel, the zero route and a channel that is not
-// TCP are refused; two connections to one address are two routes.
+// identity. A UDP route to the very address of an attached TCP channel
+// is another route and never selects the channel — on an unsecured
+// session, a secure one, or the session a datagram from the socket
+// opens; the session's transport is read off its route; a TCP route of
+// no attached channel, the zero route and a channel that is not TCP are
+// refused; two connections to one address are two routes.
 func TestRouteBindsTheCarrier(t *testing.T) {
 	t.Parallel()
 	t.Run("a UDP route equal in address to a channel's never selects it", func(t *testing.T) {
@@ -386,7 +388,7 @@ func sigma1Datagram() []byte {
 	return append(append(headerBytes(hdr), headerBytes(proto)...), 0x15, 0x18)
 }
 
-// TestCloseWithAnExpiredContextReleases (#739, ADR 0026 P5): a Close
+// TestCloseWithAnExpiredContextReleases (#739, ADR 0026 principle 5): a Close
 // whose ctx is already done still closes every session and attached
 // channel and starts no goroutine afterwards; it returns at once — nil
 // when no goroutine of the manager is left, else an error wrapping

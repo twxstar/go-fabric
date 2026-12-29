@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
@@ -12,7 +12,7 @@ import (
 
 // TestRouteInvoke pins the network a command goes out on: "unlimited" when
 // the caller named none — matter.js ClientNodeInteraction.invoke
-// (ClientNodeInteraction.ts:213-216 at effbe2151), which never applies the
+// (ClientNodeInteraction.ts:213-216 at 2fc8945be), which never applies the
 // await-mode ICD routing of a read or write to an invoke — and the
 // caller's own otherwise.
 func TestRouteInvoke(t *testing.T) {

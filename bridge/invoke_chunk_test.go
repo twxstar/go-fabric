@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2023 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
 import (
 	"bytes"
 	"testing"
+
+	"thingfabric.dev/go-fabric/cluster/wire"
 
 	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 	"thingfabric.dev/go-fabric/contract"
@@ -20,7 +22,8 @@ import (
 // do not are split between whole responses, every chunk but the last
 // carrying MoreChunkedMessages (tag 2), each within the budget; a single
 // response no message can carry becomes ResourceExhausted for its path.
-// Found by the CHIP Python harness (TC-IDM-1.4 step 11).
+// connectedhomeip's TC-IDM-1.4 step 11 sends two commands whose responses
+// need more than one message (PayloadTestRequest, TC_IDM_1_4.py:336-340).
 func TestChunkInvokeResponseSplitsWhatDoesNotFit(t *testing.T) {
 	t.Parallel()
 	entry := func(cmd datatype.CommandID, n int) im.InvokeResponseEntry {
@@ -66,7 +69,7 @@ func moreChunked(t *testing.T, body []byte) bool {
 	if _, err := dec.Next(); err != nil {
 		t.Fatal(err)
 	}
-	m, err := decodeGenericTagMap(dec)
+	m, err := wire.DecodeGenericTagMap(dec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,11 +78,11 @@ func moreChunked(t *testing.T, body []byte) bool {
 }
 
 // TestChunkInvokeResponseAtTheBudgetAndHardCap pins the invoke-response
-// split at its exact limits (R2-P6-bound-0813): a response exactly the
-// budget long is one message; a single response exactly the hard cap long
-// goes out as it is; while splitting, a chunk that reaches the budget
-// exactly takes the response, a response alone past the budget opens no
-// empty chunk, and one exactly the hard cap long is kept.
+// split at its exact limits: a response exactly the budget long is one
+// message; a single response exactly the hard cap long goes out as it is;
+// while splitting, a chunk that reaches the budget exactly takes the
+// response, a response alone past the budget opens no empty chunk, and
+// one exactly the hard cap long is kept.
 func TestChunkInvokeResponseAtTheBudgetAndHardCap(t *testing.T) {
 	t.Parallel()
 	entry := func(cmd datatype.CommandID, n int) im.InvokeResponseEntry {

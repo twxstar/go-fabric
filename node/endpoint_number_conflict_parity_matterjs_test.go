@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/endpoint/EndpointNumberConflictTest.ts
-// at 862ad75f: endpoint numbers kept, refused and retracted.
+// at 2fc8945be: endpoint numbers kept, refused and retracted.
 //
 // A matter.js endpoint may claim a number; in Go a host claims none — the
 // assembler allocates each number for a StableKey from the persisted
@@ -242,8 +242,8 @@ func TestEndpointNumberConflictParityMatterJS(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if after.DataVersion != before.DataVersion {
-				t.Errorf("the PartsList moved from version %d to %d", before.DataVersion, after.DataVersion)
+			if *after.DataVersion != *before.DataVersion {
+				t.Errorf("the PartsList moved from version %d to %d", *before.DataVersion, *after.DataVersion)
 			}
 		})
 
@@ -270,8 +270,8 @@ func TestEndpointNumberConflictParityMatterJS(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if after.DataVersion != before.DataVersion+1 {
-				t.Errorf("the PartsList moved from version %d to %d, want one change", before.DataVersion, after.DataVersion)
+			if *after.DataVersion != *before.DataVersion+1 {
+				t.Errorf("the PartsList moved from version %d to %d, want one change", *before.DataVersion, *after.DataVersion)
 			}
 			listed := make([]uint64, 0, len(after.Value.Children))
 			for _, c := range after.Value.Children {
@@ -284,13 +284,14 @@ func TestEndpointNumberConflictParityMatterJS(t *testing.T) {
 	})
 
 	t.Run("keeps a closed endpoint's number for its return", func(t *testing.T) {
-		// ServerEndpointStores.ts:20-22 at effbe2151: "Each number is
-		// reserved for one store"; a closed endpoint keeps it
+		// ServerEndpointStores.ts:20-22 at 2fc8945be: a number belongs to
+		// the store of one endpoint; a closed endpoint keeps it
 		// (ServerEndpointInitializer.ts:67-69), and load keeps every
-		// stored number (ServerEndpointStores.ts:33-45). The assembler
+		// stored number (#holders, ServerEndpointStores.ts:47-60). The assembler
 		// keeps the record of a key absent from the snapshots, gives the
-		// number to no other key and hands it back on the key's return;
-		// only the erase (ServerEndpointInitializer.ts:59-65, here
+		// number to no other key and hands it back on the key's return (in
+		// matter.js an endpoint that presets the number takes it over; there
+		// is no preset here); only the erase (ServerEndpointInitializer.ts:59-65, here
 		// Store.RemoveEndpoint) frees it.
 		store := memstore.New()
 		topo := assembleWith(t, store, kitSpec(t, "closed"), kitSpec(t, "kept"))

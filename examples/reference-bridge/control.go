@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2023-2026 Project CHIP Authors, Apache-2.0.
 
 package main
 
@@ -65,7 +65,7 @@ type pipeCommand struct {
 	NumPresses *uint8                  `json:"MultiPressNumPresses"`
 	// ButtonID and the four times are the switch simulation's
 	// (SimulateLongPress, SimulateMultiPress; matter.js
-	// packages/testing/src/device/backchannel.ts:33-60).
+	// packages/testing/src/device/backchannel.ts:37-64).
 	ButtonID                *uint8 `json:"ButtonId"`
 	LongPressDelayMillis    uint32 `json:"LongPressDelayMillis"`
 	LongPressDurationMillis uint32 `json:"LongPressDurationMillis"`
@@ -84,8 +84,11 @@ type pipeCommand struct {
 	Status                  *uint16 `json:"Status"`
 	ConnectionStatus        *uint8  `json:"ConnectionStatus"`
 	// Command is SendOnOffToBindings' "on" or "off" (light_switch.go;
-	// matter.js backchannel.ts:182-186 at effbe2151).
+	// matter.js backchannel.ts:182-186 at 2fc8945be).
 	Command string `json:"Command"`
+	// SetupCode is the QR or manual code of FabricSyncPairDevice and
+	// FabricSyncAddBridge (fabric_sync.go).
+	SetupCode string `json:"SetupCode"`
 	// Type is ModeChange's (ToggleFailTransition, TC-DISHM-2.1).
 	Type string `json:"Type"`
 	// AmbientContextType and ObjectCount are the ACS commands'
@@ -122,7 +125,7 @@ func serveAppPipe(ctx context.Context, f *fleet, path string, logger *slog.Logge
 
 // maxPipeLine is the longest app-pipe line readPipe applies, in bytes; a
 // longer one is logged as apppipe.error and skipped, and the writer's next
-// lines are read on (R2-P6-err-2610).
+// lines are read on.
 const maxPipeLine = 64 << 10
 
 // readPipe applies the commands of one writer, line by line. A read error
@@ -243,11 +246,14 @@ func (f *fleet) applyPipeCommand(ctx context.Context, cmd pipeCommand) error {
 	case "SimulateSwitchIdle":
 		return f.button.simulateIdle(ctx)
 	case "LongPress":
-		// CHIP's smoke-co-alarm app: a long press of the test button starts
-		// the self-test (TC-SMOKECO-2.4 step 37).
+		// The self-test started at the device (TC-SMOKECO-2.4 step 37), by
+		// the daemon's choice on LongPress: CHIP's all-clusters app takes
+		// that name for its switch (AllClustersCommandDelegate.cpp:443-447
+		// at 043d5633).
 		return f.smoke.pressTestButton(ctx)
 	case "SetUnmounted":
-		// CHIP's smoke-co-alarm app (TC-SMOKECO-2.7).
+		// CHIP's all-clusters app (AllClustersCommandDelegate.cpp:644-658 at
+		// 043d5633; TC-SMOKECO-2.7).
 		if cmd.Unmounted == nil {
 			return errors.New("SetUnmounted needs Unmounted")
 		}
@@ -304,7 +310,7 @@ func (f *fleet) applyPipeCommand(ctx context.Context, cmd pipeCommand) error {
 		return f.setSimulatedSoilMoisture(ctx, cmd.EndpointID, cmd.SoilMoistureValue)
 	case "OperationalStateChange":
 		// CHIP's all-clusters app routes by Device
-		// (AllClustersCommandDelegate.cpp:939-945 at 6170af84):
+		// (AllClustersCommandDelegate.cpp:939-945 at 043d5633):
 		// "Generic" is its OperationalState instance, "Oven" its
 		// OvenCavityOperationalState one.
 		if cmd.Device == "Oven" {
@@ -411,6 +417,9 @@ func (f *fleet) applyPipeCommand(ctx context.Context, cmd pipeCommand) error {
 		return f.bridgeSim.add(ctx)
 	case "removeBridgedLight":
 		return f.bridgeSim.remove(ctx)
+	// --- the fabric-synchronizing administrator (--fabric-sync-sim, fabric_sync.go) ---
+	case "FabricSyncApprove", "FabricSyncPairDevice", "FabricSyncAddBridge", "FabricSyncSyncFrom", "FabricSyncRemoveDevice":
+		return f.fabricSync.pipe(ctx, cmd)
 	case "OtaProviderConsent":
 		// The test OTA provider of --ota-provider (ota_provider.go).
 		return f.otaImages.pipeCommand(cmd)
@@ -465,7 +474,7 @@ func (f *fleet) washerOperation(ctx context.Context, cmd pipeCommand) error {
 
 // ovenOperation is CHIP's OperationalStateChange for the "Oven" device —
 // the oven's cavity here (TC-OVENOPSTATE-2.x drive it through the pipe,
-// TC_OpstateCommon.py:102 at 6170af84). It mirrors
+// opstate_common.py:102 at 043d5633). It mirrors
 // AllClustersAppCommandHandler::OnOvenOperationalStateChange
 // (AllClustersCommandDelegate.cpp:995-1028 at 043d5633): Start and
 // Resume set Running, Pause sets Paused, Stop sets Stopped, each directly
@@ -492,8 +501,10 @@ func (f *fleet) ovenOperation(ctx context.Context, cmd pipeCommand) error {
 	return fmt.Errorf("OperationalStateChange operation %q: %w", cmd.Operation, errUnknownPipeCommand)
 }
 
-// rvcErrors maps the rvc-app's ErrorEvent names to ErrorStateEnum values
-// (CHIP examples/rvc-app, RvcAppCommandDelegate).
+// rvcErrors maps CHIP's ErrorEvent names to ErrorStateEnum values
+// (SimulatedRoboticVacuumCleaner::HandleErrorEvent,
+// SimulatedRoboticVacuumCleaner.cpp:888-935 at 043d5633); NoError is the
+// daemon's own.
 var rvcErrors = map[string]rvcopdef.ErrorStateEnum{
 	"NoError":                   rvcopdef.ErrorStateNoError,
 	"UnableToStartOrResume":     rvcopdef.ErrorStateUnableToStartOrResume,
@@ -554,8 +565,9 @@ func (f *fleet) HandleTestEventTrigger(ctx context.Context, trigger uint64) erro
 }
 
 // testEventTrigger is the daemon's GeneralDiagnostics TestEventTrigger
-// handler. It mirrors what CHIP's smoke-co-alarm app does for each trigger
-// (HandleSmokeCOTestEventTrigger): set one condition, or clear it.
+// handler. It mirrors what CHIP's all-clusters app does for each trigger
+// (HandleSmokeCOTestEventTrigger, smco-stub.cpp:78 at 043d5633): set one condition,
+// or clear it.
 func (f *fleet) testEventTrigger(ctx context.Context, trigger uint64) error { //nolint:gocyclo,cyclop,funlen // a flat dispatch table: one case per trigger
 	set := func(change func(*smokedef.State)) error {
 		f.smoke.update(ctx, change)
@@ -626,13 +638,9 @@ func (f *fleet) testEventTrigger(ctx context.Context, trigger uint64) error { //
 	case triggerClearEndOfLife:
 		return set(func(s *smokedef.State) { s.EndOfServiceAlert = smokedef.EndOfServiceNormal })
 	case triggerForceSilence:
-		// A critical alarm cannot be muted (the SmokeCoAlarm "mute" rule
-		// CHIP's smoke-co-alarm app applies; TC-SMOKECO-2.5 step 55).
-		return set(func(s *smokedef.State) {
-			if s.SmokeState != smokedef.AlarmStateCritical && s.CoState != smokedef.AlarmStateCritical {
-				s.DeviceMuted = smokedef.MuteStateMuted
-			}
-		})
+		// The alarm refuses it while one of its alarms is critical
+		// ([demoSmokeAlarm.update]; TC-SMOKECO-2.5 step 55).
+		return set(func(s *smokedef.State) { s.DeviceMuted = smokedef.MuteStateMuted })
 	case triggerClearSilence:
 		return set(func(s *smokedef.State) { s.DeviceMuted = smokedef.MuteStateNotMuted })
 	case triggerForceUnmounted:

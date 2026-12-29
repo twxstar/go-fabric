@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mrp
 
 // A port of matter.js packages/protocol/test/protocol/MessageReceptionStateTest.ts
-// at 862ad75f: the window vectors of the three reception states.
+// at 2fc8945be: the window vectors of the three reception states.
 //
 // matter.js intercepts calculateDiff and calculateMessageCounterBitmap; the
 // Go surface is Window.diff (read before Accept, as updateMessageCounter
 // computes it) and the bitmap after Accept. The states map to
 // newWindowNoRolloverUnanchored (EncryptedWithoutRollover), NewWindowEncryptedRollover
 // (EncryptedWithRollover) and NewWindow (UnencryptedWithRollover).
+//
+// Not ported, for lack of a Go form or of a test: the out-of-range counters
+// (MessageReceptionStateTest.ts:312, a uint32 holds none), the jumps of one
+// less and one more than the window (:334-355 and their counterparts in the
+// other states), the jumps across the wrap (:647, :971), every counter of the
+// window once (:357, :687-700, :1019-1029) and the states constructed with a
+// counter (:227-257, "no duplicate is detected on first message higher than
+// start"; :365, :702-719, :1031).
 
 import (
 	"testing"
@@ -23,7 +31,7 @@ const (
 	mrs2pow31 = int64(1) << 31
 )
 
-// mrsUpdate is assertMessageWindowUpdate (MessageReceptionStateTest.ts:17-60).
+// mrsUpdate is assertMessageWindowUpdate (MessageReceptionStateTest.ts:19-62).
 func mrsUpdate(t *testing.T, w *Window, c, wantBitmap uint32, wantDup bool, wantDiff int64) {
 	t.Helper()
 	mrsDiff(t, w, c, wantDup, wantDiff)
@@ -32,7 +40,7 @@ func mrsUpdate(t *testing.T, w *Window, c, wantBitmap uint32, wantDup bool, want
 	}
 }
 
-// mrsDiff is assertMessageWindowDifference (MessageReceptionStateTest.ts:62-91).
+// mrsDiff is assertMessageWindowDifference (MessageReceptionStateTest.ts:64-93).
 func mrsDiff(t *testing.T, w *Window, c uint32, wantDup bool, wantDiff int64) {
 	t.Helper()
 	if d := w.diff(c); d != wantDiff {
@@ -61,7 +69,8 @@ func mrsDup(t *testing.T, w *Window, cs ...uint32) {
 	}
 }
 
-// mrsShared are the cases the three states share verbatim.
+// mrsShared are the cases the three states share; only the bitmap after the
+// first two counters differs (firstBitmap).
 func mrsShared(t *testing.T, newWindow func() *Window, firstBitmap uint32) {
 	t.Helper()
 	t.Run("state gets initialized by first counter value", func(t *testing.T) {
@@ -87,7 +96,7 @@ func mrsShared(t *testing.T, newWindow func() *Window, firstBitmap uint32) {
 	})
 	t.Run("value tests within counter window", func(t *testing.T) {
 		t.Parallel()
-		w := newWindow() // MessageReceptionStateTest.ts:245-264
+		w := newWindow() // MessageReceptionStateTest.ts:259-278
 		mrsAccept(t, w, 1, 96)
 		mrsUpdate(t, w, 100, 0b1000, false, 4)
 		mrsUpdate(t, w, 97, 0b1100, false, -3)
@@ -103,7 +112,7 @@ func mrsShared(t *testing.T, newWindow func() *Window, firstBitmap uint32) {
 	})
 	t.Run("forward jump of exactly the window size clears stale bitmap bits", func(t *testing.T) {
 		t.Parallel()
-		w := newWindow() // MessageReceptionStateTest.ts:304-315
+		w := newWindow() // MessageReceptionStateTest.ts:321-332
 		mrsAccept(t, w, 1, 100)
 		mrsUpdate(t, w, 94, 0b100000, false, -6)
 		mrsUpdate(t, w, 132, 0b10000000000000000000000000000000, false, 32)
@@ -122,7 +131,7 @@ func mrsEncryptedShared(t *testing.T, newWindow func() *Window) {
 	})
 	t.Run("value tests on counter window edges", func(t *testing.T) {
 		t.Parallel()
-		w := newWindow() // MessageReceptionStateTest.ts:266-281
+		w := newWindow() // MessageReceptionStateTest.ts:280-295
 		mrsAccept(t, w, 1, 103)
 		mrsUpdate(t, w, 100, 0b100, false, -3)
 		mrsUpdate(t, w, 101, 0b110, false, -2)
@@ -142,7 +151,7 @@ func TestMessageReceptionStateEncryptedWithoutRollover(t *testing.T) {
 
 	t.Run("value tests on range edges", func(t *testing.T) {
 		t.Parallel()
-		w := newWindowNoRolloverUnanchored() // MessageReceptionStateTest.ts:283-291
+		w := newWindowNoRolloverUnanchored() // MessageReceptionStateTest.ts:297-305
 		mrsAccept(t, w, 103)
 		mrsDup(t, w, 0)
 		mrsAccept(t, w, mrsMax)
@@ -162,7 +171,7 @@ func TestMessageReceptionStateEncryptedWithRollover(t *testing.T) {
 
 	t.Run("value tests on edges and duplicate values with low max-number and rollovers", func(t *testing.T) {
 		t.Parallel()
-		w := NewWindowEncryptedRollover() // MessageReceptionStateTest.ts:476-498
+		w := NewWindowEncryptedRollover() // MessageReceptionStateTest.ts:535-557
 		mrsAccept(t, w, 1, 103)
 		mrsUpdate(t, w, 71, 0b10000000000000000000000000000000, false, -32)
 		mrsDiff(t, w, 70, true, -33)
@@ -172,7 +181,7 @@ func TestMessageReceptionStateEncryptedWithRollover(t *testing.T) {
 	})
 	t.Run("value tests on edges and duplicate values with high max-number and rollovers", func(t *testing.T) {
 		t.Parallel()
-		w := NewWindowEncryptedRollover() // MessageReceptionStateTest.ts:500-515
+		w := NewWindowEncryptedRollover() // MessageReceptionStateTest.ts:559-574
 		highBase := int64(1) << 30
 		mrsAccept(t, w, uint32(highBase))
 		highBase2 := mrs2pow31 + 100_000
@@ -181,14 +190,14 @@ func TestMessageReceptionStateEncryptedWithRollover(t *testing.T) {
 	})
 	t.Run("value tests on edges and new values with low max-number and rollovers", func(t *testing.T) {
 		t.Parallel()
-		w := NewWindowEncryptedRollover() // MessageReceptionStateTest.ts:517-536
+		w := NewWindowEncryptedRollover() // MessageReceptionStateTest.ts:576-595
 		mrsAccept(t, w, 1, 102)
 		mrsUpdate(t, w, 103, 0b1, false, 1)
 		mrsUpdate(t, w, uint32(103+mrs2pow31-1), 0b0, false, mrs2pow31-1)
 	})
 	t.Run("value tests on edges and new values with high max-number and rollovers", func(t *testing.T) {
 		t.Parallel()
-		w := NewWindowEncryptedRollover() // MessageReceptionStateTest.ts:538-553
+		w := NewWindowEncryptedRollover() // MessageReceptionStateTest.ts:597-612
 		mrsAccept(t, w, uint32(103+mrs2pow31-1))
 		highBase := mrs2pow31 + 100_000
 		mrsDiff(t, w, uint32(highBase), false, 100_000-102)
@@ -209,7 +218,7 @@ func TestMessageReceptionStateUnencryptedWithRollover(t *testing.T) {
 	})
 	t.Run("value tests on counter window edges", func(t *testing.T) {
 		t.Parallel()
-		w := NewWindow() // MessageReceptionStateTest.ts:707-717
+		w := NewWindow() // MessageReceptionStateTest.ts:863-873
 		mrsAccept(t, w, 1, 103)
 		mrsUpdate(t, w, 100, 0b100, false, -3)
 		mrsUpdate(t, w, 101, 0b110, false, -2)
@@ -218,7 +227,7 @@ func TestMessageReceptionStateUnencryptedWithRollover(t *testing.T) {
 	})
 	t.Run("value tests on edges and duplicate values with low max-number and rollovers", func(t *testing.T) {
 		t.Parallel()
-		w := NewWindow() // MessageReceptionStateTest.ts:719-729
+		w := NewWindow() // MessageReceptionStateTest.ts:875-885
 		mrsAccept(t, w, 1, 103)
 		mrsUpdate(t, w, 70, 0b0, false, int64(mrsMax)-32)
 		mrsUpdate(t, w, 71, 0b1, false, 1)
@@ -227,7 +236,7 @@ func TestMessageReceptionStateUnencryptedWithRollover(t *testing.T) {
 	})
 	t.Run("value tests on edges and duplicate values with high max-number and rollovers", func(t *testing.T) {
 		t.Parallel()
-		w := NewWindow() // MessageReceptionStateTest.ts:731-761
+		w := NewWindow() // MessageReceptionStateTest.ts:887-917
 		mrsAccept(t, w, 1<<30, 10)
 		mrsUpdate(t, w, mrsMax-10, 0b100000000000000000000, false, -21)
 		mrsUpdate(t, w, mrsMax-21, 0b10000000000100000000000000000000, false, -32)
@@ -235,7 +244,7 @@ func TestMessageReceptionStateUnencryptedWithRollover(t *testing.T) {
 	})
 	t.Run("treats the exact counter rollover (MAX -> 0) as new and detects replays", func(t *testing.T) {
 		t.Parallel()
-		w := NewWindow() // MessageReceptionStateTest.ts:763-779
+		w := NewWindow() // MessageReceptionStateTest.ts:919-935
 		mrsAccept(t, w, mrsMax-1, mrsMax)
 		mrsDiff(t, w, 0, false, 1)
 		mrsDup(t, w, 0, mrsMax)
@@ -243,7 +252,7 @@ func TestMessageReceptionStateUnencryptedWithRollover(t *testing.T) {
 	})
 	t.Run("accepts an in-window sub-max counter delivered right after the first counter", func(t *testing.T) {
 		t.Parallel()
-		w := NewWindow() // MessageReceptionStateTest.ts:791-800 (matter.js issue #4095)
+		w := NewWindow() // MessageReceptionStateTest.ts:1040-1049 (matter.js issue #4095)
 		const af = uint32(0x0e8288af)
 		mrsAccept(t, w, af, af-1)
 		mrsDup(t, w, af-1)

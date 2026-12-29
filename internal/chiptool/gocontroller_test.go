@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -29,6 +29,7 @@ import (
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/tlv"
+	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/route"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
@@ -71,7 +72,7 @@ func TestGoControllerCommissionsReferenceBridge(t *testing.T) {
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = l.Serve(serveCtx, func(buf []byte, src *net.UDPAddr) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
+		_ = l.ServeOrdered(serveCtx, message.SessionOrderKey, func(buf []byte, src *net.UDPAddr, _ func()) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
 	}()
 	authority, err := ca.New(t.Context(), ca.Config{Store: &ca.MemoryStore{}})
 	if err != nil {
@@ -296,7 +297,7 @@ func TestGoControllerSubscribesReferenceBridge(t *testing.T) {
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = l.Serve(serveCtx, func(buf []byte, src *net.UDPAddr) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
+		_ = l.ServeOrdered(serveCtx, message.SessionOrderKey, func(buf []byte, src *net.UDPAddr, _ func()) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
 	}()
 	authority, err := ca.New(t.Context(), ca.Config{Store: &ca.MemoryStore{}})
 	if err != nil {
@@ -339,7 +340,7 @@ func TestGoControllerSubscribesReferenceBridge(t *testing.T) {
 	defer cancel()
 	if err := adv.Publish(ctx, mdns.BuildOperationalService(mdns.OperationalServiceConfig{
 		CompressedFabricID: fabric.Identity.CompressedFabricID, NodeID: goControllerNodeID, Port: uint16(l.LocalAddr().Port), //nolint:gosec // a bound port
-	})); err != nil {
+	}), mdns.EventStartup); err != nil {
 		t.Skipf("cannot advertise on the host's DNS-SD: %v", err)
 	}
 
@@ -368,7 +369,7 @@ func TestGoControllerSubscribesReferenceBridge(t *testing.T) {
 		t.Skipf("the daemon's commissionable record was not seen: multicast unavailable here (%v)", err)
 	}
 	res, err := com.Commission(ctx, commissioner.Options{
-		Fabric: fabric, Passcode: br.info.passcode, Addresses: udpAddrsOf(*found), DiscoveryData: found, OnAttestationFailure: attestation.Accept(),
+		Fabric: fabric, Passcode: br.info.passcode, Addresses: udpAddrsOf(*found), DiscoveryData: found, OnAttestationFailure: attestation.Policy{On: attestation.Accept},
 	})
 	if err != nil {
 		br.dump(t)
@@ -385,7 +386,7 @@ func TestGoControllerSubscribesReferenceBridge(t *testing.T) {
 	reports := make(chan bool, 32)
 	start := time.Now()
 	sub, err := c.Subscribe(ctx, interaction.SubscribeRequest{
-		Attributes: []im.ConcreteAttributePath{onOff}, Sustain: true,
+		Attributes: []im.ConcreteAttributePath{onOff}, Sustain: &interaction.SustainOptions{},
 		MinIntervalFloor: interaction.Interval(0), MaxIntervalCeiling: interaction.Interval(time.Minute),
 		Updated: func(_ context.Context, r *interaction.Report) error {
 			if v, ok := r.Value(datatype.EndpointNumber(light), 0x0006, 0x0000); ok {

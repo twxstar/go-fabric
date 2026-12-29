@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -10,7 +10,7 @@ import (
 )
 
 // TestTlvWriteRequestParityMatterJS mirrors
-// packages/types/test/protocol/TlvWriteRequestTest.ts:13-23 at effbe2151: a
+// packages/types/test/protocol/TlvWriteRequestTest.ts:13-23 at 2fc8945be: a
 // WriteRequest that carries only WriteRequests — no SuppressResponse, no
 // TimedRequest — decodes, both flags absent (false, and SuppressResponse
 // not present), with an empty WriteRequests.

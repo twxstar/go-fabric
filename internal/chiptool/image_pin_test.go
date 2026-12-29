@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package chiptool
 
@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -17,9 +19,9 @@ var imageDigest = regexp.MustCompile(`^\S+@sha256:[0-9a-f]{64}$`)
 // makefileImagePin reads `<name> ?= <image>` out of the Makefile and
 // refuses a value that is not pinned by digest. The Makefile's rule over
 // CHIP_BASE_IMAGE and CHIP_TEST_IMAGE ("Both pinned by digest, never a
-// floating tag") was a comment the readers did not hold (review II,
-// R2-P5-sup-11): a tag there would have reached the suite, the control
-// leg and every family run unchecked.
+// floating tag") was a comment the readers did not hold: a tag there
+// would have reached the suite, the control leg and every family run
+// unchecked.
 func makefileImagePin(makefile []byte, name string) (string, error) {
 	m := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(name) + `\s*\?=\s*(\S+)`).FindSubmatch(makefile)
 	if m == nil {
@@ -55,5 +57,42 @@ func TestMakefileImagesPinnedByDigest(t *testing.T) {
 		if _, err := makefileImagePin([]byte(src), "CHIP_TEST_IMAGE"); (err == nil) != ok {
 			t.Errorf("%q: accepted %v, want %v (%v)", src, err == nil, ok, err)
 		}
+	}
+}
+
+// TestChipImageWorkflowBuildsEveryPart: chip-image.yml builds every out-<part>
+// stage of the image's Dockerfile in a job of its own, and the image takes
+// each of them. A part without a job would be built by the assembling job,
+// against that job's time limit; one no COPY names would be built for nothing.
+func TestChipImageWorkflowBuildsEveryPart(t *testing.T) {
+	dockerfile, err := os.ReadFile(filepath.Join("image", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "chip-image.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(re string, in []byte) []string {
+		found := regexp.MustCompile(re).FindAllSubmatch(in, -1)
+		out := make([]string, 0, len(found))
+		for _, m := range found {
+			out = append(out, string(m[1]))
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	stages := names(`(?m)^FROM scratch AS out-([a-z]+)$`, dockerfile)
+	copied := names(`(?m)^COPY --from=out-([a-z]+) `, dockerfile)
+	var jobs []string
+	if m := regexp.MustCompile(`(?m)^ +part: \[([a-z, ]+)\]$`).FindSubmatch(workflow); m != nil {
+		jobs = strings.Split(string(m[1]), ", ")
+		slices.Sort(jobs)
+	}
+	if len(stages) == 0 || !slices.Equal(stages, jobs) {
+		t.Errorf("the Dockerfile's out- stages are %v, chip-image.yml's parts %v", stages, jobs)
+	}
+	if !slices.Equal(stages, copied) {
+		t.Errorf("the Dockerfile's out- stages are %v, the image copies %v", stages, copied)
 	}
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package commissioner
 
@@ -20,6 +20,7 @@ import (
 	"thingfabric.dev/go-fabric/controller/attestation"
 	"thingfabric.dev/go-fabric/controller/ca"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/route"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
@@ -39,7 +40,7 @@ func loopbackManager(t *testing.T) (*exchange.Manager, *net.UDPAddr) {
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = l.Serve(ctx, func(buf []byte, src *net.UDPAddr) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
+		_ = l.ServeOrdered(ctx, message.SessionOrderKey, func(buf []byte, src *net.UDPAddr, _ func()) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
 	}()
 	t.Cleanup(func() {
 		_ = mgr.Close(context.Background())
@@ -51,7 +52,7 @@ func loopbackManager(t *testing.T) (*exchange.Manager, *net.UDPAddr) {
 
 // TestContextWiring: with Fabrics the commissioner answers CASE a peer
 // opens to it and the session joins the peer set (matter.js's CaseServer
-// beside the peer set, SecureChannelProtocol.ts:96-100, PeerSet.ts:113-125);
+// beside the peer set, SecureChannelProtocol.ts:95-99, PeerSet.ts:113-125);
 // Interaction binds the registry; Close removes the responder.
 func TestContextWiring(t *testing.T) {
 	t.Parallel()
@@ -73,8 +74,8 @@ func TestContextWiring(t *testing.T) {
 	}
 	t.Cleanup(func() { set.Close(context.Background()) })
 	reg := interaction.NewSubscriptions(interaction.SubscriptionsConfig{})
-	// A Context without a trust store is refused (K10): checking no chain
-	// is attestation.Unchecked(), named, never a field left unset.
+	// A Context without a trust store is refused: checking no chain is
+	// attestation.Unchecked(), named, never a field left unset.
 	if _, err := New(Context{Exchanges: mgr, Peers: set, Subscriptions: reg}); err == nil {
 		t.Fatal("New accepted a Context without Attestation")
 	}
@@ -111,8 +112,8 @@ func TestContextWiring(t *testing.T) {
 		t.Fatalf("Interaction peer address %+v", addr)
 	}
 	// The responder hands its session over at the Success's first
-	// transmission and saves the record after (decision 335, as matter.js
-	// CaseServer.ts:331, :357 at db91886c), so the record follows.
+	// transmission and saves the record after (as matter.js
+	// CaseServer.ts:341, :367 at 2fc8945be), so the record follows.
 	eventually(t, "a resumption record of the inbound session", func() bool {
 		_, ok, _ := resumption.FindResumptionRecord(context.Background(), fabric.AddressOf(datatype.NodeID(commissionedNode)))
 		return ok

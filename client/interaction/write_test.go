@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
@@ -64,9 +64,9 @@ func writeResponse(t *testing.T, statuses ...im.AttributeStatus) []byte {
 }
 
 // TestWrite: the WriteRequest's shape (TlvWriteRequest: not timed, the
-// DataVersion, MoreChunkedMessages false, the revision), the statuses of
-// the WriteResponse with their ListIndex and cluster status, and
-// WriteStatuses.Err (WriteResult.ts:41-59).
+// DataVersion, MoreChunkedMessages false), the statuses of the
+// WriteResponse with their cluster status, and WriteStatuses.Err
+// (WriteResult.ts:40-60).
 func TestWrite(t *testing.T) {
 	t.Parallel()
 	s := newScripted(t)
@@ -108,7 +108,7 @@ func TestWrite(t *testing.T) {
 	if err := both.Err(); err == nil || errors.As(err, &se) && se.Status != contract.StatusConstraintError {
 		t.Fatalf("joined Err() = %v", err)
 	}
-	// An empty WriteResponse is an empty result (ClientInteraction.ts:385-387).
+	// An empty WriteResponse is an empty result (ClientInteraction.ts:455-457).
 	done = writeAsync(c, []interaction.WriteRequest{{Path: label, Value: interaction.Raw(spec.Node{El: tlv.Element{Type: tlv.TypeUTF8Str1, String: "y"}})}}, interaction.WriteOptions{})
 	s.reply(t, s.next(t), im.InteractionModelProtocolID, im.OpcodeWriteResponse, writeResponse(t))
 	if r := await(t, done); r.err != nil || r.res == nil || len(r.res) != 0 {
@@ -117,9 +117,9 @@ func TestWrite(t *testing.T) {
 }
 
 // TestWriteChunksLists: a list is written as REPLACE-ALL with the empty
-// list and one append (ListIndex null) per element (Write.ts:149-171,
-// TlvArray.ts:156-164), timed when asked with a timeout (Write.ts:74);
-// AccessControl ACL is not chunked (:151-157), nor anything with chunking
+// list and one append (ListIndex null) per element (Write.ts:169-191,
+// TlvArray.ts:163-171), timed when asked with a timeout (Write.ts:90);
+// AccessControl ACL is not chunked (:176), nor anything with chunking
 // off.
 func TestWriteChunksLists(t *testing.T) {
 	t.Parallel()
@@ -171,7 +171,7 @@ func TestWriteChunksLists(t *testing.T) {
 
 // TestWriteSuppressed: a suppressed write expects an ack only; a stray
 // response other than an error StatusResponse is tolerated, an error
-// StatusResponse is a *StatusError (InteractionMessenger.ts:1138-1162).
+// StatusResponse is a *StatusError (InteractionMessenger.ts:1567-1591).
 func TestWriteSuppressed(t *testing.T) {
 	t.Parallel()
 	s := newScripted(t)
@@ -202,8 +202,11 @@ func TestWriteSuppressed(t *testing.T) {
 	}
 }
 
-// TestWriteMalformed: the requests matter.js's Write() refuses
-// (Write.ts:64-69, :105-107, :114-121).
+// TestWriteMalformed: the requests Write refuses before it sends. The empty
+// list, the version on a wildcard endpoint and the missing attribute are
+// matter.js's refusals (`MalformedRequestError`, Write.ts:80-85,
+// Write.ts:125-127, Write.ts:134-141 and Write.ts:148-151); no value, the
+// zero spec.Value and a value of no element are this module's.
 func TestWriteMalformed(t *testing.T) {
 	t.Parallel()
 	var zeroValue spec.Value[uint16]
@@ -216,15 +219,15 @@ func TestWriteMalformed(t *testing.T) {
 		"wildcard with version": {{Path: im.ConcreteAttributePath{Cluster: 6, Attribute: 0, HasCluster: true, HasAttribute: true}, Value: value, DataVersion: &v}},
 		"no attribute":          {{Path: im.ConcreteAttributePath{Endpoint: 1, Cluster: 6, HasEndpoint: true, HasCluster: true}, Value: value}},
 		"no value":              {{Path: attrPath(1, 6, 0)}},
-		// The zero spec.Value is no value (#89): nil, never a null.
+		// The zero spec.Value is no value: nil, never a null.
 		"zero spec.Value": {{Path: attrPath(1, 6, 0), Value: zeroValue}},
 	} {
 		if _, err := c.Write(context.Background(), writes, interaction.WriteOptions{}); !errors.Is(err, interaction.ErrMalformedRequest) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// A value whose EncodeTLV writes no element (C-G2 M1): refused as
-	// unencodable, never sent as an AttributeDataIB without Data.
+	// A value whose EncodeTLV writes no element: refused as unencodable,
+	// never sent as an AttributeDataIB without Data.
 	noElement := []interaction.WriteRequest{{Path: attrPath(1, 6, 0), Value: spec.ValueOf(map[string]int{"a": 1})}}
 	if _, err := c.Write(context.Background(), noElement, interaction.WriteOptions{}); !errors.Is(err, im.ErrUnencodableValue) {
 		t.Errorf("a value of no element: %v, want ErrUnencodableValue", err)
@@ -259,8 +262,8 @@ func TestRawRoundTrip(t *testing.T) {
 	}
 }
 
-// tcpChannel is a reliable channel with TCP's message size; it only
-// collects what is sent.
+// tcpChannel is a reliable channel with TCP's message size; it drops what
+// is sent.
 type tcpChannel struct{ closed chan struct{} }
 
 func (c *tcpChannel) Send([]byte) error           { return nil }
@@ -281,11 +284,11 @@ type newestTCP struct {
 
 func (p newestTCP) Session() *exchange.Session { return p.tcp }
 
-// TestWriteChunksForTheExchangeSession (W4-ctlim-08): a write's chunks are
-// sized for the session its exchange goes on, not for the provider's
-// newest session: with a TCP session newest and the exchange on UDP, a
-// write larger than one UDP message is split. Mirrors matter.js
-// InteractionMessenger.ts:1333 (`const { maxPayloadSize } = this.exchange`).
+// TestWriteChunksForTheExchangeSession: a write's chunks are sized for the
+// session its exchange goes on, not for the provider's newest session: with
+// a TCP session newest and the exchange on UDP, a write larger than one UDP
+// message is split. Mirrors matter.js InteractionMessenger.ts:1444 (`const {
+// maxPayloadSize } = this.exchange`).
 func TestWriteChunksForTheExchangeSession(t *testing.T) {
 	t.Parallel()
 	s := newScripted(t)
@@ -331,7 +334,7 @@ func TestWriteChunksForTheExchangeSession(t *testing.T) {
 
 // TestNegativeTimedTimeoutIsRefused: a timed write or invoke with a
 // negative TimedTimeout is ErrMalformedRequest before anything is sent,
-// not a TimedRequest of a wrapped timeout (review II, R2-P6-err-2154).
+// not a TimedRequest of a wrapped timeout.
 func TestNegativeTimedTimeoutIsRefused(t *testing.T) {
 	t.Parallel()
 	s := newScripted(t)

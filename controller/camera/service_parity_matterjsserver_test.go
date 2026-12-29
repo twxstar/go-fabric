@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package camera
 
@@ -18,10 +18,10 @@ import (
 
 // The cases of matterjs-server's
 // packages/ws-controller/test/MatterControllerCameraStreamsTest.ts:31-216 at
-// 0bd06f2 the module carries, ported onto the service's own wiring: the
+// 9df552b the module carries, ported onto the service's own wiring: the
 // peer's End drops the registry entry, a report's vanished session leaves
-// the requestor, a removed node's sessions end, and Close ends the
-// sessions before it lets go of the controller.
+// the requestor, a removed node's sessions end, and Close waits for the
+// EndSession of every open session.
 
 // svcTracked is a service over the psFixture with session 7 of node 5
 // endpoint 1 started through it and held by the requestor.
@@ -41,8 +41,7 @@ func svcTracked(t *testing.T, endSession func(*recordedInvoke) (any, error)) (*p
 		}
 		return nil, nil
 	}}
-	f.svc.m = newManager(io, nil, nil)
-	f.svc.wire()
+	f.svc.m = newManager(io, io, f.svc, nil, nil)
 	sdp := videoOffer
 	if _, err := f.svc.m.startStream(context.Background(), startArgs{t: target{datatype.NodeID(psCamera), datatype.EndpointNumber(psEndpoint)}, connectionID: "conn-1", usage: csdef.StreamUsageLiveView, sdp: &sdp, allowEviction: true}); err != nil {
 		t.Fatal(err)
@@ -51,8 +50,13 @@ func svcTracked(t *testing.T, endSession func(*recordedInvoke) (any, error)) (*p
 	return f, io
 }
 
-// TestServiceWiringParityMatterjsServer is describe("MatterController.cameraStreamsIfCreated")
-// (MatterControllerCameraStreamsTest.ts:31-216, matterjs-server at 0bd06f2).
+// TestServiceWiringParityMatterjsServer is five cases of
+// describe("MatterController.cameraStreamsIfCreated")
+// (MatterControllerCameraStreamsTest.ts:31-216, matterjs-server at 9df552b).
+// The controller that was never started is TestServiceRefusesWithoutRequestor.
+// Not ported: the two cases of the lazily created service, the one of every
+// getter of a controller not started, and the shared callback that meets an
+// endpoint id out of range.
 func TestServiceWiringParityMatterjsServer(t *testing.T) {
 	t.Run("the cameraStreams getter itself still fails typed once stopped", func(t *testing.T) {
 		f := newPSFixture()
@@ -67,11 +71,11 @@ func TestServiceWiringParityMatterjsServer(t *testing.T) {
 		f, _ := svcTracked(t, nil)
 		on := wrdef.WebRTCSessionStruct{Id: 7, PeerNodeId: datatype.NodeID(psCamera), PeerEndpointId: datatype.EndpointNumber(psEndpoint)}
 		f.svc.onSignal(context.Background(), controller.CameraSignal{Kind: controller.CameraSignalAnswer, Session: on, SDP: "v=0"})
-		if _, ok := f.svc.m.sessions.get(datatype.NodeID(psCamera), datatype.EndpointNumber(psEndpoint), 7); !ok {
+		if _, ok := f.svc.m.sessions.get(sessionKey{target{datatype.NodeID(psCamera), datatype.EndpointNumber(psEndpoint)}, 7}); !ok {
 			t.Fatal("an answer dropped the entry")
 		}
 		f.svc.onSignal(context.Background(), controller.CameraSignal{Kind: controller.CameraSignalEnd, Session: on, Reason: 9})
-		if _, ok := f.svc.m.sessions.get(datatype.NodeID(psCamera), datatype.EndpointNumber(psEndpoint), 7); ok {
+		if _, ok := f.svc.m.sessions.get(sessionKey{target{datatype.NodeID(psCamera), datatype.EndpointNumber(psEndpoint)}, 7}); ok {
 			t.Error("the peer's End left the entry")
 		}
 	})
@@ -90,8 +94,7 @@ func TestServiceWiringParityMatterjsServer(t *testing.T) {
 	t.Run("drops the camera sessions of a node removed from the fabric", func(t *testing.T) {
 		f, _ := svcTracked(t, nil)
 		var causes []sessionEndCause
-		onEnded := f.svc.m.onEnded
-		f.svc.m.onEnded = func(e cameraSessionEnded) { causes = append(causes, e.cause); onEnded(e) }
+		f.svc.cfg.Observer.SessionEnded = func(_ context.Context, e SessionEnd) { causes = append(causes, sessionEndCause(e.Cause)) }
 		f.svc.nodeRemoved(datatype.NodeID(psCamera))
 		if !slices.Equal(causes, []sessionEndCause{endNodeRemoved}) {
 			t.Errorf("ends %v", causes)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2025 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -23,6 +23,7 @@ import (
 
 // fakeACLStore is a minimal ACLStoreFacade for AccessControl tests.
 type fakeACLStore struct {
+	noACLExtensions
 	replaceACLErr error
 }
 
@@ -34,10 +35,16 @@ func (f *fakeACLStore) ReplaceACL(_ context.Context, _ datatype.FabricIndex, _ [
 	return f.replaceACLErr
 }
 
+// ListFabrics satisfies core.ACLStoreFacade.
+func (*fakeACLStore) ListFabrics(context.Context) ([]mstore.FabricRecord, error) {
+	return []mstore.FabricRecord{{FabricIndex: 1}, {FabricIndex: 2}, {FabricIndex: 3}}, nil
+}
+
 // seededACLStore is a richer ACLStoreFacade that returns a configurable
 // snapshot from ListACL so the event-emitter tests can exercise the
 // Added / Removed / Changed classification logic.
 type seededACLStore struct {
+	noACLExtensions
 	existing      []mstore.ACLEntry
 	replaceACLErr error
 }
@@ -48,6 +55,11 @@ func (s *seededACLStore) ListACL(_ context.Context, _ datatype.FabricIndex) ([]m
 
 func (s *seededACLStore) ReplaceACL(_ context.Context, _ datatype.FabricIndex, _ []mstore.ACLEntry) error {
 	return s.replaceACLErr
+}
+
+// ListFabrics satisfies core.ACLStoreFacade.
+func (*seededACLStore) ListFabrics(context.Context) ([]mstore.FabricRecord, error) {
+	return []mstore.FabricRecord{{FabricIndex: 1}}, nil
 }
 
 // minimalACLEntry returns a well-formed store.ACLEntry for use in tests.
@@ -70,9 +82,9 @@ func newAccessControl(t *testing.T) *core.AccessControl {
 	return ac
 }
 
-// writeACL is a convenience wrapper for MatterWrite(ctx, 0x0000, entries).
+// writeACL is an administrator's write of the ACL of fabric 1.
 func writeACL(ac *core.AccessControl, entries []acldef.AccessControlEntryStruct) error {
-	_, err := ac.MatterWrite(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x0000, entries)
+	_, err := ac.MatterWrite(contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, NodeID: 1, FabricFiltered: true}), 0x0000, entries)
 	return err
 }
 
@@ -269,7 +281,7 @@ func TestAccessControl_ACLWriteValidation(t *testing.T) {
 // operational-node-ID upper bound used to validate a CASE-AuthMode ACL
 // subject. The correct maximum is 0xFFFF_FFEF_FFFF_FFFF; anything above
 // it falls into the reserved ranges (CAT 0xFFFF_FFFD.., Temporary-Local
-// 0xFFFF_FFFE.., Group 0xFFFF_FFFF_FFFF_FF00..) and must NOT be accepted
+// 0xFFFF_FFFE.., Group 0xFFFF_FFFF_FFFF_0000..) and must NOT be accepted
 // as a plain operational subject. A byte-transposed bound of
 // 0xFFFF_FFFF_FFFF_FFEF would swallow the whole reserved space and
 // accept a Group Node ID as a CASE subject.
@@ -344,7 +356,7 @@ func TestAccessControl_CASESubjectOperationalNodeIdUpperBound(t *testing.T) {
 // subject that is a CASE Auth Tag (upper 32 bits == 0xFFFF_FFFD) with a
 // version number of 0 (the low 16 bits) is rejected with a constraint error.
 // A non-zero CAT version is accepted. Mirrors matter.js
-// packages/node/src/behaviors/access-control/AccessControlServer.ts:205-212 at db91886c
+// packages/node/src/behaviors/access-control/AccessControlServer.ts:205-212 at 2fc8945be
 // (CaseAuthenticatedTag.getVersion(cat) === 0 → ConstraintError) and
 // packages/types/src/datatype/CaseAuthenticatedTag.ts:76 (getVersion). Matter §6.6.2.1.2.
 func TestAccessControl_CASESubjectCATVersionZeroRejected(t *testing.T) {
@@ -403,8 +415,8 @@ func TestAccessControl_CASESubjectCATVersionZeroRejected(t *testing.T) {
 // 0x0000..0x7FFF; a manufacturer-specific cluster needs a non-zero vendor
 // prefix + type suffix 0xFC00..0xFFFE; a DeviceType needs a type suffix
 // 0x0000..0xBFFF. Mirrors matter.js
-// packages/node/src/behaviors/access-control/AccessControlServer.ts:254-265 at db91886c
-// (ClusterId.isValid / DeviceTypeId.isValid). Matter §7.10 / §7.19.2.29.
+// packages/node/src/behaviors/access-control/AccessControlServer.ts:254-265 at 2fc8945be
+// (ClusterId.isValid / DeviceTypeId.isValid). Matter §7.21.2.2 / §7.19.2.29.
 func TestAccessControl_TargetClusterAndDeviceTypeValidity(t *testing.T) {
 	t.Parallel()
 
@@ -476,9 +488,13 @@ func TestAccessControl_TargetClusterAndDeviceTypeValidity(t *testing.T) {
 // fabric's new list — Added where the old list had no entry, Changed where
 // it had one — each carrying the new entry, then one Removed per old entry
 // past the new list's end, last first, carrying the old entry. A CASE
-// actor is named by AdminNodeID, a PASE one by AdminPasscodeID 0. Mirrors
-// matter.js AccessControlServer.ts #handleAccessControlListChange and
-// #adminDataFromSession; TC-ACL-2.5, 2.6 and 2.9 read the events back.
+// actor is named by AdminNodeID, a PASE one by AdminPasscodeID 0. The
+// order and the change types mirror matter.js AccessControlServer.ts
+// #handleAccessControlListChange, the PASE answer its
+// #adminDataFromSession; over CASE that function names the fabric's
+// rootNodeId, this module the request's CASE subject (by_design
+// BD-Matter-AuxiliaryAccessAdminNode). TC-ACL-2.6 and 2.9 read the events
+// back.
 func TestAccessControl_ACLWriteEmitsEntryChanged(t *testing.T) {
 	t.Parallel()
 
@@ -535,39 +551,37 @@ func TestAccessControl_ACLWriteEmitsEntryChanged(t *testing.T) {
 				if ev.cluster != 0x001F || ev.event != 0x0000 || ev.priority != contract.EventPriorityInfo || ev.endpoint != 0 {
 					t.Errorf("event %d: %+v, want AccessControlEntryChanged at Info on endpoint 0", i, ev)
 				}
-				payload, ok := ev.data.(core.AccessControlEntryChangedEvent)
+				payload, ok := ev.data.(acldef.AccessControlEntryChangedEvent)
 				if !ok {
 					t.Fatalf("event %d data = %T", i, ev.data)
 				}
 				if payload.ChangeType != tc.want[i] {
 					t.Errorf("event %d ChangeType = %d, want %d", i, payload.ChangeType, tc.want[i])
 				}
-				if payload.FabricIndex != 1 || payload.LatestValue == nil || payload.LatestValue.FabricIndex != 1 {
+				if payload.FabricIndex != 1 || payload.LatestValue.Null || payload.LatestValue.Value.FabricIndex != 1 {
 					t.Errorf("event %d: FabricIndex %d, LatestValue %+v; want fabric 1 and the entry", i, payload.FabricIndex, payload.LatestValue)
 				}
 				switch {
-				case tc.pase && (payload.AdminNodeID != nil || payload.AdminPasscodeID == nil || *payload.AdminPasscodeID != 0):
-					t.Errorf("event %d over PASE: AdminNodeID %v, AdminPasscodeID %v; want null and 0", i, payload.AdminNodeID, payload.AdminPasscodeID)
-				case !tc.pase && (payload.AdminNodeID == nil || *payload.AdminNodeID != 112233 || payload.AdminPasscodeID != nil):
-					t.Errorf("event %d over CASE: AdminNodeID %v, AdminPasscodeID %v; want 112233 and null", i, payload.AdminNodeID, payload.AdminPasscodeID)
+				case tc.pase && (!payload.AdminNodeId.Null || payload.AdminPasscodeId != spec.ValueOf(uint16(0))):
+					t.Errorf("event %d over PASE: AdminNodeID %v, AdminPasscodeID %v; want null and 0", i, payload.AdminNodeId, payload.AdminPasscodeId)
+				case !tc.pase && (payload.AdminNodeId != spec.ValueOf(datatype.NodeID(112233)) || !payload.AdminPasscodeId.Null):
+					t.Errorf("event %d over CASE: AdminNodeID %v, AdminPasscodeID %v; want 112233 and null", i, payload.AdminNodeId, payload.AdminPasscodeId)
 				}
 			}
 		})
 	}
 }
 
-// TestAccessControl_FabricScopedRead_ReturnsCallerFabricACL pins the
-// Bug M fix: AccessControl.ACL is a fabric-scoped attribute. When the
-// IM dispatcher hands a fabric-filter context (CASE session post-
-// AddNOC), MatterReadFiltered MUST return ACL entries for THAT fabric,
-// not whatever was last stamped via SetCurrentFabric (only ever set
-// by ACL writes — zero on fresh CASE).
+// TestAccessControl_FabricScopedRead_ReturnsCallerFabricACL pins that
+// AccessControl.ACL is a fabric-scoped attribute: a fabric-filtered read
+// of a CASE session returns the ACL entries of that session's fabric,
+// taken from the request's subject and from no state an earlier write
+// left on the server.
 //
-// Mirrors matter.js AccessControlServer.ts which consults
-// FabricFilter for every `acl` attribute read. Without this, strict
-// controllers read ACL on their post-CASE Subscribe-Initial, get
-// `[]`, and reject the entire endpoint as "subject has no Administer
-// privilege" → tear the fabric down via RemoveFabric.
+// The attribute is fabric-scoped in the model (matter.js
+// access-control.element.ts:31, access "RW F A"); a filtered list shows
+// the entries of the session's fabric (ListManager.ts:497-504,
+// FabricFilteredListProxyHandler).
 func TestAccessControl_FabricScopedRead_ReturnsCallerFabricACL(t *testing.T) {
 	t.Parallel()
 
@@ -582,34 +596,31 @@ func TestAccessControl_FabricScopedRead_ReturnsCallerFabricACL(t *testing.T) {
 		t.Fatalf("NewAccessControl: %v", err)
 	}
 
-	// Even with currentFabric never set (zero value), a CASE Subscribe
-	// on fabric=2 must produce the fabric-2 ACL entries.
+	// A fabric-filtered read on fabric 2 must produce the fabric-2 ACL
+	// entries.
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 2, FabricFiltered: true})
 	v, ok := ac.MatterRead(ctx, 0x0000)
 	if !ok {
-		t.Fatal("MatterReadFiltered(ACL): ok=false")
+		t.Fatal("MatterRead(ACL): ok=false")
 	}
 	got, ok := v.([]acldef.AccessControlEntryStruct)
 	if !ok {
 		t.Fatalf("ACL type = %T, want []AccessControlEntryStruct", v)
 	}
 
-	// seededACLStore.ListACL filters by fabricIndex parameter — see
-	// helpers above. Implementation note: the fake's ListACL ignores
-	// the fabric arg and returns the full list, so the cluster-level
-	// filter applies AFTER the store call. Either way, the wire MUST
-	// produce a non-empty list when fabric is provided.
+	// seededACLStore.ListACL ignores the fabric argument and returns
+	// the full list, so the cluster-level filter applies after the store
+	// call. The read must produce a non-empty list for the fabric.
 	if len(got) == 0 {
-		t.Fatalf("ACL list is empty — Bug M regression: Apple reads empty list on CASE Subscribe and rejects fabric")
+		t.Fatalf("ACL list is empty for the reading fabric")
 	}
-	// Bug-M guard: zero-length is the failure mode that triggers the
-	// Apple "unsupported bridge" pair symptom even after Bugs I/J/K/L.
 }
 
 // captureACLStore records the fabricIndex of the most recent ReplaceACL
 // call so tests can assert which fabric the cluster targeted. Used by
 // the fabric-from-context test below.
 type captureACLStore struct {
+	noACLExtensions
 	lastWriteFabric  uint8
 	lastWriteEntries []mstore.ACLEntry
 	calls            int
@@ -626,38 +637,38 @@ func (c *captureACLStore) ReplaceACL(_ context.Context, fabricIndex datatype.Fab
 	return nil
 }
 
+// ListFabrics satisfies core.ACLStoreFacade.
+func (*captureACLStore) ListFabrics(context.Context) ([]mstore.FabricRecord, error) {
+	return []mstore.FabricRecord{{FabricIndex: 1}, {FabricIndex: 4}}, nil
+}
+
 // TestAccessControl_ACLWrite_FabricFromContext pins that
-// AccessControl.MatterWrite resolves the target fabric from the IM
-// context stamped by bridge/receive.go from the inbound CASE session —
-// not from the legacy SetCurrentFabric path or the client-supplied
-// FabricIndex on the entry payload.
+// AccessControl.MatterWrite resolves the target fabric from the subject
+// the bridge stamps on the request's context from the inbound CASE
+// session — not from the client-supplied FabricIndex on the entry
+// payload.
 //
-// Apple Home's post-CommissioningComplete ACL rewrite arrives on the
-// fresh CASE session before any prior write has stamped a fabric via
-// SetCurrentFabric. Apple sends entries with FabricIndex=0 per Matter
-// §7.5.2 (clients send 0; the server stamps the caller's fabric).
-// Without the ctx fabric, the cluster falls back to fabric=1 (last
-// resort), Apple later reads its own fabric, sees the unchanged
-// case_admin_subject ACL, and tears the pair down with the iOS
-// "accessory could not be added" dialog.
+// Apple Home writes the ACL after CommissioningComplete (see
+// docs/matter-ecosystem-observations.md). The entries here carry
+// FabricIndex 0: Core §7.19.1.9 has the FabricIndex of a fabric-scoped
+// struct ignored in a write, and the server stamps the accessing fabric.
 //
-// Mirrors matter.js packages/node/src/behaviors/access-control/
-// AccessControlServer.ts where every ACL write resolves the fabric from
-// the session context, not from any client-controlled field.
+// matter.js takes the fabric of an ACL write from the session
+// (relevantFabricIndex,
+// packages/node/src/behaviors/access-control/AccessControlServer.ts:158)
+// and injects it into the written entries (#decodeWithSchema,
+// packages/protocol/src/action/server/AttributeWriteResponse.ts:477-484).
 func TestAccessControl_ACLWrite_FabricFromContext(t *testing.T) {
 	t.Parallel()
 
-	const sessionFabric datatype.FabricIndex = 4 // typical Apple CASE-session fabric
+	const sessionFabric datatype.FabricIndex = 4 // the CASE session's fabric
 	store := &captureACLStore{}
 	ac, err := core.NewAccessControl(context.Background(), core.AccessControlConfig{Store: store})
 	if err != nil {
 		t.Fatalf("NewAccessControl: %v", err)
 	}
-	// Intentionally do NOT call SetCurrentFabric — mirrors the post-
-	// AddNOC state before any prior write has stamped the cluster.
-
-	// Apple's wire shape: entries.FabricIndex=0 per Matter §7.5.2
-	// (clients send 0; the server stamps the caller's fabric).
+	// The entries carry FabricIndex 0: a write's FabricIndex is ignored
+	// (Core §7.19.1.9) and the server stamps the caller's fabric.
 	entries := []acldef.AccessControlEntryStruct{
 		{Privilege: 5 /* Administer */, AuthMode: 2 /* CASE */, Subjects: spec.ValueOf([]uint64{0x07030001, 0x780722B1}), Targets: spec.NullOf[[]acldef.AccessControlTargetStruct](), FabricIndex: 0},
 	}
@@ -672,22 +683,21 @@ func TestAccessControl_ACLWrite_FabricFromContext(t *testing.T) {
 	}
 	if datatype.FabricIndex(store.lastWriteFabric) != sessionFabric {
 		t.Fatalf("ReplaceACL fabricIndex = %d, want %d (CASE session fabric from ctx)\n"+
-			"This is the Apple-pair regression: without ctx-fabric, MatterWrite\n"+
-			"falls back to fabric=1 and Apple's post-CASE ACL update never\n"+
-			"reaches the requesting fabric.", store.lastWriteFabric, sessionFabric)
+			"Without the fabric of the request's subject the write of a\n"+
+			"controller's CASE session does not reach its own fabric: the\n"+
+			"entries carry FabricIndex 0.", store.lastWriteFabric, sessionFabric)
 	}
 	if len(store.lastWriteEntries) != 1 {
 		t.Fatalf("persisted entries = %d, want 1", len(store.lastWriteEntries))
 	}
 	if got := store.lastWriteEntries[0].FabricIndex; got != sessionFabric {
-		t.Errorf("persisted entry FabricIndex = %d, want %d (server stamps caller fabric per §9.10.5.3)", got, sessionFabric)
+		t.Errorf("persisted entry FabricIndex = %d, want %d (server stamps caller fabric)", got, sessionFabric)
 	}
 }
 
-// TestAccessControl_ACLWrite_CtxFabricBeatsCurrentFabric asserts the
-// resolution priority — ctx-fabric must win over a previously stamped
-// SetCurrentFabric. This guards against a regression where the legacy
-// SetCurrentFabric path silently shadows the spec-correct ctx source.
+// TestAccessControl_ACLWrite_CtxFabricBeatsCurrentFabric asserts that the
+// fabric of the request's subject decides where the write lands: entries
+// that carry FabricIndex 0 are stored under the session's fabric 4.
 func TestAccessControl_ACLWrite_CtxFabricBeatsCurrentFabric(t *testing.T) {
 	t.Parallel()
 
@@ -706,12 +716,13 @@ func TestAccessControl_ACLWrite_CtxFabricBeatsCurrentFabric(t *testing.T) {
 	}
 
 	if store.lastWriteFabric != 4 {
-		t.Errorf("ReplaceACL fabricIndex = %d, want 4 (ctx-fabric must beat stale currentFabric=1)", store.lastWriteFabric)
+		t.Errorf("ReplaceACL fabricIndex = %d, want 4 (the fabric of the request's subject)", store.lastWriteFabric)
 	}
 }
 
 // aclStoreWithEntries is an ACLStoreFacade that returns a pre-loaded list.
 type aclStoreWithEntries struct {
+	noACLExtensions
 	entries []mstore.ACLEntry
 }
 
@@ -721,6 +732,11 @@ func (s *aclStoreWithEntries) ListACL(_ context.Context, _ datatype.FabricIndex)
 
 func (s *aclStoreWithEntries) ReplaceACL(_ context.Context, _ datatype.FabricIndex, _ []mstore.ACLEntry) error {
 	return nil
+}
+
+// ListFabrics satisfies core.ACLStoreFacade.
+func (*aclStoreWithEntries) ListFabrics(context.Context) ([]mstore.FabricRecord, error) {
+	return []mstore.FabricRecord{{FabricIndex: 1}}, nil
 }
 
 // listingACLStore is aclStoreWithEntries that can enumerate its fabrics,
@@ -740,6 +756,7 @@ func (s *listingACLStore) ListFabrics(context.Context) ([]mstore.FabricRecord, e
 // errACLStore is an ACLStoreFacade whose ListACL always returns an error.
 // It holds fabric 1, so a read that covers every fabric reaches ListACL.
 type errACLStore struct {
+	noACLExtensions
 	listErr    error
 	replaceErr error
 }
@@ -846,7 +863,7 @@ func TestAccessControl_MatterRead_ACL_StoreError(t *testing.T) {
 }
 
 // TestAccessControl_MatterReadFiltered_WithFabric verifies that
-// MatterReadFiltered with fabricIndex>0 reads ACL from the store
+// MatterRead with fabricIndex>0 reads ACL from the store
 // using that fabricIndex.
 func TestAccessControl_MatterReadFiltered_WithFabric(t *testing.T) {
 	t.Parallel()
@@ -872,7 +889,7 @@ func TestAccessControl_MatterReadFiltered_WithFabric(t *testing.T) {
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, FabricFiltered: true})
 	v, ok := ac.MatterRead(ctx, 0x0000)
 	if !ok {
-		t.Fatal("MatterReadFiltered(ACL, fabricIndex=1): ok=false")
+		t.Fatal("MatterRead(ACL, fabricIndex=1): ok=false")
 	}
 	entries, ok2 := v.([]acldef.AccessControlEntryStruct)
 	if !ok2 {
@@ -884,7 +901,7 @@ func TestAccessControl_MatterReadFiltered_WithFabric(t *testing.T) {
 }
 
 // TestAccessControl_MatterReadFiltered_StoreError verifies that
-// MatterReadFiltered returns (nil, false) when the store errors.
+// MatterRead returns (nil, false) when the store errors.
 func TestAccessControl_MatterReadFiltered_StoreError(t *testing.T) {
 	t.Parallel()
 	ac, err := core.NewAccessControl(context.Background(), core.AccessControlConfig{Store: &errACLStore{listErr: errors.New("db error")}})
@@ -894,7 +911,7 @@ func TestAccessControl_MatterReadFiltered_StoreError(t *testing.T) {
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, FabricFiltered: true})
 	v, ok := ac.MatterRead(ctx, 0x0000)
 	if ok || v != nil {
-		t.Errorf("MatterReadFiltered with store error: got (%v, %v), want (nil, false)", v, ok)
+		t.Errorf("MatterRead with store error: got (%v, %v), want (nil, false)", v, ok)
 	}
 }
 
@@ -902,7 +919,7 @@ func TestAccessControl_MatterReadFiltered_StoreError(t *testing.T) {
 // Acl or Extension attribute with a value of the wrong Go type answers
 // INVALID_DATA_TYPE, and a write of a non-writable attribute
 // UNSUPPORTED_WRITE — the statuses the other security-path servers give
-// the same classes (review II, R2-P7-acl-04).
+// the same classes.
 func TestAccessControl_MatterWrite_WrongType(t *testing.T) {
 	t.Parallel()
 	ac, err := core.NewAccessControl(context.Background(), core.AccessControlConfig{Store: &fakeACLStore{}})
@@ -925,39 +942,9 @@ func TestAccessControl_MatterWrite_WrongType(t *testing.T) {
 	}
 }
 
-// TestAccessControl_MatterWrite_FabricFallbackFromEntry verifies that a
-// local write (no IM request context, matter.js setStateOf) with
-// currentFabric==0 takes the fabric from entries[0].FabricIndex.
-func TestAccessControl_MatterWrite_FabricFallbackFromEntry(t *testing.T) {
-	t.Parallel()
-	ac, err := core.NewAccessControl(context.Background(), core.AccessControlConfig{Store: &fakeACLStore{}})
-	if err != nil {
-		t.Fatalf("NewAccessControl: %v", err)
-	}
-	entries := []acldef.AccessControlEntryStruct{
-		{Privilege: 5, AuthMode: 2, Subjects: spec.ValueOf([]uint64{1}), Targets: spec.NullOf[[]acldef.AccessControlTargetStruct](), FabricIndex: 2 /* non-zero → triggers the fallback branch */},
-	}
-	if err = writeACL(ac, entries); err != nil {
-		t.Fatalf("MatterWrite(ACL, fabric-from-entry fallback): %v", err)
-	}
-}
-
-// TestAccessControl_MatterWrite_FabricLastResort verifies that a write
-// without any fabric — currentFabric==0 AND an empty entry list — is
-// refused with UnsupportedAccess instead of landing on fabric 1.
-func TestAccessControl_MatterWrite_FabricLastResort(t *testing.T) {
-	t.Parallel()
-	ac, err := core.NewAccessControl(context.Background(), core.AccessControlConfig{Store: &fakeACLStore{}})
-	if err != nil {
-		t.Fatalf("NewAccessControl: %v", err)
-	}
-	if err = writeACL(ac, []acldef.AccessControlEntryStruct{}); statusOf(err) != contract.StatusUnsupportedAccess {
-		t.Fatalf("MatterWrite(ACL, empty, no fabric) = %v, want UnsupportedAccess", err)
-	}
-}
-
 // recordingACLStore counts ReplaceACL calls.
 type recordingACLStore struct {
+	noACLExtensions
 	fakeACLStore
 	replaced int
 }
@@ -967,12 +954,17 @@ func (r *recordingACLStore) ReplaceACL(_ context.Context, _ datatype.FabricIndex
 	return nil
 }
 
+// ListFabrics satisfies core.ACLStoreFacade.
+func (*recordingACLStore) ListFabrics(context.Context) ([]mstore.FabricRecord, error) {
+	return []mstore.FabricRecord{{FabricIndex: 1}}, nil
+}
+
 // TestAccessControl_MatterWrite_NoAccessingFabricIsUnsupportedAccess pins
 // that an IM write of the fabric-scoped ACL or Extension list without an
 // accessing fabric (a PASE session before AddNOC) answers
 // UnsupportedAccess and stores nothing — whatever FabricIndex the entries
-// carry. Parity: chip src/app/WriteHandler.cpp:805-811 at 6170af84 and
-// matter.js packages/protocol/src/action/server/AccessControl.ts:358-365
+// carry. Parity: chip src/app/WriteHandler.cpp:804-810 at 043d5633 and
+// matter.js packages/protocol/src/action/server/AccessControl.ts:363-365
 // (authorizeWrite, "No accessing fabric", Status.UnsupportedAccess).
 func TestAccessControl_MatterWrite_NoAccessingFabricIsUnsupportedAccess(t *testing.T) {
 	t.Parallel()
@@ -1018,8 +1010,7 @@ func TestAccessControl_MatterWrite_ReplaceACLError(t *testing.T) {
 
 // TestAccessControl_MatterWrite_UnknownAttr verifies that writing to an
 // attribute other than Acl or Extension answers UNSUPPORTED_WRITE, as
-// GroupKeyManagement answers a write of any attribute but GroupKeyMap
-// (review II, R2-P7-acl-04).
+// GroupKeyManagement answers a write of any attribute but GroupKeyMap.
 func TestAccessControl_MatterWrite_UnknownAttr(t *testing.T) {
 	t.Parallel()
 	ac, err := core.NewAccessControl(context.Background(), core.AccessControlConfig{Store: &fakeACLStore{}})
@@ -1033,7 +1024,7 @@ func TestAccessControl_MatterWrite_UnknownAttr(t *testing.T) {
 }
 
 // TestAccessControl_MatterReadFiltered_ACL_FabricZero separates the two
-// reads a FabricIndex of 0 used to stand for. A read with no request
+// reads without a FabricIndex. A read with no request
 // behind it (no fabric filter stamped) is a local actor's and sees the
 // entry whole; a request from a session that has no fabric yet owns no
 // entry — matter.js ListManager FabricFilteredListProxyHandler and
@@ -1055,7 +1046,7 @@ func TestAccessControl_MatterReadFiltered_ACL_FabricZero(t *testing.T) {
 		t.Helper()
 		v, ok := ac.MatterRead(ctx, 0x0000)
 		if !ok {
-			t.Fatal("MatterReadFiltered(ACL): ok=false")
+			t.Fatal("MatterRead(ACL): ok=false")
 		}
 		entries, ok := v.([]acldef.AccessControlEntryStruct)
 		if !ok {
@@ -1160,7 +1151,7 @@ func TestAccessControl_ReadAccessControlEntriesPerFabric(t *testing.T) {
 }
 
 // TestAccessControl_ReadFeatureMap verifies AccessControl advertises the EXTS
-// feature (bit 0 = 1); Apple's HAP-mapper requires it.
+// feature (bit 0 = 1), the conformance of the Extension attribute it serves.
 func TestAccessControl_ReadFeatureMap(t *testing.T) {
 	t.Parallel()
 	ac := newValidAccessControl(t)
@@ -1208,7 +1199,8 @@ func TestAccessControl_ReadUnknownAttrReturnsFalse(t *testing.T) {
 }
 
 // TestAccessControl_ACLAppendEmitsAddedOnly pins chip's list-append
-// semantics (AccessControlAttribute CreateEntry): a ListIndex=null append
+// semantics (access-control-cluster.cpp:151-159, AppendItem →
+// CreateEntry): a ListIndex=null append
 // reports the appended entry as Added and none of the entries before it,
 // so a chunked ACL write — REPLACE-ALL then appends — reports Removed per
 // replaced entry and Added per appended one (TC-ACL-2.6).
@@ -1231,7 +1223,17 @@ func TestAccessControl_ACLAppendEmitsAddedOnly(t *testing.T) {
 	if len(emitter.events) != 1 {
 		t.Fatalf("an append emitted %d events, want 1 (Added)", len(emitter.events))
 	}
-	if ev := emitter.events[0].data.(core.AccessControlEntryChangedEvent); ev.ChangeType != acldef.ChangeTypeAdded || ev.LatestValue.Privilege != 3 {
+	if ev := emitter.events[0].data.(acldef.AccessControlEntryChangedEvent); ev.ChangeType != acldef.ChangeTypeAdded || ev.LatestValue.Value.Privilege != 3 {
 		t.Fatalf("event %+v, want Added for the appended entry", ev)
 	}
 }
+
+// noACLExtensions is the settings side of an ACL store of a test that keeps
+// no Extension entry.
+type noACLExtensions struct{}
+
+func (noACLExtensions) GetSetting(context.Context, mstore.SettingKey) (value string, ok bool, err error) {
+	return "", false, nil
+}
+
+func (noACLExtensions) SetSetting(context.Context, mstore.SettingKey, string) error { return nil }

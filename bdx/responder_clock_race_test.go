@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bdx_test
 
@@ -12,10 +12,9 @@ import (
 	"thingfabric.dev/go-fabric/clock"
 )
 
-// TestResponder_SetClockBesideHandleExchange holds R2-C2-conc-1905: the
-// clock a session is built with is read under the responder's lock, so
-// SetClock beside an exchange being accepted is not a data race (run
-// with -race).
+// TestResponder_SetClockBesideHandleExchange: the clock a session is
+// built with is read under the responder's lock, so SetClock beside an
+// exchange being accepted is not a data race (run with -race).
 func TestResponder_SetClockBesideHandleExchange(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -49,7 +48,7 @@ func TestResponder_SetClockBesideHandleExchange(t *testing.T) {
 			defer close(done)
 			r.HandleExchange(exCtx, testPeer, bdx.Message{ProtocolID: bdx.ProtocolID, Opcode: uint8(bdx.MessageReceiveInit), Payload: payload}, b)
 		}()
-		m := bdx.NewMessenger(a, time.Second)
+		m := bdx.NewMessenger(a, nil, time.Second)
 		if _, _, err := m.Next(ctx, bdx.MessageReceiveAccept); err != nil {
 			t.Fatalf("accept: %v", err)
 		}

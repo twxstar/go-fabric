@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/door-lock/DoorLockServerTest.ts
-// at effbe2151: describe("ExpiringUser timeout (spec § 5.2.6.18.8)")
+// at 2fc8945be: describe("ExpiringUser timeout (spec § 5.2.6.18.8)")
 // (:1099-1298), on setUpScheduledLock (doorlockserver_harness_test.go).
 //
 // MockTime keeps two readings: timers run on the monotonic one, and
-// stepWallClock moves the wall clock alone. clocktest.Fake has one reading
-// — a step (Fake.Set) moves the timers' "now" with it, so a timer whose
-// deadline the step passed fires on the next Advance. The two wall-clock
-// cases below therefore reach their outcome through that late fire where
-// matter.js reaches it through the deadline check of the next access or
-// of a timer that fired early; their asserted outcomes are matter.js's.
+// stepWallClock moves the wall clock alone. The fixture's stepWallClock is
+// Fake.Set, which moves both: a timer whose deadline the step passed fires
+// on the next Advance, and after a step back it fires that much later. The
+// cases below that step the clock can therefore reach their outcome through
+// that timer where matter.js reaches it through the deadline check of the
+// next access or of a timer that fired early; their asserted outcomes are
+// matter.js's.
 // Each site is the test's own, so the cases leave the stepped clock as it
 // is (matter.js steps back in a finally).
 
@@ -41,7 +42,7 @@ func startMs(offset time.Duration) *int64 {
 }
 
 // memoryAuth is an [lockdef.AuthStore] in memory, matter.js's overridden auth
-// store of an external backend (DoorLockServerTest.ts:1171-1179).
+// store of an external backend (DoorLockServerTest.ts:1262-1270).
 type memoryAuth struct {
 	mu       sync.Mutex
 	settings map[string]string
@@ -250,8 +251,8 @@ func TestDoorLockServerExpiringUserTimeoutParity(t *testing.T) {
 
 	t.Run("restores deadlines at startup from an overridden auth store", func(t *testing.T) {
 		// The external store holds the user, the lock's own state none
-		// (users: [], :1184); the Go lock reads its records from its
-		// AuthStore and writes the disabled user back to it.
+		// (users: [], DoorLockServerTest.ts:1275); the Go lock reads its
+		// records from its AuthStore and writes the disabled user back to it.
 		external := newMemoryAuth()
 		external.saved["lock"] = store.DoorLockAuth{
 			Users: []store.DoorLockUser{scheduledUser(lockdef.UserTypeExpiringUser, startMs(-time.Minute))},

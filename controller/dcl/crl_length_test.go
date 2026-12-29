@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package dcl
 
@@ -8,11 +8,11 @@ import (
 	"testing"
 )
 
-// TestDERLongLengthNeverWraps (review II, R2-P6-wire-1917): a length of
-// five or six bytes beyond what follows is a truncated element on every
-// build — on a 32-bit one such a length used to wrap to a small int and
-// read as the bytes that follow. The CI's 32-bit leg vets this test; it
-// runs it on a 64-bit build, where the lengths cannot wrap.
+// TestDERLongLengthNeverWraps: a length of five or six bytes beyond
+// what follows is a truncated element on every build — on a 32-bit one
+// such a length used to wrap to a small int and read as the bytes that
+// follow. The CI's 32-bit leg vets this test; it runs it on a 64-bit
+// build, where the lengths cannot wrap.
 func TestDERLongLengthNeverWraps(t *testing.T) {
 	t.Parallel()
 	payload := []byte{1, 2, 3, 4, 5}

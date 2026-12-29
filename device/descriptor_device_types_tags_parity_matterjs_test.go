@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package device
 
 // Further device types and semantic tags on a device, after matter.js's
-// bridge test instance at effbe2151
+// bridge test instance at 2fc8945be
 // (support/chip-testing/src/BridgeTestInstance.ts): its composed device
 // declares deviceTypeList [BridgedNode rev 3, PowerSource 0x0011 rev 1]
-// (:323-335), its two sensors CommonNumberTag One and Two through
-// DescriptorServer.with("TagList") (:306-317). DescriptorServer.addDeviceTypes
-// skips a listed device type (packages/node/src/behaviors/descriptor/
-// DescriptorServer.ts:91-110); the TagList feature is on only with tags.
+// (:323-335), its two sensors CommonNumberTag One (:163) and Two (:166)
+// through DescriptorServer.with("TagList") (:306-317). addDeviceTypes skips
+// a listed device type (DescriptorServer.ts:91-111); the TagList feature is
+// on only with tags.
 
 import (
 	"context"
@@ -67,7 +67,7 @@ func numberTag(n uint8, label string) SemanticTag {
 func TestDescriptorDeviceTypesAndTagsParity(t *testing.T) {
 	t.Parallel()
 
-	// :323-335 — the composed device lists Bridged Node, then Power
+	// BridgeTestInstance.ts:323-335 — the composed device lists Bridged Node, then Power
 	// Source; a type listed twice, and Bridged Node itself, are listed once.
 	t.Run("further device types after the own, deduplicated, with the schema's revision", func(t *testing.T) {
 		t.Parallel()
@@ -126,7 +126,7 @@ func TestDescriptorDeviceTypesAndTagsParity(t *testing.T) {
 		}
 	})
 
-	// :306-317 — a sensor with a tag serves TagList and the feature; one
+	// BridgeTestInstance.ts:306-317 — a sensor with a tag serves TagList and the feature; one
 	// without serves neither (the default, cluster/core Descriptor).
 	t.Run("TagList and its feature only with tags", func(t *testing.T) {
 		t.Parallel()

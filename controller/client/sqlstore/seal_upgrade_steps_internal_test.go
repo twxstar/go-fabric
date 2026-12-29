@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package sqlstore
 
@@ -135,7 +135,7 @@ func TestLegacySecretEntriesAreDeclared(t *testing.T) {
 	}
 }
 
-// TestSecretsAddedAfterV3ShipAnUpgradeStep (decision 157, store's
+// TestSecretsAddedAfterV3ShipAnUpgradeStep (store's
 // TestSecretsAddedAfterV11ShipAnUpgradeStep for the registry) holds the
 // class "a value becomes a secret in a registry the canary already
 // marks": in a marked registry [NewSealed] refuses a clear secret value

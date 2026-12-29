@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -26,13 +26,13 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// Issue #589, decisions 592–595, 604, 618: a reassembly that serves a new
-// instance behind a key the topology keeps gives every cluster of the
-// endpoint a new DataVersion and announces every readable attribute to the
-// running subscriptions, as matter.js does for a re-added endpoint (a new
-// Datasource per behaviour, Datasource.ts:763; addCluster emits every
-// readable attribute, ProtocolService.ts:290-296, at db91886c). The
-// key-scoped state a controller wrote stays with the key.
+// Issue #589: a reassembly that serves a new instance behind a key the
+// topology keeps gives every cluster of the endpoint a new DataVersion and
+// announces every readable attribute to the running subscriptions, as
+// matter.js does for a re-added endpoint (a new Datasource per behaviour,
+// Datasource.ts:763; addCluster emits every readable attribute,
+// ProtocolService.ts:290-296, at 2fc8945be). The key-scoped state a
+// controller wrote stays with the key.
 
 // announcePlug builds the plug of the issue's reproduction under key.
 func announcePlug(t *testing.T, key, sw string, on bool) *device.OnOffPlugInUnit {
@@ -97,7 +97,7 @@ func newAnnounceRig(ctx context.Context, t *testing.T, served ...node.Endpoint) 
 	for _, rep := range r.got {
 		for i := range rep.Attributes {
 			if a := &rep.Attributes[i]; a.Path.Endpoint == r.ep {
-				r.versions[uint32(a.Path.Cluster)] = uint32(a.DataVersion)
+				r.versions[uint32(a.Path.Cluster)] = uint32(*a.DataVersion)
 			}
 		}
 	}
@@ -174,7 +174,7 @@ func (r *announceRig) wantAnnounced(ctx context.Context, t *testing.T) {
 		t.Errorf("SoftwareVersionString after the change: %+v (reported %v), want 2.0", a.Value, ok)
 	}
 	for k := range attrs {
-		if v := attrs[k].DataVersion; v == datatype.DataVersion(r.versions[k[0]]) {
+		if v := *attrs[k].DataVersion; v == datatype.DataVersion(r.versions[k[0]]) {
 			t.Errorf("cluster 0x%04x reported at its old DataVersion %d", k[0], v)
 		}
 	}
@@ -218,7 +218,7 @@ func TestReplaceAnnouncesTheNewInstance(t *testing.T) {
 
 // TestRemoveAndAddOfOneKeyInOneBatchAnnounces: a Remove and an Add of the
 // same key in one batch serve a new instance under the kept number — the
-// trigger is the instance, not the call (decision 595).
+// trigger is the instance, not the call.
 func TestRemoveAndAddOfOneKeyInOneBatchAnnounces(t *testing.T) {
 	ctx := parityCtx(t)
 	r := newAnnounceRig(ctx, t, announcePlug(t, "plug", "1.0", false))
@@ -246,9 +246,8 @@ func TestForgetAndAddOfOneKeyInOneBatchAnnounces(t *testing.T) {
 	if !ok {
 		t.Fatal("the new device is not served")
 	}
-	// The forgotten key starts as a new device would, under a new number
-	// (decision 560, R3-store-3702); its endpoint is announced as added,
-	// at DataVersions of its own.
+	// The forgotten key starts as a new device would, under a new number;
+	// its endpoint is announced as added, at DataVersions of its own.
 	if ep == r.ep {
 		t.Fatalf("Forget + Add serves the old number %d", ep)
 	}
@@ -311,8 +310,8 @@ func TestUnrelatedReassemblyKeepsDataVersions(t *testing.T) {
 }
 
 // TestReplaceByAValueThatCannotBeComparedAnnounces: a Replace by an
-// endpoint whose value cannot be compared is a new instance (H9's
-// sameInstance, decision 618), so it is announced.
+// endpoint whose value cannot be compared is a new instance (sameInstance,
+// node/aggregator.go), so it is announced.
 func TestReplaceByAValueThatCannotBeComparedAnnounces(t *testing.T) {
 	ctx := parityCtx(t)
 	r := newAnnounceRig(ctx, t, valueEndpoint{s: announcePlug(t, "plug", "1.0", false).Spec(), tags: []string{"old"}})
@@ -322,7 +321,7 @@ func TestReplaceByAValueThatCannotBeComparedAnnounces(t *testing.T) {
 }
 
 // TestRefusedReplaceAnnouncesNothing: a Replace the batch refuses at
-// commit serves nothing new and announces nothing (decisions 550, 560).
+// commit serves nothing new and announces nothing.
 func TestRefusedReplaceAnnouncesNothing(t *testing.T) {
 	ctx := parityCtx(t)
 	other := announcePlug(t, "other", "1.0", false)
@@ -341,7 +340,7 @@ func TestRefusedReplaceAnnouncesNothing(t *testing.T) {
 
 // TestReplaceKeepsTheControllerWrittenLabel: the NodeLabel a controller
 // wrote stays with the key and the new instance serves it, in the
-// announce like every other attribute (decisions 594, 604).
+// announce like every other attribute.
 func TestReplaceKeepsTheControllerWrittenLabel(t *testing.T) {
 	ctx := parityCtx(t)
 	r := newAnnounceRig(ctx, t, announcePlug(t, "plug", "1.0", false))
@@ -388,10 +387,10 @@ func (b *blockingOnOff) MatterInvoke(ctx context.Context, cmdID datatype.Command
 	return b.Server.MatterInvoke(ctx, cmdID, fields)
 }
 
-// TestInvokeInFlightAtTheSwapCompletesOnTheOldInstance (decision 593): an
-// invoke the old instance is handling when a same-key Replace swaps in a
-// new one completes there and answers success; the announce of the new
-// instance follows, with the new instance's values.
+// TestInvokeInFlightAtTheSwapCompletesOnTheOldInstance: an invoke the old
+// instance is handling when a same-key Replace swaps in a new one
+// completes there and answers success; the announce of the new instance
+// follows, with the new instance's values.
 func TestInvokeInFlightAtTheSwapCompletesOnTheOldInstance(t *testing.T) {
 	ctx := parityCtx(t)
 	srv, err := onoff.New(onoff.Config{})
@@ -438,11 +437,11 @@ func TestInvokeInFlightAtTheSwapCompletesOnTheOldInstance(t *testing.T) {
 	}
 }
 
-// TestReplaceUnderARefusingRequestAnnounces (R5-par-5106): a same-key
-// Replace whose ctx carries a request's access check that refuses every
-// path — a host replacing a device from a command handler, with the
-// handler's ctx — still announces the new instance to the subscriber: the
-// caller's request does not decide what the subscriptions are told.
+// TestReplaceUnderARefusingRequestAnnounces: a same-key Replace whose ctx
+// carries a request's access check that refuses every path — a host
+// replacing a device from a command handler, with the handler's ctx —
+// still announces the new instance to the subscriber: the caller's
+// request does not decide what the subscriptions are told.
 func TestReplaceUnderARefusingRequestAnnounces(t *testing.T) {
 	ctx := parityCtx(t)
 	r := newAnnounceRig(ctx, t, announcePlug(t, "plug", "1.0", false))

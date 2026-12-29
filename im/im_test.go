@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020 Project CHIP Authors, Apache-2.0.
 
 package im
 
@@ -84,7 +84,7 @@ func TestCommandPathRoundTrip(t *testing.T) {
 }
 
 // TestCommandPathRejectsMissingCluster catches the spec invariant —
-// CommandPathIB MUST carry both cluster and command.
+// CommandPathIB must carry both cluster and command.
 func TestCommandPathRejectsMissingCluster(t *testing.T) {
 	enc := tlv.NewEncoder()
 	enc.StartList(tlv.AnonymousTag())
@@ -275,7 +275,7 @@ func TestHandleInvokeRequestSuccessWithResponse(t *testing.T) {
 }
 
 // TestHandleInvokeRequestStatusOnlySuccess covers the "command with
-// no payload" path — the IM layer SHOULD synthesise a Success
+// no payload" path — the IM layer should synthesise a Success
 // CommandStatusIB so the controller knows the command landed.
 func TestHandleInvokeRequestStatusOnlySuccess(t *testing.T) {
 	d := &fakeDispatcher{invokeStat: contract.StatusSuccess}
@@ -375,14 +375,16 @@ func TestStatusCodeIsSuccess(t *testing.T) {
 //
 // matter.js ref:
 //
-//	packages/protocol/src/interaction/InteractionMessenger.ts:1060-1080
-//	— CommandRef is only emitted in InvokeResponseIB when it was present
-//	in the inbound CommandDataIB; absent tag → absent echo.
+//	packages/protocol/src/action/server/CommandInvokeResponse.ts:83-103,
+//	:502-513, :551 at 2fc8945be — the answer takes the CommandRef of the
+//	request's command, undefined when it had none; absent tag → absent
+//	echo.
 //
 // chip ref:
 //
-//	src/app/CommandHandlerImpl.cpp — CommandRef (tag 0x02) written only
-//	when the inbound CommandDataIB carried one.
+//	src/app/CommandHandlerImpl.cpp:883-886, CommandHandlerImpl.cpp:925-928 at 043d5633 —
+//	CommandRef (tag 0x02) written only when the inbound CommandDataIB
+//	carried one.
 //
 // Guard is `HasCommandRef` on [CommandInvocation]; this test verifies
 // [HandleInvokeRequest] propagates the flag correctly through

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagreport
 
@@ -9,8 +9,7 @@ import "time"
 // controller, or a self-test the host asked for. Its steps are the
 // report's [Report].Steps (store, attestation, network, fabrics, …), each
 // with its outcome and duration; the body holds what the steps found
-// beyond an error — the degradations the references only log
-// (notes/reads/2026-12-14-fact-startup-report.md §1.11): no IPv6, a
+// beyond an error — the degradations the references only log: no IPv6, a
 // refused multicast join, an mDNS publication that failed, a fabric that
 // did not load, the test attestation chain, the clock. A start that fails
 // leaves the report on the error ([ReportOf]); one that starts — degraded
@@ -125,8 +124,8 @@ type StartJoin struct {
 
 // StartSend is one announcement's reach on an interface.
 type StartSend struct {
-	Interface string `json:"interface"`
-	Reach     string `json:"reach"`
+	Interface string    `json:"interface"`
+	Reach     SendReach `json:"reach"`
 }
 
 // StartFabrics is the device side's load of the stored fabrics.

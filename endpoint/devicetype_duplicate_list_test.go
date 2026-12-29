@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package endpoint
 
@@ -12,7 +12,7 @@ import (
 // TestDeviceTypeListedTwiceIsNoDuplicate: an endpoint whose device type
 // list names its application device type twice, under a parent with no
 // other child, holds no Duplicate condition and owes no TagList — before,
-// each list entry counted as a sibling's (review II, R2-P6-par-0660).
+// each list entry counted as a sibling's.
 func TestDeviceTypeListedTwiceIsNoDuplicate(t *testing.T) {
 	t.Parallel()
 	std := deviceTypeLookups()

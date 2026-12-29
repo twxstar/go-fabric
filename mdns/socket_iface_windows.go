@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 //go:build windows
 
@@ -22,14 +22,14 @@ import (
 // setControlMessage behind SetControlMessage returns errNotImplemented
 // (ipv4/control_windows.go:9-11, ipv6/control_windows.go:9-11 at v0.63.0),
 // ReadFrom returns no control message and WriteTo drops the one it is given
-// (ipv4/payload_nocmsg.go:15-23 and :31-39, ipv6/payload_nocmsg.go:15-23 and
-// :30-38, whose build constraint, line 5, excludes the cmsg platforms and
+// (ipv4/payload_nocmsg.go lines 15-23 and 31-39, ipv6/payload_nocmsg.go lines
+// 15-23 and 30-38, whose build constraint, line 5, excludes the cmsg platforms and
 // not windows).
 //
 // The receiving interface is judged from the datagram's source
 // ([interfaceOfSource], as matter.js judges it on every platform for a
 // socket not created on one interface — its onData takes only address and
-// port from dgram's RemoteInfo, NodeJsUdpSocket.ts:226-227 at effbe2151).
+// port from dgram's RemoteInfo, NodeJsUdpSocket.ts:226-227 at 2fc8945be).
 // The egress interface of a
 // multicast is socket state, IP_MULTICAST_IF / IPV6_MULTICAST_IF
 // (SetMulticastInterface, in the sockOpts table of x/net's
@@ -46,7 +46,7 @@ type ifaceIO struct {
 	// interfaces and their addresses costs one GetAdaptersAddresses call
 	// per interface and one more for the list, too much for every
 	// datagram on a busy link. matter.js caches its per-source answer
-	// for five minutes (NodeJsNetwork.ts:131-136 at effbe2151).
+	// for five minutes (NodeJsNetwork.ts:131-136 at 2fc8945be).
 	tableMu sync.Mutex
 	table   []ifaceNets
 	taken   time.Time

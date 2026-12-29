@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package tlv
 
@@ -7,8 +7,8 @@ import "testing"
 
 // TestDecodeUTF8_ReplacesIllFormedLikeTextDecoder pins the matter.js read
 // of an ill-formed UTF-8 string element: DataReader.readUtf8String uses a
-// non-fatal TextDecoder (packages/general/src/util/DataReader.ts:66-68 at
-// db91886c), which replaces each maximal subpart with one U+FFFD.
+// non-fatal TextDecoder (packages/general/src/util/DataReader.ts:66-69 at
+// 2fc8945be), which replaces each maximal subpart with one U+FFFD.
 func TestDecodeUTF8_ReplacesIllFormedLikeTextDecoder(t *testing.T) {
 	cases := []struct {
 		name string
@@ -24,8 +24,7 @@ func TestDecodeUTF8_ReplacesIllFormedLikeTextDecoder(t *testing.T) {
 		{"overlong", []byte{0xC0, 0xAF}, "��"},
 		{"broken then valid lead", []byte{0xE2, 0xC3, 0xA4}, "�ä"},
 		// Each lead byte range and continuation bound at its edges, beside
-		// an ill-formed byte so the decode takes the replacing path
-		// (R2-P5-tmut-18 rest).
+		// an ill-formed byte so the decode takes the replacing path.
 		{"lead C2, continuation 80", []byte{0xC2, 0x80, 0xFF}, "\u0080�"},
 		{"lead DF, continuation BF", []byte{0xDF, 0xBF, 0xFF}, "\u07FF�"},
 		{"lead E1", []byte{0xE1, 0x80, 0x80, 0xFF}, "\u1000�"},
@@ -57,7 +56,7 @@ func TestDecoder_IllFormedUTF8StringElement(t *testing.T) {
 // TestBoundedWriters_SmallestFit pins the nullable-bounded writers to
 // matter.js's encoding: the nullable schema wraps a TlvNumber schema
 // whose length follows the value (packages/types/src/tlv/TlvNumber.ts:247-300
-// at effbe2151), so 1 goes out as a one-byte integer whatever the type.
+// at 2fc8945be), so 1 goes out as a one-byte integer whatever the type.
 func TestBoundedWriters_SmallestFit(t *testing.T) {
 	writes := map[string]func(*Encoder) error{
 		"Uint8":  func(e *Encoder) error { return e.PutUint8Bounded(AnonymousTag(), 1) },

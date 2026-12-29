@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package fabrictest_test
 
@@ -12,10 +12,9 @@ import (
 	"thingfabric.dev/go-fabric/fabrictest"
 )
 
-// TestRunIsBoundedWithoutADeadline (R2-P6-test-2511): Site.Run with a
-// context that has no deadline ends with ErrWaited once Options.Wait has
-// passed, as Eventually does, and the fn it gave up on sees its context
-// end.
+// TestRunIsBoundedWithoutADeadline: Site.Run with a context that has no
+// deadline ends with ErrWaited once Options.Wait has passed, as
+// Eventually does, and the fn it gave up on sees its context end.
 func TestRunIsBoundedWithoutADeadline(t *testing.T) {
 	t.Parallel()
 	site := fabrictest.NewSite(t, fabrictest.Options{Wait: 50 * time.Millisecond})

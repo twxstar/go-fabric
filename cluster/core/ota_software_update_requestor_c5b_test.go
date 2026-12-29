@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -11,15 +11,15 @@ import (
 	otadef "thingfabric.dev/go-fabric/cluster/spec/otasoftwareupdaterequestor"
 )
 
-// TestOTARequestorRefusedSaveThenDropStoresTheDrop (review II,
-// R5-store-5007): a save the store refused outside a drop — here the
-// removal of fabric 2's active provider — leaves the store holding what
-// memory no longer does; the fabric's later drop saves although memory
-// does not change, so a restart loads no provider under the index.
+// TestOTARequestorRefusedSaveThenDropStoresTheDrop: a save the store
+// refused outside a drop — here the removal of fabric 2's active
+// provider — leaves the store holding what memory no longer does; the
+// fabric's later drop saves although memory does not change, so a
+// restart loads no provider under the index.
 func TestOTARequestorRefusedSaveThenDropStoresTheDrop(t *testing.T) {
 	var st *r4RefusingOtaStore
 	h := newOtaHarness(t, func(c *OTARequestorConfig) {
-		st = &r4RefusingOtaStore{OtaRequestorStore: c.Store}
+		st = &r4RefusingOtaStore{OTARequestorStore: c.Store}
 		c.Store = st
 	})
 	ctx := context.Background()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package light_test
 
@@ -16,10 +16,9 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// The cases of matter.js packages/node/test/behaviors/color-control/
-// ColorControlServerTest.ts (at effbe2151) that the certification wave
-// (unit U5) ports by meaning; each subtest carries the it name. The light
-// is matter.js's colorLightState (lightIn): every colour feature, physical
+// Cases of matter.js's ColorControlServerTest.ts (at 2fc8945be), ported by
+// meaning; each subtest carries the it name. The light is
+// matter.js's colorLightState (lightIn): every colour feature, physical
 // colour temperature 153..370, On, ExecuteIfOff set, transitions managed.
 
 // loopFromHue is the ColorLoopSet the cases start a colour loop with.
@@ -170,8 +169,8 @@ func moves(t *testing.T, srv *light.ColorControlServer, attr datatype.AttributeI
 	return read(t, srv, attr) != before
 }
 
-// TestColorControlStopU5 ports the cases of describe "ColorControl stop"
-// that no earlier port covers.
+// TestColorControlStopU5 ports further cases of describe "ColorControl
+// stop", beside TestColorControlStop.
 func TestColorControlStopU5(t *testing.T) {
 	ctx := context.Background()
 	stopMoveStep := func(t *testing.T, srv *light.ColorControlServer) {
@@ -467,7 +466,7 @@ func TestColorControlStopU5(t *testing.T) {
 	}
 }
 
-// TestColorControlReplacementReports ports the report-order cases of
+// TestColorControlReplacementReports ports report-order cases of
 // describe "ColorControl stop" where a command replaces a running
 // transition.
 func TestColorControlReplacementReports(t *testing.T) {

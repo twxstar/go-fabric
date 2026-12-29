@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
 // A port of matter.js packages/protocol/test/peer/PeerConnectTimeoutTest.ts at
-// db91886c: the timeout Peer.connect resolves from the caller's options.
+// 2fc8945be: the timeout Peer.connect resolves from the caller's options.
 //
 // matter.js tests the isolated expression of Peer.ts:457-466; Go tests the
 // same contract through Connect itself. The caller's abort signal is the
@@ -49,7 +49,11 @@ func expectUnreachableAfter(t *testing.T, h *harness, res <-chan connectResult, 
 	}
 }
 
-// TestPeerConnectTimeout is the describe "Peer.connect timeout semantics".
+// TestPeerConnectTimeout is the describe "Peer.connect timeout semantics"
+// without two of its five cases: the default is TestParityTimingDefaults',
+// and "normalizes non-positive timeouts to Instant"
+// (PeerConnectTimeoutTest.ts:58-63) has no counterpart, since a
+// ConnectionTimeout of 0 is the default here and a negative one Forever.
 func TestPeerConnectTimeout(t *testing.T) {
 	t.Parallel()
 	t.Run("falls back to defaultConnectionTimeout when abort is provided without connectionTimeout", func(t *testing.T) {
@@ -64,7 +68,7 @@ func TestPeerConnectTimeout(t *testing.T) {
 		t.Parallel()
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		h, res := connectWith(ctx, t, ConnectOptions{ConnectionTimeout: 5 * time.Second}) // :48
+		h, res := connectWith(ctx, t, ConnectOptions{ConnectionTimeout: 5 * time.Second}) // PeerConnectTimeoutTest.ts:48
 		expectUnreachableAfter(t, h, res, 5*time.Second)
 	})
 
@@ -76,8 +80,8 @@ func TestPeerConnectTimeout(t *testing.T) {
 			// An hour, far past the 90 s default, deadline by deadline:
 			// each Sigma1 retransmission fires on its own, and the work it
 			// woke arms the next before the clock moves again (a minute's
-			// step fired whichever ones that work had armed in time). Once
-			// nothing is armed the rest of the hour passes.
+			// step would fire only those armed in time). Once nothing is
+			// armed the rest of the hour passes.
 			hour := h.clock.Monotonic() + time.Hour
 			for h.clock.Monotonic() < hour {
 				synctest.Wait()

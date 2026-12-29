@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -38,16 +38,16 @@ func (d *endpointZeroDenied) Read(_ context.Context, subject contract.Subject, p
 	return []im.ReadResult{{Path: p, Status: contract.StatusSuccess}}
 }
 
-// TestPrimingReportAnswersADeniedConcretePath (review II, R2-P4-nv-02): a
-// concrete path the subject may not read is answered in the priming report
-// with the access check's status, ahead of the values, and counts for no
-// existent attribute; a wildcard path leaves the denied endpoint out. A
-// re-established subscription reports no status. Mirrors matter.js at
-// db91886c: AttributeReadResponse #addConcrete answers a denied concrete
-// path with a status at its View pass and at its read-level pass
-// (packages/protocol/src/action/server/AttributeReadResponse.ts:250-252,
-// :272-274, #authorize :463-485) and does not count it as existent
-// (:125-131); the priming report passes the statuses through, held back
+// TestPrimingReportAnswersADeniedConcretePath: a concrete path the subject may not
+// read is answered in the priming report with the access check's status, ahead of the
+// values, and counts for no existent attribute; a wildcard path leaves the denied
+// endpoint out. A re-established subscription reports no status. Mirrors matter.js at
+// 2fc8945be: the method addConcrete
+// (packages/protocol/src/action/server/AttributeReadResponse.ts:202-310)
+// answers a denied concrete path with a status at its View pass and at its
+// read-level pass (#authorize, AttributeReadResponse.ts:463-485) and does not
+// count it as existent (the getter counts, AttributeReadResponse.ts:125-131);
+// the priming report passes the statuses through, held back
 // until the first value (packages/node/src/node/server/ServerSubscription.ts:663-691),
 // as a Read answers it (im.ReadReports).
 func TestPrimingReportAnswersADeniedConcretePath(t *testing.T) {
@@ -98,7 +98,7 @@ func (d *countingReads) Read(ctx context.Context, subject contract.Subject, p im
 }
 
 // TestPrimingMatchesStopsAtTheFirstMatch: whether a Subscribe matches
-// anything (matter.js ServerSubscription.ts:727-731 at db91886c, "no
+// anything (matter.js ServerSubscription.ts:727-731 at 2fc8945be, "no
 // attributes or events are matching the query") is decided by reading the
 // request's paths in turn up to the first readable attribute; the order the
 // priming report gives its statuses plays no part in it.

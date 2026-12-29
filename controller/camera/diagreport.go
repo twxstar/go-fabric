@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package camera
 
@@ -16,6 +16,7 @@ import (
 
 	"thingfabric.dev/go-fabric/client/interaction"
 	"thingfabric.dev/go-fabric/client/peer"
+	"thingfabric.dev/go-fabric/clock"
 	wpdef "thingfabric.dev/go-fabric/cluster/spec/webrtctransportprovider"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/controller"
@@ -43,30 +44,32 @@ const (
 	// first signal of a session — its Offer for a solicited offer, its
 	// Answer for a provided one — before the record names the silence:
 	// connectedhomeip's controller waits 5 s for it, 30 s only for a
-	// deferred offer, which this module never requests (fact note §B.2, §B.5).
+	// deferred offer, which this module never requests.
 	camSignalTimeout = 5 * time.Second
 	// camCutLimit bounds the cut of one report: the host's sections take
 	// at most diagrecord's own bound within it.
 	camCutLimit = 10 * time.Second
 )
 
-// camRecorder is the camera Service's recorder (concept v14 §H row
-// `camera`): one record per stream session — the start's request as a
-// summary (the offer's media, codecs and directions, the ICE servers'
-// schemes, hosts and ports, never a credential), the streams it got or
-// the typed failure, every signal the camera sent with its candidates'
-// types and addresses, a first signal that did not come within
-// camSignalTimeout, and the end with its cause. A start that failed and a
-// session that ended cut a report; it is kept in the controller's keeper
-// with the host's sections, which carry the peer connection's ICE state
-// and whether media arrived (diagreport.CameraHostICEState,
-// CameraHostMedia).
+// camRecorder is the camera Service's recorder: one record per stream
+// session — the start's request as a summary (the offer's media, codecs
+// and directions, the ICE servers' schemes, hosts and ports, never a
+// credential), the streams it got or the typed failure, every signal the
+// camera sent with its candidates' types and addresses, a first signal
+// that did not come within camSignalTimeout, and the end with its cause.
+// A start that failed and a session that ended cut a report; it is kept
+// in the controller's keeper with the host's sections, which carry the
+// peer connection's ICE state and whether media arrived
+// (diagreport.CameraHostICEState, CameraHostMedia).
 type camRecorder struct {
 	// keep keeps a report in the controller's keeper (keepReport).
 	keep func(context.Context, *diagreport.Report)
 	now  func() time.Time
 	// after arms the signalling timeout (the controller's clock).
 	after func(time.Duration, func()) (stop func() bool)
+	// clk is the controller's clock, which bounds a cut; nil is the system
+	// clock.
+	clk clock.Clock
 	// values is the service's lifetime, whose values a cut report is
 	// kept under (cutContext); nil is context.Background().
 	values context.Context
@@ -101,7 +104,7 @@ func newCamRecorder(life context.Context, ctrl *controller.Controller) *camRecor
 	clk := ctrl.Clock()
 	return &camRecorder{
 		values: life,
-		keep:   func(ctx context.Context, r *diagreport.Report) { keepReport(ctrl, ctx, r) }, now: clk.Now, live: map[sessionKey]*camRecord{},
+		keep:   func(ctx context.Context, r *diagreport.Report) { keepReport(ctrl, ctx, r) }, clk: clk, now: clk.Now, live: map[sessionKey]*camRecord{},
 		after: func(d time.Duration, f func()) func() bool { return clk.AfterFunc(d, f).Stop },
 	}
 }
@@ -153,7 +156,7 @@ func (r *camRecorder) bind(k sessionKey, rec *camRecord, life *lifecycle) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	id := k.sessionID
+	id := k.id
 	rec.body.SessionID, rec.life = &id, life
 	if r.stopped || len(r.live) >= camSessions {
 		return
@@ -290,7 +293,7 @@ func (r *camRecorder) refused(sig controller.CameraSignal) {
 	if r == nil {
 		return
 	}
-	r.signal(sessionKey{sig.Session.PeerNodeId, sig.Session.PeerEndpointId, sig.Session.Id}, sig)
+	r.signal(sessionKey{target{sig.Session.PeerNodeId, sig.Session.PeerEndpointId}, sig.Session.Id}, sig)
 }
 
 // ended cuts the report of a session that ended.
@@ -298,7 +301,7 @@ func (r *camRecorder) ended(e cameraSessionEnded) {
 	if r == nil {
 		return
 	}
-	k := sessionKey{e.nodeID, e.endpointID, e.webRTCSessionID}
+	k := e.sessionKey
 	r.mu.Lock()
 	rec := r.live[k]
 	if rec == nil || (rec.life != nil && e.life != rec.life) {
@@ -340,7 +343,7 @@ func (r *camRecorder) cut(rec *camRecord, outcome diagreport.Outcome) {
 	rep.NoteTruncated("camera.signals", dropped)
 	go func() {
 		defer r.wg.Done()
-		ctx, cancel := context.WithTimeout(r.cutContext(), camCutLimit)
+		ctx, cancel := clock.WithTimeout(r.cutContext(), r.clk, camCutLimit)
 		defer cancel()
 		r.keep(ctx, rep)
 	}()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction
 
@@ -20,7 +20,7 @@ import (
 // ErrNoCommands is an [Interaction.InvokeBatch] of no command — matter.js
 // Invoke's MalformedRequestError "Invocation requires at least one
 // command" (packages/protocol/src/action/request/Invoke.ts:120-122 at
-// db91886c).
+// 2fc8945be).
 var ErrNoCommands = errors.New("interaction: an invoke needs at least one command")
 
 // CommandRequest is one command of an [Interaction.InvokeBatch]: the
@@ -49,25 +49,25 @@ func (r CommandRequest) Path() im.ConcreteCommandPath {
 // the peer answered nothing for — is its Result's Status, no error; the
 // error is the exchange layer's, of every batch that failed, and every
 // command of a failed batch has that batch's error as its Result's Err —
-// a Result is read only when its Err is nil (review #144). With
-// opts.SuppressResponse no answer comes back: the Results are nil.
+// a Result is read only when its Err is nil. With opts.SuppressResponse
+// no answer comes back: the Results are nil.
 //
 // The commands go in batches of at most maxPaths (the peer's
 // MaxPathsPerInvoke; at least 1), each on an exchange of its own, the
 // batches in parallel — matter.js ClientInteraction.invoke and
-// #invokeWithSplitting (packages/protocol/src/action/client/ClientInteraction.ts:675-746
-// at db91886c; a batch size below one is an error, :683-685). A batch of
+// #invokeWithSplitting (packages/protocol/src/action/client/ClientInteraction.ts:676-747
+// at 2fc8945be; a batch size below one is an error, :684-686). A batch of
 // several commands numbers them with a CommandRef and matches the
 // responses by it; a batch of one sends no CommandRef and takes the
-// responses by position (:528-535); a response for no command of the batch
+// responses by position (:529-536, :557); a response for no command of the batch
 // is dropped, and a command without a response is NoCommandResponse
-// (:637-667). The batching of single commands across one batch window
+// (:638-667). The batching of single commands across one batch window
 // (#invokeWithBatching) is [Interaction.Invoke]'s, no part of it: the
 // caller's batch is the batch.
 //
 // With a tracer the call is one matter.im.invoke client span over every
-// batch; the exchange's attributes only when the commands go as one batch
-// (concept v16 §E).
+// batch; the exchange's attributes only when the commands go as one
+// batch.
 func (c *Interaction) InvokeBatch(ctx context.Context, cmds []CommandRequest, maxPaths int, opts InvokeOptions) (_ []Result, err error) {
 	ctx, sp := c.trace().Start(ctx, contract.SpanIMInvoke, contract.SpanClient)
 	defer func() { endClient(sp, err) }()
@@ -84,14 +84,17 @@ func (c *Interaction) InvokeBatch(ctx context.Context, cmds []CommandRequest, ma
 		return nil, ErrNoCommands
 	}
 	if maxPaths < 1 {
-		return nil, fmt.Errorf("interaction: cannot split an invoke into batches of %d paths", maxPaths)
+		return nil, fmt.Errorf("interaction: a limit of %d paths leaves no room for a command", maxPaths)
 	}
 	// The inference covers the whole request before it is split, so every
-	// part carries it (ClientInteraction.ts:716-737).
+	// part carries it (ClientInteraction.ts:726-745).
 	paths := make([]im.ConcreteCommandPath, len(cmds))
 	for i, cmd := range cmds {
 		if cmd.Request == nil {
 			return nil, fmt.Errorf("%w: command %d has no request", ErrNoCommands, i)
+		}
+		if err := spec.CheckRequest(cmd.Request); err != nil {
+			return nil, fmt.Errorf("command %d: %w", i, err)
 		}
 		paths[i] = cmd.Path()
 	}
@@ -136,7 +139,7 @@ func (c *Interaction) InvokeBatch(ctx context.Context, cmds []CommandRequest, ma
 		results = nil
 	}
 	if len(errs) > 0 {
-		return results, fmt.Errorf("interaction: one or more invoke batches failed: %w", errors.Join(errs...))
+		return results, fmt.Errorf("interaction: not every part of the invoke succeeded: %w", errors.Join(errs...))
 	}
 	return results, nil
 }
@@ -144,7 +147,7 @@ func (c *Interaction) InvokeBatch(ctx context.Context, cmds []CommandRequest, ma
 // invokeBatch sends one batch — cmds, numbered by refs when it holds
 // several — and fills out with the Result of every command the peer
 // answered, marking it in answered; a batch of one goes without its
-// CommandRef and takes the answer by position (ClientInteraction.ts:510-517).
+// CommandRef and takes the answer by position (ClientInteraction.ts:529-536, :557).
 //
 // sp is the span the batch's exchange attributes go on ([Interaction.exchangeInvoke]).
 func (c *Interaction) invokeBatch(ctx context.Context, sp tracing.Span, cmds []CommandRequest, refs []uint16, out []Result, answered []bool, opts InvokeOptions) error {

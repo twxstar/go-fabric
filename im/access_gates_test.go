@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -18,8 +18,8 @@ import (
 // TestWildcardInvokeTargetGates pins the access and fabric-scope checks of
 // a wildcard-endpoint invoke's expansion (invokeGate.wildcardTarget, the
 // gate of matter.js #wildcardTargetOf,
-// packages/protocol/src/action/server/CommandInvokeResponse.ts:367-398 at
-// db91886c, the fabric check :388). Each case runs or skips a command on
+// packages/protocol/src/action/server/CommandInvokeResponse.ts:373-404 at
+// 2fc8945be, the fabric check :394). Each case runs or skips a command on
 // endpoints 2 and 3 of a dispatcher that grants every ACL check it is
 // asked, so only the gate decides:
 //
@@ -30,9 +30,9 @@ import (
 //     fabric);
 //   - over CASE on fabric 1 a fabric-scoped command runs, after the ACL.
 //
-// Mutation pairs (R2-P5 fxcode 3): `g.hasACL && !g.pase` → `||` fails the
-// first case (the ACL is consulted on fabric 0 and refuses); the fabric
-// check's `&&` → `||` fails the first and the third.
+// What each case catches: without wildcardTarget's `!g.pase` the first
+// runs nowhere (the access check refuses a subject without a fabric); with the fabric check's `&&` turned to
+// `||` the first and the third fail.
 func TestWildcardInvokeTargetGates(t *testing.T) {
 	t.Parallel()
 	const (
@@ -85,10 +85,10 @@ func TestWildcardInvokeTargetGates(t *testing.T) {
 // write whose subject is no group's is answered SUCCESS without judging or
 // writing anything — there is no group to map the path to and no gate to
 // hold. The unsuppressed and timed checks before it still apply (controls
-// in group_parity_matterjs_test.go). Mutation (R2-P5 fxcode 3): the guard
-// turned off judges the concrete path (InvalidAction). A dispatcher that
-// cannot authorize a write per endpoint is no [GroupDispatcher]; handing
-// it to the handler does not compile (TestGroupHandlersNeedAGroupDispatcher).
+// in group_parity_matterjs_test.go). Mutation: the guard turned off judges
+// the concrete path (InvalidAction). A dispatcher that cannot authorize a
+// write per endpoint is no [GroupDispatcher]; handing it to the handler does
+// not compile (TestGroupHandlersNeedAGroupDispatcher).
 func TestGroupWriteNeedsGroupSubject(t *testing.T) {
 	t.Parallel()
 	group := ConcreteAttributePath{Cluster: 6, Attribute: 0x4001, HasCluster: true, HasAttribute: true}
@@ -111,8 +111,8 @@ func TestGroupWriteNeedsGroupSubject(t *testing.T) {
 }
 
 // TestGroupHandlersNeedAGroupDispatcher pins that a group message to a
-// dispatcher that cannot run one is a compile error (B7, #68): every group
-// handler takes a [GroupDispatcher], and a plain [Dispatcher] is not one.
+// dispatcher that cannot run one is a compile error: every group handler
+// takes a [GroupDispatcher], and a plain [Dispatcher] is not one.
 func TestGroupHandlersNeedAGroupDispatcher(t *testing.T) {
 	t.Parallel()
 	group := reflect.TypeFor[GroupDispatcher]()

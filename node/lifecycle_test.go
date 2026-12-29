@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -79,7 +79,8 @@ func TestDeviceReachableAndRename(t *testing.T) {
 // TestAggregatorReplaceAndTopology: a Replace keeps the endpoint number of
 // the key and changes the endpoint's Descriptor in one report (matter.js
 // closes the part, keeping its number, and adds the new one under the same
-// id: endpoint/Endpoint.ts:1024-1032, ServerEndpointInitializer.ts:34-42, :67-69);
+// id: endpoint/Endpoint.ts:998-1007 at 2fc8945be,
+// ServerEndpointInitializer.ts:34-43, :67-69);
 // Topology follows Add, Replace and Remove.
 func TestAggregatorReplaceAndTopology(t *testing.T) {
 	t.Parallel()
@@ -122,7 +123,7 @@ func TestAggregatorReplaceAndTopology(t *testing.T) {
 	}
 	defer sub.Close()
 	// The priming report first: Updated receives it too
-	// (client/interaction/subscribe.go:71-72), so the Replace's change
+	// (interaction.SubscribeRequest), so the Replace's change
 	// report is counted after it (issue #589).
 	primed := 0
 	for len(reports) > 0 {
@@ -195,10 +196,9 @@ func TestAggregatorReplaceAndTopology(t *testing.T) {
 }
 
 // TestDeviceReachableReachesSubscription: SetReachable, the one
-// reachability input (W5-api-02), reaches an active subscription to the
-// Reachable attribute without a re-read — matter.js's server reacts to
-// the reachable state's change (BridgedDeviceBasicInformationServer.ts:37,
-// :100-102).
+// reachability input, reaches an active subscription to the Reachable
+// attribute without a re-read — matter.js's server reacts to the reachable
+// state's change (BridgedDeviceBasicInformationServer.ts:37, :100-102).
 func TestDeviceReachableReachesSubscription(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

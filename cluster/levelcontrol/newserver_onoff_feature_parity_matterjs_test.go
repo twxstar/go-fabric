@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package levelcontrol_test
 
@@ -18,7 +18,7 @@ import (
 // matter.js
 // packages/node/src/behaviors/level-control/LevelControlServer.ts:833-835
 // (#couplesOnOff: `withOnOff && this.agent.has(OnOffServer)`) and :861-863
-// (#optionsAllowExecution) at effbe2151 (#5123).
+// (#optionsAllowExecution) at 2fc8945be (matter.js #5123).
 func TestNewServerCouplesToOnOffWithoutTheFeature(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := newDevice(50, false)

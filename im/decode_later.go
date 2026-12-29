@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package im
 
@@ -14,10 +14,10 @@ import (
 // bounds (a [StatusCodeError] of ConstraintError) or a mandatory field
 // missing ([ErrMissingField]). matter.js decodes a request first and
 // validates it afterwards (packages/types/src/schema/Schema.ts:18-24 at
-// db91886c): every type error is thrown while it decodes, bounds and
+// 2fc8945be): every type error is thrown while it decodes, bounds and
 // mandatory fields only when it validates, so a request with an
 // out-of-range integer ahead of a mistyped field answers the type error's
-// FAILURE, not CONSTRAINT_ERROR (review II, 5a-2 A1-d).
+// FAILURE, not CONSTRAINT_ERROR.
 //
 // Every request decoder loop passes its errors through [laterErrors.keep]
 // and goes on to the end of its container; there it returns the kept

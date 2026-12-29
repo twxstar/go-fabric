@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package fabrictestseam carries the one-way seams into a fabrictest site
 // that are not public API: the client machinery a site's controller runs
 // on, the layers below a site's device, and a pair's transport. The
 // module's own tests drive those layers; a host's test drives the facade —
 // fabrictest's wire helpers, a pair's client node, a device's node —
-// and reaches none of this (review 2026-11 W5-ex-12, owner decision
-// 2026-11-02).
+// and reaches none of this.
 //
 // Direction of the edge: package fabrictest installs the resolvers from its
 // init; the module's tests call them with fabrictest's own values.
@@ -70,7 +69,7 @@ type Pair interface {
 	PASESession() *exchange.Session
 	// Connect returns the controller's interaction with the pair's
 	// device, opening a CASE session first when the peer holds none —
-	// node-helpers.ts interaction.connect (:370).
+	// node-helpers.ts interaction.connect (:381).
 	Connect(ctx context.Context) (*interaction.Interaction, error)
 	// Exchange sends one Interaction Model message on a new exchange over
 	// the pair's session and returns the device's first answer: the raw

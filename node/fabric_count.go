@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -15,7 +15,6 @@ import (
 // (bridge chunk_waits.go), under the load that rule exists for, so a count
 // is listed from the store once and kept until a fabric is installed or
 // removed ([Node.fabricInstalled], [Node.fabricRemoved] call invalidate).
-// Review II, R2-P7-req-05, owner decisions 275, 280.
 //
 // While a fail-safe is armed nothing is kept: AddNOC writes its row
 // pending before the installed hook runs, and an AddNOC that fails after

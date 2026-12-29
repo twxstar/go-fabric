@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// Structure: parallel to packages/node/src/behaviors/web-rtc-transport-requestor/WebRtcTransportRequestorServer.ts (matter.js) — pin lifts are followed function by function.
 
 package camera
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"sync"
@@ -25,10 +29,9 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 )
 
-// EarlySignalHoldTime is how long a signal for an untracked session waits,
-// from its arrival, while a hold for its peer exists
-// ([Requestor.HoldUnknownSignals]). Mirrors matter.js
-// WebRtcTransportRequestorServer.ts:24 (EARLY_SIGNAL_HOLD_TIME).
+// EarlySignalHoldTime is matter.js's EARLY_SIGNAL_HOLD_TIME
+// (WebRtcTransportRequestorServer.ts:24): [Requestor.HoldUnknownSignals]
+// keeps no signal longer.
 const EarlySignalHoldTime = 5 * time.Second
 
 // RequestorConfig carries the construction parameters of a [Requestor].
@@ -39,34 +42,37 @@ type RequestorConfig struct {
 	// Clock times the wait of a held signal ([EarlySignalHoldTime]); nil is
 	// the system clock.
 	Clock clock.Clock
+	// Logger receives the Debug lines of the sessions CurrentSessions takes and
+	// drops, camera.requestor.session_added and .session_removed; slog.Default
+	// when nil. The server does not know the endpoint it is on, so a host that
+	// serves more than one hands in a logger that names it.
+	Logger *slog.Logger
 }
 
-// Requestor implements [contract.ClusterServer] for WebRtcTransportRequestor:
-// the controller side of a WebRTC stream (a camera controller). The peer
-// camera drives signalling by invoking Offer, Answer, IceCandidates and End;
-// the server checks each against the session the host registered for the
-// peer's fabric and node, tracks the sessions in CurrentSessions, and hands
-// the signalling to the [wrdef.RequestorPort]. Mirrors matter.js
-// WebRtcTransportRequestorServer.ts:26-48.
+// Requestor implements [contract.ClusterServer] for WebRtcTransportRequestor,
+// the server of a camera controller. The camera invokes Offer, Answer,
+// IceCandidates and End on it; the server checks each against the session the
+// host registered for the peer's fabric and node, tracks the sessions in
+// CurrentSessions, and hands the signalling to the [wrdef.RequestorPort].
+// This file ports parts of matter.js
+// packages/node/src/behaviors/web-rtc-transport-requestor/WebRtcTransportRequestorServer.ts:48-389.
 //
-// The host registers a session with [Requestor.UpsertSession] when it
-// knows its id, so the peer's commands for it are accepted, and removes it
-// with [Requestor.RemoveSession] when it tears the stream down; End
-// removes it on the peer's side. While the host asks a provider for a new
-// session, it keeps a [Requestor.HoldUnknownSignals] hold for that
-// provider, so the signalling that arrives before the provider's response
-// waits for the registration instead of being refused. An End's removal,
-// and a fabric's ([Requestor.MatterDropFabric]), waits for the Offer,
-// Answer and IceCandidates calls at the port, so the port sees no signal
-// for a session after its End; a port that blocks in one of them holds
-// back meanwhile every End and every removal of a fabric that holds a
-// session or a hold (the node drops an index's state at a fabric's
-// addition too; a fabric with neither returns at once), and may itself
-// call UpsertSession or RemoveSession. The node installs
-// the Operate entry the peer needs in the fabrics its host grants
-// (node.WebRTCRequestorConfig.GrantFabric, node/webrtc_requestor_acl.go;
-// matter.js WebRtcTransportRequestorServer.ts:118-129 and :143-181 write
-// it into the first fabric its own controller administers).
+// CurrentSessions is the host's to keep: [Requestor.UpsertSession],
+// [Requestor.RemoveSession]; only the peer's End and the removal of its
+// fabric take a session out without it. A new session's signalling can
+// overtake the response that names its id, which is what
+// [Requestor.HoldUnknownSignals] is for. An End's removal, and a fabric's
+// ([Requestor.MatterDropFabric]), waits for the Offer, Answer and
+// IceCandidates calls at the port, so the port sees no signal for a session
+// after its End; a port that blocks in one of them holds back meanwhile every
+// End and every removal of a fabric that holds a session or a hold (the node
+// drops an index's state at a fabric's addition too; a fabric with neither
+// returns at once), and may itself call UpsertSession or RemoveSession. The
+// node installs the Operate entry the peer needs in the fabrics its host
+// grants (node.WebRTCRequestorConfig.GrantFabric,
+// node/webrtc_requestor_acl.go; matter.js
+// WebRtcTransportRequestorServer.ts:117-128 and :142-180 write it into the
+// first fabric its own controller administers).
 type Requestor struct {
 	*specserver.Elements
 	// SelfHeld is the typed server's command handlers, event path and
@@ -77,14 +83,15 @@ type Requestor struct {
 	port wrdef.RequestorPort
 
 	clock clock.Clock
+	log   *slog.Logger
 
 	// deliver orders a signal's delivery against End's removal: Offer,
 	// Answer and IceCandidates hold it shared from the session's lookup
 	// through the port call, End and MatterDropFabric hold it exclusively
 	// while they remove sessions, so the port never sees a signal for a
 	// session after its End (matter.js holds the behaviour lock from the lookup through the
-	// event, #lockSession WebRtcTransportRequestorServer.ts:317-318, and
-	// End removes under the same lock, :294-296). It is not pub: a port
+	// event, #lockSession WebRtcTransportRequestorServer.ts:316-317, and
+	// End removes under the same lock, :293-295). It is not pub: a port
 	// may call UpsertSession or RemoveSession from inside a signal. The
 	// lock order is deliver, pub, the spec server's, mu.
 	deliver sync.RWMutex
@@ -98,7 +105,7 @@ type Requestor struct {
 	sessions []wrdef.WebRTCSessionStruct
 	// holds are the [Requestor.HoldUnknownSignals] holds; two holds for
 	// one peer are two entries (matter.js's Set of PeerAddress objects,
-	// WebRtcTransportRequestorServer.ts:107-108).
+	// WebRtcTransportRequestorServer.ts:106-107).
 	holds map[*signalHold]struct{}
 	// waiters are the held signals, each with the session key it waits
 	// for; a committed change that tracks a waiter's key marks it, so the
@@ -107,9 +114,9 @@ type Requestor struct {
 	waiters map[*signalWaiter]struct{}
 	// recheck is closed, and replaced, when a held signal's wait may have
 	// ended: a committed change of the table, a released hold, a quiesce
-	// (matter.js internal.recheck, :418-422).
+	// (matter.js internal.recheck,
+	// WebRtcTransportRequestorServer.ts:417-421).
 	recheck chan struct{}
-
 	// heldForTests, nil in production, runs under pub once a change is
 	// stored: a test that blocks in it holds the table as a transaction
 	// holds matter.js's lock.
@@ -118,16 +125,17 @@ type Requestor struct {
 
 // signalWaiter is one held signal: the key it waits for, and whether a
 // committed change tracked that key since the signal started waiting
-// (matter.js re-checks #isHeld in the continuation of the committed
-// change, :374-384 with recheck from #sessionsChanged :232).
+// (matter.js re-checks #isHeld in the continuation of the committed change,
+// WebRtcTransportRequestorServer.ts:373-383 with recheck from
+// #sessionsChanged :231).
 type signalWaiter struct {
 	key        wrdef.SessionKey
 	registered bool
 }
 
 // signalHold is one hold: the provider's fabric and node, the session key
-// without its id (matter.js PeerAddress, :107 — signals name no provider
-// endpoint).
+// without its id (matter.js PeerAddress,
+// WebRtcTransportRequestorServer.ts:106 — signals name no provider endpoint).
 type signalHold struct {
 	fabricIndex datatype.FabricIndex
 	peerNodeID  datatype.NodeID
@@ -145,7 +153,7 @@ var (
 
 // NewRequestor builds a WebRtcTransportRequestor server with no session.
 func NewRequestor(cfg RequestorConfig) (*Requestor, error) {
-	r := &Requestor{port: cfg.Port, clock: clock.Or(cfg.Clock), holds: map[*signalHold]struct{}{}, waiters: map[*signalWaiter]struct{}{}, recheck: make(chan struct{})}
+	r := &Requestor{port: cfg.Port, clock: clock.Or(cfg.Clock), log: cmp.Or(cfg.Logger, slog.Default()), holds: map[*signalHold]struct{}{}, waiters: map[*signalWaiter]struct{}{}, recheck: make(chan struct{})}
 	handlers := map[datatype.CommandID]specserver.CommandHandler{
 		wrdef.CmdOffer:         r.offer,
 		wrdef.CmdAnswer:        r.answer,
@@ -172,15 +180,12 @@ func (r *Requestor) Sessions() []wrdef.WebRTCSessionStruct {
 	return deepcopy.Each(r.sessions)
 }
 
-// UpsertSession registers or updates a session the host initiated with a
-// peer: a session must be registered before the peer's signalling for it
-// is accepted, and it appears in CurrentSessions. A session with the same
-// [wrdef.SessionKey] is replaced in place. The deprecated VideoStreamId and
-// AudioStreamId carry the first entry of VideoStreams and AudioStreams,
-// null without one. The table is held to the attribute's schema; a
-// session it refuses is an error and changes nothing. A signal held for
-// the session ([Requestor.HoldUnknownSignals]) is delivered once the
-// registration is stored. Mirrors matter.js
+// UpsertSession stores a session in CurrentSessions, in place of the one with
+// its [wrdef.SessionKey] if there is one, and then delivers the signals held
+// for it ([Requestor.HoldUnknownSignals]). A client of cluster revision 1 reads
+// VideoStreamId and AudioStreamId: each repeats element 0 of VideoStreams and
+// AudioStreams, null for an empty list. The table is held to the attribute's schema; a session it
+// refuses is an error and changes nothing. Mirrors matter.js
 // WebRtcTransportRequestorServer.ts:193-207.
 //
 // It must not be called from the server's own change notification.
@@ -189,14 +194,14 @@ func (r *Requestor) Sessions() []wrdef.WebRTCSessionStruct {
 func (r *Requestor) UpsertSession(ctx context.Context, session wrdef.WebRTCSessionStruct) error {
 	ctx = hostcall.Enter(ctx)
 	enriched := session.Clone()
-	enriched.VideoStreamId = firstStream(session.VideoStreams) // :197
-	enriched.AudioStreamId = firstStream(session.AudioStreams) // :198
+	enriched.VideoStreamId = firstStream(session.VideoStreams)
+	enriched.AudioStreamId = firstStream(session.AudioStreams)
 	return r.change(ctx, contract.OriginHostSet, func(sessions []wrdef.WebRTCSessionStruct) ([]wrdef.WebRTCSessionStruct, bool) {
 		idx := slices.IndexFunc(sessions, func(s wrdef.WebRTCSessionStruct) bool { return wrdef.KeyOf(s) == wrdef.KeyOf(session) })
-		if idx == -1 { // :202-203
+		if idx == -1 {
 			return append(sessions, enriched), true
 		}
-		sessions[idx] = enriched // :204-205
+		sessions[idx] = enriched
 		return sessions, true
 	})
 }
@@ -220,37 +225,33 @@ func removeKey(sessions []wrdef.WebRTCSessionStruct, key wrdef.SessionKey) ([]wr
 	return slices.DeleteFunc(sessions, func(s wrdef.WebRTCSessionStruct) bool { return wrdef.KeyOf(s) == key }), true
 }
 
-// HoldUnknownSignals holds the signalling of a provider — fabricIndex's
-// node peerNodeID — for session ids the requestor does not track yet,
-// while the host asks that provider for a new session: the provider
-// allocates the id and may invoke Offer, Answer, IceCandidates or End
-// before its SolicitOffer or ProvideOffer response arrives.
+// HoldUnknownSignals makes the signals of fabricIndex's node peerNodeID wait
+// whose session CurrentSessions does not have. A host needs it around a
+// SolicitOffer or ProvideOffer without a session id.
 //
-// While a hold for the peer exists, every signal from it that names a
-// session the requestor does not track waits instead of being refused —
-// a late signal for a session that already ended too. A waiting signal is
-// delivered once its session's registration is stored; if its session is
-// still not tracked, it is refused (NOT_FOUND, and the [wrdef.RequestorRefusals]
-// report) once no hold for the peer exists, or [EarlySignalHoldTime] after
-// the signal arrived. A waiting signal releases its CASE session's turn,
-// so the peer's other messages on that session are handled meanwhile.
-// Signals held for one session are delivered without an order among
-// them once it is registered: an IceCandidates may reach the port before
-// the Offer it belongs to, and a held End may remove the session before
-// a held Offer, which is then refused NOT_FOUND. matter.js does not order
-// one session's events either (WebRtcTransportRequestorServer.ts:428-429;
-// the test comment WebRtcTransportRequestorServerTest.ts:1337-1338).
+// Such a signal, one for an ended session included, waits for the first of
+// three: its session is stored, which delivers it; the peer's last hold is
+// released, or [EarlySignalHoldTime] is over, which refuse it (NOT_FOUND, and
+// the [wrdef.RequestorRefusals] report). A waiting signal releases its CASE
+// session's turn, so the peer's other messages on that session are handled
+// meanwhile. Signals held for one session are delivered without an order
+// among them once it is registered: an IceCandidates may reach the port
+// before the Offer it belongs to, and a held End may remove the session
+// before a held Offer, which is then refused NOT_FOUND. matter.js does not
+// order one session's events either
+// (WebRtcTransportRequestorServer.ts:427-428; the test comment
+// WebRtcTransportRequestorServerTest.ts:1337-1338).
 //
-// Take the hold before the request is sent; call release after the
-// registration was tried and before any cleanup that ends the session at
-// the provider, so a held signal for a failed session is refused at once.
-// Each call is its own hold; release is idempotent, and only its first
-// call can end a wait. [Requestor.MatterClose] ends every hold taken
-// before it; a hold taken afterwards holds again.
+// release comes after the attempt to register the session. After a failed
+// attempt it comes before the host's EndSession as well, or the signals of
+// the failed session would wait for [EarlySignalHoldTime]. Each call is its
+// own hold; release is idempotent, and only its first call can end a wait.
+// [Requestor.MatterClose] ends every hold taken before it; a hold taken
+// afterwards holds again.
 //
-// Mirrors matter.js WebRtcTransportRequestorServer.ts:102-116
+// Mirrors matter.js WebRtcTransportRequestorServer.ts:101-115
 // (holdUnknownSignals; its doc :59-101), with the holds ended by
-// #endHolds :138-141. A method of the server rather than a function over
+// #endHolds :137-140. A method of the server rather than a function over
 // an endpoint, so matter.js's ImplementationError for an endpoint without
 // the behavior (:103-105) has no Go counterpart.
 func (r *Requestor) HoldUnknownSignals(fabricIndex datatype.FabricIndex, peerNodeID datatype.NodeID) (release func()) {
@@ -261,7 +262,7 @@ func (r *Requestor) HoldUnknownSignals(fabricIndex datatype.FabricIndex, peerNod
 	return func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if _, ok := r.holds[h]; ok { // :110-113
+		if _, ok := r.holds[h]; ok {
 			delete(r.holds, h)
 			r.recheckLocked()
 		}
@@ -273,8 +274,8 @@ func (r *Requestor) HoldUnknownSignals(fabricIndex datatype.FabricIndex, peerNod
 // held signal whose session is still not tracked is refused, with the
 // [wrdef.RequestorRefusals] report; the server stays usable, and a hold taken
 // afterwards holds again. Mirrors matter.js
-// WebRtcTransportRequestorServer.ts:138-141 (#endHolds), which runs when
-// the node goes offline (:124) and when the behavior is disposed
+// WebRtcTransportRequestorServer.ts:137-140 (#endHolds), which runs when
+// the node goes offline (:123) and when the behavior is disposed
 // (:131-135).
 func (r *Requestor) MatterClose(ctx context.Context) error {
 	r.mu.Lock()
@@ -297,7 +298,7 @@ func (r *Requestor) recheckLocked() {
 
 // isHeldLocked reports whether a signal for key waits: a hold for its peer
 // exists and its session is not tracked. Mirrors matter.js
-// WebRtcTransportRequestorServer.ts:345-347 (#isHeld). The caller holds
+// WebRtcTransportRequestorServer.ts:344-346 (#isHeld). The caller holds
 // mu.
 func (r *Requestor) isHeldLocked(key wrdef.SessionKey) bool {
 	if slices.ContainsFunc(r.sessions, func(s wrdef.WebRTCSessionStruct) bool { return wrdef.KeyOf(s) == key }) {
@@ -326,48 +327,84 @@ func firstStream(streams *[]uint16) *spec.Nullable[uint16] {
 //
 // The table is kept between the store and the notification
 // ([specserver.Server.SetAttributesKept]): a change listener, and whatever
-// it wakes, reads through Sessions() the table it is told about (PR 1
-// review M1, decision 682). keep runs under the spec server's lock
-// (decision 689), so it takes only mu, and no holder of mu calls the
-// spec server: the lock order is pub, then the server's, then mu.
-// Mirrors matter.js Datasource.ts at effbe2151:
-// commit2 makes the committed values canonical (:1475-1489, the
-// assignment :1488) before postCommit emits the change events (:1520),
-// and a refused commit's values never become canonical (rollback,
-// :1539-1540). The table is published under ctx.
+// it wakes, reads through Sessions() the table it is told about. keep runs
+// under the spec server's lock, so it takes only mu, and no holder of mu
+// calls the spec server: the lock order is pub, then the server's, then
+// mu. Mirrors matter.js Datasource.ts at 2fc8945be: commit2 makes the
+// committed values canonical (:1475-1489, the assignment :1488) before
+// postCommit emits the change events (:1520), and a refused commit's
+// values never become canonical (rollback, :1539-1540). The table is
+// published under ctx.
+//
+// The sessions the change added and dropped are logged once it holds, after
+// the locks and before the listeners hear of it.
 func (r *Requestor) change(ctx context.Context, origin contract.Origin, edit func([]wrdef.WebRTCSessionStruct) ([]wrdef.WebRTCSessionStruct, bool)) error {
+	var before, after []wrdef.WebRTCSessionStruct
+	logged := afterRelease(ctx, func() { r.logSessions(ctx, before, after) })
 	tx, tell := begin(ctx, r.srv)
 	defer tell() // after pub's release, or op's: see begin
+	defer logged()
 	r.pub.Lock()
 	defer r.pub.Unlock()
-	next, changed := edit(r.Sessions())
-	if !changed {
-		return nil
+	type sessions = []wrdef.WebRTCSessionStruct
+	table := kept[sessions]{
+		pub: &r.pub, mu: &r.mu, state: &r.sessions, clone: deepcopy.Each[wrdef.WebRTCSessionStruct],
+		then: r.sessionsChangedLocked,
 	}
-	if next == nil {
-		next = []wrdef.WebRTCSessionStruct{}
-	}
-	keep := func() {
-		r.mu.Lock()
-		r.sessions = next
-		// The committed change marks the held signals whose session it
-		// tracks and wakes them all (matter.js #sessionsChanged,
-		// WebRtcTransportRequestorServer.ts:231-232).
-		for w := range r.waiters {
-			if !w.registered && slices.ContainsFunc(next, func(s wrdef.WebRTCSessionStruct) bool { return wrdef.KeyOf(s) == w.key }) {
-				w.registered = true
-			}
+	var held, stored sessions
+	if err := table.store(tx, origin, func(next *sessions) map[datatype.AttributeID]any {
+		held = slices.Clone(*next) // edit may write to next
+		list, changed := edit(*next)
+		if !changed {
+			return nil
 		}
-		r.recheckLocked()
-		r.mu.Unlock()
-	}
-	if err := tx.SetAttributesKept(origin, wrdef.Patch{CurrentSessions: &next}, keep); err != nil {
+		*next = nonNil(list)
+		value := deepcopy.Each(*next)
+		stored = value
+		return wrdef.Patch{CurrentSessions: &value}.AttributeValues()
+	}); err != nil {
 		return fmt.Errorf("camera: CurrentSessions: %w", err)
+	}
+	if stored != nil {
+		before, after = held, stored
 	}
 	if r.heldForTests != nil {
 		r.heldForTests()
 	}
 	return nil
+}
+
+// logSessions writes a line for each session after has and before does not, and
+// for each before had and after does not. A session stored again under its key
+// is neither.
+func (r *Requestor) logSessions(ctx context.Context, before, after []wrdef.WebRTCSessionStruct) {
+	if !r.log.Enabled(ctx, slog.LevelDebug) {
+		return
+	}
+	missing := func(event string, of, in []wrdef.WebRTCSessionStruct) {
+		for _, s := range of {
+			if slices.ContainsFunc(in, func(o wrdef.WebRTCSessionStruct) bool { return wrdef.KeyOf(o) == wrdef.KeyOf(s) }) {
+				continue
+			}
+			r.log.LogAttrs(ctx, slog.LevelDebug, event, slog.Int("webrtc_session_id", int(s.Id)), slog.Int("fabric_index", int(s.FabricIndex)),
+				slog.Uint64("node_id", uint64(s.PeerNodeId)), slog.Int("peer_endpoint", int(s.PeerEndpointId)))
+		}
+	}
+	missing("camera.requestor.session_removed", before, after)
+	missing("camera.requestor.session_added", after, before)
+}
+
+// sessionsChangedLocked marks the held signals whose session the table now
+// tracks and wakes them all (matter.js #sessionsChanged,
+// packages/node/src/behaviors/web-rtc-transport-requestor/WebRtcTransportRequestorServer.ts:230-231
+// at 2fc8945be); the caller holds mu.
+func (r *Requestor) sessionsChangedLocked() {
+	for w := range r.waiters {
+		if !w.registered && slices.ContainsFunc(r.sessions, func(s wrdef.WebRTCSessionStruct) bool { return wrdef.KeyOf(s) == w.key }) {
+			w.registered = true
+		}
+	}
+	r.recheckLocked()
 }
 
 // SetAttributes implements [specserver.AttributeSetter]: CurrentSessions
@@ -424,7 +461,7 @@ func (r *Requestor) readPlain(attrID datatype.AttributeID) (any, bool) {
 // CurrentSessions is a fabric-sensitive list ("R S A"): a peer's read sees
 // the sessions of its own fabric only, whether or not it filters, and a
 // session without a fabric sees none. Mirrors matter.js
-// packages/node/src/behavior/state/managed/values/ListManager.ts:461-478
+// packages/node/src/behavior/state/managed/values/ListManager.ts:615-634 at 2fc8945be
 // (createProxy: a fabric-sensitive list is filtered for every read of a
 // remote actor).
 func (r *Requestor) readScoped(ctx context.Context, attrID datatype.AttributeID) (any, bool) {
@@ -528,14 +565,14 @@ func (r *Requestor) answer(ctx context.Context, fields any) (any, error) {
 // CONSTRAINT_ERROR before any session is looked up or waited for (a peer's
 // empty list is refused by the request's schema already, "min 1"); the
 // session is surfaced with the candidates. Mirrors matter.js
-// WebRtcTransportRequestorServer.ts:276-287.
+// WebRtcTransportRequestorServer.ts:275-286.
 func (r *Requestor) iceCandidates(ctx context.Context, fields any) (any, error) {
 	req, ok := specserver.RequestOf[wrdef.IceCandidatesRequest](fields)
 	if !ok {
 		return nil, spec.Errorf(contract.StatusInvalidCommand, "WebRtcTransportRequestor: IceCandidates payload %T", fields)
 	}
-	if len(req.IceCandidates) == 0 { // :280-284
-		return nil, spec.Errorf(contract.StatusConstraintError, "WebRtcTransportRequestor: ICE candidates list must not be empty")
+	if len(req.IceCandidates) == 0 {
+		return nil, spec.Errorf(contract.StatusConstraintError, "WebRtcTransportRequestor: no ICE candidate")
 	}
 	key, err := r.awaitSession(ctx, wrdef.SignalIceCandidates, req.WebRtcSessionId)
 	if err != nil {
@@ -561,7 +598,7 @@ func (r *Requestor) iceCandidates(ctx context.Context, fields any) (any, error) 
 // IceCandidates already at the port (deliver), so none reaches the port
 // after the End for its session. Mirrors matter.js
 // WebRtcTransportRequestorServer.ts:292-297 (removeSession under the lock
-// #lockSession took, :294-296).
+// #lockSession took, :293-295).
 func (r *Requestor) end(ctx context.Context, fields any) (any, error) {
 	req, ok := specserver.RequestOf[wrdef.EndRequest](fields)
 	if !ok {
@@ -603,9 +640,9 @@ func (r *Requestor) end(ctx context.Context, fields any) (any, error) {
 // the peer's fabric from the peer's node, once a held signal's wait ended
 // ([Requestor.awaitSession]). An unknown session is reported to the
 // port's [wrdef.RequestorRefusals] and answered NOT_FOUND. The caller holds
-// deliver shared. Mirrors matter.js WebRtcTransportRequestorServer.ts:306-337
-// (#lockSession and #sessionOrRefuse: the lookup after the wait :317-318,
-// :327, the refusal :328-335).
+// deliver shared. Mirrors matter.js WebRtcTransportRequestorServer.ts:305-336
+// (#lockSession and #sessionOrRefuse: the lookup after the wait :316-317,
+// :326, the refusal :327-334).
 func (r *Requestor) findSessionStrict(ctx context.Context, signal wrdef.Signal, key wrdef.SessionKey) (wrdef.WebRTCSessionStruct, error) {
 	r.mu.Lock()
 	idx := slices.IndexFunc(r.sessions, func(s wrdef.WebRTCSessionStruct) bool { return wrdef.KeyOf(s) == key })
@@ -622,8 +659,8 @@ func (r *Requestor) findSessionStrict(ctx context.Context, signal wrdef.Signal, 
 
 // refuse reports a signal for an unknown session to the port's
 // [wrdef.RequestorRefusals] and returns its NOT_FOUND. Mirrors matter.js
-// WebRtcTransportRequestorServer.ts:328-335 (refused.emit :333; the
-// debug line's wait outcome :329-332 has no Go counterpart, see
+// WebRtcTransportRequestorServer.ts:327-334 (refused.emit :332; the
+// debug line's wait outcome :328-331 has no Go counterpart, see
 // notes/parity/by_design.md).
 func (r *Requestor) refuse(ctx context.Context, signal wrdef.Signal, key wrdef.SessionKey) error {
 	if obs, ok := r.port.(wrdef.RequestorRefusals); ok {
@@ -636,7 +673,7 @@ func (r *Requestor) refuse(ctx context.Context, signal wrdef.Signal, key wrdef.S
 // peer, after the signal's wait for its registration: a command without a
 // remote node session behind it (a local call, a group message) fails, as
 // matter.js's assertRemoteActor and NodeSession.assert throw (#peer,
-// WebRtcTransportRequestorServer.ts:339-343). A signal for an untracked
+// WebRtcTransportRequestorServer.ts:338-342). A signal for an untracked
 // session of a held peer waits — at most [EarlySignalHoldTime] from its
 // arrival, a timer started once and not restarted — until its session is
 // tracked (a committed change tracked it, even if a later one removed it
@@ -646,7 +683,7 @@ func (r *Requestor) refuse(ctx context.Context, signal wrdef.Signal, key wrdef.S
 // lockOnInvoke = false, :57), and it hands its CASE session's turn to the
 // session's next message first, so the peer's other signals on that
 // session are not queued behind it. Mirrors matter.js
-// WebRtcTransportRequestorServer.ts:362-389 (#awaitRegistration).
+// WebRtcTransportRequestorServer.ts:361-388 (#awaitRegistration).
 func (r *Requestor) awaitSession(ctx context.Context, signal wrdef.Signal, id uint16) (wrdef.SessionKey, error) {
 	// Only a peer has a node session behind it, and its fabric is the one
 	// Subject.FabricView reads: a subject nobody stated — or one built by
@@ -666,7 +703,7 @@ func (r *Requestor) awaitSession(ctx context.Context, signal wrdef.Signal, id ui
 		r.waiters[w] = struct{}{}
 	}
 	r.mu.Unlock()
-	if !held { // :366-368
+	if !held {
 		return key, nil
 	}
 	defer func() {
@@ -674,10 +711,10 @@ func (r *Requestor) awaitSession(ctx context.Context, signal wrdef.Signal, id ui
 		delete(r.waiters, w)
 		r.mu.Unlock()
 	}()
-	timeout := r.clock.NewTimer(EarlySignalHoldTime) // :373, from the arrival
+	timeout := r.clock.NewTimer(EarlySignalHoldTime) // from the arrival
 	defer timeout.Stop()
 	sessionturn.Leave(ctx)
-	for { // :374-384
+	for {
 		r.mu.Lock()
 		held, wake := !w.registered && r.isHeldLocked(key), r.recheck
 		r.mu.Unlock()
@@ -694,5 +731,5 @@ func (r *Requestor) awaitSession(ctx context.Context, signal wrdef.Signal, id ui
 	}
 }
 
-// The host methods the typed server's Host returns (brief CK-2).
+// The host methods the typed server's Host returns.
 var _ wrdef.Host = (*Requestor)(nil)

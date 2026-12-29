@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
@@ -19,9 +19,9 @@ import (
 // then the registry's, each in registration order, after the node's lock
 // is released and in the order the structure produced the events (the
 // events delivered at once, the structure events, Changed, then the
-// delayed events — ClientStructure.ts:375-379). A panic in an observer is
+// delayed events — ClientStructure.ts:503-512). A panic in an observer is
 // logged (matter.controller.client.hook_failed) and the others run
-// (ClientStructureEvents.ts:138-144).
+// (ClientStructureEvents.ts:155-161).
 //
 // The observers of a subscription report run on the node's ordered job
 // queue, after the report's StatusResponse (ClientStructure.ts:417-439):
@@ -38,16 +38,16 @@ import (
 // hookFailed is the log message of a panicking observer.
 const hookFailed = "matter.controller.client.hook_failed"
 
-// Every observer gets ctx first (concept v15 §D): the context the event
-// arose under, without its cancellation, so an observer may carry the
-// host's values on but is never cut off by an operation that ended. An
-// event of a report — a subscription's or a read's — or of the node's own
-// lifecycle (its connection state, its seeding, a peer's leave) gets the
-// registry's handler base ([interaction.Subscriptions.BaseContext], the
-// controller's [thingfabric.dev/go-fabric/controller.Config].HandlerContext
-// values); an event a host operation caused — a commissioning, a
-// decommission, a Forget, a read the host made — gets that operation's
-// context without its cancellation.
+// Every observer gets ctx first: the context the event arose under, without
+// its cancellation, so an observer may carry the host's values on but is
+// never cut off by an operation that ended. An event of a report — a
+// subscription's or a read's — or of the node's own lifecycle (its
+// connection state, its seeding, a peer's leave) gets the registry's
+// handler base ([interaction.Subscriptions.BaseContext], the controller's
+// [thingfabric.dev/go-fabric/controller.Config].HandlerContext values); an
+// event a host operation caused — a commissioning, a decommission, a
+// Forget, a read the host made — gets that operation's context without its
+// cancellation.
 
 // event is an event's value with the context it is delivered under.
 type event[T any] struct {
@@ -159,7 +159,7 @@ func ownCluster(l *observe.Listeners[event[clusterChange]], fn func(context.Cont
 
 // OnEndpointInstalled registers fn for every endpoint that joined the
 // image under its owner. Its clusters come with it; no cluster-installed
-// event follows for them (ClientStructureEvents.ts:88-107).
+// event follows for them (ClientStructureEvents.ts:101-120).
 func (n *Node) OnEndpointInstalled(fn func(ctx context.Context, ep *Endpoint)) (stop func()) {
 	return own(&n.on.endpointInstalled, fn)
 }
@@ -183,7 +183,7 @@ func (n *Node) OnClusterDeleted(fn func(ctx context.Context, ep *Endpoint, c *Cl
 }
 
 // OnChanged registers fn for every applied read or report
-// (ClientStructure.ts:166-168, :1550).
+// (ClientStructure.ts:168, :1828-1831).
 func (n *Node) OnChanged(fn func(ctx context.Context)) (stop func()) {
 	return ownSignal(&n.on.changed, fn)
 }
@@ -196,14 +196,16 @@ func (n *Node) OnConnectionStateChanged(fn func(ctx context.Context, s Connectio
 
 // OnSubscriptionStatusChanged registers fn for every time the default
 // subscription gained or lost its underlying subscription
-// (NetworkClient.ts:226-231 at db91886c).
+// (NetworkClient.ts:226-231 at 2fc8945be). [Node.Stop] waits for the
+// announcements, so fn must not stop, close, forget or erase its node: that
+// would wait for fn until its context ends.
 func (n *Node) OnSubscriptionStatusChanged(fn func(ctx context.Context, active bool)) (stop func()) {
 	return own(&n.on.subscriptionStatusChanged, fn)
 }
 
 // OnSubscriptionAlive registers fn for every report or keepalive the
 // default subscription delivered, and its establishment
-// (NetworkClient.ts:179-200, :233-235 at db91886c). For a report it runs after the
+// (NetworkClient.ts:179-200, :233-235 at 2fc8945be). For a report it runs after the
 // report's other events — its endpoint, cluster and peer events — as
 // matter.js emits subscriptionAlive once the report's mutate has finished.
 func (n *Node) OnSubscriptionAlive(fn func(ctx context.Context)) (stop func()) {
@@ -216,17 +218,16 @@ func (n *Node) OnSubscriptionAlive(fn func(ctx context.Context)) (stop func()) {
 // payload. Only the default subscription while it is current, its
 // bootstrap read and the newly-commissioned read deliver here (and raise
 // the event cursor); a host's own Read or Subscribe returns its events in
-// its Report only (matter.js ClientStructure.ts:412,
+// its Report only (matter.js ClientStructure.ts:409-411, :426,
 // NetworkClient.ts:171-173). The event is in [Node.EventHistory] when fn
 // runs, so fn is the history's change notification.
 func (n *Node) OnEvent(fn func(ctx context.Context, e RecordedEvent)) (stop func()) {
 	return own(&n.on.event, fn)
 }
 
-// OnSeeded registers fn for the moment the structure is known, once —
-// BasicInformation is present and every endpoint the root's PartsList
-// names is installed, more than the root when no PartsList was reported
-// (Peers.ts:760-797, ClientNodeLifecycle.ts:51-75).
+// OnSeeded registers fn for the moment the structure is known, once: the
+// root's BasicInformation and every part it lists are in the image; without a
+// list, a second endpoint is (Peers.ts:784-816 at 2fc8945be).
 func (n *Node) OnSeeded(fn func(ctx context.Context)) (stop func()) {
 	return ownSignal(&n.on.seeded, fn)
 }
@@ -234,12 +235,13 @@ func (n *Node) OnSeeded(fn func(ctx context.Context)) (stop func()) {
 // OnDecommissioned registers fn for the node's removal from its fabric by
 // a [Registry], or the peer's leaving it — matter.js
 // lifecycle.decommissioned (node/NodeLifecycle.ts:105-110), emitted when
-// the peer address is cleared (CommissioningClient.ts:637-646) and on a
-// leave event (node/client/Peers.ts:827). On a leave it runs inside the
-// [Registry]'s fabric operation, before the node's sessions go and it is
-// deleted (Peers.ts:826-833): fn must not start a fabric operation of the
-// same registry (decommission, a fabric change), which waits for that one
-// to end.
+// the peer address is cleared (CommissioningClient.ts:762-771) and on a
+// leave event (node/client/Peers.ts:884 at 2fc8945be). It runs before the
+// node is deleted (Peers.ts:883-890), with no lock of the registry held: fn may
+// call the registry. The node itself is on its way out: a fabric operation
+// on it is refused, and [Registry.ForDevice] creates a new node for its
+// device. Only [Registry.Close] can wait for the reaction fn runs in,
+// until its context ends.
 func (n *Node) OnDecommissioned(fn func(ctx context.Context)) (stop func()) {
 	return ownSignal(&n.on.decommissioned, fn)
 }
@@ -250,15 +252,16 @@ func (n *Node) OnDecommissioned(fn func(ctx context.Context)) (stop func()) {
 // [Registry.CompleteCommissioning] that failed after the node was created
 // — once it closed; the registry no longer holds it. matter.js's Peers
 // carries a deleted observable of its own (node/client/Peers.ts:118 at
-// db91886c). It can run inside the registry's fabric operation (Erase, a
-// leave): fn must not start a fabric operation of the same registry.
+// 2fc8945be). It runs after the operation that deleted the node ended, so
+// fn may call the registry; only [Registry.Close] can wait for the
+// reaction fn runs in, until its context ends.
 func (n *Node) OnDeleted(fn func(ctx context.Context)) (stop func()) {
 	return ownSignal(&n.on.deleted, fn)
 }
 
 // OnCommissioned registers fn for the node's commissioning by the
 // registry — matter.js lifecycle.commissioned (CommissioningClient.ts:373
-// at db91886c), emitted after the record and settings are saved and
+// at 2fc8945be), emitted after the record and settings are saved and
 // before the node starts.
 func (n *Node) OnCommissioned(fn func(ctx context.Context)) (stop func()) {
 	return ownSignal(&n.on.commissioned, fn)
@@ -267,8 +270,8 @@ func (n *Node) OnCommissioned(fn func(ctx context.Context)) (stop func()) {
 // OnConfigurationVersionChanged registers fn for every report that changed
 // the ConfigurationVersion of the node's BasicInformation (ep the root) or
 // of a bridged endpoint's BridgedDeviceBasicInformation — matter.js
-// lifecycle.configurationVersionChanged (node/client/Peers.ts:757,
-// :803-814). The first value the image takes is no change.
+// lifecycle.configurationVersionChanged (node/client/Peers.ts:775,
+// :822-832). The first value the image takes is no change.
 func (n *Node) OnConfigurationVersionChanged(fn func(ctx context.Context, ep *Endpoint)) (stop func()) {
 	return own(&n.on.configurationVersionChanged, fn)
 }
@@ -278,7 +281,7 @@ func (n *Node) OnConfigurationVersionChanged(fn func(ctx context.Context, ep *En
 // second, now and later, with the
 // node first — what a host composes per node id (matter.js gives each
 // paired node its own events, packages/matter.js/src/device/PairedNode.ts:279-292
-// at db91886c). A node's own observers run before these.
+// at 2fc8945be). A node's own observers run before these.
 
 // OnNodeEndpointInstalled is [Node.OnEndpointInstalled] for every node.
 func (r *Registry) OnNodeEndpointInstalled(fn func(ctx context.Context, n *Node, ep *Endpoint)) (stop func()) {

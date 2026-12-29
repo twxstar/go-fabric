@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/general-diagnostics/GeneralDiagnosticsOperationalHoursTest.ts
-// at effbe2151: UpTime and TotalOperationalHours across clock steps and a
+// at 2fc8945be: UpTime and TotalOperationalHours across clock steps and a
 // restart (GeneralDiagnosticsServer.ts elapsedSince :87-95, #online
 // :414-438, #updateTotalOperationalHoursCounter :459-467, the upTime and
 // totalOperationalHours getters :597-616, upTime over systemTime :73-85).
@@ -11,11 +11,11 @@
 // with stateOf; the port runs a fabrictest device on the site's
 // clocktest.Fake and reads the root's GeneralDiagnostics server locally.
 // MockTime keeps a monotonic and a wall clock: atTime moves both, as a
-// clocktest.Fake's Set does, stepWallClock the wall clock alone, which a
-// Fake cannot. The one wall-only case ported here drives the server's
-// UpTime fold with the two elapsed times (UpTimeFrom); "keeps the
-// operational time counted across a backward wall-clock step" stays
-// missing. "counts elapsed online time normally", "folds a forward
+// clocktest.Fake's Set does, stepWallClock the wall clock alone, as a
+// Fake's StepWall does; the restart case and the non-negative cases step both.
+// "increments rebootCount once per reboot and keeps it across reboots"
+// (GeneralDiagnosticsOperationalHoursTest.ts:179) is not ported here.
+// "counts elapsed online time normally" (its UpTime), "folds a forward
 // wall-clock step (a suspend) into upTime" and "never lowers upTime when a
 // backward step follows a forward one" are
 // TestGeneralDiagnosticsUpTimeCountsSuspendNeverLowered and
@@ -28,8 +28,6 @@ import (
 	"strconv"
 	"testing"
 	"time"
-
-	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/store"
@@ -114,21 +112,51 @@ func onlineDevice(t *testing.T) (*fabrictest.Site, *fabrictest.Device) {
 // counting, the stepped wall clock elapses less.
 func TestGeneralDiagnosticsUpTimeCountsAcrossABackwardWallClockStep(t *testing.T) {
 	t.Parallel()
-	g := mustNew(core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{BootReason: gendiagdef.BootReasonPowerOnReboot}))
-	step := -2 * time.Hour
-	if got := g.UpTimeFrom(5*time.Minute, 5*time.Minute+step); got != 300*time.Second {
-		t.Errorf("UpTime after the step = %v, want 300s", got)
+	site, d := onlineDevice(t)
+	fake := site.Fake()
+	g := genDiagOf(t, d)
+	fake.Advance(5 * time.Minute)
+	fake.StepWall(-2 * time.Hour)
+	if got := upTimeOf(t, g); got != 300 {
+		t.Errorf("UpTime after the step = %d, want 300", got)
 	}
-	if got := g.UpTimeFrom(6*time.Minute, 6*time.Minute+step); got != 360*time.Second {
-		t.Errorf("UpTime a minute later = %v, want 360s", got)
+	fake.Advance(time.Minute)
+	if got := upTimeOf(t, g); got != 360 {
+		t.Errorf("UpTime a minute later = %d, want 360", got)
+	}
+	if got := g.UpTimeSeconds(); got != 360 {
+		t.Errorf("UpTimeSeconds = %d, want 360", got)
+	}
+}
+
+// TestGeneralDiagnosticsOperationalTimeCountsAcrossABackwardWallClockStep
+// ports "keeps the operational time counted across a backward wall-clock step"
+// (GeneralDiagnosticsOperationalHoursTest.ts:46-59): 10 min 1 s, a wall-clock
+// step of -2 h, 5 min more. matter.js's counter is as of its last
+// five-minute update, 10 and then 15 min; the Go server adds what elapsed when
+// it is read, so the second more is in both readings.
+func TestGeneralDiagnosticsOperationalTimeCountsAcrossABackwardWallClockStep(t *testing.T) {
+	t.Parallel()
+	site, d := onlineDevice(t)
+	fake := site.Fake()
+	g := genDiagOf(t, d)
+	fake.Advance(10*time.Minute + time.Second)
+	if got, want := g.TotalOperationalTime(), 10*time.Minute+time.Second; got != want {
+		t.Errorf("operational time = %v, want %v", got, want)
+	}
+	fake.StepWall(-2 * time.Hour)
+	fake.Advance(5 * time.Minute)
+	if got, want := g.TotalOperationalTime(), 15*time.Minute+time.Second; got != want {
+		t.Errorf("operational time after the step = %v, want %v", got, want)
 	}
 }
 
 // TestGeneralDiagnosticsUpTimeHighWaterResetsAcrossARestart ports "resets
 // upTime's high-water mark across a restart"
-// (GeneralDiagnosticsOperationalHoursTest.ts:101-115): 5 min, a forward step
-// of 10 min, UpTime 900; after stop and start, 0. matter.js resets the mark
-// in #online (:427); a Go restart builds a new server.
+// (GeneralDiagnosticsOperationalHoursTest.ts:101-114): 5 min, a forward step
+// of 10 min (of both clocks here, of the wall clock alone in matter.js),
+// UpTime 900; after stop and start, 0. matter.js resets the mark
+// in #online (GeneralDiagnosticsServer.ts:427); a Go restart builds a new server.
 func TestGeneralDiagnosticsUpTimeHighWaterResetsAcrossARestart(t *testing.T) {
 	t.Parallel()
 	site, d := onlineDevice(t)
@@ -224,7 +252,7 @@ func TestGeneralDiagnosticsPersistedCounterIsAnInteger(t *testing.T) {
 // node offline cleanly when the clock steps backwards"
 // (GeneralDiagnosticsOperationalHoursTest.ts:167-175): 10 min, then the node
 // closes at a time 2 h earlier and is offline. #goingOffline updates the
-// counter once more (:440-445); floored at zero, the step adds nothing to
+// counter once more (GeneralDiagnosticsServer.ts:440-445); floored at zero, the step adds nothing to
 // the 10 min counted. The Go assertion adds what "cleanly" protects: the
 // counter Stop persisted is that 10 min, so the next boot loads it.
 func TestGeneralDiagnosticsGoesOfflineCleanlyOnABackwardStep(t *testing.T) {

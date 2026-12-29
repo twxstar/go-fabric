@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
-// The host ports of the TLS servers (brief 26-A3, concept v10 §D): the
-// kit's servers in cluster/tls keep the certificate and endpoint tables
-// and their rules, after connectedhomeip's TLSCertificateManagementCluster
-// and TLSClientManagementCluster; the key material, the CSR and the
+// The host ports of the TLS servers: the kit's servers in cluster/tls keep
+// the certificate and endpoint tables and their rules, after
+// connectedhomeip's TLSCertificateManagementCluster and
+// TLSClientManagementCluster; the key material, the CSR and the
 // certificate's validity are the host's, and the tables persist through a
 // settings store. No TLS stack enters the module.
 var tlsPorts = map[string]portSet{
@@ -19,8 +19,8 @@ var tlsPorts = map[string]portSet{
 			"GenerateCSR makes the client key pair of ccdid — a new one when",
 			"newKey is set, the one it made before otherwise — and returns its",
 			"DER CSR (at most 3000 bytes) and its signature of the 32-byte",
-			"nonce (at most 128 bytes). CertificateValid reports whether a DER",
-			"certificate is valid at the current time (chip's",
+			"nonce (at most 128 bytes). CertificateValid reports whether now",
+			"lies in the validity of a DER certificate (chip's",
 			"Crypto::IsCertificateValidAtCurrentTime); ClientKeyMatches whether",
 			"a client certificate carries ccdid's public key. RemoveClientKey",
 			"drops a key whose entry left the table. The server keeps the",

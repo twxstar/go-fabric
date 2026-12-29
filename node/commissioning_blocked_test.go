@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -40,8 +40,7 @@ func TestCommissioningBlockedUncommissioned(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	// Start decides on the own window and publishes its CM record before
-	// it returns (node.go, the own window at the end of Start); before
-	// review II, phase 5 a 200 ms sleep stood here (R2-P5-tassert-12).
+	// it returns (node.go, the own window at the end of Start).
 	if _, _, ok := commissionableRecord(adv); ok || n.Bridge().CommissioningWindow().IsOpen(context.Background()) {
 		t.Fatal("a blocked uncommissioned node opened its own window / advertised CM")
 	}
@@ -113,9 +112,10 @@ func TestCommissioningBlockedRefusesAdministrator(t *testing.T) {
 // fabric table holds a fabric that cannot load its CASE identity is a
 // broken commissioned node, not a new one — Start advertises no
 // commissionable record (matter.js asks whether the fabric table is
-// empty, CommissioningServer enterCommissionableMode). Start says so: it
+// empty, `fabrics.length` at CommissioningServer.ts:276-278, before it
+// calls enterCommissionableMode). Start says so: it
 // returns ErrStartIncomplete with the fabric's failed load, and the node
-// runs (review #110).
+// runs.
 func TestStartDoesNotOpenWindowWhenStoredFabricsFailToLoad(t *testing.T) {
 	ctx := context.Background()
 	db := openDB(t, filepath.Join(t.TempDir(), "node.db"))

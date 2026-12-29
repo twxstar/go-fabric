@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/node/ClientEventNotificationTest.ts
-// at 862ad75f: the delivery of a peer's events to the controller's
+// at 2fc8945be: the delivery of a peer's events to the controller's
 // observers and the event number the client node stores. matter.js's
 // observers are peer.eventsOf(...) and the ChangeNotificationService; the
 // Go client node has one event, OnEvent, whose observers receive every event
@@ -41,8 +41,8 @@ type seenEvent struct {
 	value  any
 }
 
-// switchPair is ClientEventNotificationTest.ts:264-287 switchPair: a
-// commissioned pair whose device has a momentary switch (with release and
+// switchPair is ClientEventNotificationTest.ts:334-356 switchPair: a
+// commissioned pair whose device has a momentary switch with release (and
 // multi-press when multi), the client node subscribed, the hook recording
 // the switch's events.
 type switchPair struct {
@@ -78,6 +78,7 @@ func newSwitchPair(t *testing.T, multi bool) *switchPair {
 	sp.pair = site.UncommissionedPair(fabrictest.PairOptions{
 		Device: fabrictest.Topology{Bridged: []node.Endpoint{sw}},
 		Controller: fabrictest.ControllerOptions{Observe: func(r *client.Registry) {
+			r.OnNodeCommissioned(func(_ context.Context, n *client.Node) { client.ObserveRequests(n, nil) })
 			observeHooks(r, nodeHooks{Event: func(_ datatype.EndpointNumber, cluster datatype.ClusterID, event datatype.EventID, e interaction.EventData, v any) {
 				if cluster != swdef.ClusterID {
 					return
@@ -92,7 +93,7 @@ func newSwitchPair(t *testing.T, multi bool) *switchPair {
 			}})
 		}},
 	})
-	n, err := sp.pair.Controller.CommissionNode(parityCtx(t), sp.pair.Device, client.CommissionOptions{})
+	n, err := sp.pair.Controller.CommissionNode(parityCtx(t), sp.pair.Device, client.CommissionOptions{OnAttestationFailure: unjudged})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +216,7 @@ func TestClientEventNotificationEventNumbersParity(t *testing.T) {
 				}
 			}})
 		}}})
-		n, err := p.Controller.CommissionNode(parityCtx(t), p.Device, client.CommissionOptions{})
+		n, err := p.Controller.CommissionNode(parityCtx(t), p.Device, client.CommissionOptions{OnAttestationFailure: unjudged})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -261,9 +262,8 @@ func TestClientEventNotificationEventNumbersParity(t *testing.T) {
 		// subscription's own filter; the sustained subscription raises it
 		// past the event it delivered on the wire (first+1), as matter.js
 		// applies #requestNewEvents after refreshRequest
-		// (SustainedSubscription.ts:126, :379-384; W4-ctlim-05). The
-		// delivery below shows the wire minimum: event first is not
-		// delivered again.
+		// (SustainedSubscription.ts:126, :379-384). The delivery below shows
+		// the wire minimum: event first is not delivered again.
 		mu.Lock()
 		min0 := mins[0]
 		mu.Unlock()
@@ -277,10 +277,11 @@ func TestClientEventNotificationEventNumbersParity(t *testing.T) {
 		}
 	})
 
-	// ClientEventNotificationTest.ts:1004-1032 at effbe2151: the
+	// ClientEventNotificationTest.ts:1004-1032 at 2fc8945be: the
 	// device drops the subscription, its sessions stay, and the two events
-	// are not delivered again. That the replacement asks above the stored
-	// event number is the Go client's mechanism; matter.js's is not read.
+	// are not delivered again: the replacement asks above the highest event
+	// number seen, as matter.js's does (#requestNewEvents,
+	// SustainedSubscription.ts:379-384).
 	t.Run("does not deliver events again when the device drops the subscription and the session stays", func(t *testing.T) {
 		t.Parallel()
 		sp := newSwitchPair(t, false)

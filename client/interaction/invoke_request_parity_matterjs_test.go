@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
 // A port of matter.js packages/protocol/test/action/request/InvokeTest.ts at
-// 862ad75f: the InvokeRequest a client formulates — paths, fields,
+// 2fc8945be: the InvokeRequest a client formulates — paths, fields,
 // commandRefs, suppress and timed flags, revision, processing time.
 //
 // matter.js tests the Invoke() request object; the Go controller
 // formulates the request inside Interaction.Invoke, so each case reads the
 // InvokeRequest off the wire of a scripted peer. The multi-command and
 // suppressResponse cases use im.InvokeRequest with
-// im.MarshalInvokeRequestTLV, the request encoder, because
-// Interaction.Invoke sends one command without a suppress option.
+// im.MarshalInvokeRequestTLV, the request encoder: Interaction.Invoke
+// sends one command, and invokeCaptured answers every invoke.
+//
+// Not ported here: the missing and the repeated commandRef, the request
+// without commands or arguments and the "log output" cases, which test the
+// Invoke() call and its log line, and the custom interactionModelRevision,
+// which TestInvokeBatcherParity covers.
 
 import (
 	"bytes"
@@ -109,7 +114,7 @@ func TestInvokeRequestBuildBasic(t *testing.T) {
 			}
 			p, _ := req.Invokes[0].Path.(im.ConcreteCommandPath)
 			if p.Endpoint != 1 || p.Cluster != onoff.ClusterID || p.Command != onoff.CmdToggle {
-				t.Fatalf("path %+v", p) // InvokeTest.ts:27-30
+				t.Fatalf("path %+v", p) // InvokeTest.ts:52-55
 			}
 		})
 	})
@@ -128,7 +133,7 @@ func TestInvokeRequestBuildBasic(t *testing.T) {
 				t.Fatalf("fields %+v (%v)", req10.Invokes[0].Fields, got)
 			}
 			if bytes.Equal(wire10, wire20) {
-				t.Fatal("identifyTime 10 and 20 encode the same fields") // InvokeTest.ts:54
+				t.Fatal("identifyTime 10 and 20 encode the same fields") // InvokeTest.ts:79
 			}
 		})
 	})
@@ -156,7 +161,7 @@ func TestInvokeRequestBuildMultipleCommands(t *testing.T) {
 			}})
 			if len(req.Invokes) != 2 || req.Invokes[0].CommandRef != 1 || req.Invokes[1].CommandRef != 2 ||
 				!req.Invokes[0].HasCommandRef || !req.Invokes[1].HasCommandRef {
-				t.Fatalf("request %+v", req) // InvokeTest.ts:89-91
+				t.Fatalf("request %+v", req) // InvokeTest.ts:114-116
 			}
 		})
 	})
@@ -169,7 +174,7 @@ func TestInvokeRequestBuildOptions(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			if req, _ := invokeCaptured(t, invokeToggle, nil, interaction.InvokeOptions{}); req.SuppressResponse {
-				t.Fatal("suppressResponse set") // InvokeTest.ts:142
+				t.Fatal("suppressResponse set") // InvokeTest.ts:167
 			}
 			if encodedInvoke(t, im.InvokeRequest{Invokes: single}).SuppressResponse {
 				t.Fatal("suppressResponse set by the encoder")
@@ -180,7 +185,7 @@ func TestInvokeRequestBuildOptions(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			if !encodedInvoke(t, im.InvokeRequest{SuppressResponse: true, Invokes: single}).SuppressResponse {
-				t.Fatal("suppressResponse lost") // InvokeTest.ts:146
+				t.Fatal("suppressResponse lost") // InvokeTest.ts:171
 			}
 		})
 	})
@@ -188,7 +193,7 @@ func TestInvokeRequestBuildOptions(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			if req, _ := invokeCaptured(t, invokeToggle, nil, interaction.InvokeOptions{TimedTimeout: time.Second}); !req.TimedRequest {
-				t.Fatal("timedRequest not set") // InvokeTest.ts:150-152
+				t.Fatal("timedRequest not set") // InvokeTest.ts:175-177
 			}
 		})
 	})
@@ -196,7 +201,7 @@ func TestInvokeRequestBuildOptions(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			if req, _ := invokeCaptured(t, invokeToggle, nil, interaction.InvokeOptions{Timed: true}); !req.TimedRequest {
-				t.Fatal("timedRequest not set") // InvokeTest.ts:157
+				t.Fatal("timedRequest not set") // InvokeTest.ts:182
 			}
 		})
 	})
@@ -205,7 +210,7 @@ func TestInvokeRequestBuildOptions(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			_, wire := invokeCaptured(t, invokeToggle, nil, interaction.InvokeOptions{})
 			if _, ok := interactionModelRevision(t, wire); !ok {
-				t.Fatal("no InteractionModelRevision") // InvokeTest.ts:161
+				t.Fatal("no InteractionModelRevision") // InvokeTest.ts:186
 			}
 		})
 	})
@@ -214,7 +219,7 @@ func TestInvokeRequestBuildOptions(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			// The processing time is not a field of the wire request; Go keeps
 			// it as the wait for the response, the use matter.js retains it for.
-			ept := 5 * time.Second // InvokeTest.ts:169
+			ept := 5 * time.Second // InvokeTest.ts:194
 			s := newScripted(t)
 			c := interaction.Bind(interaction.SessionProvider(s.mgr, s.session), interaction.Config{})
 			want := c.MaximumPeerResponseTime(ept, false)

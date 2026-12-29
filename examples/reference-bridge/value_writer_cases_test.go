@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -35,13 +35,13 @@ var updateValueWriterCases = flag.Bool("update-value-writer-cases", false,
 
 // valueWriterCasesGolden is the measured list of which case of the
 // bridge's attribute value writer each attribute of the reference daemon
-// takes (review finding #26, measurement M1).
+// takes.
 const valueWriterCasesGolden = "testdata/value-writer-cases.json"
 
 // valueWriterFuncs are the functions of bridge/reply.go whose type switches
 // make up the bridge's attribute value writer's own cases; a value no case
 // takes goes to the writer's fall-through ("default").
-var valueWriterFuncs = map[string]bool{"defaultAttributeValueWriter": true, "residualValue": true}
+var valueWriterFuncs = map[string]bool{"defaultAttributeValueWriter": true}
 
 // valueWriterCase is one type of a case clause of the writer's type
 // switches, as the source spells it and as a canonical type name that a
@@ -213,13 +213,12 @@ type valueWriterCaseRow struct {
 	Paths      []string       `json:"paths,omitempty"`
 }
 
-// TestValueWriterCasesOfTheFleet is review finding #26's measurement M1:
-// it reads every attribute of the reference daemon, before and after the
-// test event triggers, through the bridge's dispatcher, and records for
-// each the case of the bridge's attribute value writer the value takes —
-// the case list parsed from bridge/reply.go — and whether
-// cluster/wire.AttributeValueWriter writes the same bytes. The result is
-// the golden file; a case no attribute reaches is listed under
+// TestValueWriterCasesOfTheFleet: it reads every attribute of the reference
+// daemon, before and after the test event triggers, through the bridge's
+// dispatcher, and records for each the case of the bridge's attribute value
+// writer the value takes — the case list parsed from bridge/reply.go — and
+// whether cluster/wire.AttributeValueWriter writes the same bytes. The
+// result is the golden file; a case no attribute reaches is listed under
 // "unreached". The measurement sees only the values the daemon serves: an
 // empty list takes its case but shows no byte difference, which the
 // bridge's in-package TestValueWriterCaseSamples covers with filled values.

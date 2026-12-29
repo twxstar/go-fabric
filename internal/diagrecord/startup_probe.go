@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagrecord
 
@@ -16,8 +16,8 @@ import (
 	"thingfabric.dev/go-fabric/mdns"
 )
 
-// The startup probes (notes/reads/2026-12-14-fact-startup-report.md §4):
-// neither reference probes at start; each is the module's own.
+// The startup probes: neither reference probes at start; each is the
+// module's own.
 
 // NotRun is probe's finding when it did not run or could not observe what
 // it checks: never a pass, the reason its evidence.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -14,12 +14,10 @@ import (
 
 // TestAnnounceCommissioningRefusesInconsistentPairingInstructions: a
 // pairing hint and a pairing instruction that do not belong together are
-// refused before anything is published (review II, W2-wire-13) — matter.js
-// throws in the advertisement's constructor
-// (packages/protocol/src/advertisement/mdns/CommissionableMdnsAdvertisement.ts
-// :40, :106-135 at db91886c). Before, the record went out with whatever
-// PH and PI the host passed. The cases themselves are in
-// mdns/pairing_instructions_parity_matterjs_test.go.
+// refused before anything is published — matter.js throws in the
+// advertisement's constructor (#validatePairingInstructions,
+// CommissionableMdnsAdvertisement.ts:40, :106-135 at 2fc8945be). The cases
+// themselves are in mdns/pairing_instructions_parity_matterjs_test.go.
 func TestAnnounceCommissioningRefusesInconsistentPairingInstructions(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

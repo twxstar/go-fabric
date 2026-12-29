@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -37,8 +37,7 @@ func (d *dataVersionDispatcher) Read(_ context.Context, subject contract.Subject
 		Value:       d.readVal,
 		Status:      d.readStat,
 		DataVersion: d.dataVersion,
-		// The cluster has a version (every cluster instance does,
-		// review II decision 46).
+		// The cluster has a version (every cluster instance does).
 		HasDataVersion: true,
 	}}
 }
@@ -160,7 +159,7 @@ func TestRead_DataVersionFilterMismatch_EmitsAttributes(t *testing.T) {
 	}
 }
 
-// TestMatchDataVersionFilter covers the exported helper directly.
+// TestMatchDataVersionFilter covers [matchDataVersionFilter] directly.
 func TestMatchDataVersionFilter(t *testing.T) {
 	t.Parallel()
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bdx
 
@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// TestFileSinkWrittenDoesNotWaitForTheDisk pins G1-16 (ADR 0026 P6): the
-// file I/O lock is held across a write or the close's sync and rename,
-// and a progress read does not take it.
+// TestFileSinkWrittenDoesNotWaitForTheDisk (ADR 0026 principle 6): the file I/O
+// lock is held across a write or the close's sync and rename, and a
+// progress read does not take it.
 func TestFileSinkWrittenDoesNotWaitForTheDisk(t *testing.T) {
 	t.Parallel()
 	s := NewFileSink(filepath.Join(t.TempDir(), "image.ota"))

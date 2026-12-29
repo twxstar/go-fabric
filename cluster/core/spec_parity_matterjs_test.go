@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2024-2026 Project CHIP Authors, Apache-2.0.
 
 package core
 
@@ -30,7 +30,7 @@ import (
 )
 
 // listedGlobals hides the globals a server lists in its AttributeList
-// itself (Descriptor does, for Apple Home's cache) from the conformance
+// itself (Descriptor does, for wildcard reads) from the conformance
 // check, which judges the cluster's own attributes.
 type listedGlobals struct {
 	contract.ClusterServer
@@ -60,7 +60,7 @@ func TestDescriptorMatchesTheGeneratedDefinition(t *testing.T) {
 
 // TestIdentifyMatchesTheGeneratedDefinition holds Identify against
 // matter.js identify.element.ts (cluster/spec/identify, ADR 0013), and
-// pins that the generated IdentifyRequest the bridge now decodes sets
+// pins that the generated IdentifyRequest the bridge decodes sets
 // IdentifyTime.
 func TestIdentifyMatchesTheGeneratedDefinition(t *testing.T) {
 	t.Parallel()
@@ -85,9 +85,10 @@ func TestIdentifyMatchesTheGeneratedDefinition(t *testing.T) {
 }
 
 // TestBasicInformationMatchesTheGeneratedDefinition holds BasicInformation
-// against matter.js basic-information.element.ts, bare and with every
-// optional string and ProductAppearance set, and round-trips the
-// structures and event payloads it reports through the generated codecs.
+// against matter.js basic-information.element.ts, bare and with
+// ManufacturingDate, PartNumber, ProductURL, ProductLabel and
+// ProductAppearance set, and round-trips the structures and the payloads
+// of StartUp, ShutDown and Leave through the generated codecs.
 func TestBasicInformationMatchesTheGeneratedDefinition(t *testing.T) {
 	t.Parallel()
 	cfg := BasicInformationConfig{VendorID: 0x1234, ProductID: 0x5678, NodeLabel: "bridge", VendorName: "go-fabric", ProductName: "Bridge"}
@@ -121,7 +122,8 @@ func TestBasicInformationMatchesTheGeneratedDefinition(t *testing.T) {
 
 // TestBridgedDeviceBasicInformationMatchesTheGeneratedDefinition holds
 // the bridged server against bridged-device-basic-information.element.ts,
-// bare and with every optional attribute set.
+// bare and with the optional attributes of Stated set;
+// ConfigurationVersion is not among them.
 func TestBridgedDeviceBasicInformationMatchesTheGeneratedDefinition(t *testing.T) {
 	t.Parallel()
 	bare, err := NewBridgedDeviceBasicInformation(BridgedConfig{NodeLabel: "Lamp", UniqueID: "u1"})
@@ -130,10 +132,12 @@ func TestBridgedDeviceBasicInformationMatchesTheGeneratedDefinition(t *testing.T
 	}
 	spectest.CheckServer(t, bare, bdbidef.Definition, 0)
 	full, err := NewBridgedDeviceBasicInformation(BridgedConfig{
-		NodeLabel: "Lamp", UniqueID: "u1", VendorName: "V", VendorID: 0x1234, ProductName: "P", ProductID: 1,
-		HardwareVersion: 1, HardwareVersionStr: "1", SoftwareVersion: 1, SoftwareVersionStr: "1",
-		ManufacturingDate: "20260101", PartNumber: "PN", ProductURL: "https://example.org", ProductLabel: "L",
-		SerialNumber: "S", ProductAppearance: &bidef.ProductAppearanceStruct{Finish: 2, PrimaryColor: spec.ValueOf[bidef.ColorEnum](3)},
+		NodeLabel: "Lamp", UniqueID: "u1", Stated: bdbidef.Patch{
+			VendorName: new("V"), VendorId: new(datatype.VendorID(0x1234)), ProductName: new("P"), ProductId: new(uint16(1)),
+			HardwareVersion: new(uint16(1)), HardwareVersionString: new("1"), SoftwareVersion: new(uint32(1)), SoftwareVersionString: new("1"),
+			ManufacturingDate: new("20260101"), PartNumber: new("PN"), ProductUrl: new("https://example.org"), ProductLabel: new("L"),
+			SerialNumber: new("S"), ProductAppearance: &bidef.ProductAppearanceStruct{Finish: 2, PrimaryColor: spec.ValueOf[bidef.ColorEnum](3)},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +149,7 @@ func TestBridgedDeviceBasicInformationMatchesTheGeneratedDefinition(t *testing.T
 // TestGeneralDiagnosticsMatchesTheGeneratedDefinition holds
 // GeneralDiagnostics against general-diagnostics.element.ts (DMTEST), and
 // drives PayloadTestRequest and TimeSnapshot with the generated request
-// and response payloads the bridge now decodes and encodes.
+// and response payloads the bridge decodes and encodes.
 func TestGeneralDiagnosticsMatchesTheGeneratedDefinition(t *testing.T) {
 	t.Parallel()
 	key := []byte("0123456789abcdef")
@@ -173,7 +177,7 @@ func TestGeneralDiagnosticsMatchesTheGeneratedDefinition(t *testing.T) {
 		t.Errorf("TimeSnapshotResponse decoded as %+v (%v), want a null PosixTimeMs without a UTC clock", ts, err)
 	}
 	if v, _ := g.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), gendiagdef.AttrNetworkInterfaces); v != nil {
-		if _, err := gendiagdef.Definition.Attribute(gendiagdef.AttrNetworkInterfaces).Decode(spectest.Decode(t, spectest.Encode(t, NetworkInterfaceList(v.([]NetworkInterfaceStruct))))); err != nil {
+		if _, err := gendiagdef.Definition.Attribute(gendiagdef.AttrNetworkInterfaces).Decode(spectest.Decode(t, spectest.Encode(t, v.(spec.List[gendiagdef.NetworkInterface])))); err != nil {
 			t.Errorf("NetworkInterfaces do not decode: %v", err)
 		}
 	}
@@ -185,7 +189,7 @@ func TestGeneralDiagnosticsMatchesTheGeneratedDefinition(t *testing.T) {
 // selection it serves (no TC).
 func TestGeneralCommissioningMatchesTheGeneratedDefinition(t *testing.T) {
 	t.Parallel()
-	g, err := NewGeneralCommissioning(GeneralCommissioningConfig{FailSafeContext: NewTestFailSafe()})
+	g, err := NewGeneralCommissioning(GeneralCommissioningConfig{BasicInformation: NewTestBasicInformation(), FailSafeContext: NewTestFailSafe()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +199,7 @@ func TestGeneralCommissioningMatchesTheGeneratedDefinition(t *testing.T) {
 // TestSmallSystemServersMatchTheGeneratedDefinitions holds TimeSynchronization,
 // Binding, ICDManagement, NetworkCommissioning (Ethernet) and
 // DiagnosticLogs against their matter.js elements, and round-trips the
-// RetrieveLogsResponse the bridge now encodes through the generated codec.
+// RetrieveLogsResponse the bridge encodes through the generated codec.
 func TestSmallSystemServersMatchTheGeneratedDefinitions(t *testing.T) {
 	t.Parallel()
 	spectest.CheckServer(t, mustNew(NewTimeSynchronization(TimeSynchronizationConfig{})), timesyncdef.Definition, 0)
@@ -210,10 +214,10 @@ func TestSmallSystemServersMatchTheGeneratedDefinitions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := resp.(RetrieveLogsResponse)
+	r := resp.(diaglogsdef.RetrieveLogsResponse)
 	got, err := diaglogsdef.Definition.Command(diaglogsdef.CmdRetrieveLogsResponse, spec.Response).Decode(spectest.Decode(t, spectest.Encode(t, r)))
 	// NoLogs is a failure: the status alone, no timestamps (chip
-	// DiagnosticLogsCluster.cpp:44-49 at the harness pin, ADR 0021).
+	// DiagnosticLogsCluster.cpp:44-49, :107-110 at 043d5633, ADR 0021).
 	if g, _ := got.(diaglogsdef.RetrieveLogsResponse); err != nil || g.Status != diaglogsdef.StatusNoLogs || g.UtcTimeStamp != nil || g.TimeSinceBoot != nil {
 		t.Errorf("RetrieveLogsResponse decoded as %+v (%v)", got, err)
 	}
@@ -224,11 +228,11 @@ func TestSmallSystemServersMatchTheGeneratedDefinitions(t *testing.T) {
 
 // TestOTARequestorMatchesTheGeneratedDefinition holds the OTA requestor
 // against ota-software-update-requestor.element.ts: the four attributes,
-// AnnounceOTAProvider, and the three mandatory events (brief N).
+// AnnounceOTAProvider, and the three mandatory events.
 func TestOTARequestorMatchesTheGeneratedDefinition(t *testing.T) {
 	t.Parallel()
 	r, err := NewOTASoftwareUpdateRequestor(OTARequestorConfig{
-		NodeInformation: func() OtaNodeInformation { return OtaNodeInformation{} },
+		NodeInformation: func() OTANodeInformation { return OTANodeInformation{} },
 		DownloadDir:     t.TempDir(),
 	})
 	if err != nil {
@@ -237,8 +241,8 @@ func TestOTARequestorMatchesTheGeneratedDefinition(t *testing.T) {
 	spectest.CheckServer(t, r, otadef.Definition, 0)
 }
 
-// The three node clusters of brief J hold their generated definitions
-// (matter.js power-source-configuration.element.ts,
+// The three node clusters hold their generated definitions (matter.js
+// power-source-configuration.element.ts,
 // ecosystem-information.element.ts, actions.element.ts); each matter.js
 // server is an empty subclass of its behavior.
 

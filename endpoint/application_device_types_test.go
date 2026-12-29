@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint
 
@@ -256,8 +256,8 @@ func applicationDeviceCases() []applicationDeviceCase {
 			dt: opstate.DeviceTypeDishwasher, servers: []contract.ClusterServer{applianceServer(uint16(opstate.DeviceTypeDishwasher))},
 		}},
 		// RoboticVacuumCleaner mandates Identify (the assembler's),
-		// RvcRunMode and RvcOperationalState; RvcCleanMode is optional and
-		// ServiceArea is not built.
+		// RvcRunMode and RvcOperationalState; RvcCleanMode and ServiceArea
+		// are optional, and ServiceArea is not supplied here.
 		{name: "RoboticVacuumCleaner", deviceType: opstate.DeviceTypeRoboticVacuumCleaner, source: deviceTypeSource{
 			dt: opstate.DeviceTypeRoboticVacuumCleaner, servers: rvcServers(),
 		}},

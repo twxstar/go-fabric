@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bdx_test
 
@@ -33,7 +33,7 @@ var testPeer = bdx.Peer{FabricIndex: 1, NodeID: 0x1234, SessionID: 7}
 // TestResponder_ServesAnEnabledScope: a ReceiveInit for `<scope>/<file>`
 // of an enabled peer is served from the scope's storage; the started
 // listener sees the session before it negotiates and registers its
-// observers (BdxProtocol.ts:110-194), and the session is gone once the
+// observers (BdxProtocol.ts:166-270), and the session is gone once the
 // transfer ended.
 func TestResponder_ServesAnEnabledScope(t *testing.T) {
 	t.Parallel()
@@ -67,7 +67,7 @@ func TestResponder_ServesAnEnabledScope(t *testing.T) {
 	go r.HandleExchange(ctx, testPeer, bdx.Message{ProtocolID: bdx.ProtocolID, Opcode: uint8(bdx.MessageReceiveInit), Payload: payload}, b)
 
 	// The first message is already taken: the receiver continues after it.
-	m := bdx.NewMessenger(a, time.Second)
+	m := bdx.NewMessenger(a, nil, time.Second)
 	if _, v, err := m.Next(ctx, bdx.MessageReceiveAccept); err != nil || !v.(bdx.ReceiveAccept).TransferControl.ReceiverDrive {
 		t.Fatalf("accept %v %v", v, err)
 	}
@@ -99,7 +99,8 @@ func TestResponder_ServesAnEnabledScope(t *testing.T) {
 
 // TestResponder_ScopeRules: enabling again with another configuration is
 // refused while a transfer runs, disabling without force fails then, and
-// a forced disable closes the transfer (BdxProtocol.ts:57-108).
+// a forced disable closes the transfer (`enablePeerForScope`,
+// BdxProtocol.ts:96-133; `disablePeerForScope`, BdxProtocol.ts:149-164).
 func TestResponder_ScopeRules(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -126,7 +127,7 @@ func TestResponder_ScopeRules(t *testing.T) {
 	if s.Peer() != testPeer {
 		t.Fatalf("peer %+v", s.Peer())
 	}
-	if _, _, err := bdx.NewMessenger(a, time.Second).Next(ctx, bdx.MessageReceiveAccept); err != nil {
+	if _, _, err := bdx.NewMessenger(a, nil, time.Second).Next(ctx, bdx.MessageReceiveAccept); err != nil {
 		t.Fatal(err)
 	}
 	if r.EnablePeerForScope(testPeer, "ota", st, bdx.ScopeConfig{MaxBlockSize: 10}) != nil {
@@ -149,7 +150,7 @@ func TestResponder_ScopeRules(t *testing.T) {
 }
 
 // TestResponder_Refusals: a first message that is no *Init is answered
-// UnexpectedMessage (BdxProtocol.ts:264-268 at effbe2151); an Init for a
+// UnexpectedMessage (BdxProtocol.ts:264-268 at 2fc8945be); an Init for a
 // scope the peer is not enabled for, or without a file,
 // FileDesignatorUnknown (:185-199); a SendInit on a scope that allows only
 // ReceiveInit UnexpectedMessage (:204-213), one that is allowed on a
@@ -192,7 +193,7 @@ func TestResponder_Refusals(t *testing.T) {
 // Init, sent and received, in order — the ReceiveAccept, each BlockQuery
 // and the Block it draws, the BlockEOF and the BlockAckEOF — which is what
 // the Go-TH leg reads a transfer's counters from, as the cert suite reads
-// them from matter.js's message log (tc-bdx-support.ts:273-296).
+// them from matter.js's message log (tc-bdx-support.ts:264-285).
 func TestServerSession_OnMessage(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -231,7 +232,7 @@ func TestServerSession_OnMessage(t *testing.T) {
 	init := bdx.Init{TransferControl: bdx.TransferControl{ReceiverDrive: true}, MaxBlockSize: 1024, FileDesignator: []byte("ota/img")}
 	payload, _ := init.Encode()
 	go r.HandleExchange(ctx, testPeer, bdx.Message{ProtocolID: bdx.ProtocolID, Opcode: uint8(bdx.MessageReceiveInit), Payload: payload}, b)
-	m := bdx.NewMessenger(a, time.Second)
+	m := bdx.NewMessenger(a, nil, time.Second)
 	if _, _, err := m.Next(ctx, bdx.MessageReceiveAccept); err != nil {
 		t.Fatal(err)
 	}

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behavior/system/commissioning/FabricBeforeStartTest.ts
-// at 862ad75f: a node whose store holds a fabric when it starts counts as
+// at 2fc8945be: a node whose store holds a fabric when it starts counts as
 // commissioned and advertises the fabric operationally once, after it
 // stopped counting as commissionable, and logs no error doing so.
 //
@@ -52,7 +52,7 @@ type operationalSpy struct {
 	operational, commissionableAt int
 }
 
-func (s *operationalSpy) Publish(ctx context.Context, svc mdns.Service) error {
+func (s *operationalSpy) Publish(ctx context.Context, svc mdns.Service, event mdns.BroadcastEvent) error {
 	if svc.ServiceType == mdns.ServiceTypeOperational {
 		commissionable := false
 		active := s.Active()
@@ -68,7 +68,7 @@ func (s *operationalSpy) Publish(ctx context.Context, svc mdns.Service) error {
 		}
 		s.mu.Unlock()
 	}
-	return s.Noop.Publish(ctx, svc)
+	return s.Noop.Publish(ctx, svc, event)
 }
 
 func (s *operationalSpy) counts() (operational, commissionableAt int) {
@@ -178,7 +178,7 @@ func (f *fabricBeforeStart) commissioned(t *testing.T) bool {
 }
 
 // TestFabricBeforeStart ports the describe "A fabric created before the
-// node starts" (FabricBeforeStartTest.ts:59-171) but the transaction lock
+// node starts" (FabricBeforeStartTest.ts:59-172) but the transaction lock
 // case.
 func TestFabricBeforeStart(t *testing.T) {
 	t.Run("counts the node as commissioned and advertises it operationally once online", func(t *testing.T) {

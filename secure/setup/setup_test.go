@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
-// Tests for Matter §5.1 Manual Pairing Code and §5.7 QR Onboarding Payload
-// per the Matter Core Specification 1.5.1.
+// Tests for Matter §5.1.4 Manual Pairing Code and §5.1.3 QR Code
+// per the Matter Core Specification 1.6.1.
 package setup
 
 import (
@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// base38AlphabetSet is the set of allowed base38 characters per §5.7.4.
+// base38AlphabetSet is the set of allowed base38 characters per §5.1.3.1.
 const base38AlphabetSet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-."
 
 // ----------------------------------------------------------------------------
@@ -187,7 +187,7 @@ func TestQRCode_Deterministic(t *testing.T) {
 
 func TestQRCode_KnownOutput(t *testing.T) {
 	t.Parallel()
-	// Frozen golden value — cross-validated at implementation time.
+	// Frozen golden value of standardPayload.
 	// If this drifts, the bit-packing or base38 encoding has regressed.
 	const want = "MT:-24J0AFN00KA0648G00"
 	qr, err := QRCode(standardPayload)
@@ -356,13 +356,11 @@ func TestManualCode_KnownVectors(t *testing.T) {
 // 4. Verhoeff check digit correctness (indirect via ManualCode)
 // ----------------------------------------------------------------------------
 
-// TestManualCode_VerhoeffSelfCheck verifies that the 11th digit is consistent
-// (deterministic) and that a single-digit mutation of the 10-digit prefix
-// produces a different 11th digit, proving the Verhoeff check covers each
-// position.
+// TestManualCode_VerhoeffSelfCheck verifies that the 11th digit checks the
+// ten before it: the code decodes, and one with any single digit changed, the
+// check digit included, is refused for its check digit.
 func TestManualCode_VerhoeffSelfCheck(t *testing.T) {
 	t.Parallel()
-	// Generate a valid 11-digit code, then mutate digit 5 (middle position).
 	mc, err := ManualCode(0xABC, 55555557)
 	if err != nil {
 		t.Fatalf("ManualCode: %v", err)
@@ -370,37 +368,15 @@ func TestManualCode_VerhoeffSelfCheck(t *testing.T) {
 	if len(mc) != 11 {
 		t.Fatalf("ManualCode length = %d, want 11", len(mc))
 	}
-
-	// The check digit is the 11th character.
-	checkDigit := mc[10]
-
-	// Mutate digit at position 5 (0-indexed: 4) by incrementing it mod 10.
-	mutated := []byte(mc[:10])
-	mutated[4] = '0' + (mutated[4]-'0'+1)%10
-
-	// Recompute check digit over the mutated prefix using verhoeffCheck
-	// indirectly: wrap the mutated prefix into a payload that produces it.
-	// Since verhoeffCheck is unexported we verify differently: the mutated
-	// prefix differs, so the ManualCode for *any* (disc,pass) that happens to
-	// produce the same 10 prefix + a different check digit would be unique.
-	// Simpler: verify at least that our own check digit is stable.
-	mc2, _ := ManualCode(0xABC, 55555557)
-	if mc2[10] != checkDigit {
-		t.Errorf("Verhoeff check digit is not stable: first=%c, second=%c", checkDigit, mc2[10])
+	if _, err := DecodeManualCode(mc); err != nil {
+		t.Fatalf("DecodeManualCode(%s): %v", mc, err)
 	}
-
-	// Also confirm that the mutated prefix would need a different check digit.
-	// We do this by feeding two passcodes that differ at one position and
-	// checking that their check digits are not always equal (probabilistic,
-	// but guaranteed different for close values).
-	mc3, err3 := ManualCode(0xABC, 55555556)
-	if err3 != nil {
-		t.Fatalf("ManualCode variant: %v", err3)
-	}
-	// 55555557 and 55555556 differ; their check digits should differ
-	// (Verhoeff is a single-error detector so any one-digit change changes c).
-	if mc3 == mc {
-		t.Error("two different passcodes produced identical 11-digit codes")
+	for i := range mc {
+		mutated := []byte(mc)
+		mutated[i] = '0' + (mutated[i]-'0'+1)%10
+		if _, err := DecodeManualCode(string(mutated)); err == nil || !strings.Contains(err.Error(), "Invalid checksum") {
+			t.Errorf("digit %d changed, %s: %v, want an invalid checksum", i, mutated, err)
+		}
 	}
 }
 
@@ -431,11 +407,14 @@ func TestManualCode_InvalidPasscode(t *testing.T) {
 // 6. connectedhomeip cross-check note
 // ----------------------------------------------------------------------------
 
-// TestQRCode_ChipToolCrossCheck logs the QR code for the well-known
-// chip-tool test vector (disc=3840, pass=20202021) for manual cross-validation.
-// The expected chip-tool value for this combination is "MT:Y.K9042C00KA0648G00"
-// but differs per version/flow/vendor flags; we verify structural properties
-// and log the actual output so it can be compared externally.
+// TestQRCode_ChipToolCrossCheck logs the QR code of a payload with
+// chip-tool's usual test values (disc=3840, pass=20202021) for manual
+// comparison. connectedhomeip's chip-tool guide gives
+// "MT:Y.K9042C00KA0648G00" for these two with product 0x8000 and the BLE
+// bit (docs/development_controllers/chip-tool/chip_tool_guide.md:399, the
+// qrcode_payload example); the payload here has product 0x8001 and the
+// on-network bit, so only structural properties are verified and the
+// output is logged.
 func TestQRCode_ChipToolCrossCheck(t *testing.T) {
 	t.Parallel()
 	p := Payload{

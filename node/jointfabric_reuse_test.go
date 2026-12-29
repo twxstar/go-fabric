@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -24,13 +24,12 @@ import (
 // nullSync is a DatastoreSync the test never calls.
 type nullSync struct{ jfdsdef.DatastoreSync }
 
-// TestReusedFabricIndexDoesNotInheritTheAnchor (Fable RECORD-13): a
-// datastore that still records a removed fabric's index as its anchor —
-// here re-recorded after the removal, as a record an absent endpoint kept
-// would be — does not hand the Joint Fabric's registry to the next fabric
-// of that index: the node drops every FabricScopedState server's state
-// for the index (the datastore's included) before it announces the new
-// fabric (R2-P5-port-13's path).
+// TestReusedFabricIndexDoesNotInheritTheAnchor: a datastore that still
+// records a removed fabric's index as its anchor — here re-recorded after
+// the removal, as a record an absent endpoint kept would be — does not
+// hand the Joint Fabric's registry to the next fabric of that index: the
+// node drops every FabricScopedState server's state for the index (the
+// datastore's included) before it announces the new fabric.
 func TestReusedFabricIndexDoesNotInheritTheAnchor(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
@@ -41,8 +40,8 @@ func TestReusedFabricIndexDoesNotInheritTheAnchor(t *testing.T) {
 	// The node's debug log is kept for a failure: the test failed once
 	// (#720) with nothing left to say at which step. Its second
 	// commissioning follows the window's reopen, as #721's does, and
-	// failed the same way when the reopen's PASE acceptor came late, which
-	// the bridge now waits for (Bridge.awaitPaseAcceptorOfOpening).
+	// failed the same way when the reopen's PASE acceptor came late; the
+	// window now opens together with it.
 	cfg.Logger = keptDebugLog(t, "node log")
 	n := newNode(t, cfg)
 	dev, err := device.NewJointFabricAdministrator(context.Background(), device.Options{StableKey: device.StringKey("jf"), Name: "JF"},
@@ -106,9 +105,9 @@ func TestReusedFabricIndexDoesNotInheritTheAnchor(t *testing.T) {
 	}
 }
 
-// TestNodeAttachesTheKitDatastore (Fable RECORD-19): the node hands the
-// kit's JointFabricDatastore its fabric table (Datastore.AttachNode): once
-// the anchor is recorded, the anchor fabric reads the tables and another
+// TestNodeAttachesTheKitDatastore: the node hands the kit's
+// JointFabricDatastore its fabric table (Datastore.AttachNode): once the
+// anchor is recorded, the anchor fabric reads the tables and another
 // fabric reads them withheld. Without the attach every peer is refused.
 func TestNodeAttachesTheKitDatastore(t *testing.T) {
 	t.Parallel()

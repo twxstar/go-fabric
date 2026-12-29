@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package interaction
 
@@ -10,7 +10,7 @@ import (
 	"thingfabric.dev/go-fabric/im"
 )
 
-// TestWriteValueRefusesANonEncodable (E6): the client's writer refuses a
+// TestWriteValueRefusesANonEncodable: the client's writer refuses a
 // value that is not a spec.Encodable instead of leaving the
 // AttributeDataIB without its Data, and the request fails to encode, so
 // there is nothing to send.

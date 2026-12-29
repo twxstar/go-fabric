@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Copyright 2022-2023 Project CHIP Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package endpoint
 
@@ -42,8 +42,8 @@ func caseEntry(f uint8, priv datatype.Privilege, targets []contract.ACLTarget) c
 
 // caseEntryWithSubjects is caseEntry plus a non-wildcard Subjects list.
 // A request whose (NodeID, CATs) tuple does not satisfy at least one
-// listed subject must be denied per Matter §9.10.5.6 and chip
-// src/access/AccessControl.cpp:463-509.
+// listed subject must be denied per Matter §9.10.5.7 and chip
+// src/access/AccessControl.cpp:464-509.
 func caseEntryWithSubjects(f uint8, priv datatype.Privilege, subjects []uint64, targets []contract.ACLTarget) contract.ACLEntry {
 	return contract.ACLEntry{
 		FabricIndex: datatype.FabricIndex(f),
@@ -91,13 +91,13 @@ func TestTopologyDispatcher_CheckACL(t *testing.T) {
 	}{
 		// A dispatcher with no ACL source cannot tell an authorised
 		// controller from any other node that completed CASE, so it must
-		// deny. Granting instead made the whole gate hang off one wiring
-		// line in the composition root whose removal nothing observed.
+		// deny. Granting instead would hang the whole gate off one wiring
+		// line in the composition root whose removal nothing observes.
 		{"nil lister denies operational access", nil, 1, datatype.NodeID(peerA), nil, onOff, privManage, contract.StatusUnsupportedAccess},
 		{"nil lister denies even a view read", nil, 1, datatype.NodeID(peerA), nil, onOff, privView, contract.StatusUnsupportedAccess},
 		// Fabric 0 is no grant: the implicit Administer is keyed on the
 		// PASE auth mode (TestPASEStillPassesTheAccessCheck), not on a
-		// missing fabric (review 2026-11 W2-sec-03).
+		// missing fabric.
 		{"nil lister denies fabric 0 without the PASE auth mode", nil, 0, 0, nil, onOff, privManage, contract.StatusUnsupportedAccess},
 		// The deliberate opt-out: a setup that runs without stored entries
 		// says so, and then behaves as an all-granting fabric.
@@ -144,7 +144,7 @@ func TestTopologyDispatcher_CheckACL(t *testing.T) {
 			1, datatype.NodeID(peerA), nil, onOff, privView, contract.StatusUnsupportedAccess,
 		},
 
-		// Subject matching (Matter §9.10.5.6 + chip AccessControl.cpp:463-509).
+		// Subject matching (Matter §9.10.5.7 + chip AccessControl.cpp:464-509).
 		{
 			"explicit subject node id matches",
 			fakeACLLister{entries: []contract.ACLEntry{caseEntryWithSubjects(1, datatype.PrivilegeAdminister, []uint64{peerA}, nil)}},
@@ -166,7 +166,7 @@ func TestTopologyDispatcher_CheckACL(t *testing.T) {
 			1, datatype.NodeID(peerB), nil, otherCluster, privView, contract.StatusUnsupportedAccess,
 		},
 
-		// CAT subject matching (chip CASEAuthTag.h:174-190).
+		// CAT subject matching (chip CheckSubjectAgainstCATs, CASEAuthTag.h:184-200).
 		{
 			"CAT subject grants when peer holds same identifier+version",
 			fakeACLLister{entries: []contract.ACLEntry{caseEntryWithSubjects(1, datatype.PrivilegeAdminister, []uint64{catSubjectAdminV1}, nil)}},
@@ -207,10 +207,9 @@ func TestTopologyDispatcher_CheckACL(t *testing.T) {
 			[]uint32{catNocOpsV1},
 			onOff, privOperate, contract.StatusSuccess,
 		},
-		// R2-P6-acl-0408: a granted set, not a rank. ProxyView brings
-		// View; Operate, Manage and Administer do not bring ProxyView, and
-		// View does not either (matter.js FabricAccessControl.ts:148-173,
-		// #addGrantedPrivilege).
+		// A granted set, not a rank. ProxyView brings View; Operate, Manage and
+		// Administer do not bring ProxyView, and View does not either
+		// (matter.js FabricAccessControl.ts:148-173, #addGrantedPrivilege).
 		{"Operate does not grant ProxyView", fakeACLLister{entries: []contract.ACLEntry{caseEntry(1, datatype.PrivilegeOperate, nil)}}, 1, 0, nil, onOff, datatype.PrivilegeProxyView, contract.StatusUnsupportedAccess},
 		{"Administer does not grant ProxyView", fakeACLLister{entries: []contract.ACLEntry{caseEntry(1, datatype.PrivilegeAdminister, nil)}}, 1, 0, nil, onOff, datatype.PrivilegeProxyView, contract.StatusUnsupportedAccess},
 		{"View does not grant ProxyView", fakeACLLister{entries: []contract.ACLEntry{caseEntry(1, datatype.PrivilegeView, nil)}}, 1, 0, nil, onOff, datatype.PrivilegeProxyView, contract.StatusUnsupportedAccess},
@@ -250,16 +249,15 @@ func TestTopologyDispatcher_ImplementsACLChecker(t *testing.T) {
 // the aggregator endpoint (ID 1) reports AggregatorEndpoint, and a
 // bridged endpoint reports both its own primary device type and the
 // universal BridgedNode tag. A nil endpoint (unresolved) never matches.
-// Mirrors chip AccessControl.h:53 DeviceTypeResolver /
-// ProviderDeviceTypeResolver.h:34.
+// Mirrors chip src/access/AccessControl.h:48-54 DeviceTypeResolver /
+// src/access/ProviderDeviceTypeResolver.h:34 at 043d5633.
 func TestEndpointHasDeviceType(t *testing.T) {
 	t.Parallel()
 	root := &Endpoint{ID: 0}
 	agg := &Endpoint{ID: 1, Aggregator: true}
-	bridged := &Endpoint{ID: 5, DeviceType: 0x0100} // OnOffLight
-	// R2-P6-acl-0443: a composed endpoint lists further device types in
-	// its Descriptor (here Power Source, 0x0011); a target naming one of
-	// them matches, as both references match the endpoint's whole list.
+	bridged := &Endpoint{ID: 5, DeviceType: 0x0100} // OnOffLight: a composed endpoint lists further device types in its
+	// Descriptor (here Power Source, 0x0011); a target naming one of them
+	// matches, as both references match the endpoint's whole list.
 	composed := &Endpoint{ID: 6, DeviceType: 0x0100, DeviceTypes: []datatype.DeviceTypeID{0x0011}}
 	part := &Endpoint{ID: 7, Part: true, DeviceType: 0x0100, DeviceTypes: []datatype.DeviceTypeID{0x0011}}
 	// A root whose attached Descriptor lists more than RootNode (OTA

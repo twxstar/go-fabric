@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
 // The session-parameter TCP gate cases of matter.js
-// packages/node/test/node/ClientNodeTcpTest.ts:321-394 at db91886c, which
-// set a peer's reported parameters by hand: Peer.resolveTransports
-// (packages/protocol/src/peer/Peer.ts:365-416) on a harness peer whose
-// descriptor and TXT record the test controls.
+// packages/node/test/node/ClientNodeTcpTest.ts:321-394 at 2fc8945be, which
+// but for the first set a peer's reported parameters by hand:
+// Peer.resolveTransports (packages/protocol/src/peer/Peer.ts:365-416) on a
+// harness peer whose descriptor and TXT record the test controls.
 
 import (
 	"context"
@@ -24,7 +24,8 @@ import (
 	"thingfabric.dev/go-fabric/transport/route"
 )
 
-// spec15 is a Matter 1.5 peer (TCP is defined from 1.5 on).
+// spec15 is a Matter 1.5 peer, the oldest whose stated TCP support counts
+// (MIN_TCP_SPEC_VERSION, SessionParameters.ts:23).
 const spec15 = sessionparams.MinTCPSpecificationVersion
 
 func reportOf(p *Peer, transports uint16) {
@@ -238,9 +239,11 @@ func tcpOwnershipPeer(t *testing.T) (*harness, *Peer, chan *harnessTCP) {
 
 // TestPeerConnectionSocketOwnershipParity is the TCP describe of matter.js
 // packages/protocol/test/peer/PeerConnectionSocketOwnershipTest.ts:90-127
-// at db91886c: a TCP attempt's channel is closed when the pairing fails or
-// is aborted (PeerConnection.ts:574-576, :708-718); the success case — the
+// at 2fc8945be: a TCP attempt's channel is closed when the pairing fails or
+// is aborted (PeerConnection.ts:574-576, :710-718); the success case — the
 // session adopts the channel — is controller:TestLargeMessageReadOverTCP.
+// Not ported: "does not close the channel when a later step throws after
+// ownership transferred" (PeerConnectionSocketOwnershipTest.ts:109-126).
 func TestPeerConnectionSocketOwnershipParity(t *testing.T) {
 	t.Parallel()
 	t.Run("TCP", func(t *testing.T) {

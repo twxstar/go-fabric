@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2022 Project CHIP Authors, Copyright 2013-2017 Nest Labs, Inc, Apache-2.0.
 
 package mattercert
 
@@ -27,7 +27,7 @@ import (
 //
 // Both roots carry their extensions in the TLV order basic-constraints,
 // subject-key-id, key-usage, authority-key-id — not the tag order — and
-// matter.js's extensionsToAsn1 (Certificate.ts:208) emits them in that
+// matter.js's extensionsToAsn1 (Certificate.ts:199) emits them in that
 // arrival order because TlvObject.decodeTlvInternalValue
 // (packages/types/src/tlv/TlvObject.ts:205-230) assigns the fields as
 // the wire delivers them. Both ICACs carry basic-constraints path-len 0
@@ -73,7 +73,7 @@ func mustHex(t *testing.T, s string) []byte {
 // TestTBSToDER_MatchesMatterJSCommissionerFixtures locks TBSToDER to
 // the TBSCertificate bytes matter.js produces for the Amazon and
 // SmartThings roots (and the Amazon NOC): the extension order of the
-// rebuilt DER is the TLV arrival order, as in Certificate.ts:208
+// rebuilt DER is the TLV arrival order, as in Certificate.ts:199
 // extensionsToAsn1.
 func TestTBSToDER_MatchesMatterJSCommissionerFixtures(t *testing.T) {
 	t.Parallel()
@@ -113,10 +113,9 @@ func TestTBSToDER_MatchesMatterJSCommissionerFixtures(t *testing.T) {
 }
 
 // TestValidateRCAC_MatterJSCommissionerRoots is the AddTrustedRootCertificate
-// path: the Amazon and SmartThings roots self-verify. Before the
-// extension order was taken from the TLV, both failed with
-// "RCAC self-signature invalid" and commissioning from Alexa stopped at
-// AddTrustedRootCertificate.
+// path: the Amazon and SmartThings roots self-verify. A TBS rebuilt with
+// the extensions in tag order instead of the TLV's order would fail both
+// with "RCAC self-signature invalid".
 func TestValidateRCAC_MatterJSCommissionerRoots(t *testing.T) {
 	t.Parallel()
 	for _, f := range matterJSCommissionerFixtures {
@@ -279,10 +278,10 @@ func signedWithSerial(t *testing.T, serial, signedSerial []byte) (*Certificate, 
 // TestVerifySignature_SerialForms: a certificate verifies over the
 // verbatim TBS (connectedhomeip's form, also for a negative or
 // non-minimal serial) and, for a serial that is not canonical, over the
-// TBS matter.js builds (DerCodec.ts:385-398: TLV 80 → INTEGER 02 02 00 80,
-// ff → 02 02 00 ff, 00 01 → 02 01 01, the values of the 693 fact note §2).
-// A canonical serial gets no second form, and a signature over neither
-// form fails. BD-Matter-CertSerialIsDERIntegerContent.
+// TBS matter.js builds (DerCodec.ts:421-434: TLV 80 → INTEGER 02 02 00 80,
+// ff → 02 02 00 ff, 00 01 → 02 01 01). A canonical serial gets no second
+// form, and a signature over neither form fails.
+// BD-Matter-CertSerialIsDERIntegerContent.
 func TestVerifySignature_SerialForms(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

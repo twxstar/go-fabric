@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Package modeselect contains the Matter ModeSelect cluster server
 // (0x0050) — the cluster Matter offers for a characteristic that is set
@@ -47,7 +47,7 @@ const featureMap uint32 = 0
 // selection is conformant, so New has nothing to refuse; the parity test
 // holds the server against it (spectest.CheckServer). A definition that
 // refused it would be a programming error, reported at init where it is
-// made rather than as a nil instance at its first use (R2-P6-err-1468), as
+// made rather than as a nil instance at its first use, as
 // cluster/measurement's mustInstance does.
 var instance = must(specserver.NewElements(msdef.Definition, specserver.Selection{Features: featureMap}))
 
@@ -61,9 +61,9 @@ func must[T any](v T, err error) T {
 }
 
 // descriptionMaxBytes is the bound of the Description constraint, read
-// from the generated definition (#176). The bound is applied at encode
-// time rather than trusted from the host, because a host string longer
-// than the constraint is a wire violation a controller sees before anyone
+// from the generated definition. The bound is applied at encode time
+// rather than trusted from the host, because a host string longer than
+// the constraint is a wire violation a controller sees before anyone
 // reads the host's code.
 var descriptionMaxBytes = int(msdef.Definition.Attribute(msdef.AttrDescription).Constraint.Max.Int)
 
@@ -81,7 +81,7 @@ type Server struct {
 	src msdef.ModeSource
 	// held is the generated store beside the server's own reads: it reads
 	// the ModeSource through [modeSource] and carries the typed server's
-	// command path ([specserver.InvokeHeld], decision 154).
+	// command path ([specserver.InvokeHeld]).
 	held specserver.SelfHeld
 }
 
@@ -213,8 +213,9 @@ func (s *Server) readFromSource(ctx context.Context, attrID datatype.AttributeID
 		// encode time instead of trusting the host's string length.
 		return tlv.BoundedString{Value: s.src.ModeDescription(ctx), MaxBytes: descriptionMaxBytes}, true
 	case msdef.AttrStandardNamespace:
-		// Quality "X F", default null (element :29-32). The datatype
-		// `namespace` is enum8 (matter.js namespace.element.ts:13).
+		// Quality "X F", default null (mode-select-cluster.element.ts:29-32).
+		// The datatype `namespace` is enum8 (matter.js
+		// namespace.element.ts:13).
 		ns, present := s.src.ModeNamespace(ctx)
 		if !present {
 			return nil, true
@@ -260,15 +261,14 @@ func (*Server) MatterWrite(_ context.Context, attrID datatype.AttributeID, value
 //
 // A NewMode outside SupportedModes is refused with INVALID_COMMAND, not
 // ConstraintError: matter.js raises Status.InvalidCommand from
-// ModeSelectServer.ts:88-95 (#assertModeValue), and the spec text is
-// explicit — "otherwise, the server shall respond with an
-// INVALID_COMMAND status response" (matter.js
+// ModeSelectServer.ts:108-115 at 2fc8945be (#assertModeValue), and the command's text
+// names the same status (matter.js
 // packages/model/src/standard/resources/mode-select-cluster.resource.ts,
 // ChangeToMode details).
 //
 // The request is held to the definition first, then a host's handler
 // ([Server.Handle]) or the server's own runs, its response checked
-// ([specserver.InvokeHeld], decision 154).
+// ([specserver.InvokeHeld]).
 func (s *Server) MatterInvoke(ctx context.Context, cmdID datatype.CommandID, fields any) (response any, err error) {
 	return specserver.InvokeHeld(ctx, &s.held, cmdID, fields)
 }
@@ -335,8 +335,8 @@ func changeToModeRequest(fields any) (msdef.ChangeToModeRequest, error) {
 //
 // The description's Reportable lists the attributes that change at runtime.
 // Description, StandardNamespace and SupportedModes all carry quality F
-// (fixed, element :25-40) and never report; CurrentMode carries quality
-// N (:42) and does.
+// (fixed, mode-select-cluster.element.ts:25-40) and never report; CurrentMode
+// carries quality N (:42) and does.
 func (s *Server) MatterDescribe() contract.ClusterDescription {
 	d := instance.MatterDescribe()
 	d.ID = msdef.ClusterID

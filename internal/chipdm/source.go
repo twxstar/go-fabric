@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package chipdm
 
@@ -95,7 +95,7 @@ func loadFiles(files map[string][]byte, idsOnly bool) (*Model, error) {
 			continue
 		default:
 			// An XML file elsewhere, or below a subdirectory of the
-			// three, is not read: counted, not dropped (R2-P6-test-2816).
+			// three, is not read: counted, not dropped.
 			l.uncompared("data model files not read", 1)
 			continue
 		}
@@ -187,7 +187,7 @@ func readChipModel(root, commit, version string, load func(map[string][]byte) (*
 // untar reads the regular files below prefix, keyed by their path below it.
 // Any other entry below prefix but a directory — a symlink, a device — is an
 // error: dropped, the files it stands for would be neither compared nor
-// counted (R2-P6-test-2816).
+// counted.
 func untar(data []byte, prefix string) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	r := tar.NewReader(bytes.NewReader(data))

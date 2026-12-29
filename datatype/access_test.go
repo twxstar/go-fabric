@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package datatype
 
@@ -48,8 +48,8 @@ func TestPrivilegeAndAuthModeValues(t *testing.T) {
 	}
 }
 
-// TestOnePrivilegeAndAuthModeType (#33): the module declares one Privilege
-// and one AuthMode type, this package's. A second declaration — a contract,
+// TestOnePrivilegeAndAuthModeType: the module declares one Privilege and
+// one AuthMode type, this package's. A second declaration — a contract,
 // store or schema copy with its own numbering — is the finding again.
 func TestOnePrivilegeAndAuthModeType(t *testing.T) {
 	t.Parallel()

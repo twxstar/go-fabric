@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package thermo_test
 
@@ -91,8 +91,8 @@ func TestEventsOnlyForAChange(t *testing.T) {
 	}
 }
 
-// An unoccupied setpoint is reported without occupancy, a user limit not at
-// all, and the setpoints a reconcile moves each.
+// A change of an unoccupied setpoint is reported with an Occupancy of 0, one
+// of a user limit not at all; a setpoint the deadband moves has its own event.
 func TestSetpointChangeEvents(t *testing.T) {
 	t.Parallel()
 	occ := false
@@ -140,8 +140,8 @@ func TestEventsOfCommandsAndHostSets(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = rec.take()
-	// SystemMode Heat sets ThermostatRunningMode Heat (W3-clua1-01, the
-	// rule followSystemModeLocked cites), so RunningModeChange follows.
+	// SystemMode Heat sets ThermostatRunningMode Heat (the rule
+	// followSystemModeLocked cites), so RunningModeChange follows.
 	wantIDs(t, got, uint32(tdef.EventSystemModeChange), uint32(tdef.EventLocalTemperatureChange), uint32(tdef.EventRunningModeChange))
 	if got[0].endpoint != 3 {
 		t.Errorf("host event on endpoint %d, want the stamped 3", got[0].endpoint)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -8,14 +8,15 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"thingfabric.dev/go-fabric/bridge"
 )
 
 // TestSetupPINErrorsDoNotRenderThePasscode: no passcode check of this
 // package renders the passcode it refuses — the error names the rule
-// (review II, R2-P0-sec-E04; the encoders' half is
-// secure/setup TestErrorsDoNotRenderThePasscode). An error text is logged
-// by the host and a passcode on the disallowed list is still the passcode
-// of the device that was given it.
+// (the encoders' half is secure/setup TestErrorsDoNotRenderThePasscode).
+// An error text is logged by the host and a passcode on the disallowed
+// list is still the passcode of the device that was given it.
 func TestSetupPINErrorsDoNotRenderThePasscode(t *testing.T) {
 	t.Parallel()
 	for _, pin := range []uint32{11111111, 12345678, 87654321, 99999999, 123456789} {
@@ -46,7 +47,7 @@ func TestSetupPINErrorsDoNotRenderThePasscode(t *testing.T) {
 		creds := WindowCredentials{Passcode: pin}
 		check("WindowCredentials.validate", creds.validate())
 
-		_, err = buildPaseAdapter(nil, nil, paseParams{passcode: pin}, nil)
-		check("buildPaseAdapter", err)
+		_, err = (&commissioningHost{passcode: pin}).PaseAcceptor(bridge.WindowOpening{Own: true})
+		check("PaseAcceptor", err)
 	}
 }

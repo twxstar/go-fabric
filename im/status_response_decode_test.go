@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -13,7 +13,8 @@ import (
 
 // TestUnmarshalStatusResponseTLV_RoundTrip pins that the decoder reads
 // back what MarshalTLV writes, for a Success and for the two statuses a
-// controller uses to disown a subscription (ServerSubscription.ts:866).
+// controller uses to disown a subscription (matter.js
+// packages/node/src/node/server/ServerSubscription.ts:977 at 2fc8945be).
 func TestUnmarshalStatusResponseTLV_RoundTrip(t *testing.T) {
 	t.Parallel()
 	for _, status := range []contract.Status{contract.StatusSuccess, contract.StatusFailure, contract.StatusInvalidSubscription} {
@@ -41,7 +42,7 @@ func TestUnmarshalStatusResponseTLV_Malformed(t *testing.T) {
 	noStatus := func() []byte {
 		enc := tlv.NewEncoder()
 		enc.StartStruct(tlv.AnonymousTag())
-		enc.PutUint(tlv.ContextTag(tagStatusResponseInteractionModelRevision), uint64(InteractionModelRevision))
+		enc.PutUint(tlv.ContextTag(tagInteractionModelRevision), uint64(MatterInteractionModelRevision))
 		_ = enc.EndContainer()
 		b, _ := enc.Bytes()
 		return b
@@ -68,11 +69,13 @@ func TestUnmarshalStatusResponseTLV_Malformed(t *testing.T) {
 	}
 }
 
-// TestUnmarshalStatusResponseTLV_WrongType (review II, R2-P6-wire-0503):
-// a Status that is not an unsigned integer is refused, as matter.js's
-// TlvEnum (a TlvUInt32) throws on another TLV type
-// (packages/types/src/tlv/TlvNumber.ts:289, :124-131 at db91886c) — it used to
-// decode as Success.
+// TestUnmarshalStatusResponseTLV_WrongType: a Status that is not an unsigned
+// integer is refused, as matter.js's TlvEnum (a TlvUInt32) throws on another
+// TLV type (packages/types/src/tlv/TlvNumber.ts:289,
+// packages/types/src/tlv/TlvNumber.ts:303 `TlvEnum`,
+// packages/types/src/tlv/TlvNumber.ts:124-131
+// `UnexpectedDataError` at 2fc8945be). Read as
+// Success, a refusal would pass for an acknowledgement.
 func TestUnmarshalStatusResponseTLV_WrongType(t *testing.T) {
 	t.Parallel()
 	for name, put := range map[string]func(*tlv.Encoder){

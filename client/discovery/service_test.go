@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// Tests of a service. TestService_AddressesFollowTheSRVTarget,
+// TestService_AddressChanges and TestService_NotificationsCoalesceAndTXTBySignature
+// port cases of matter.js packages/general/test/net/dns-sd/IpServiceTest.ts, as
+// script/testparity/register.json records; the others are the module's own.
 
 package discovery
 
@@ -76,16 +81,16 @@ func TestService_NotificationsCoalesceAndTXTBySignature(t *testing.T) {
 	s := NewService(n, instQ)
 	defer s.Close()
 	count := 0
-	onLoop(t, n, func() { s.onChanged(func() { count++ }) })
+	inTurn(t, n, func() { s.onChanged(func() { count++ }) })
 	deliver(t, n, 0, []dns.RR{srvRR(instQ, hostQ, 5540, 120, true), txtRR(instQ, 120, true, "D=1")}, aRR(hostQ, "192.0.2.1", 120, true), aRR(hostQ, "192.0.2.2", 120, true))
-	onLoop(t, n, func() {
+	inTurn(t, n, func() {
 		if count != 1 {
 			t.Errorf("notifications = %d, want 1 for one packet", count)
 		}
 	})
 	// The same TXT again (a refresh): same signature, no notification.
 	deliver(t, n, 0, []dns.RR{txtRR(instQ, 120, true, "D=1")})
-	onLoop(t, n, func() {
+	inTurn(t, n, func() {
 		if count != 1 {
 			t.Errorf("notifications = %d after an unchanged TXT", count)
 		}
@@ -93,7 +98,7 @@ func TestService_NotificationsCoalesceAndTXTBySignature(t *testing.T) {
 	// A new TXT that supersedes the old one notifies.
 	clk.advance(n, 2*time.Second)
 	deliver(t, n, 0, []dns.RR{txtRR(instQ, 120, true, "D=2")})
-	onLoop(t, n, func() {
+	inTurn(t, n, func() {
 		if count != 2 {
 			t.Errorf("notifications = %d after a changed TXT", count)
 		}
@@ -103,6 +108,14 @@ func TestService_NotificationsCoalesceAndTXTBySignature(t *testing.T) {
 	if v, _ := s.Parameters().Get("D"); v != "2" {
 		t.Fatalf("D = %q", v)
 	}
+	// The end of the TXT itself, with the address still there, does not notify.
+	deliver(t, n, 0, []dns.RR{txtRR(instQ, 0, true, "D=2")})
+	clk.advance(n, 2*time.Second)
+	inTurn(t, n, func() {
+		if count != 2 {
+			t.Errorf("notifications = %d after the TXT ended", count)
+		}
+	})
 	// Removing the SRV removes its addresses.
 	deliver(t, n, 0, []dns.RR{srvRR(instQ, hostQ, 5540, 0, false)})
 	clk.advance(n, 2*time.Second)
@@ -178,22 +191,26 @@ func TestService_AddressChangesEndWithTheService(t *testing.T) {
 	}
 }
 
-func TestDiffAddresses_RestartKeepsInterruptedRoundKnown(t *testing.T) {
+func TestDiffAddresses_RestartHasTheUndelivered(t *testing.T) {
 	t.Parallel()
 	a := Address{IP: mustAddr("fd00::1"), Port: 1}
 	b := Address{IP: mustAddr("192.0.2.1"), Port: 1}
-	changes, known := diffAddresses(nil, []Address{a, b})
-	if len(changes) != 2 || len(known) != 2 {
+	changes := diffAddresses(nil, []Address{a, b})
+	if len(changes) != 2 {
 		t.Fatalf("changes = %+v", changes)
 	}
-	// matter.js counts the whole round as known before delivering it, so
-	// a restart after delivering only a does not deliver b again.
-	changes, _ = diffAddresses(known, []Address{a, b})
-	if len(changes) != 0 {
+	// Only a was delivered when the round was interrupted: b is in the next.
+	known := applyChange(nil, changes[0])
+	changes = diffAddresses(known, []Address{a, b})
+	if len(changes) != 1 || changes[0] != (AddressChange{Kind: AddressAdded, Address: b}) {
 		t.Fatalf("changes after restart = %+v", changes)
 	}
-	changes, _ = diffAddresses(known, []Address{b})
+	known = applyChange(known, changes[0])
+	changes = diffAddresses(known, []Address{b})
 	if len(changes) != 1 || changes[0].Kind != AddressDeleted || changes[0].Address.AddrPort() != a.AddrPort() {
 		t.Fatalf("delete = %+v", changes)
+	}
+	if known = applyChange(known, changes[0]); len(diffAddresses(known, []Address{b})) != 0 {
+		t.Fatalf("known after the delete = %v", known)
 	}
 }

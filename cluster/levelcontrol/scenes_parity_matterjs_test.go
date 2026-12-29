@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package levelcontrol_test
 
@@ -45,11 +45,11 @@ func (p *scenesPort) take() int {
 
 // TestCommandsInvalidateTheSceneAfterTheGate holds the engine path to
 // matter.js packages/node/src/behaviors/level-control/LevelControlServer.ts
-// at db91886c: the plain commands invalidate the current scene only past
-// the ExecuteIfOff gate (moveToLevel :269-276, move :354-359, step
-// :421-426, stop :482-487), the "with On/Off" ones always (:293, :373,
-// :442, :498); a command that fails changes nothing, its transaction
-// rolled back (packages/protocol/src/action/server/CommandInvokeResponse.ts:509-516).
+// at 2fc8945be: the plain commands invalidate the current scene only past
+// the ExecuteIfOff gate (moveToLevel :299-306, move :420-425, step
+// :494-499, stop :562-567), the "with On/Off" ones always (:323, :441,
+// :520, :578); a command that fails changes nothing, its transaction
+// rolled back (packages/protocol/src/action/server/CommandInvokeResponse.ts:515-522).
 func TestCommandsInvalidateTheSceneAfterTheGate(t *testing.T) {
 	d := newDevice(100, false)
 	srv := engineServer(d, nil)
@@ -159,9 +159,9 @@ func TestHandOffCommandsInvalidateTheScene(t *testing.T) {
 }
 
 // TestReplacedCommandIsTheWholeCommand: a command the host replaced
-// through Handle is the host's handler alone (specserver.CommandRegistrar,
-// decision 112): neither an accepted nor a refused one invalidates the
-// scene — the server runs nothing of its own for it (R2-P5-apispec-05).
+// through Handle is the host's handler alone
+// (specserver.CommandRegistrar): neither an accepted nor a refused one
+// invalidates the scene — the server runs nothing of its own for it.
 func TestReplacedCommandIsTheWholeCommand(t *testing.T) {
 	srv := engineServer(newDevice(100, true), nil)
 	port := &scenesPort{}
@@ -208,11 +208,11 @@ var _ levelcontrol.ColorTemperatureCoupling = (*ctProbe)(nil)
 
 // TestSceneRecallOfTheLevel ports matter.js
 // packages/node/src/behaviors/level-control/LevelControlServer.ts:873-881
-// at effbe2151 (#applySceneValues): a level that is absent or outside
+// at 2fc8945be (#applySceneValues): a level that is absent or outside
 // MinLevel..MaxLevel is ignored; any other — the current one too — is
 // moved to through moveToLevelLogic with only ExecuteIfOff in effect — it
 // applies on a light that is off, does not couple the colour temperature
-// (:559-560), and invalidates the scene (:340), which the recall then
+// (:837-839), and invalidates the scene (:404), which the recall then
 // makes current again.
 func TestSceneRecallOfTheLevel(t *testing.T) {
 	d := newDevice(100, false)
@@ -236,7 +236,7 @@ func TestSceneRecallOfTheLevel(t *testing.T) {
 	if n := port.take(); n != 0 {
 		t.Errorf("an ignored recall invalidated the scene %d times", n)
 	}
-	// The current level is recalled, not ignored (#5149).
+	// The current level is recalled, not ignored (matter.js #5149).
 	srv.MatterApplySceneValues(context.Background(), map[datatype.AttributeID]uint64{lvldef.AttrCurrentLevel: 100}, 0)
 	if l, n := level(t, srv), port.take(); l != 100 || n != 1 {
 		t.Errorf("recalling the current level: level %d, invalidated %d times, want 100 and 1", l, n)
@@ -265,7 +265,7 @@ func TestSceneRecallOfTheLevel(t *testing.T) {
 // packages/node/test/behaviors/level-control/LevelControlScenesTest.ts
 // "stops a transition away from the scene level when the scene is
 // recalled" and "leaves an off device off when a recalled scene holds the
-// current level" (at effbe2151, #5149): a recall at the current level
+// current level" (at 2fc8945be, #5149): a recall at the current level
 // goes through moveToLevelLogic, which ends the running transition with
 // RemainingTime 0, and switches nothing.
 func TestSceneRecallAtTheCurrentLevel(t *testing.T) {

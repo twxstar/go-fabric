@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package sigma
 
@@ -15,7 +15,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// testVerifier is a stand-in for the M5/M6 NOC chain validator. It
+// testVerifier is a stand-in for the NOC chain validator. It
 // returns the public key encoded into the "noc" field directly — for
 // test purposes the noc bytes ARE the uncompressed public key. The
 // production implementation parses TLV-encoded NOCs and verifies the
@@ -45,6 +45,13 @@ var testSubjects sync.Map // string(noc) → testSubject
 type testSubject struct {
 	nodeID   datatype.NodeID
 	fabricID datatype.FabricID
+}
+
+// constantTimeKeysEqual compares two sets of session keys.
+func constantTimeKeysEqual(a, b SessionKeys) bool {
+	return constantTimeEqual(a.I2RKey[:], b.I2RKey[:]) &&
+		constantTimeEqual(a.R2IKey[:], b.R2IKey[:]) &&
+		constantTimeEqual(a.AttestationChallenge[:], b.AttestationChallenge[:])
 }
 
 // newTestIdentity returns a fresh Identity whose NOC is just the
@@ -101,7 +108,7 @@ func TestRoundTripDerivesMatchingKeys(t *testing.T) {
 	verifier := testVerifier{}
 
 	initiator := newFixtureInitiator(t, initID, verifier, 0x1001)
-	responder := NewResponder(respID, verifier, 0x2001)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: verifier, SessionID: 0x2001})
 
 	sigma1Bytes, err := initiator.GenerateSigma1()
 	if err != nil {
@@ -146,7 +153,7 @@ func TestTamperedSigma2EncryptedRejected(t *testing.T) {
 	respID := newTestIdentity(t, 0xBBBB, 1, ipk)
 	verifier := testVerifier{}
 	initiator := newFixtureInitiator(t, initID, verifier, 1)
-	responder := NewResponder(respID, verifier, 2)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: verifier, SessionID: 2})
 	sigma1Bytes, _ := initiator.GenerateSigma1()
 	sigma2, _ := sigma2Of(responder.ProcessSigma1(sigma1Bytes))
 	sigma2.Encrypted2[0] ^= 0x01
@@ -155,16 +162,17 @@ func TestTamperedSigma2EncryptedRejected(t *testing.T) {
 	}
 }
 
-// TestTamperedResponderEphPubKeyRejected — modifying the responder's
-// ephemeral pubkey must invalidate the AAD-bound encrypted2 (the
-// transcript hash diverges) AND yield a different ECDH shared secret.
+// TestTamperedResponderEphPubKeyRejected — a Sigma2 whose responder
+// ephemeral pubkey was modified is refused by the initiator. The test
+// asserts an error and not which check gives it: the key enters the
+// ECDH and the S2K salt, and is read as a curve point first.
 func TestTamperedResponderEphPubKeyRejected(t *testing.T) {
 	ipk := fabricIPK()
 	initID := newTestIdentity(t, 0xAAAA, 1, ipk)
 	respID := newTestIdentity(t, 0xBBBB, 1, ipk)
 	verifier := testVerifier{}
 	initiator := newFixtureInitiator(t, initID, verifier, 1)
-	responder := NewResponder(respID, verifier, 2)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: verifier, SessionID: 2})
 	sigma1Bytes, _ := initiator.GenerateSigma1()
 	sigma2, _ := sigma2Of(responder.ProcessSigma1(sigma1Bytes))
 	// Flip a byte in the X coordinate (offset 1..32 of the
@@ -186,7 +194,7 @@ func TestSigma3WithTamperedEncryptedRejected(t *testing.T) {
 	respID := newTestIdentity(t, 0xBBBB, 1, ipk)
 	verifier := testVerifier{}
 	initiator := newFixtureInitiator(t, initID, verifier, 1)
-	responder := NewResponder(respID, verifier, 2)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: verifier, SessionID: 2})
 	sigma1Bytes, _ := initiator.GenerateSigma1()
 	sigma2, _ := sigma2Of(responder.ProcessSigma1(sigma1Bytes))
 	sigma3Bytes, _ := initiator.ProcessSigma2Bytes(sigma2.Marshal())
@@ -206,7 +214,7 @@ func TestSigma3WithTamperedEncryptedRejected(t *testing.T) {
 func TestSigma1RejectsBadEphPoint(t *testing.T) {
 	respID := newTestIdentity(t, 0xBBBB, 1, fabricIPK())
 	verifier := testVerifier{}
-	responder := NewResponder(respID, verifier, 2)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: verifier, SessionID: 2})
 
 	badEph := make([]byte, EphPubKeySize)
 	badEph[0] = 0x05 // wrong prefix → off-curve
@@ -222,8 +230,8 @@ func TestSigma1RejectsBadEphPoint(t *testing.T) {
 }
 
 // TestUnmarshalSigma1_ResumptionTagsAllOrNothing pins the chip
-// CASESession.cpp:2438-2449 strictness rule: tags 6 (resumptionId)
-// and 7 (initiatorResumeMic) MUST appear together. A Sigma1 with
+// CASESession.cpp:2571-2582 (at 043d5633) strictness rule: tags 6 (resumptionId)
+// and 7 (initiatorResumeMic) must appear together. A Sigma1 with
 // only one of the two is rejected with `CHIP_ERROR_UNEXPECTED_TLV_ELEMENT`
 // in chip; go-fabric mirrors the rejection so a malformed
 // commissioner surfaces the same error instead of silently
@@ -310,7 +318,7 @@ func TestProcessSigma2BeforeSigma1Fails(t *testing.T) {
 func TestProcessSigma3BeforeSigma1Fails(t *testing.T) {
 	respID := newTestIdentity(t, 0xBBBB, 1, fabricIPK())
 	verifier := testVerifier{}
-	responder := NewResponder(respID, verifier, 2)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: verifier, SessionID: 2})
 	if _, err := responder.ProcessSigma3(nil); !errors.Is(err, ErrSessionState) {
 		t.Fatalf("err=%v, want ErrSessionState", err)
 	}
@@ -369,21 +377,15 @@ func TestVerifyTranscriptRejectsBadLength(t *testing.T) {
 	}
 }
 
-// TestProcessSigma1ConcurrentReplayDeterministic reproduces the
-// Apple-iOS multicast-Sigma1 race: the commissioner blasts the same
-// Sigma1 bytes onto IPv4 + IPv6-LL + IPv6-Global simultaneously and
-// the receiver handler is invoked N times in parallel. The pre-mutex
-// implementation generated a fresh ECDH ephemeral on each invocation
-// and emitted N divergent Sigma2 replies; the commissioner picked one,
-// dropped the rest, and aborted the handshake.
-//
-// Post-fix the mutex + sigma1Bytes-equality cache guarantee that every
+// TestProcessSigma1ConcurrentReplayDeterministic: the same Sigma1 bytes
+// reach one Responder N times in parallel, as when an initiator sends
+// them over several addresses at once (said of Apple's iOS, unverified).
+// The mutex and the sigma1Bytes-equality cache guarantee that every
 // concurrent invocation returns byte-identical Sigma2 — and that
 // downstream Sigma3 still completes against any of the returned
-// Sigma2's. Run with -race to catch unsynchronized state access.
-//
-// Mirrors matter.js's `CaseServer.ts::onSigma1` which serialises every
-// per-exchange invocation behind a single async lock (`fabric.locked`).
+// Sigma2's. Without them each invocation would generate a fresh ECDH
+// ephemeral and the Sigma2 replies would diverge. Run with -race to
+// catch unsynchronized state access.
 func TestProcessSigma1ConcurrentReplayDeterministic(t *testing.T) {
 	t.Parallel()
 	ipk := fabricIPK()
@@ -392,7 +394,7 @@ func TestProcessSigma1ConcurrentReplayDeterministic(t *testing.T) {
 	verifier := testVerifier{}
 
 	initiator := newFixtureInitiator(t, initID, verifier, 0x1001)
-	responder := NewResponder(respID, verifier, 0x2001)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: verifier, SessionID: 0x2001})
 
 	sigma1Bytes, err := initiator.GenerateSigma1()
 	if err != nil {
@@ -400,7 +402,7 @@ func TestProcessSigma1ConcurrentReplayDeterministic(t *testing.T) {
 	}
 
 	// Fan out N parallel ProcessSigma1 calls on the SAME Responder
-	// with identical sigma1Bytes — simulates Apple's multicast burst.
+	// with identical sigma1Bytes.
 	const fanout = 5
 	type result struct {
 		sigma2 Sigma2
@@ -467,7 +469,7 @@ func bytesEqual(a, b []byte) bool {
 // TestComputeDestinationID_Deterministic asserts the public helper
 // returns byte-identical bytes for the same inputs across invocations.
 // Underlies the multi-fabric resolver: a single fabric's destinationID
-// MUST be a pure function of (opIPK, random, rootPub, fabricID, nodeID),
+// must be a pure function of (opIPK, random, rootPub, fabricID, nodeID),
 // otherwise the inbound Sigma1 match would race.
 func TestComputeDestinationID_Deterministic(t *testing.T) {
 	t.Parallel()
@@ -513,9 +515,20 @@ func (m *multiFabricResolver) ResolveSigma1Destination(dest [32]byte, rnd [Rando
 	return nil, nil, false
 }
 
+func (m *multiFabricResolver) ResolveFabricIndex(index datatype.FabricIndex) (*Identity, PeerVerifier, bool) {
+	for _, id := range m.identities {
+		if id.FabricIndex == index {
+			return id, m.verifier, true
+		}
+	}
+	return nil, nil, false
+}
+
+func (*multiFabricResolver) CommitResolution() {}
+
 // TestResponder_MultiFabric_PicksByDestinationID asserts the resolver
 // swaps the responder identity per inbound Sigma1.DestinationID.
-// Reproduces Apple Multi-Admin: two fabrics installed, an initiator
+// The multi-admin case: two fabrics installed, an initiator
 // targeting fabric #1 must receive Sigma2 signed under fabric #1's
 // NOC even when fabric #2 was registered after #1.
 func TestResponder_MultiFabric_PicksByDestinationID(t *testing.T) {
@@ -559,13 +572,12 @@ func TestResponder_MultiFabric_PicksByDestinationID(t *testing.T) {
 
 	// Responder seeded with idB (the wrong default) but with the
 	// resolver attached — should swap to idA on inbound.
-	respWrongDefault := NewResponder(idB, verifier, 0x2001)
-	respWrongDefault.SetIdentityResolver(resolver)
+	respWrongDefault := NewResponder(ResponderConfig{Identity: idB, Verifier: verifier, SessionID: 0x2001, Resolver: resolver})
 
 	if _, err := sigma2Of(respWrongDefault.ProcessSigma1(sigma1A)); err != nil {
 		t.Fatalf("ProcessSigma1: %v", err)
 	}
-	fIdx, nodeID, ok := respWrongDefault.SessionIdentity()
+	fIdx, nodeID, ok := respWrongDefault.identityForTest()
 	if !ok {
 		t.Fatal("SessionIdentity ok=false after ProcessSigma1")
 	}
@@ -579,10 +591,10 @@ func TestResponder_MultiFabric_PicksByDestinationID(t *testing.T) {
 // DestinationID matches NO installed fabric is refused with
 // [ErrNoSharedTrustRoots] before any key material is generated — the
 // initiator addressed a fabric this node does not hold, so no Sigma2 it
-// could open exists. Mirrors matter.js CaseServer.ts:239 (throws before
-// createKeyPair) and :88-90 (StatusReport NoSharedTrustRoots). The
-// fallback to the constructor-time identity that stood here answered a
-// full ECDH/ECDSA/AES round to every stray Sigma1 on the LAN.
+// could open exists. Mirrors matter.js CaseServer.ts:246 (throws before
+// createKeyPair) and :90-92 (StatusReport NoSharedTrustRoots). A
+// fallback to the constructor-time identity would answer a full
+// ECDH/ECDSA/AES round to every stray Sigma1 on the LAN.
 func TestResponder_MultiFabric_NoMatchIsRefused(t *testing.T) {
 	t.Parallel()
 	ipk := fabricIPK()
@@ -596,8 +608,7 @@ func TestResponder_MultiFabric_NoMatchIsRefused(t *testing.T) {
 		rootPub:    nil,
 	}
 
-	resp := NewResponder(idDefault, verifier, 0x3001)
-	resp.SetIdentityResolver(resolver)
+	resp := NewResponder(ResponderConfig{Identity: idDefault, Verifier: verifier, SessionID: 0x3001, Resolver: resolver})
 
 	init := newFixtureInitiator(t, idDefault, verifier, 0x4001)
 	sigma1, err := init.GenerateSigma1()

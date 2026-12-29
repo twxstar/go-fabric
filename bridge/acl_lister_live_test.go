@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -23,12 +23,10 @@ func (noGrantACL) ListACL(context.Context, datatype.FabricIndex) ([]contract.ACL
 }
 
 // TestAttachACLListerAppliesToTheRunningBridge: an ACL source attached
-// after Start is the one the next access check reads (review II,
-// W2-api-10). Before, AttachACLLister stored the lister for the next
-// Reassemble — which on a node whose devices do not change may never
-// come — so a host that replaced its lister on a running bridge kept the
-// old one enforced. The readers run while the lister is swapped: under
-// -race this is the test of the dispatcher's swap.
+// after Start is the one the next access check reads. A
+// lister kept for the next Reassemble might never be read: a node whose
+// devices do not change has none. The readers run while the lister is swapped: under -race this is the test
+// of the dispatcher's swap.
 func TestAttachACLListerAppliesToTheRunningBridge(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

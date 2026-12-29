@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Copyright 2013-2017 Nest Labs, Inc, Apache-2.0.
 
-// Package tlv — struct / container parity tests ported from matter.js at 862ad75f.
+// Package tlv — struct / container parity tests ported from matter.js at 2fc8945be.
 //
 // These tests lock TLV wire bytes for composite structures (TlvObject,
 // TlvTaggedList, TlvArray) against the matter.js reference codec. Cases
-// are drawn exhaustively from:
+// are drawn from:
 //
 //   - packages/types/test/tlv/TlvObjectTest.ts
 //   - packages/types/test/tlv/TlvArrayTest.ts
 //   - packages/types/test/tlv/TlvComplexTest.ts
+//   - packages/types/test/tlv/TlvSchemaTest.ts
+//   - packages/types/test/tlv/TlvAnyTest.ts
 //
 // The schema layer itself (TlvObject.validate, injectField, removeField,
 // the repeated-field limits of TlvTaggedList, chunked arrays) has no tlv
 // counterpart: the generated cluster/spec codecs are the module's schema
 // layer (BD-Matter-TLVSchemaLayer), so the wire-byte invariant is tested
-// directly against the encoder/decoder. Line citations are at 862ad75f.
+// directly against the encoder/decoder. Line citations are at 2fc8945be.
 
 package tlv
 
@@ -293,7 +295,7 @@ func TestObjectParity_Array_Decode(t *testing.T) {
 
 // TestObjectParity_Array_RoundTrip verifies that encoding and then decoding
 // ["a","b"] produces the original slice.
-// Mirrors matter.js packages/types/test/tlv/TlvArrayTest.ts:106-116
+// Mirrors matter.js packages/types/test/tlv/TlvArrayTest.ts:106-117
 // (case "decodes an array" — self-encoded roundtrip)
 func TestObjectParity_Array_RoundTrip(t *testing.T) {
 	t.Parallel()
@@ -338,9 +340,9 @@ func TestObjectParity_Array_RoundTrip(t *testing.T) {
 
 // TestObjectParity_Complex_AllFields locks the wire bytes for the complex schema
 // with all fields set, including optionalWrapperBigInt (TlvFabricId / TlvUInt64)
-// with value BigInt(1). matter.js TlvCodec.ts:encodeUnsignedInt applies
-// magnitude-driven width selection: BigInt(1) encodes as TypeUnsignedInt1 (1 byte),
-// not TypeUnsignedInt8. PutUint64 mirrors this via PutUint (smallest-fit).
+// with value BigInt(1). matter.js TlvCodec.ts:117-127 (getUIntTlvLength)
+// selects the width by magnitude: BigInt(1) encodes as TypeUnsignedInt1 (1 byte),
+// not TypeUnsignedInt8, as PutUint writes it.
 //
 // Mirrors matter.js packages/types/test/tlv/TlvComplexTest.ts:55
 // (codecVector "an object with all fields")
@@ -368,7 +370,7 @@ func TestObjectParity_Complex_AllFields(t *testing.T) {
 		e.PutBool(ContextTag(3), true) // 0x29 0x03
 
 		// optionalWrapperBigInt ctx4: FabricId(BigInt(1)) — TlvUInt64 minimal-fit
-		e.PutUint64(ContextTag(4), 1) // 0x24 0x04 0x01 — magnitude=1 → uint1
+		e.PutUint(ContextTag(4), 1) // 0x24 0x04 0x01 — magnitude=1 → uint1
 
 		// optionalWrapperNumber ctx5: FabricIndex(2) — TlvUInt8
 		e.PutUint(ContextTag(5), 2) // 0x24 0x05 0x02
@@ -442,9 +444,10 @@ func TestObjectParity_Complex_MinFields_Decode(t *testing.T) {
 // --- Nested containers depth tracking ---
 
 // TestObjectParity_NestedArrayOfStructs locks the depth-balanced traversal of
-// an array containing two structs, matching the matter.js TlvAnyTest generic
-// decoding pattern.
-// Mirrors matter.js packages/types/test/tlv/TlvAnyTest.ts:130 ("decodes and array of structures")
+// an array containing two structs. The stream is the one of matter.js
+// packages/types/test/tlv/TlvAnyTest.ts:130-148 ("decodes and array of
+// structures"), which compares the decoded values; here only the depth and
+// the number of structs are checked.
 func TestObjectParity_NestedArrayOfStructs(t *testing.T) {
 	t.Parallel()
 	wire := buildWire(t, func(e *Encoder) {
@@ -556,10 +559,9 @@ func TestObjectParity_Schema_ArrayField(t *testing.T) {
 
 // TestObjectParity_Schema_NumberFields locks the wire bytes for a struct
 // containing all numeric types (float, double, int8/16/32/64, uint8/16/32/64).
-// matter.js uses fixed-width schema types (TlvInt8, TlvUInt16, etc.) — each
-// emits the declared width. For value -1: int8/16/32/64 all emit TypeSignedIntN
-// with all-ones payload. For value 1: uint8/16/32/64 all emit TypeUnsignedInt1
-// (smallest fit in matter.js).
+// matter.js's integer schemas (TlvInt8, TlvUInt16, etc.) bound the value and
+// take the smallest length that fits it (TlvNumber.ts:247-300): -1 is one
+// byte under every signed schema, 1 one byte under every unsigned one.
 // Mirrors matter.js packages/types/test/tlv/TlvSchemaTest.ts:68 (testTlvSchemaEncode,
 // "TlvObject: TlvNumber fields")
 func TestObjectParity_Schema_NumberFields(t *testing.T) {
@@ -599,8 +601,8 @@ func TestObjectParity_Schema_NumberFields(t *testing.T) {
 
 // TestEncoder_ContextTagInArray_Panics verifies that writing a context-tagged
 // element inside an Array container causes a panic.
-// Mirrors chip src/lib/core/TLVWriter.cpp:WriteElementHead:705-710
-// (CHIP_ERROR_INVALID_TLV_TAG for context tag inside Array).
+// Mirrors chip WriteElementHead, src/lib/core/TLVWriter.cpp:702-705
+// (CHIP_ERROR_INVALID_TLV_TAG for a context tag inside an Array).
 func TestEncoder_ContextTagInArray_Panics(t *testing.T) {
 	t.Parallel()
 	defer func() {
@@ -611,7 +613,9 @@ func TestEncoder_ContextTagInArray_Panics(t *testing.T) {
 	}()
 	enc := NewEncoder()
 	enc.StartArray(AnonymousTag())
-	// This must panic: context tag inside Array is invalid per chip + matter.js.
+	// This must panic. chip's writer refuses it as well; matter.js's array
+	// reader does (decodeTlvInternalValue, TlvArray.ts:79-90), its writer
+	// does not check.
 	enc.PutUint(ContextTag(1), 42)
 }
 
@@ -639,9 +643,10 @@ func TestEncoder_ContextTagInArray_NestedStruct_OK(t *testing.T) {
 
 // TestPutUintWidth_FixedWidths verifies that PutUintWidth emits exactly the
 // declared wire width regardless of value magnitude.
-// Mirrors matter.js packages/types/src/tlv/TlvNumber.ts TlvUInt8/16/32/64 schema types
-// that each emit a fixed declared width. Wire: PutUintWidth(AnonymousTag(), 1, 4) →
-// 06 01000000 (TypeUnsignedInt4 + 4B LE).
+// matter.js never encodes at a fixed width: its TlvUInt8/16/32/64 take the
+// smallest length that fits the value (getUIntTlvLength,
+// TlvNumber.ts:271-300). The method is this module's own. Wire:
+// PutUintWidth(AnonymousTag(), 1, 4) → 06 01000000 (TypeUnsignedInt4 + 4B LE).
 func TestPutUintWidth_FixedWidths(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -689,7 +694,7 @@ func TestPutUintWidth_PanicOnBadWidth(t *testing.T) {
 // structures and an array of structures.
 // Mirrors matter.js packages/types/test/tlv/TlvSchemaTest.ts:96-131
 // (testTlvSchemaEncode / testTlvSchemaDecode, "TlvObject: nested struct and
-// array of struct") at effbe2151.
+// array of struct") at 2fc8945be.
 func TestObjectParity_Schema_NestedStructs(t *testing.T) {
 	t.Parallel()
 	want := hexB(t, "1535012c010574657374312c020574657374321835022c010574657374332c02057465737434183603152c0505746573743518152c0505746573743618152c05057465737437181818")
@@ -732,7 +737,7 @@ func TestObjectParity_Schema_NestedStructs(t *testing.T) {
 // TestObjectParity_Complex_WithoutWrappedFields locks the wire bytes for the
 // complex schema without its two wrapper fields (tags 4 and 5).
 // Mirrors matter.js packages/types/test/tlv/TlvComplexTest.ts:75-84
-// (the vector "an object without wrapped fields") at effbe2151.
+// (the vector "an object without wrapped fields") at 2fc8945be.
 func TestObjectParity_Complex_WithoutWrappedFields(t *testing.T) {
 	t.Parallel()
 	got := buildWire(t, func(e *Encoder) {

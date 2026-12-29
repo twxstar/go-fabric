@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package softwareupdate_test
 
@@ -17,7 +17,7 @@ import (
 )
 
 // The image-store cases of matter.js's DclOtaUpdateServiceTest
-// (packages/protocol/test/dcl/DclOtaUpdateServiceTest.ts at 862ad75f) that
+// (packages/protocol/test/dcl/DclOtaUpdateServiceTest.ts at 2fc8945be) that
 // the Images store has a counterpart for: the stored images
 // checkForUpdate surfaces by isProduction, find, delete by filename, and
 // the versions and modes it keeps side by side. An image matter.js
@@ -37,26 +37,28 @@ func image(t *testing.T, vid datatype.VendorID, pid uint16, version uint32) []by
 
 func store(t *testing.T, imgs *softwareupdate.Images, vid datatype.VendorID, pid uint16, version, minApplicable uint32, mode softwareupdate.Mode) {
 	t.Helper()
-	info := &softwareupdate.UpdateInfo{VendorID: uint16(vid), ProductID: pid, SoftwareVersion: version, MinApplicable: minApplicable, MaxApplicable: version - 1}
+	info := &softwareupdate.UpdateInfo{VendorID: vid, ProductID: pid, SoftwareVersion: version, MinApplicable: minApplicable, MaxApplicable: version - 1}
 	if _, err := imgs.Store(context.Background(), image(t, vid, pid, version), mode, info); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func ptr[T any](v T) *T { return &v }
-
 func TestImagesStoredUpdatesParity(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	check := func(imgs *softwareupdate.Images, production bool) (softwareupdate.UpdateInfo, bool) {
-		u, err := imgs.CheckForUpdate(ctx, 0xfff1, 0x8000, 2, softwareupdate.CheckOptions{IncludeStored: true, IsProduction: &production})
+		opts := softwareupdate.CheckOptions{Stored: softwareupdate.StoredModes(softwareupdate.ModeTest, softwareupdate.ModeLocal), Ledgers: softwareupdate.TestLedger}
+		if production {
+			opts = softwareupdate.CheckOptions{Stored: softwareupdate.StoredModes(), Ledgers: softwareupdate.ProductionLedger}
+		}
+		u, err := imgs.CheckForUpdate(ctx, 0xfff1, 0x8000, 2, opts)
 		if err != nil && !errors.Is(err, dcl.ErrNotFound) {
 			t.Fatal(err)
 		}
 		return u, err == nil
 	}
 
-	// DclOtaUpdateServiceTest.ts:420-469 at effbe2151
+	// DclOtaUpdateServiceTest.ts:420-469 at 2fc8945be
 	t.Run("skips stored test-mode files when isProduction is true", func(t *testing.T) {
 		t.Parallel()
 		imgs := softwareupdate.NewImages(softwareupdate.ImagesConfig{})
@@ -69,7 +71,7 @@ func TestImagesStoredUpdatesParity(t *testing.T) {
 		}
 	})
 
-	// DclOtaUpdateServiceTest.ts:471-522 at effbe2151
+	// DclOtaUpdateServiceTest.ts:471-522 at 2fc8945be
 	t.Run("skips stored local-mode files when isProduction is true", func(t *testing.T) {
 		t.Parallel()
 		imgs := softwareupdate.NewImages(softwareupdate.ImagesConfig{})
@@ -82,7 +84,7 @@ func TestImagesStoredUpdatesParity(t *testing.T) {
 		}
 	})
 
-	// DclOtaUpdateServiceTest.ts:524-563 at effbe2151
+	// DclOtaUpdateServiceTest.ts:524-563 at 2fc8945be
 	t.Run("surfaces stored prod-mode files when isProduction is false", func(t *testing.T) {
 		t.Parallel()
 		imgs := softwareupdate.NewImages(softwareupdate.ImagesConfig{})
@@ -93,15 +95,15 @@ func TestImagesStoredUpdatesParity(t *testing.T) {
 	})
 
 	// Go-only: the equal-version order of findApplicable
-	// (DclOtaUpdateService.ts:394-407 at effbe2151; STORED_MODE_PRECEDENCE,
-	// DclOtaUpdateService.ts:59 at effbe2151) through checkForUpdate, which
+	// (DclOtaUpdateService.ts:394-407 at 2fc8945be; STORED_MODE_PRECEDENCE,
+	// DclOtaUpdateService.ts:59 at 2fc8945be) through checkForUpdate, which
 	// keeps the stored images' order on equal versions
-	// (DclOtaUpdateService.ts:379-380 at effbe2151).
+	// (DclOtaUpdateService.ts:380-381 at 2fc8945be).
 	t.Run("prefers a stored local, then a stored test image over a stored prod image of the same version", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
 			other softwareupdate.Mode
-			want  string
+			want  dcl.Source
 		}{
 			{softwareupdate.ModeLocal, dcl.SourceLocal},
 			{softwareupdate.ModeTest, dcl.SourceTest},
@@ -109,7 +111,7 @@ func TestImagesStoredUpdatesParity(t *testing.T) {
 			imgs := softwareupdate.NewImages(softwareupdate.ImagesConfig{})
 			store(t, imgs, 0xfff1, 0x8000, 3, 2, softwareupdate.ModeProd)
 			store(t, imgs, 0xfff1, 0x8000, 3, 2, tc.other)
-			u, err := imgs.CheckForUpdate(ctx, 0xfff1, 0x8000, 2, softwareupdate.CheckOptions{IncludeStored: true})
+			u, err := imgs.CheckForUpdate(ctx, 0xfff1, 0x8000, 2, softwareupdate.CheckOptions{Stored: softwareupdate.StoredModes(softwareupdate.ModeTest, softwareupdate.ModeLocal)})
 			ok := err == nil
 			if !ok || u.Source != tc.want || u.SoftwareVersion != 3 {
 				t.Fatalf("prod and %s at one version: %+v %v, want %s", tc.other, u, ok, tc.want)
@@ -122,7 +124,7 @@ func TestImagesFindDeleteParity(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
-	// :939-1018
+	// DclOtaUpdateServiceTest.ts:948-1027 at 2fc8945be
 	t.Run("lists all stored OTA images", func(t *testing.T) {
 		t.Parallel()
 		imgs := softwareupdate.NewImages(softwareupdate.ImagesConfig{})
@@ -132,18 +134,18 @@ func TestImagesFindDeleteParity(t *testing.T) {
 		if n := len(imgs.Find(ctx, softwareupdate.FindOptions{})); n != 3 {
 			t.Fatalf("all: %d", n)
 		}
-		if n := len(imgs.Find(ctx, softwareupdate.FindOptions{VendorID: ptr[datatype.VendorID](0xfff1)})); n != 2 {
+		if n := len(imgs.Find(ctx, softwareupdate.FindOptions{Products: softwareupdate.VendorProducts(0xfff1)})); n != 2 {
 			t.Fatalf("vendor: %d", n)
 		}
-		if f := imgs.Find(ctx, softwareupdate.FindOptions{VendorID: ptr[datatype.VendorID](0xfff1), ProductID: ptr[uint16](0x8000)}); len(f) != 1 || f[0].ProductID != 0x8000 {
+		if f := imgs.Find(ctx, softwareupdate.FindOptions{Products: softwareupdate.OneProduct(0xfff1, 0x8000)}); len(f) != 1 || f[0].ProductID != 0x8000 {
 			t.Fatalf("product: %+v", f)
 		}
-		if f := imgs.Find(ctx, softwareupdate.FindOptions{IsProduction: ptr(false)}); len(f) != 1 || f[0].VendorID != 0xfff2 {
+		if f := imgs.Find(ctx, softwareupdate.FindOptions{Modes: softwareupdate.ModesOf(softwareupdate.ModeTest, softwareupdate.ModeLocal)}); len(f) != 1 || f[0].VendorID != 0xfff2 {
 			t.Fatalf("test mode: %+v", f)
 		}
 	})
 
-	// :1020-1025
+	// DclOtaUpdateServiceTest.ts:1029-1034 at 2fc8945be
 	t.Run("returns empty array when no updates are stored", func(t *testing.T) {
 		t.Parallel()
 		if f := softwareupdate.NewImages(softwareupdate.ImagesConfig{}).Find(ctx, softwareupdate.FindOptions{}); len(f) != 0 {
@@ -151,20 +153,22 @@ func TestImagesFindDeleteParity(t *testing.T) {
 		}
 	})
 
-	// :1027-1070
+	// DclOtaUpdateServiceTest.ts:1036-1118 at 2fc8945be, without its local
+	// image and the queries over all modes and by isProduction
+	// (DclOtaUpdateServiceTest.ts:1082-1117).
 	t.Run("filters by mode using new mode parameter", func(t *testing.T) {
 		t.Parallel()
 		imgs := softwareupdate.NewImages(softwareupdate.ImagesConfig{})
 		store(t, imgs, 0xfff1, 0x8000, 3, 2, softwareupdate.ModeProd)
 		store(t, imgs, 0xfff1, 0x8000, 3, 2, softwareupdate.ModeTest)
 		for _, m := range []softwareupdate.Mode{softwareupdate.ModeProd, softwareupdate.ModeTest} {
-			if f := imgs.Find(ctx, softwareupdate.FindOptions{Mode: m}); len(f) != 1 || f[0].Mode != m {
+			if f := imgs.Find(ctx, softwareupdate.FindOptions{Modes: softwareupdate.ModesOf(m)}); len(f) != 1 || f[0].Mode != m {
 				t.Fatalf("%s: %+v", m, f)
 			}
 		}
 	})
 
-	// :1157-1170
+	// DclOtaUpdateServiceTest.ts:1166-1179 at 2fc8945be
 	t.Run("deletes specific OTA file by filename", func(t *testing.T) {
 		t.Parallel()
 		imgs := softwareupdate.NewImages(softwareupdate.ImagesConfig{})
@@ -178,13 +182,13 @@ func TestImagesFindDeleteParity(t *testing.T) {
 		}
 	})
 
-	// :1514-1560
+	// DclOtaUpdateServiceTest.ts:1523-1569 at 2fc8945be
 	t.Run("stores multiple versions for same vid/pid/mode", func(t *testing.T) {
 		t.Parallel()
 		imgs := softwareupdate.NewImages(softwareupdate.ImagesConfig{})
 		store(t, imgs, 0xfff1, 0x8000, 3, 2, softwareupdate.ModeProd)
 		store(t, imgs, 0xfff1, 0x8000, 4, 3, softwareupdate.ModeProd)
-		f := imgs.Find(ctx, softwareupdate.FindOptions{VendorID: ptr[datatype.VendorID](0xfff1), ProductID: ptr[uint16](0x8000)})
+		f := imgs.Find(ctx, softwareupdate.FindOptions{Products: softwareupdate.OneProduct(0xfff1, 0x8000)})
 		versions := make([]uint32, 0, len(f))
 		for _, s := range f {
 			versions = append(versions, s.SoftwareVersion)
@@ -195,14 +199,14 @@ func TestImagesFindDeleteParity(t *testing.T) {
 		}
 	})
 
-	// :1562-1620
+	// DclOtaUpdateServiceTest.ts:1571-1630 at 2fc8945be
 	t.Run("stores files with three different modes", func(t *testing.T) {
 		t.Parallel()
 		imgs := softwareupdate.NewImages(softwareupdate.ImagesConfig{})
 		for _, m := range []softwareupdate.Mode{softwareupdate.ModeProd, softwareupdate.ModeTest, softwareupdate.ModeLocal} {
 			store(t, imgs, 0xfff1, 0x8000, 3, 2, m)
 		}
-		f := imgs.Find(ctx, softwareupdate.FindOptions{VendorID: ptr[datatype.VendorID](0xfff1), ProductID: ptr[uint16](0x8000)})
+		f := imgs.Find(ctx, softwareupdate.FindOptions{Products: softwareupdate.OneProduct(0xfff1, 0x8000)})
 		modes := make([]string, 0, len(f))
 		for _, s := range f {
 			modes = append(modes, string(s.Mode))
@@ -214,11 +218,15 @@ func TestImagesFindDeleteParity(t *testing.T) {
 	})
 }
 
-// TestImagesStoreValidatesFileParity (W4-ctlint-03): Store verifies the
-// whole file before it keeps it — a truncated image, or one whose payload
-// does not match the header's digest, is refused with ErrOTA and not
-// listed. Mirrors matter.js DclOtaUpdateService.ts:573-574 (#verifyUpdate
-// after the write, :388-424) with OtaImageReader.ts:65-110, :246-278.
+// TestImagesStoreValidatesFileParity: Store verifies the whole file
+// before it keeps it — a truncated image, or one whose payload does not
+// match the header's digest, is refused with ErrOTA and not listed.
+// matter.js's store checks the file too, after the write (#verifyUpdate,
+// DclOtaUpdateService.ts:595 at 2fc8945be), and refuses the truncated one by
+// its size (readPayloadSize, OtaImageReader.ts:257-260 at 2fc8945be). The
+// header's digest it leaves to the later use of the image
+// (calculateFullChecksum, OtaImageReader.ts:246-249 at 2fc8945be); Store
+// checks it at once (BD-Matter-OtaImageDigestAtStore).
 func TestImagesStoreValidatesFileParity(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -240,9 +248,9 @@ func TestImagesStoreValidatesFileParity(t *testing.T) {
 	}
 }
 
-// TestImagesFilenameCaseParity (W4-ctlint-08): a designator in upper case
-// is valid — matter.js's OTA_FILENAME_REGEX carries the `i` flag
-// (DclOtaUpdateService.ts:55) — and its mode reads as the lower-case Mode.
+// TestImagesFilenameCaseParity: a designator in upper case is valid —
+// matter.js's OTA_FILENAME_REGEX carries the `i` flag
+// (DclOtaUpdateService.ts:61) — and its mode reads as the lower-case Mode.
 func TestImagesFilenameCaseParity(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -251,7 +259,7 @@ func TestImagesFilenameCaseParity(t *testing.T) {
 		t.Fatal(err)
 	}
 	imgs := softwareupdate.NewImages(softwareupdate.ImagesConfig{Blobs: blobs})
-	found := imgs.Find(ctx, softwareupdate.FindOptions{Mode: softwareupdate.ModeProd})
+	found := imgs.Find(ctx, softwareupdate.FindOptions{Modes: softwareupdate.ModesOf(softwareupdate.ModeProd)})
 	if len(found) != 1 || found[0].Filename != "FFF1.8000.PROD.3" || found[0].Mode != softwareupdate.ModeProd {
 		t.Fatalf("Find %+v, want the upper-case prod image", found)
 	}

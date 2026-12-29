@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -57,16 +57,15 @@ func (c *colourServer) MatterDescribe() contract.ClusterDescription {
 // accessor, advances at its report, which is its change. matter.js
 // advances the version at the commit that changed a value, a quieter one's
 // included (packages/node/src/behavior/state/managed/Datasource.ts:1672-1673
-// at db91886c), and at a quiet emit only for a dynamic property
-// (packages/node/src/behavior/internal/ServerBehaviorBacking.ts:263-264,
-// Datasource.ts:845-854 at db91886c) — of the two clusters here, ColorControl's
+// at 2fc8945be), and at a quiet emit only for a dynamic property
+// (packages/node/src/behavior/internal/ServerBehaviorBacking.ts:261-262,
+// Datasource.ts:845-854 at 2fc8945be) — of the two clusters here, ColorControl's
 // remainingTime
-// (packages/node/src/behaviors/color-control/ColorControlServer.ts:1967-1984).
+// (packages/node/src/behaviors/color-control/ColorControlServer.ts:2128-2145).
 // A change a controller's write made keeps the dispatcher's advance, and
 // a change while a command runs against the cluster advances at the
 // command's end, whether or not its report went out inside the command,
-// and its report after the command advances nothing (review II,
-// R2-P4-fr-im-02).
+// and its report after the command advances nothing.
 func TestQuieterServerAttributeAdvancesAtTheChange(t *testing.T) {
 	t.Parallel()
 
@@ -137,11 +136,11 @@ func TestQuieterServerAttributeAdvancesAtTheChange(t *testing.T) {
 			h.bridge.wiring.commitTable().begin(key)
 			srv.ChangedFrom(context.Background(), contract.OriginCommand, ccdef.AttrCurrentHue)
 			step("a change while a command runs", 3)
-			held, advance := h.bridge.wiring.commitTable().end(key)
-			if len(held) != 0 || !advance {
-				t.Fatalf("the command's commit holds %v, advance %v; want nothing reported and the advance owed", held, advance)
+			end := h.bridge.wiring.commitTable().end(key)
+			if len(end.changed) != 0 || !end.advance {
+				t.Fatalf("the command's commit holds %+v; want nothing reported and the advance owed", end)
 			}
-			reportCommandChange(h.bridge.Topology(), mgr, key, held, advance)
+			h.bridge.reportCommandChange(t.Context(), h.bridge.Topology(), mgr, key, end)
 			step("the command's end", 4)
 			srv.ReportFrom(context.Background(), contract.OriginCommand, ccdef.AttrCurrentHue)
 			step("its report after the command", 4)
@@ -176,7 +175,7 @@ func (p *engineLevelPort) MoveToLevel(_ context.Context, req lvldef.MoveToLevelR
 // re-wiring before the throttle's report loses no advance. matter.js
 // advances the version at the commit that changed a value
 // (packages/node/src/behavior/state/managed/Datasource.ts:1662-1673 at
-// db91886c), a quieter property's included, whenever its report goes out.
+// 2fc8945be), a quieter property's included, whenever its report goes out.
 func TestQuieterChangeDuringACommandAdvancesAtTheCommand(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -53,7 +53,7 @@ import (
 const (
 	// chipHarnessEnv selects the harness: "image" (the default when Docker
 	// can run the image) or "host" (a chip-tool from
-	// $GOFABRIC_CHIPTOOL_BIN, ./bin/chip-tool or PATH, as before).
+	// $GOFABRIC_CHIPTOOL_BIN, ./bin/chip-tool or PATH).
 	chipHarnessEnv = "GOFABRIC_CHIP_HARNESS"
 	// chipImageEnv overrides the image the Makefile pins.
 	chipImageEnv = "GOFABRIC_CHIP_IMAGE"

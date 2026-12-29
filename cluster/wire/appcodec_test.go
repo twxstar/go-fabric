@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package wire_test
 
@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/cluster/spec"
+	bindingdef "thingfabric.dev/go-fabric/cluster/spec/binding"
 	"thingfabric.dev/go-fabric/cluster/spec/groups"
 	"thingfabric.dev/go-fabric/cluster/spec/modeselect"
 	opdef "thingfabric.dev/go-fabric/cluster/spec/operationalstate"
@@ -93,10 +94,8 @@ func TestAppCodecNullAttributeRoundTrip(t *testing.T) {
 }
 
 // TestAppCodecOctetsListAndEmptyAnyList: a list of octet strings is a TLV
-// array of them, and an empty []any an empty array, as the bridge's writer
-// wrote both before it handed them to this one (review finding #26, plan
-// decision WC-E3-N9); a non-empty []any is unencodable
-// (TestAppCodecUnencodableValue).
+// array of them, and an empty []any an empty array; a non-empty []any is
+// unencodable (TestAppCodecUnencodableValue).
 func TestAppCodecOctetsListAndEmptyAnyList(t *testing.T) {
 	for name, tc := range map[string]struct {
 		v    any
@@ -116,8 +115,8 @@ func TestAppCodecOctetsListAndEmptyAnyList(t *testing.T) {
 	}
 }
 
-// TestAppCodecUnencodableValue (E6): a value of no kind the writer knows
-// is im.ErrUnencodableValue and nothing is written — never a null.
+// TestAppCodecUnencodableValue: a value of no kind the writer knows is
+// im.ErrUnencodableValue and nothing is written — never a null.
 func TestAppCodecUnencodableValue(t *testing.T) {
 	for name, v := range map[string]im.AttributeValue{
 		"unknown":    {Value: struct{ X int }{1}},
@@ -318,7 +317,7 @@ func TestAppCodecCommandFieldsReader(t *testing.T) {
 
 	// AddGroup's group id is the server's to judge (the relaxation of
 	// matter.js packages/node/src/behaviors/groups/GroupsServer.ts:20-50 at
-	// db91886c, which the definition carries); ViewGroup's keeps its
+	// 2fc8945be, which the definition carries); ViewGroup's keeps its
 	// "min 1".
 	b = encodeTop(t, func(e *tlv.Encoder) { groups.AddGroupRequest{GroupName: "x"}.EncodeTLV(e, tlv.AnonymousTag()) })
 	dec, el = openFirst(t, b)
@@ -440,8 +439,8 @@ func TestAppCodecDrainContainer(t *testing.T) {
 // namedMode is a host's named scalar without EncodeTLV.
 type namedMode uint8
 
-// TestAppCodecNamedScalar (A5): a named scalar is written as the value of
-// its kind and reads back as that value.
+// TestAppCodecNamedScalar: a named scalar is written as the value of its
+// kind and reads back as that value.
 func TestAppCodecNamedScalar(t *testing.T) {
 	got := writeRead(t, modeSelectAttr(modeselect.AttrStartUpMode), im.AttributeValue{Value: namedMode(4)})
 	if got.IsNull || fmt.Sprint(got.Value) != "4" {
@@ -449,10 +448,10 @@ func TestAppCodecNamedScalar(t *testing.T) {
 	}
 }
 
-// TestTypedNilPointerIsNullNotAPanic (review of PR A, M1 of reviewer 3):
-// the client stack's writers answer a typed nil pointer of a generated
-// struct as the bridge's do — a null attribute value, an absent (empty)
-// command response — instead of panicking in its value-receiver EncodeTLV.
+// TestTypedNilPointerIsNullNotAPanic: the client stack's writers answer a
+// typed nil pointer of a generated struct as the bridge's do — a null
+// attribute value, an absent (empty) command response — instead of
+// panicking in its value-receiver EncodeTLV.
 func TestTypedNilPointerIsNullNotAPanic(t *testing.T) {
 	t.Parallel()
 	enc := tlv.NewEncoder()
@@ -485,5 +484,48 @@ func TestTypedNilPointerIsNullNotAPanic(t *testing.T) {
 	}
 	if el, err := tlv.NewDecoder(raw).Next(); err != nil || el.Type != tlv.TypeStructure {
 		t.Fatalf("a typed nil response wrote %+v (%v), want an empty structure", el, err)
+	}
+}
+
+// TestAttributeValueReaderDropsTheWrittenFabricIndex: an entry of a written
+// fabric-scoped list is of no fabric, whatever FabricIndex the client gave: the
+// dispatcher sets the writer's. One that is no unsigned integer is refused.
+func TestAttributeValueReaderDropsTheWrittenFabricIndex(t *testing.T) {
+	t.Parallel()
+	read := func(index func(*tlv.Encoder)) (any, error) {
+		enc := tlv.NewEncoder()
+		enc.StartArray(tlv.AnonymousTag())
+		enc.StartStruct(tlv.AnonymousTag())
+		enc.PutUint(tlv.ContextTag(3), 1)
+		index(enc)
+		_ = enc.EndContainer()
+		_ = enc.EndContainer()
+		b, err := enc.Bytes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		dec := tlv.NewDecoder(b)
+		el, err := dec.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := wire.AttributeValueReader(im.ConcreteAttributePath{
+			HasEndpoint: true, HasCluster: true, HasAttribute: true, Cluster: bindingdef.ClusterID, Attribute: bindingdef.AttrBinding,
+		}, el, dec)
+		return v.Value, err
+	}
+	for name, index := range map[string]func(*tlv.Encoder){
+		"left out":     func(*tlv.Encoder) {},
+		"0":            func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(254), 0) },
+		"another's":    func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(254), 1) },
+		"out of range": func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(254), 255) },
+	} {
+		v, err := read(index)
+		if got, ok := v.(spec.List[bindingdef.TargetStruct]); err != nil || !ok || len(got) != 1 || got[0].FabricIndex != 0 {
+			t.Errorf("%s: read %+v, %v; want one entry of no fabric", name, v, err)
+		}
+	}
+	if v, err := read(func(e *tlv.Encoder) { e.PutUTF8(tlv.ContextTag(254), "2") }); err == nil {
+		t.Errorf("a string for the FabricIndex: read %+v, want an error", v)
 	}
 }

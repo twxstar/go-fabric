@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package controller_test
 
@@ -53,8 +53,8 @@ func config(db *sql.DB) controller.Config {
 
 // TestNewKeepsTheFabric opens the controller twice on one database: the
 // second run loads the fabric the first created, with its operational key
-// rotated (matter.js MatterController's defaultFabric with rotateNoc,
-// packages/matter.js/src/MatterController.ts:402-415 at effbe2151), and no
+// rotated (matter.js MatterController's defaultFabric call,
+// packages/matter.js/src/MatterController.ts:402-415 at 2fc8945be), and no
 // node is paired.
 func TestNewKeepsTheFabric(t *testing.T) {
 	t.Parallel()
@@ -94,9 +94,9 @@ func TestNewKeepsTheFabric(t *testing.T) {
 }
 
 // TestBorderRouterRegistry: the controller keeps a border-router registry
-// on its DNS-SD cache by default, as matterjs-server's controller does
-// (NetworkTopologyService.ts:88-89 of matterjs-server at 0bd06f2), and
-// none when the configuration disables it; Close closes it.
+// on its DNS-SD cache by default, as matterjs-server's controller creates
+// one (BorderRouterRegistry, MatterController.ts:315 of matterjs-server at
+// 9df552b), and none when the configuration disables it; Close closes it.
 func TestBorderRouterRegistry(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -144,12 +144,12 @@ func TestPairErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close(context.Background()) }()
-	if _, err := c.Pair(context.Background(), "not a code", controller.PairOptions{}); err == nil || errors.Is(err, controller.ErrNoDevice) {
+	if _, err := c.Pair(context.Background(), controller.ByCode("not a code"), controller.PairOptions{}); err == nil || errors.Is(err, controller.ErrNoDevice) {
 		t.Errorf("malformed code: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	if _, err := c.Pair(ctx, "34970112332", controller.PairOptions{}); !errors.Is(err, controller.ErrNoDevice) {
+	if _, err := c.Pair(ctx, controller.ByCode("34970112332"), controller.PairOptions{}); !errors.Is(err, controller.ErrNoDevice) {
 		t.Errorf("silent network: %v, want ErrNoDevice", err)
 	}
 }

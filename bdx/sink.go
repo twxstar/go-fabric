@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bdx
 
@@ -18,7 +18,7 @@ import (
 // written, or with the transfer's error, which discards it.
 //
 // It is the Go form of matter.js's inbound write path
-// (flow/InboundFlow.ts:24-56): PersistedFileDesignator.writeFromStream
+// (flow/InboundFlow.ts:24-56, :118-126): PersistedFileDesignator.writeFromStream
 // consumes a stream the flow enqueues each block into, closes it on BlockEof
 // and errors it when the transfer fails.
 type Sink interface {

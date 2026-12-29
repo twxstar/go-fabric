@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package updates
 
@@ -32,7 +32,7 @@ func createOtaImage(t *testing.T, vid datatype.VendorID, pid uint16, version uin
 func quietLog() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 // fileName is the name the image store keeps an image under
-// (controller/softwareupdate images.go fileName).
+// (imageName.String, controller/softwareupdate/selection.go).
 func fileName(vid datatype.VendorID, pid uint16, mode softwareupdate.Mode, version uint32) string {
 	return strconv.FormatUint(uint64(vid), 16) + "." + strconv.FormatUint(uint64(pid), 16) + "." + string(mode) + "." + strconv.FormatUint(uint64(version), 10)
 }

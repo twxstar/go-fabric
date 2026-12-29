@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -26,7 +26,7 @@ func (d *statusDispatcher) Read(_ context.Context, subject contract.Subject, p C
 
 // TestReachesWriteGates: a write's DataVersion is judged on an attribute
 // the node serves and writes, and left to the dispatcher's own answer
-// otherwise (matter.js AttributeWriteResponse.ts:228-264 at db91886c).
+// otherwise (matter.js AttributeWriteResponse.ts:228-264 at 2fc8945be).
 func TestReachesWriteGates(t *testing.T) {
 	t.Parallel()
 	const basicInformation = 0x0028
@@ -56,7 +56,7 @@ func TestReachesWriteGates(t *testing.T) {
 }
 
 // TestWriteTransactionRelease: Release ends every hold of an abandoned
-// chunked write (InteractionServer.ts:474 at db91886c).
+// chunked write (InteractionServer.ts:474 at 2fc8945be).
 func TestWriteTransactionRelease(t *testing.T) {
 	t.Parallel()
 	holds := &WriteHolds{}
@@ -79,7 +79,7 @@ func TestWriteTransactionRelease(t *testing.T) {
 
 // TestWriteRequestSuppressResponseType: a SuppressResponse that is not a
 // boolean fails the decode, and the request is answered
-// (SuppressResponseTest.ts:399-403 at db91886c, UNREADABLE_SUPPRESS_RESPONSE).
+// (SuppressResponseTest.ts:399-403 at 2fc8945be, UNREADABLE_SUPPRESS_RESPONSE).
 func TestWriteRequestSuppressResponseType(t *testing.T) {
 	t.Parallel()
 	enc := tlv.NewEncoder()
@@ -96,7 +96,7 @@ func TestWriteRequestSuppressResponseType(t *testing.T) {
 }
 
 // TestWriteRequestDecodeRefusals: the WriteRequest decoder refuses what
-// TlvWriteRequest.ts:16-32 at db91886c does not describe — a top level that
+// TlvWriteRequest.ts:16-35 at 2fc8945be does not describe — a top level that
 // is no struct, a WriteRequests that is no array, an AttributeDataIB that
 // is no struct, a message cut short — and skips a field it does not know.
 func TestWriteRequestDecodeRefusals(t *testing.T) {
@@ -145,8 +145,7 @@ func TestWriteRequestDecodeRefusals(t *testing.T) {
 			_ = enc.EndContainer()
 			_ = enc.EndContainer()
 		}, 0, false},
-		// A member without a context tag refuses the message
-		// (R2-P6-wire-0504).
+		// A member without a context tag refuses the message.
 		{"a member without a context tag", func(enc *tlv.Encoder) {
 			enc.StartStruct(tlv.AnonymousTag())
 			enc.PutBool(tlv.ContextTag(1), false)
@@ -170,15 +169,15 @@ func TestWriteRequestDecodeRefusals(t *testing.T) {
 }
 
 // TestWriteRequestWithoutClusterOrAttribute: a write whose path names no
-// cluster or no attribute is answered INVALID_ACTION on that path and the
-// request goes on (chip WriteHandler.cpp, "Wildcard path write must specify
-// an attributeId"; see HandleWrite).
+// cluster or no attribute ends with INVALID_ACTION for the whole write
+// (packages/protocol/src/action/server/AttributeWriteResponse.ts:287-292 at
+// 2fc8945be).
 func TestWriteRequestWithoutClusterOrAttribute(t *testing.T) {
 	t.Parallel()
 	d := &labelDispatcher{values: map[uint32]string{}}
 	req := WriteRequest{Writes: []AttributeWrite{{Path: ConcreteAttributePath{Endpoint: 0, HasEndpoint: true}}}}
 	resp := HandleWrite(context.Background(), d, contract.InternalSubject(), req).Response
-	if len(resp.Responses) != 1 || resp.Responses[0].Status.Status != contract.StatusInvalidAction {
-		t.Fatalf("responses %+v, want one INVALID_ACTION", resp.Responses)
+	if len(resp.Responses) != 0 || resp.Status != contract.StatusInvalidAction {
+		t.Fatalf("status %v with responses %+v, want INVALID_ACTION alone", resp.Status, resp.Responses)
 	}
 }

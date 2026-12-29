@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
-// Package errprefix guards the error-text convention of ADR 0026 P11: an error
+// Package errprefix guards the error-text convention of ADR 0026 principle 11: an error
 // built with errors.New or fmt.Errorf from a string literal starts with
 // "<prefix>:" where prefix is the name of the package the file belongs to (or
 // of its directory), so a message read in a log names the layer it came from.
@@ -43,8 +43,8 @@ import (
 const minChecked = 300
 
 // securityRatchet is the number of violations the security paths still
-// carry (BY-2, listed for the owner). A new one fails; a fixed one fails
-// too until the constant is lowered in the same commit.
+// carry. A new one fails; a fixed one fails too until the constant is
+// lowered in the same commit.
 const securityRatchet = 0
 
 // securityPath reports whether rel is one of the owner-reviewed paths.

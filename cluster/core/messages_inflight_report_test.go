@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -46,12 +46,12 @@ func newReportingMessages(t *testing.T, d *reportingDisplay) *msgEvents {
 	return ev
 }
 
-// TestMessagesReportFromInsidePresentMessage (review finding #17): the
-// host's Presented and Complete while its PresentMessage still runs are
-// taken and applied once the message is queued — Presented makes the
-// message active with one MessagePresented, Complete takes it out of the
-// queue again — and a present the presenter refuses applies nothing to a
-// new id, and applies to the queued message when it re-presents one.
+// TestMessagesReportFromInsidePresentMessage: the host's Presented and
+// Complete while its PresentMessage still runs are taken and applied
+// once the message is queued — Presented makes the message active with
+// one MessagePresented, Complete takes it out of the queue again — and a
+// present the presenter refuses applies nothing to a new id, and applies
+// to the queued message when it re-presents one.
 func TestMessagesReportFromInsidePresentMessage(t *testing.T) {
 	t.Parallel()
 	read := func(m *mattercore.Messages, attr datatype.AttributeID) any {

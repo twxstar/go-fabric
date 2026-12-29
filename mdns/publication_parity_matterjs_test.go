@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns
 
@@ -16,12 +16,17 @@ import (
 )
 
 // The goodbye scope and the goodbye retry, ported by meaning from matter.js
-// at db91886c (#4844): the describe "Goodbye" of packages/protocol/test/
-// mdns/MdnsServerTest.ts (:1663-2640), the retry cases of
-// MdnsServerTransportTest.ts (:215-541) and the goodbye-scope cases of
-// MdnsTest.ts (:911-952, :998-1044). The fake wire stands in for the UDP transport;
-// its failure rule is the test network's failing multicast (reachFailed) and
-// its IPv4-failing multicast on an interface with IPv6 (reachSome).
+// at 2fc8945be (matter.js #4844): cases of the describe "Goodbye" of
+// packages/protocol/test/mdns/MdnsServerTest.ts (:1715-2694), the retry
+// cases of MdnsServerTransportTest.ts (:214-539, up to "tries a goodbye that
+// left on IPv6 only again until it leaves on IPv4") and the goodbye-scope
+// cases of MdnsTest.ts (:911-952). Two later cases of MdnsTest.ts have no port
+// ("keeps answering for an advertisement that replaced one of the same
+// service", MdnsTest.ts:998, and "says goodbye to the vendor pointer when the
+// commissioning window becomes privacy masked", MdnsTest.ts:1023).
+// The fake wire stands in for the UDP transport; its failure rule is the
+// test network's failing multicast (ReachFailed) and its IPv4-failing
+// multicast on an interface with IPv6 (ReachSome).
 
 const (
 	gbHost        = "abcd.local."
@@ -32,7 +37,7 @@ const (
 )
 
 // gbServiceRecords is the test's serviceRecords: the type pointer, the SRV
-// and the shared host address, each 120 s.
+// and the shared host address, each with the given TTL (120 s there).
 func gbServiceRecords(qname string, ttl uint32) []dns.RR {
 	return []dns.RR{
 		withTTL(ptrRR(gbDummy, qname), ttl),
@@ -51,10 +56,7 @@ func withTTL(rr dns.RR, ttl uint32) dns.RR {
 func setGen(r *Responder, key string, gen func() []dns.RR) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, ok := r.services[key]; !ok {
-		r.order = append(r.order, key)
-	}
-	r.services[key] = &entry{key: key, gen: gen}
+	r.services.Set(key, &entry{key: key, gen: gen})
 	r.resetLocked()
 }
 
@@ -63,7 +65,7 @@ func withdrawKey(r *Responder, keys ...string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, key := range keys {
-		if e, ok := r.services[key]; ok {
+		if e, ok := r.services.Get(key); ok {
 			r.removeLocked(e)
 		}
 	}
@@ -147,7 +149,7 @@ func expectStrings(t *testing.T, what string, got, want []string) {
 }
 
 // TestMdnsServerGoodbye is the describe "Goodbye" of MdnsServerTest.ts
-// (:1663-2640 at db91886c) for the goodbye scope: a goodbye names only the
+// (:1715-2694 at 2fc8945be) for the goodbye scope: a goodbye names only the
 // records no remaining service publishes (InterfaceResponder.ts
 // #goodbyesFor, :492-510), in the publication that announces the rest
 // (:445-490).
@@ -293,11 +295,11 @@ func TestMdnsServerGoodbye(t *testing.T) {
 	t.Run("keeps answering after a goodbye whose send failed", func(t *testing.T) {
 		t.Parallel()
 		r, w, _ := newGoodbyeFixture(t)
-		w.setFail(func(m *dns.Msg) reach {
+		w.setFail(func(m *dns.Msg) Reach {
 			if len(m.Answer) > 0 && m.Answer[0].Header().Ttl == 0 {
-				return reachFailed
+				return ReachFailed
 			}
-			return reachAll
+			return ReachAll
 		})
 		withdrawKey(r, "window")
 		deliver(t, r, queryMsg([]dns.Question{question(gbOperational, dns.TypeSRV, false)}), 1, dummySource)
@@ -352,14 +354,13 @@ func TestMdnsServerGoodbye(t *testing.T) {
 }
 
 // TestMdnsServerTransport ports the goodbye retry of
-// MdnsServerTransportTest.ts (:215-541 at db91886c): a goodbye that did not
-// leave is sent again a second later, then at twice the interval up to a
-// minute, with only the goodbyes, until it leaves or peers dropped the
-// records (InterfaceResponder.ts #retryGoodbyes and #settleGoodbyes,
-// :512-547).
+// MdnsServerTransportTest.ts (:214-539 at 2fc8945be): the intervals, that a
+// retry has goodbyes and nothing else where no service replaces the
+// records, and its two ends, success and the TTL
+// (InterfaceResponder.ts:512-547, #retryGoodbyes and #settleGoodbyes).
 func TestMdnsServerTransport(t *testing.T) {
 	t.Parallel()
-	failAll := func(*dns.Msg) reach { return reachFailed }
+	failAll := func(*dns.Msg) Reach { return ReachFailed }
 	goodbyesOf := func(sent []sentPacket, qname string) []dns.RR {
 		var out []dns.RR
 		for _, rr := range goodbyesIn(sent) {
@@ -375,22 +376,27 @@ func TestMdnsServerTransport(t *testing.T) {
 		st, ok := r.linkStates[1]
 		return ok && st.retry != nil && st.retry.waiting
 	}
-	t.Run("sends a goodbye that failed with the next publication", func(t *testing.T) {
-		t.Parallel()
-		r, w, clk := newGoodbyeFixture(t)
-		w.setFail(failAll)
-		withdrawKey(r, "window")
-		w.setFail(nil)
-		broadcastKey(r)
-		clk.Advance(2 * time.Second)
-		goodbyes := goodbyesOf(w.take(), gbWindow)
-		types := make([]string, 0, len(goodbyes))
-		for _, rr := range goodbyes {
-			types = append(types, dns.TypeToString[rr.Header().Rrtype])
-		}
-		sort.Strings(types)
-		expectStrings(t, "goodbyes of window", types, []string{"PTR", "SRV"})
-	})
+	for failure, reach := range map[string]Reach{"a socket error": ReachFailed, "an interface without an address": ReachNone} {
+		t.Run("sends a goodbye that failed for "+failure+" with the next publication", func(t *testing.T) {
+			t.Parallel()
+			r, w, clk := newGoodbyeFixture(t)
+			w.setFail(func(*dns.Msg) Reach { return reach })
+			withdrawKey(r, "window")
+			if got := goodbyesOf(w.take(), gbWindow); len(got) != 0 {
+				t.Fatalf("goodbyes %v left", rrStrings(got))
+			}
+			w.setFail(nil)
+			broadcastKey(r)
+			clk.Advance(2 * time.Second)
+			goodbyes := goodbyesOf(w.take(), gbWindow)
+			types := make([]string, 0, len(goodbyes))
+			for _, rr := range goodbyes {
+				types = append(types, dns.TypeToString[rr.Header().Rrtype])
+			}
+			sort.Strings(types)
+			expectStrings(t, "goodbyes of window", types, []string{"PTR", "SRV"})
+		})
+	}
 
 	t.Run("tries a failed goodbye of the last service again without a further publication", func(t *testing.T) {
 		t.Parallel()
@@ -409,7 +415,7 @@ func TestMdnsServerTransport(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newGoodbyeFixture(t)
 		var tries int
-		w.setFail(func(*dns.Msg) reach { tries++; return reachFailed })
+		w.setFail(func(*dns.Msg) Reach { tries++; return ReachFailed })
 		withdrawKey(r, "foo", "window")
 		for range 120 {
 			clk.Advance(time.Second)
@@ -464,7 +470,7 @@ func TestMdnsServerTransport(t *testing.T) {
 		broadcastKey(r, "long")
 		clk.Advance(2 * time.Second)
 		var failedAt []time.Time
-		w.setFail(func(*dns.Msg) reach { failedAt = append(failedAt, clk.Now()); return reachFailed })
+		w.setFail(func(*dns.Msg) Reach { failedAt = append(failedAt, clk.Now()); return ReachFailed })
 		withdrawKey(r, "long")
 		for range 2500 {
 			clk.Advance(100 * time.Millisecond)
@@ -480,7 +486,7 @@ func TestMdnsServerTransport(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newGoodbyeFixture(t)
 		var failedAt []time.Time
-		w.setFail(func(*dns.Msg) reach { failedAt = append(failedAt, clk.Now()); return reachFailed })
+		w.setFail(func(*dns.Msg) Reach { failedAt = append(failedAt, clk.Now()); return ReachFailed })
 		withdrawKey(r, "window")
 		clk.Advance(500 * time.Millisecond)
 		withdrawKey(r, "foo")
@@ -522,7 +528,7 @@ func TestMdnsServerTransport(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newGoodbyeFixture(t)
 		var tries int
-		w.setFail(func(*dns.Msg) reach { tries++; return reachFailed })
+		w.setFail(func(*dns.Msg) Reach { tries++; return ReachFailed })
 		withdrawKey(r, "window")
 		if err := r.Close(); err != nil {
 			t.Fatal(err)
@@ -537,31 +543,36 @@ func TestMdnsServerTransport(t *testing.T) {
 		}
 	})
 
-	t.Run("tries a failed goodbye again after a second once an earlier retry ended", func(t *testing.T) {
-		t.Parallel()
-		r, w, clk := newGoodbyeFixture(t)
-		w.setFail(failAll)
-		withdrawKey(r, "window")
-		clk.Advance(8 * time.Second)
-		w.setFail(nil)
-		clk.Advance(70 * time.Second)
-		if len(goodbyesOf(w.take(), gbWindow)) == 0 {
-			t.Fatal("the first goodbye did not leave")
-		}
-		var tries int
-		w.setFail(func(*dns.Msg) reach { tries++; return reachFailed })
-		withdrawKey(r, "foo")
-		n := tries
-		clk.Advance(1500 * time.Millisecond)
-		if tries != n+1 {
-			t.Errorf("%d attempts within 1.5 s of the withdrawal, want one retry", tries-n)
-		}
-	})
+	for end, failing := range map[string]time.Duration{"the goodbye left": 8 * time.Second, "peers dropped the records": recordTTL*time.Second + 70*time.Second} {
+		t.Run("tries a failed goodbye again after a second once an earlier retry ended because "+end, func(t *testing.T) {
+			t.Parallel()
+			r, w, clk := newGoodbyeFixture(t)
+			w.setFail(failAll)
+			withdrawKey(r, "window")
+			clk.Advance(failing)
+			w.setFail(nil)
+			clk.Advance(70 * time.Second)
+			if left := len(goodbyesOf(w.take(), gbWindow)) > 0; end == "the goodbye left" && !left {
+				t.Fatal("the first goodbye did not leave")
+			}
+			// The peers have foo again (matter.js's case queries it).
+			broadcastKey(r, "foo")
+			clk.Advance(2 * time.Second)
+			var tries int
+			w.setFail(func(*dns.Msg) Reach { tries++; return ReachFailed })
+			withdrawKey(r, "foo")
+			n := tries
+			clk.Advance(1500 * time.Millisecond)
+			if tries != n+1 {
+				t.Errorf("%d attempts within 1.5 s of the withdrawal, want one retry", tries-n)
+			}
+		})
+	}
 
 	t.Run("says goodbye to records whose announcement left on IPv6 only", func(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newGoodbyeFixture(t)
-		w.setFail(func(*dns.Msg) reach { return reachSome })
+		w.setFail(func(*dns.Msg) Reach { return ReachSome })
 		setRecords(r, "third", gbServiceRecords("third.b.c.d.", recordTTL)...)
 		broadcastKey(r, "third")
 		w.setFail(nil)
@@ -576,7 +587,7 @@ func TestMdnsServerTransport(t *testing.T) {
 	t.Run("tries a goodbye that left on IPv6 only again until it leaves on IPv4", func(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newGoodbyeFixture(t)
-		w.setFail(func(*dns.Msg) reach { return reachSome })
+		w.setFail(func(*dns.Msg) Reach { return ReachSome })
 		withdrawKey(r, "window")
 		if len(goodbyesOf(w.take(), gbWindow)) == 0 {
 			t.Fatal("the goodbye did not leave on IPv6")
@@ -593,7 +604,7 @@ func TestMdnsServerTransport(t *testing.T) {
 }
 
 // TestMdnsGoodbyeScopeAcrossAdvertisements ports the goodbye-scope cases of
-// MdnsTest.ts (:911-952 at db91886c) on the services the Build* helpers
+// MdnsTest.ts (:911-952 at 2fc8945be) on the services the Build* helpers
 // make: one service's goodbye keeps the host addresses and the shared
 // service-type pointers the remaining ones publish, and the last one's
 // goodbye says goodbye to them.
@@ -642,7 +653,7 @@ func TestMdnsGoodbyeScopeAcrossAdvertisements(t *testing.T) {
 	publish := func(t *testing.T, r *Responder, svcs ...Service) {
 		t.Helper()
 		for _, svc := range svcs {
-			if err := r.Publish(ctx, svc); err != nil {
+			if err := r.Publish(ctx, svc, EventStartup); err != nil {
 				t.Fatal(err)
 			}
 		}

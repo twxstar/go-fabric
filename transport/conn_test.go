@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package transport_test
 
@@ -13,7 +13,8 @@ import (
 )
 
 // TestConnImplementations: both transports satisfy Conn, and only the
-// TCP one is reliable (matter.js TcpChannel.ts:44; Session.ts:355-356).
+// TCP one is reliable (matter.js TcpChannel.ts:44; usesMrp,
+// Session.ts:368-370).
 func TestConnImplementations(t *testing.T) {
 	l, err := udp.New(udp.Config{LocalAddr: "127.0.0.1:0", PreferIPv4: true})
 	if err != nil {

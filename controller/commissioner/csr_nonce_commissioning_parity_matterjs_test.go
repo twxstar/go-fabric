@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package commissioner
 
-// Ports of matter.js at effbe2151, on a scripted device that answers the
+// Ports of matter.js at 2fc8945be, on a scripted device that answers the
 // attestation and CSR commands with a real test chain:
 // packages/node/test/node/CsrNonceCommissioningTest.ts (a device that signs
 // NOCSRElements over another CSRNonce stops the commissioning with the
@@ -202,7 +202,7 @@ func TestCsrNonceCommissioningParity(t *testing.T) {
 		t.Parallel()
 		d := newAttestingDevice(t)
 		d.wrongCSRNonce = true
-		err := attestAndCertify(t, attestingFlow(t, d, attestation.Accept()))
+		err := attestAndCertify(t, attestingFlow(t, d, attestation.Policy{On: attestation.Accept}))
 		var ne *attestation.NOCSRError
 		if !errors.Is(err, ErrCommissioning) || !errors.As(err, &ne) || ne.Check != attestation.NOCSRCSRNonceMismatch {
 			t.Fatalf("certificates = %v, want the NocsrError CsrNonceMismatch as a commissioning error", err)
@@ -215,7 +215,7 @@ func TestCsrNonceCommissioningParity(t *testing.T) {
 	t.Run("goes on past the CSR when the CSRResponse carries the nonce sent", func(t *testing.T) {
 		t.Parallel()
 		d := newAttestingDevice(t)
-		err := attestAndCertify(t, attestingFlow(t, d, attestation.Accept()))
+		err := attestAndCertify(t, attestingFlow(t, d, attestation.Policy{On: attestation.Accept}))
 		var ne *attestation.NOCSRError
 		if errors.As(err, &ne) || !d.rootAdded() {
 			t.Fatalf("certificates = %v, root added %v: want the flow past the CSR", err, d.rootAdded())
@@ -226,11 +226,11 @@ func TestCsrNonceCommissioningParity(t *testing.T) {
 // TestCertificatesRequiresTheDACKey: the CSR step without the DAC key the
 // attestation step keeps is the flow's own defect, not a commissioning
 // error, and no CSRResponse is validated without the key
-// (ControllerCommissioningFlow.ts:1522-1524 at effbe2151, an InternalError).
+// (ControllerCommissioningFlow.ts:1522-1524 at 2fc8945be, an InternalError).
 func TestCertificatesRequiresTheDACKey(t *testing.T) {
 	t.Parallel()
 	d := newAttestingDevice(t)
-	f := attestingFlow(t, d, attestation.Accept())
+	f := attestingFlow(t, d, attestation.Policy{On: attestation.Accept})
 	_, err := f.certificates(context.Background())
 	if !errors.Is(err, errNoDACKey) || errors.Is(err, ErrCommissioning) {
 		t.Fatalf("certificates without a DAC key = %v, want errNoDACKey", err)
@@ -242,17 +242,17 @@ func TestCertificatesRequiresTheDACKey(t *testing.T) {
 
 // TestClientAttestationBasicInformationVendorIDParity is the describe
 // "BasicInformation VendorID that does not match the CD"
-// (ClientAttestationTest.ts:588-630 at effbe2151): the device reports
+// (ClientAttestationTest.ts:588-630 at 2fc8945be): the device reports
 // VendorID 0xFFF2 while its CD names 0xFFF1.
 func TestClientAttestationBasicInformationVendorIDParity(t *testing.T) {
 	t.Parallel()
-	mismatch := regexp.MustCompile(`CD vendor_id 0xFFF1 does not match BasicInformation VendorID 0xFFF2`)
+	mismatch := regexp.MustCompile(`The CD is for vendor_id 0xFFF1, BasicInformation has VendorID 0xFFF2`)
 	run := func(t *testing.T, store attestation.PAAStore, policy attestation.Policy) (*flow, *attestingDevice, error) {
 		t.Helper()
 		d := newAttestingDevice(t)
 		f := attestingFlow(t, d, policy)
 		f.data.vendorID = new(datatype.VendorID(0xFFF2))
-		f.c.ctx.Attestation = store
+		f.c.cfg.Attestation = store
 		_, err := f.deviceAttestation(context.Background())
 		return f, d, err
 	}
@@ -266,7 +266,7 @@ func TestClientAttestationBasicInformationVendorIDParity(t *testing.T) {
 			return false, "", nil
 		}})
 		var ce *CommissioningError
-		if !errors.As(err, &ce) || !regexp.MustCompile(`^Device attestation rejected by policy: CD vendor_id 0xFFF1 does not match`).MatchString(ce.Message) {
+		if !errors.As(err, &ce) || !regexp.MustCompile(`^Device attestation rejected by policy: The CD is for vendor_id 0xFFF1, BasicInformation has VendorID`).MatchString(ce.Message) {
 			t.Fatalf("deviceAttestation = %v, want the rejection naming the mismatch", err)
 		}
 		var errs []attestation.Finding
@@ -293,13 +293,17 @@ func TestClientAttestationBasicInformationVendorIDParity(t *testing.T) {
 	})
 	t.Run("names every error finding when the policy rejects", func(t *testing.T) {
 		t.Parallel()
-		testOnly := &attestation.StaticStore{PAAs: attestation.TestStore().PAAs} // paaAsTestOnly: the PAAs are test roots, test certificates refused
-		_, _, err := run(t, testOnly, attestation.Reject())
+		// paaAsTestOnly: the PAA is a test root, test certificates are refused.
+		testOnly, err := attestation.NewStaticStore([]attestation.PAA{{DER: secattestation.TestPAANoVIDCert}}, nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = run(t, testOnly, attestation.Policy{On: attestation.Reject})
 		var ce *CommissioningError
 		if !errors.As(err, &ce) || !errors.Is(err, ErrAttestationRejected) {
 			t.Fatalf("deviceAttestation = %v, want a CommissioningError", err)
 		}
-		if !regexp.MustCompile(`is a test/development certificate`).MatchString(ce.Message) || !mismatch.MatchString(ce.Message) {
+		if !regexp.MustCompile(`is one for tests`).MatchString(ce.Message) || !mismatch.MatchString(ce.Message) {
 			t.Fatalf("message %q, want both error findings named", ce.Message)
 		}
 	})
@@ -317,8 +321,9 @@ func (onlySignature) EncodeTLV(e *tlv.Encoder, tag tlv.Tag) {
 // TestCertificatesMissingNOCSRElements: a CSRResponse that leaves out
 // NOCSRElements decodes, and is the NOCSR check FieldMissing as a
 // commissioning error — not unexpected data (NocsrValidator.ts:82-84 at
-// db91886c; matter.js decodes a command response without a check against
-// its schema).
+// 2fc8945be). matter.js's decoder leaves an absent mandatory field undefined
+// too (ObjectSchema.decodeTlvInternalValue, TlvObject.ts:205-251 at
+// 2fc8945be); only validate refuses it.
 func TestCertificatesMissingNOCSRElements(t *testing.T) {
 	t.Parallel()
 	dev := func(req imRequest) (uint8, []byte, bool) {

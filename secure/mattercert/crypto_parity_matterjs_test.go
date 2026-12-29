@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mattercert
 
@@ -12,7 +12,7 @@ import (
 )
 
 // TestEcdsaSignatureDERParityMatterJS mirrors
-// packages/general/test/crypto/EcdsaSignatureTest.ts:27-38 at effbe2151
+// packages/general/test/crypto/EcdsaSignatureTest.ts:27-39 at 2fc8945be
 // ("round-trips through DER encoding", "rejects malformed DER input"): a
 // certificate's DER ECDSA-Sig-Value reads back as the 64-byte r ‖ s it
 // encodes (derECDSASignature), and bytes that are no DER signature are
@@ -45,30 +45,24 @@ func TestEcdsaSignatureDERParityMatterJS(t *testing.T) {
 }
 
 // TestX509ExtensionsParityMatterJS mirrors
-// packages/general/test/crypto/X509Test.ts:11-31 at effbe2151: extended
+// packages/general/test/crypto/X509Test.ts:11-38 at 2fc8945be: extended
 // key usage encodes the known values and refuses an unsupported one, and
 // basic constraints and key usage encode (the X.509 extensions a Matter
 // certificate's DER form carries, tbs_der.go).
 func TestX509ExtensionsParityMatterJS(t *testing.T) {
 	t.Parallel()
-	if oids, err := mapEKU(nil); err != nil || len(oids) != 0 {
-		t.Errorf("no extended key usage: %v, %v", oids, err)
-	}
-	if _, err := buildExtendedKeyUsage(&CertificateExtensions{ExtendedKeyUsage: []uint8{1, 2}}); err != nil {
-		t.Errorf("known extended key usages: %v", err)
-	}
-	if _, err := buildExtendedKeyUsage(&CertificateExtensions{ExtendedKeyUsage: []uint8{99}}); err == nil {
-		t.Error("extended key usage 99 accepted")
-	}
-	for _, ext := range []CertificateExtensions{
-		{BasicConstraintsIsCA: true, BasicConstraintsHasPathLen: true, BasicConstraintsPathLen: 1},
-		{BasicConstraintsIsCA: false},
+	for _, x := range []Extension{
+		ExtendedKeyUsage(nil),
+		ExtendedKeyUsage{KeyPurposeServerAuth, KeyPurposeClientAuth},
+		BasicConstraints{IsCA: true, HasPathLen: true, PathLen: 1},
+		BasicConstraints{},
+		KeyUsageDigitalSignature,
 	} {
-		if _, err := buildBasicConstraints(&ext); err != nil {
-			t.Errorf("basic constraints %+v: %v", ext, err)
+		if _, err := x.derValue(); err != nil {
+			t.Errorf("%T%+v: %v", x, x, err)
 		}
 	}
-	if _, err := buildKeyUsage(&CertificateExtensions{KeyUsage: 0x01}); err != nil {
-		t.Errorf("key usage: %v", err)
+	if _, err := (ExtendedKeyUsage{99}).derValue(); err == nil {
+		t.Error("extended key usage 99 accepted")
 	}
 }

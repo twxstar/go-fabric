@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package exchange
 
 // A port of matter.js packages/protocol/test/protocol/ExchangeManagerTest.ts
-// at effbe2151: the unicast cases of the controller's Manager — peer loss
+// at 2fc8945be: unicast cases of the controller's Manager — peer loss
 // across a wall-clock step, the per-session exchange limit, exchange id
 // allocation, routing apart of same-id exchanges, the manager's close,
 // and the drops that log nothing above debug. Where matter.js captures
@@ -210,8 +210,8 @@ func TestExchangeManagerU6ExchangeLimit(t *testing.T) {
 }
 
 // emWrapped is wrappedCounter (ExchangeManagerTest.ts:1455-1480): three
-// unsecured sessions; one exchange open on the first, 0xFFFF on the
-// second, so the only id free on the second is the one open on the first.
+// unsecured sessions, one exchange open on the first. The second has every
+// other id in use, so an exchange there can only take the first's.
 func emWrapped(t *testing.T) (m *Manager, second, third *Session, open *Exchange) {
 	t.Helper()
 	m, _, _ = newTestManager(t, Config{})
@@ -244,8 +244,8 @@ func TestExchangeManagerU6ExchangeIDs(t *testing.T) {
 		if err != nil || onThird.ID() != open.ID() {
 			t.Fatalf("on the third session: %v, %v; want id %d", onThird, err, open.ID())
 		}
-		// The counter is one past the only id free on the second session,
-		// so that id is tried last of 65536.
+		// The search starts right behind the free id and goes through all
+		// 65536 before it is back at it.
 		last, err := m.Initiate(second, mrp.SecureChannelProtocolID, Options{})
 		if err != nil || last.ID() != open.ID() {
 			t.Fatalf("on the second session: %v, %v; want id %d", last, err, open.ID())
@@ -270,8 +270,8 @@ func TestExchangeManagerU6ExchangeIDs(t *testing.T) {
 }
 
 // emKeepingHandler is keepingHandler (ExchangeManagerTest.ts:1396-1414):
-// it keeps every new exchange open and counts the messages it reads, the
-// first included, until the exchange closes.
+// a handler that reads its exchange until it closes, and delivered, the
+// number of messages each read after the one that opened it.
 func emKeepingHandler() (h ProtocolHandler, delivered func() []int) {
 	var mu sync.Mutex
 	var order []*Exchange
@@ -496,9 +496,8 @@ func TestExchangeManagerU6DropsAtDebug(t *testing.T) {
 			hdr := headerBytes(message.Header{MessageCounter: 1, HasSourceNodeID: true, SourceNodeID: 1})
 			m.HandleMessage(append(hdr, 0x01), peerAddr)
 			synctest.Wait()
-			// matter.js allows info (the discarded session's end); Go logs
-			// that at debug, so nothing above info holds as nothing above
-			// debug.
+			// matter.js writes the discarded session's end at info level and
+			// its case allows it; here nothing logs it.
 			for _, r := range rec.aboveDebug() {
 				if !strings.HasPrefix(r, "INFO ") {
 					t.Errorf("record above info: %s", r)
@@ -535,8 +534,7 @@ func TestExchangeManagerU6Delivery(t *testing.T) {
 					t.Errorf("exchange %d closed, want only the first", i+1)
 				}
 			}
-			// A peer can cause the eviction repeatedly, so it logs at debug
-			// only.
+			// One record, at debug: a peer decides how often it is written.
 			if n := rec.count("matter.controller.exchange_evicted"); n != 1 {
 				t.Errorf("%d eviction lines, want one", n)
 			}

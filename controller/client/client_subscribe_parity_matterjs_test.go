@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/node/ClientSubscribeTest.ts at
-// 862ad75f: the controller's subscribe through a client node — the empty
+// 2fc8945be: the controller's subscribe through a client node — the empty
 // subscription refused, the data version filters a read or subscription
 // sends (injected, the caller's kept and winning, none with the other
 // fabric filter, recomputed for a replaced sustained subscription), and
@@ -15,16 +15,15 @@
 // client.ObserveRequests, and otherwise what the device sends back: a
 // cluster with a current version is absent from the report. The refused
 // subscription is the Go error interaction.ErrMalformedRequest where
-// matter.js throws an ImplementationError with the same message.
+// matter.js throws an ImplementationError.
 //
-// Not ported (each with its reason in the register): includeKnownVersions
-// on a subscription (client.Node.Subscribe takes an
-// interaction.SubscribeRequest, which has no such field); the runtime
-// change of the default subscription and its fabric filter, the cache's
-// recorded fabric filter and its storage failures (the Go cache records no
-// filter and the default subscription is fixed at Start); the default
-// subscription's ownership across replacements; and the priming report
-// answered INVALID_SUBSCRIPTION after a cancel (client/interaction).
+// The other cases have files of their own: the default subscription and
+// its fabric filter in client_subscribe_default_parity_matterjs_test.go,
+// data of an interaction begun before a switch of the filter in
+// client_subscribe_epoch_parity_matterjs_internal_test.go, a cancel during
+// the establishment in client_subscribe_cancelled_parity_matterjs_test.go.
+// Not ported: "answers the priming report with INVALID_SUBSCRIPTION when
+// the session signal aborts" (its reason is in the register).
 package client_test
 
 import (
@@ -42,6 +41,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/internal/fabrictestseam"
+	"thingfabric.dev/go-fabric/internal/interactionseam"
 )
 
 // accessControlCluster is the AccessControl cluster id.
@@ -76,7 +76,7 @@ func readClusters(t *testing.T, cp *clientPair, req client.ReadRequest) map[uint
 	return got
 }
 
-// primingClusters is ClientSubscribeTest.ts:86-101 primingClusters: a
+// primingClusters is ClientSubscribeTest.ts:86-97 primingClusters: a
 // subscription of endpoint 0 that keeps the others, closed after its
 // priming report, and the clusters that report carried.
 func primingClusters(t *testing.T, cp *clientPair, req interaction.SubscribeRequest) map[uint32]uint32 {
@@ -109,14 +109,15 @@ func primingClustersOf(t *testing.T, cp *clientPair, req client.SubscribeRequest
 	return maps(got)
 }
 
-// resubscribedClusters is ClientSubscribeTest.ts:103-131
-// resubscribedClusters: a sustained subscription of endpoint 0 through one
-// loss of its peer, and the clusters of the replacement's priming report.
-// matter.js stops and starts the device; the Go node draws new random data
-// versions at every start (contract.DataVersionTracker) where matter.js
-// persists them, so the port loses the underlying subscriptions to the
-// controller's registry instead (interaction.Subscriptions.CloseForPeer,
-// as TestLiveClientNode does) and keeps the device's versions.
+// resubscribedClusters is resubscribedClusters
+// (ClientSubscribeTest.ts:103-131): the clusters of the priming report a
+// sustained subscription of endpoint 0 gets when it is established anew.
+// matter.js stops and starts the device; the site's device is built anew at
+// every start and draws new random data versions
+// (contract.DataVersionTracker), so the port loses the underlying
+// subscriptions to the controller's registry instead
+// (interaction.Subscriptions.CloseForPeer, as TestLiveClientNode does) and
+// keeps the device's versions.
 func resubscribedClusters(t *testing.T, req interaction.SubscribeRequest) map[uint32]uint32 {
 	t.Helper()
 	return resubscribedClustersOf(t, req)
@@ -128,7 +129,9 @@ func resubscribedClustersOf(t *testing.T, req client.SubscribeRequest) map[uint3
 	t.Helper()
 	cp := newClientPair(t, clientPairOptions{})
 	req.Attributes = []im.ConcreteAttributePath{rootPath()}
-	req.Sustain = true
+	if req.Sustain == nil {
+		req.Sustain = &client.SustainOptions{}
+	}
 	var mu sync.Mutex
 	got := map[uint32]uint32{}
 	activations := 0
@@ -138,7 +141,7 @@ func resubscribedClustersOf(t *testing.T, req client.SubscribeRequest) map[uint3
 		mu.Unlock()
 		return nil
 	}
-	req.ActiveChanged = func(_ context.Context, active bool) {
+	req.Sustain.ActiveChanged = func(_ context.Context, active bool) {
 		if active {
 			mu.Lock()
 			activations++
@@ -299,7 +302,7 @@ func TestClientSubscribeDataVersionFiltersParity(t *testing.T) {
 		var mu sync.Mutex
 		var sent []interaction.SubscribeRequest
 		client.ObserveRequests(cp.node, func(r interaction.SubscribeRequest) {
-			if !r.Sustain {
+			if r.Sustain == nil {
 				mu.Lock()
 				sent = append(sent, r)
 				mu.Unlock()
@@ -322,7 +325,7 @@ func TestClientSubscribeDataVersionFiltersParity(t *testing.T) {
 		}
 	})
 
-	// ClientSubscribeTest.ts:237-255.
+	// ClientSubscribeTest.ts:237-256.
 	t.Run("sends only the caller's data version filters with includeKnownVersions", func(t *testing.T) {
 		t.Parallel()
 		cp := newClientPair(t, clientPairOptions{})
@@ -356,11 +359,13 @@ func TestClientSubscribeDataVersionFiltersParity(t *testing.T) {
 		t.Parallel()
 		var mu sync.Mutex
 		var refreshed [][]im.DataVersionFilter
-		clusters := resubscribedClusters(t, interaction.SubscribeRequest{RefreshRequest: func(r interaction.SubscribeRequest) interaction.SubscribeRequest {
-			mu.Lock()
-			refreshed = append(refreshed, r.DataVersionFilters)
-			mu.Unlock()
-			return r
+		clusters := resubscribedClusters(t, interaction.SubscribeRequest{Sustain: &interaction.SustainOptions{
+			RefreshRequest: func(r interaction.SubscribeRequest) interaction.SubscribeRequest {
+				mu.Lock()
+				refreshed = append(refreshed, r.DataVersionFilters)
+				mu.Unlock()
+				return r
+			},
 		}})
 		mu.Lock()
 		defer mu.Unlock()
@@ -382,21 +387,21 @@ func TestClientSubscribeCacheFabricFilterParity(t *testing.T) {
 	t.Parallel()
 	t.Run("applies reports of a sustained subscription by the fabric filter its refreshRequest returned", func(t *testing.T) {
 		t.Parallel()
-		cp := newClientPair(t, clientPairOptions{commission: client.CommissionOptions{AutoSubscribe: boolPtr(false)}})
+		cp := newClientPair(t, clientPairOptions{commission: client.CommissionOptions{AutoSubscribe: client.AutoSubscribeOff}})
 		var once sync.Once
 		reported := make(chan struct{})
-		// BootstrapRead stands for bootstrapWithRead: the Go node layer
-		// fills the hook, and RefreshRequest runs after it as after
-		// matter.js's bootstrap read.
+		// matter.js's case bootstraps with a read, which only the node's own
+		// subscription does here (interactionseam.SustainNode): the request
+		// is refreshed after it, before the first subscribe.
+		sustain := &interaction.SustainOptions{RefreshRequest: func(r interaction.SubscribeRequest) interaction.SubscribeRequest {
+			r.NoFabricFilter = false
+			return r
+		}}
+		node := interactionseam.SustainNode{BootstrapRead: func(context.Context) error { return nil }}
 		req := interaction.SubscribeRequest{
 			Attributes:     []im.ConcreteAttributePath{clusterPath(cp.lightEP, onoffdef.ClusterID)},
 			NoFabricFilter: true,
-			Sustain:        true,
-			BootstrapRead:  func(context.Context) error { return nil },
-			RefreshRequest: func(r interaction.SubscribeRequest) interaction.SubscribeRequest {
-				r.NoFabricFilter = false
-				return r
-			},
+			Sustain:        sustain,
 			Updated: func(_ context.Context, r *interaction.Report) error {
 				for _, a := range r.Attributes {
 					if a.Path.Attribute == onoffdef.AttrOnOff && a.Value.El.Bool {
@@ -409,7 +414,7 @@ func TestClientSubscribeCacheFabricFilterParity(t *testing.T) {
 		var s *interaction.Subscription
 		cp.run(t, func(ctx context.Context) error {
 			var err error
-			s, err = cp.node.Subscribe(ctx, req)
+			s, err = cp.node.Subscribe(interactionseam.WithNode(ctx, node), req)
 			return err
 		})
 		defer s.Close()
@@ -436,7 +441,7 @@ func TestClientSubscribeCacheFabricFilterParity(t *testing.T) {
 	})
 	t.Run("keeps data versions on restart with an unchanged fabric filter", func(t *testing.T) {
 		t.Parallel()
-		cp := newClientPair(t, clientPairOptions{commission: client.CommissionOptions{AutoSubscribe: boolPtr(false)}})
+		cp := newClientPair(t, clientPairOptions{commission: client.CommissionOptions{AutoSubscribe: client.AutoSubscribeOff}})
 		before := filteredClusters(cp.node, true)
 		if !slices.Contains(before, basicinfo.ClusterID) {
 			t.Fatalf("filters before the restart %v lack BasicInformation", before)

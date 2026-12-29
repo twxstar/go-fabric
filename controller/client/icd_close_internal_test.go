@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package client
 
@@ -29,10 +29,9 @@ func icdTestClient(t *testing.T, st Store, table *icd.PeerTable) *ICDClient {
 	})
 }
 
-// TestICDClientCloseRefusesNewWork (review II, R2-P6-conc-2308): once close
-// returned, no operation starts on the client — its doc says it waits for
-// the operations, so none may begin after the wait. Before, startLocked
-// started the operation's goroutine after close, an Add after Wait.
+// TestICDClientCloseRefusesNewWork: once close returned, no operation
+// starts on the client — its doc says it waits for the operations, so none
+// may begin after the wait.
 func TestICDClientCloseRefusesNewWork(t *testing.T) {
 	t.Parallel()
 	c := icdTestClient(t, &MemoryStore{}, nil)
@@ -70,12 +69,12 @@ func (s *icdSaveBlocker) SaveEntries(ctx context.Context, id string, entries map
 	return s.MemoryStore.SaveEntries(ctx, id, entries)
 }
 
-// TestICDDecommissionDuringACommitRemovesThePeer (review II,
-// R2-P6-conc-2353): a decommission that runs while a registration's commit
-// stores it — past its ownership check, before it feeds the peer table —
-// still removes the peer the commit fed. Before, onDecommissioned read the
-// fed peer before it took the state lock, found none, and the table kept
-// the decommissioned peer with its key and handler.
+// TestICDDecommissionDuringACommitRemovesThePeer: a decommission that runs
+// while a registration's commit stores it — past its ownership check,
+// before it feeds the peer table — still removes the peer the commit fed.
+// Before, onDecommissioned read the fed peer before it took the state
+// lock, found none, and the table kept the decommissioned peer with its
+// key and handler.
 func TestICDDecommissionDuringACommitRemovesThePeer(t *testing.T) {
 	t.Parallel()
 	table := icd.NewPeerTable(clock.System{}, slog.New(slog.DiscardHandler))
@@ -90,15 +89,18 @@ func TestICDDecommissionDuringACommitRemovesThePeer(t *testing.T) {
 	c.mu.Unlock()
 	committed := make(chan bool, 1)
 	go func() {
-		committed <- c.commitIfOwned(op, func() {
+		ch := c.commit(op)
+		if ch != nil {
 			reg := &ICDRegistration{Key: make([]byte, 16), CounterStart: 1}
-			_ = c.persist(reg)
+			ch.persist(reg)
 			c.feed(table, addr, reg, true)
-		})
+			_ = ch.end(op.ctx)
+		}
+		committed <- ch != nil
 	}()
 	<-saving
 	decommissioned := make(chan struct{})
-	go func() { c.onDecommissioned(); close(decommissioned) }()
+	go func() { _ = c.onDecommissioned(context.Background()); close(decommissioned) }()
 	// Before the fix the decommission ran ahead of the commit and ended
 	// here; the fixed order waits for the commit, so it is given the
 	// scheduler for a while and the commit is released either way.
@@ -126,10 +128,10 @@ func TestICDDecommissionDuringACommitRemovesThePeer(t *testing.T) {
 	}
 }
 
-// TestICDClientRefusesWorkOnceDeleted (review II, R2-P6-store-2354,
-// fable-read-6b-ctl item 4): a node the registry deletes refuses ICD work
-// from onDeleted on — before its Close, which runs after the node's stop —
-// so no operation can commit and feed the fabric's ICD table again.
+// TestICDClientRefusesWorkOnceDeleted: a node the registry deletes refuses
+// ICD work from onDeleted on — before its Close, which runs after the
+// node's stop — so no operation can commit and feed the fabric's ICD table
+// again.
 func TestICDClientRefusesWorkOnceDeleted(t *testing.T) {
 	t.Parallel()
 	c := icdTestClient(t, &MemoryStore{}, nil)
@@ -147,4 +149,33 @@ func TestICDClientRefusesWorkOnceDeleted(t *testing.T) {
 	default:
 	}
 	c.close()
+}
+
+// TestICDAnnouncementsOfTwoCommitsAreOrdered: a listener is told of a
+// second commit only after the first one's listeners returned, whichever
+// goroutine committed it.
+func TestICDAnnouncementsOfTwoCommitsAreOrdered(t *testing.T) {
+	t.Parallel()
+	c := icdTestClient(t, &MemoryStore{}, nil)
+	commit := func(reg *ICDRegistration) {
+		op := &icdOperation{ctx: t.Context()}
+		c.mu.Lock()
+		c.op = op
+		c.mu.Unlock()
+		ch := c.commit(op)
+		ch.persist(reg)
+		_ = ch.end(op.ctx)
+	}
+	told := make(chan string, 2)
+	second := make(chan struct{})
+	c.OnRegistered(func(context.Context) {
+		go func() { commit(nil); close(second) }()
+		<-second // the second commit waits for nobody
+		told <- "registered"
+	})
+	c.OnUnregistered(func(context.Context) { told <- "unregistered" })
+	commit(&ICDRegistration{Key: make([]byte, 16)})
+	if a, b := <-told, <-told; a != "registered" || b != "unregistered" {
+		t.Fatalf("told %s, then %s", a, b)
+	}
 }

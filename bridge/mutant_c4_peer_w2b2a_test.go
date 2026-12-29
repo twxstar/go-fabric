@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -18,8 +18,8 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// TestCommissioningCompleteWithoutPASESessionClosesNothingW2B2a (C4,
-// pase_close.go closePASESessionsOnCommissioningComplete): a
+// TestCommissioningCompleteWithoutPASESessionClosesNothingW2B2a
+// (pase_close.go closePASESessionsOnCommissioningComplete): a
 // CommissioningComplete answered OK when no PASE session is open any more
 // — or the registry lists none — closes nothing and does not fail.
 func TestCommissioningCompleteWithoutPASESessionClosesNothingW2B2a(t *testing.T) {
@@ -35,7 +35,7 @@ func TestCommissioningCompleteWithoutPASESessionClosesNothingW2B2a(t *testing.T)
 				t.Fatal(err)
 			}
 			if tc.registry {
-				b.AttachSessionRegistry(operational.NewManager(nil))
+				b.AttachSessionRegistry(operational.NewManager())
 			}
 			defer func() {
 				if p := recover(); p != nil {
@@ -60,7 +60,7 @@ func peerSessionW2B2a(t *testing.T) *PeerSession {
 	b := &Bridge{}
 	b.sessions = lostPeerLookup{sid: sid, sess: sess, fabric: 1}
 	b.sessionRegistry = &orderedRegistry{count: 1}
-	return &PeerSession{b: b, link: peerLink{sessionID: sid, addr: &net.UDPAddr{IP: net.IPv6loopback, Port: 5540}}}
+	return &PeerSession{b: b, link: peerLink{sessionID: sid, addr: routeOf(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540})}}
 }
 
 // octetsW2B2a encodes as an octet string of n bytes.
@@ -88,10 +88,10 @@ func invokeRequestLenW2B2a(t *testing.T, fields octetsW2B2a) int {
 	return len(raw)
 }
 
-// TestInvokeRefusesARequestLargerThanOneMessageW2B2a (C4,
-// ota_provider_link.go PeerSession.Invoke): a request larger than one
-// message of the session is [camera.ErrPayloadTooLarge] and not sent; one of
-// exactly the session's payload size is sent.
+// TestInvokeRefusesARequestLargerThanOneMessageW2B2a (ota_provider_link.go
+// PeerSession.Invoke): a request larger than one message of the session is
+// [camera.ErrPayloadTooLarge] and not sent; one of exactly the session's
+// payload size is sent.
 func TestInvokeRefusesARequestLargerThanOneMessageW2B2a(t *testing.T) {
 	t.Parallel()
 	limit := exchangeMaxPayloadSize
@@ -123,8 +123,8 @@ func TestInvokeRefusesARequestLargerThanOneMessageW2B2a(t *testing.T) {
 	})
 }
 
-// TestReceiveTimeoutOnAClosedExchangeDeclaresNothingW2B2a (C4,
-// ota_provider_link.go receiveTimedOut): a receive timeout reported for an
+// TestReceiveTimeoutOnAClosedExchangeDeclaresNothingW2B2a
+// (ota_provider_link.go receiveTimedOut): a receive timeout reported for an
 // exchange already closed and dropped declares no peer loss, while the
 // same report for the open exchange does. Deterministic: receiveTimedOut is
 // called directly, where a Receive on a closed exchange with an expired

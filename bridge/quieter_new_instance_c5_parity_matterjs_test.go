@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -59,11 +59,11 @@ func newQuietMeterRigA7(t *testing.T, attr datatype.AttributeID, inst *atomic.In
 	return r
 }
 
-// TestNewInstanceStartsAFreshQuietThrottle (R5-par-5109): a quieter path
-// whose endpoint is served by a new instance after a reassembly (a
-// same-key Replace) does not take up the throttle the old instance's
-// wiring parked: a change within the old throttle's interval is reported
-// at once, and the change the old one held back is dropped with it. A
+// TestNewInstanceStartsAFreshQuietThrottle: a quieter path whose
+// endpoint is served by a new instance after a reassembly (a same-key
+// Replace) does not take up the throttle the old instance's wiring
+// parked: a change within the old throttle's interval is reported at
+// once, and the change the old one held back is dropped with it. A
 // re-wiring of the same instance keeps its throttle
 // (TestHeldQuieterChangeSurvivesReassemble).
 //
@@ -73,10 +73,10 @@ func newQuietMeterRigA7(t *testing.T, attr datatype.AttributeID, inst *atomic.In
 // (packages/general/src/util/Observable.ts:1061-1063); a new Endpoint builds
 // new Behaviors, backings and event emitters
 // (packages/node/src/endpoint/Endpoint.ts:631,
-// packages/node/src/endpoint/properties/Behaviors.ts:56-57, :781-803), so its
+// packages/node/src/endpoint/properties/Behaviors.ts:55-56, :777-803), so its
 // first quieter change is emitted at once (Observable.ts:1238-1246) and a
-// change the old instance held back is dropped with it (Observable.ts:1276-1280,
-// Behaviors.ts:471-474) — at db91886c.
+// change the old instance held back is dropped with it
+// (Observable.ts:1276-1280, Behaviors.ts:486-489) — at 2fc8945be.
 func TestNewInstanceStartsAFreshQuietThrottle(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

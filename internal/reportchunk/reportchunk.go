@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Package reportchunk splits a ReportData interaction into messages,
 // generated one report at a time: the chunker the device side (bridge)
 // and the client stack's served reads (client/interaction) share
-// (review II, decision 44: "generated chunk by chunk, as matter.js";
-// R2-P5-write-08).
+// ("generated chunk by chunk, as matter.js").
 //
 // A chunker pulls attribute reports from a source and then the event
 // reports, and hands out each chunk as soon as it is full, so a
 // responder sends chunk N and waits for the peer's answer before chunk
-// N+1 is generated. A list attribute that does not fit one chunk alone is
-// split into a REPLACE-ALL followed by ListIndex=null appends; any other
-// entry that does not fit one message is answered ResourceExhausted for
-// its path. Mirrors matter.js
-// packages/protocol/src/interaction/InteractionMessenger.ts:471-798 at
-// db91886c (sendDataReport fills a message from its payload iterator,
-// pulled at :556 — the read response's generator,
+// N+1 is generated. A list attribute too long for a chunk of its own is split
+// into a REPLACE-ALL followed by ListIndex=null appends; any other entry that
+// long is answered ResourceExhausted for its path.
+// Mirrors matter.js packages/protocol/src/interaction/InteractionMessenger.ts:484-811
+// at 2fc8945be (sendDataReport fills a message from its payload iterator,
+// pulled at InteractionMessenger.ts:569 — the read response's generator,
 // AttributeReadResponse.ts:64 — and sendAndResetReport awaits
-// sendDataReportMessage, :511, before it pulls further).
+// sendDataReportMessage, InteractionMessenger.ts:524, before it pulls
+// further).
 //
 // The chunker resolves every value once, when it admits the report: the
 // attribute value or event payload is encoded alone, on an encoder of its
@@ -30,7 +29,7 @@
 // path FAILURE (an AttributeStatusIB, an EventStatusIB) and the rest of the
 // report goes out, as connectedhomeip's report engine rolls the partial
 // AttributeReportIB back and writes a status for the path
-// (src/app/reporting/Engine.cpp:449-450, :487, :498 at 6170af84). The
+// (src/app/reporting/Engine.cpp:449-450, src/app/reporting/Engine.cpp:487, src/app/reporting/Engine.cpp:498 at 043d5633). The
 // EventStatusIB is this module's own floor — chip fails the report on a
 // stored event it cannot copy (src/app/reporting/Engine.cpp:697-703), see
 // the by_design row. matter.js
@@ -174,7 +173,7 @@ func Split(rd im.ReportData, budget, hardCap int, write im.AttributeValueWriter,
 // own cursor.
 //
 // Every chunk but the last carries MoreChunkedMessages; only the last
-// carries the template's SuppressResponse (Matter §10.6.6). A report
+// carries the template's SuppressResponse (Matter §10.7.3.2). A report
 // without any entry is one empty chunk, the template itself.
 type Chunker struct {
 	template        im.ReportData
@@ -190,13 +189,13 @@ type Chunker struct {
 	emitted, done   bool
 	// The greedy fill keeps the chunk's encoded size as it grows instead
 	// of re-encoding the chunk for every report it adds, which costs the
-	// square of the reports per chunk (R2-C2-bound-0555). A report array
-	// is a flat TLV container (im.ReportData.MarshalTLV writes StartArray,
-	// each entry, EndContainer; an array only when it has an entry), so a
-	// chunk's size is the empty chunk's, plus each array's open and close
-	// once it has an entry, plus each entry's own bytes. The three
-	// constants are measured with the chunker's own encoder, not assumed:
-	// freshSize at construction, an array's overhead from its first entry.
+	// square of the reports per chunk. A report array is a flat TLV
+	// container (im.ReportData.MarshalTLV writes StartArray, each entry,
+	// EndContainer; an array only when it has an entry), so a chunk's size
+	// is the empty chunk's, plus each array's open and close once it has an
+	// entry, plus each entry's own bytes. The three constants are measured
+	// with the chunker's own encoder, not assumed: freshSize at
+	// construction, an array's overhead from its first entry.
 	currentSize                 int
 	freshSize                   int
 	attrOverhead, eventOverhead int
@@ -438,11 +437,11 @@ func ApplyFabricScope(rep im.AttributeReport, write im.AttributeValueWriter) im.
 // InteractionMessenger.sendDataReport, which chunks such an attribute with
 // chunkAttributePayload (packages/protocol/src/interaction/
 // AttributeDataEncoder.ts) and packs as many members into the initial
-// REPLACE-ALL as the message holds; chip's ReportDataEncoder does the
-// same (src/app/reporting/Engine.cpp, the AttributeValueEncoder list
-// chunking). Without it a list larger than one datagram — the NOCs of
-// three fabrics, a long ACL — rides in a single oversized message that a
-// chip controller cannot authenticate and discards.
+// REPLACE-ALL as the message holds; chip's AttributeValueEncoder does the
+// same (src/app/AttributeValueEncoder.cpp:60-140 at 043d5633). Without it
+// a list larger than one datagram — the NOCs of three fabrics, a long ACL —
+// rides in a single oversized message that a chip controller cannot
+// authenticate and discards.
 //
 // ok is false when rep is no splittable list: a status, an entry that
 // already addresses a list item, a non-list value, an empty list, or one
@@ -496,7 +495,7 @@ func SplitList(rd im.ReportData, rep im.AttributeReport, budget int, write im.At
 	// as StartArray, each member by PutRawElement with an anonymous tag,
 	// EndContainer ([Writer]), so a member adds what that one call writes —
 	// measured by the same call — and the head is encoded once, not once
-	// per member (R2-C2-bound-0555).
+	// per member.
 	head := rep
 	head.Value = im.AttributeValue{Value: members[:1]}
 	headSize := size(head)
@@ -557,7 +556,7 @@ func (c *Chunker) capOversizedAttributeReport(rep im.AttributeReport) (out im.At
 // attribute's path, never a status on a list-item path, which a reader's
 // list buffering does not take (connectedhomeip's BufferedReadCallback
 // passes a failed list item through, and its Python controller aborts on
-// it, matter/clusters/attribute.cpp:110-116 at 6170af84 — TC-TLSCERT-2.9).
+// it, matter/clusters/attribute.cpp:110-116 at 043d5633 — TC-TLSCERT-2.9).
 func (c *Chunker) anyPartOversized(parts []im.AttributeReport) (bool, error) {
 	for _, part := range parts {
 		capped, _, err := c.capOversizedAttributeReport(part)

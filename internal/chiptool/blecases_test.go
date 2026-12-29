@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2024-2026 Project CHIP Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -19,16 +19,15 @@ import (
 	"time"
 )
 
-// The BLE cases leg (milestone 7): connectedhomeip's Python certification
-// cases whose TH commissions the DUT over Bluetooth LE onto Wi-Fi inside
-// the case (--commissioning-method ble-wifi), run against
-// examples/ble-wifi-light under chip's BlueZ and wpa_supplicant mocks in a
+// The BLE cases leg: connectedhomeip's Python certification cases whose TH commissions
+// the DUT over Bluetooth LE onto Wi-Fi inside the case (--commissioning-method ble-wifi),
+// run against examples/ble-wifi-light under chip's BlueZ and wpa_supplicant mocks in a
 // privileged container of the harness image, case by case, each in a
 // fresh environment (testdata/blecases_driver.py). The TH is the image's
 // BLE-capable Python controller, /opt/matter-ble: the image's own Python
 // controller is built without BLE (matter.js support/chip/support/
 // install-chip-python, chip_config_network_layer_ble=false,
-// chip_enable_ble=false at 862ad75f), so the image carries a second one
+// chip_enable_ble=false, its lines 30-31 at effbe2151), so the image carries a second one
 // beside it (internal/chiptool/image/Dockerfile). A case that does not
 // pass on ours runs once more against chip's all-clusters-app-ble under
 // the same mocks, the control: the control red too is the environment
@@ -40,9 +39,8 @@ import (
 //
 // GOFABRIC_CHIP_BLECASES=1 runs it; =require — what `make
 // chiptool-ble-cases` sets — turns a missing Docker into a failure. An
-// image without /opt/matter-ble (every image before the one this leg came
-// with) is a skip under both, naming why: the leg cannot fail before its
-// image exists. Without the variable it skips.
+// image without /opt/matter-ble is a skip under both, naming why. Without
+// the variable it skips.
 
 const bleCasesEnv = "GOFABRIC_CHIP_BLECASES"
 
@@ -86,15 +84,16 @@ const (
 // TC_CNET_4_11_provisional.py, a (c) harness row of docs/certifiability.md
 // that the leg does not run: it moves the DUT between two access points on
 // distinct networks and has the TH re-associate its own Wi-Fi with them
-// (TC_CNET_4_11_provisional.py:1056-1108, connect_wifi_linux :406; on
-// Linux setup_class removes the LAN default route, :1018-1040, at
+// (each TestStep, TC_CNET_4_11_provisional.py:1056-1109, connect_wifi_linux :406; on
+// Linux setup_class removes the LAN default route, :1017-1028, at
 // 043d5633), BLE covers only its step 0, and chip's wpa_supplicant mock has
 // one network (matter/testing/linux/wifi.py:896, :489); chip runs it in
 // Cirque with two APs (test_metadata.yaml:46-48). Running it would measure
 // the environment, not the node (families_table_test.go, CNETWIFI
-// 4.11.provisional). No other case at
-// the pin commissions over BLE: the DD and SC cases that discover over BLE
-// are manual YAML cases, and the Python DD cases read NFC or QR payloads.
+// 4.11.provisional). Outside the list are also TC_COMPRO_2_6.py, which can
+// commission a Commissioning Proxy over BLE onto Wi-Fi and which the light
+// is not, and the Thread cases that name ble-thread (TC_CNET_4_2.py,
+// TC_CNET_4_10.py, TC_CNET_4_22.py).
 var bleCases = []bleCase{
 	{id: "TC-CNET-1.4", script: "TC_CNET_1_4.py", want: bleCasePass},
 	{id: "TC-CNET-4.1", script: "TC_CNET_4_1.py", want: bleCasePass},
@@ -102,20 +101,21 @@ var bleCases = []bleCase{
 	{id: "TC-CNET-4.9", script: "TC_CNET_4_9.py", want: bleCasePass},
 	{id: "TC-CNET-4.15", script: "TC_CNET_4_15.py", want: bleCasePass},
 	{
-		// Expected to pass, not yet measured with the in-test
-		// commissioning. Its CI arguments commission in step 0 alone
-		// (TC_CNET_4_23.py:30, :335-340 at 043d5633): job 157048267035 (c4be64cbb)
-		// added --commissioning-method, so the runner commissioned the
-		// node onto Wi-Fi first, step 0's BLE discovery timed out on ours
-		// and on the control alike, and step 3's ConnectNetwork went over
-		// CASE on the Wi-Fi it takes down.
+		// Its CI arguments commission in step 0 alone
+		// (--in-test-commissioning-method, TC_CNET_4_23.py:30;
+		// commission_devices, TC_CNET_4_23.py:335-340 at 043d5633). With
+		// --commissioning-method added the runner would commission the
+		// node onto Wi-Fi first: step 0's BLE discovery then times out on
+		// ours and on the control alike, and step 3's ConnectNetwork goes
+		// over CASE on the Wi-Fi it takes down.
 		id: "TC-CNET-4.23", script: "TC_CNET_4_23.py", want: bleCasePass,
 		args:   []string{"--in-test-commissioning-method", "ble-wifi"},
-		reason: "module gap, closed by the wpasupplicant driver's failure statuses: chip's wpa_supplicant mock validates the network's SSID and passphrase (AddNetwork stores them, matter/testing/linux/wifi.py:458-474 at 043d5633; a wrong SSID stays scanning, :489-498; a wrong passphrase disconnects with reason -23, :500-513); step 4 wants LastNetworkingStatus kNetworkNotFound (TC_CNET_4_23.py:392-394) and step 10 kAuthFailure or kOtherConnectionFailure (TC_CNET_4_23.py:440-445), which the driver reported as UnknownError until it mapped the join's failure as chip's Linux driver at 043d5633 does",
+		reason: "rests on the wpasupplicant driver's failure statuses: chip's wpa_supplicant mock validates the network's SSID and passphrase (AddNetwork stores them, matter/testing/linux/wifi.py:458-474 at 043d5633; a wrong SSID stays scanning, :489-498; a wrong passphrase disconnects with reason -23, :500-513); step 4 wants LastNetworkingStatus kNetworkNotFound (TC_CNET_4_23.py:392-394) and step 10 kAuthFailure or kOtherConnectionFailure (TC_CNET_4_23.py:440-445); the driver maps the join's failure as chip's Linux driver at 043d5633 does",
 	},
 	{id: "TC-CNET-4.25", script: "TC_CNET_4_25.py", want: bleCaseSkips, reason: "no per-device credentials (NetworkCommissioning PDC)"},
 	{id: "TC-CNET-4.26", script: "TC_CNET_4_26.py", want: bleCaseSkips, reason: "no per-device credentials (NetworkCommissioning PDC)"},
 	{id: "TC-CNET-4.27", script: "TC_CNET_4_27.py", want: bleCaseSkips, reason: "no per-device credentials (NetworkCommissioning PDC)"},
+	{id: "TC-CNET-4.28", script: "TC_CNET_4_28.py", want: bleCaseSkips, reason: "no per-device credentials (NetworkCommissioning PDC)"},
 	{id: "TC-CNET-4.29", script: "TC_CNET_4_29.py", want: bleCaseSkips, reason: "no per-device credentials (NetworkCommissioning PDC)"},
 }
 

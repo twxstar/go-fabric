@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -27,19 +27,18 @@ const generalCommissioningClusterID datatype.ClusterID = 0x0030
 // now, the ones AddNOC adopted onto a fabric included — the fail-safe
 // ended without a CommissioningComplete, and what it covered is rolled
 // back — and names them, so an arm for a PASE session opened after the
-// close is not refused (review II, R2-P2-comm-11). Inside an interaction
-// that arrived on one of those PASE sessions (ctx is the command's context
-// — ArmFailSafe with expiry 0 or RevokeCommissioning over the PASE
-// session) the sessions close once its response is out; otherwise — a
-// command over CASE, or the fail-safe's timer, whose context belongs to an
-// interaction long answered — at once. Needs a [SessionRegistry] that
+// close is not refused. Inside an interaction that arrived on one of those PASE
+// sessions (ctx is the command's context — ArmFailSafe with expiry 0 or
+// RevokeCommissioning over the PASE session) the sessions close once its response
+// is out; otherwise — a command over CASE, or the fail-safe's timer, whose context
+// belongs to an interaction long answered — at once. Needs a [SessionRegistry] that
 // lists its sessions (the operational manager does); without one it
 // closes nothing.
 //
 // Mirrors matter.js packages/protocol/src/common/FailsafeContext.ts:281-283
-// at db91886c (rollback, step 1: "Terminate any open PASE secure session by
-// clearing any associated Secure Session Context at the Server" →
-// closePaseSession with the current exchange).
+// at 2fc8945be (rollback, step 2 of the cleanup in Core §11.10.7.2, numbered
+// 1 there: an open PASE session ends → closePaseSession with the current
+// exchange).
 //
 // The closer runs on every end of the fail-safe without commissioning —
 // its timer, ArmFailSafe with expiry 0, an expiry by RevokeCommissioning,
@@ -48,7 +47,7 @@ const generalCommissioningClusterID datatype.ClusterID = 0x0030
 // armed in, when that window is still open; one armed with no window open,
 // or whose window closed or was replaced since, is not counted. Mirrors
 // matter.js packages/protocol/src/protocol/DeviceCommissioner.ts:160-174 at
-// db91886c (beginTimed: the window captured at the context's start, counted
+// 2fc8945be (beginTimed: the window captured at the context's start, counted
 // when the context is destroyed) and :181-184 (#countFailedAttempt returns
 // when `this.#window !== window`). A successful commissioning is excluded by
 // order there (FailsafeContext.ts:152 emits commissioned, which closes the
@@ -66,8 +65,8 @@ func (b *Bridge) failSafeSessionsClosed(ctx context.Context) []datatype.SessionI
 // (contract.CommissioningSessions.TrackFailSafeAttempt): when a fail-safe
 // context starts it records the window open now (none: 0), and when the
 // server closes it forgets the record, so the fail-safe the node's stop
-// expires counts for no window — matter.js closes the window before the
-// fail-safe at shutdown (DeviceCommissioner.ts:361-374 at db91886c). It runs
+// expires counts for no window — at matter.js's shutdown the window goes
+// first (DeviceCommissioner.ts:361-374 at 2fc8945be). It runs
 // under the server's lock and takes no lock of the bridge's.
 func (b *Bridge) trackFailSafeAttempt(_ context.Context, started bool) {
 	b.gate.trackFailSafe(started)
@@ -78,10 +77,9 @@ func (b *Bridge) trackFailSafeAttempt(_ context.Context, started bool) {
 // capability — the root's server or a host's own alike. It fails closed:
 // a server of the cluster without the capability is an error, before
 // anything is wired. Before, the fail-safe's close was the host's call
-// from its fail-safe-expiry hook (review II, R2-P0-sec-A03, owner
-// decision 9), and the window's end and the completion's close reached
-// only a *core.GeneralCommissioning; a host's own server without them left
-// the PASE sessions or the window open (review of PR A, R2).
+// from its fail-safe-expiry hook, and the window's end and the
+// completion's close reached only a *core.GeneralCommissioning; a host's
+// own server without them left the PASE sessions or the window open.
 func rootGeneralCommissioning(servers []contract.ClusterServer) ([]contract.GeneralCommissioningServer, error) {
 	var out []contract.GeneralCommissioningServer
 	for _, s := range servers {
@@ -120,10 +118,15 @@ func (p commissioningSessions) TrackFailSafeAttempt(ctx context.Context, started
 
 // EndCommissioning ends the window after a successful
 // CommissioningComplete, as matter.js DeviceCommissioner does on
-// failsafeContext.commissioned (DeviceCommissioner.ts:164 at db91886c).
+// failsafeContext.commissioned (DeviceCommissioner.ts:164 at 2fc8945be).
+// There the window closes before the fail-safe ends; here the fail-safe has
+// ended already, and an administrator may have opened a window since, which
+// stays ([commissioningGate.endsWithCommissioning]).
 func (p commissioningSessions) EndCommissioning() {
 	if w := p.b.gate.attemptWin(); w != nil {
-		w.EndCommissioning()
+		w.closeIf(WindowClosedCommissioned, func(st windowState) bool {
+			return p.b.gate.endsWithCommissioning(st.own(), st.generation)
+		})
 	}
 }
 
@@ -131,7 +134,7 @@ func (p commissioningSessions) EndCommissioning() {
 // BusyWithOtherAdmin while a window is open and the fail-safe is not
 // armed — matter.js GeneralCommissioningServer.#armFailSafe consults
 // commissioner.windowStatus (GeneralCommissioningServer.ts:82-88 at
-// db91886c; introduced by 9397828d, #4602). It reads the window
+// 2fc8945be; introduced by 9397828d, #4602). It reads the window
 // without the bridge's lock: the server asks under its own.
 func (p commissioningSessions) CommissioningWindowOpen() bool {
 	w := p.b.gate.attemptWin()
@@ -167,7 +170,11 @@ func (b *Bridge) attachGeneralCommissioning(servers []contract.GeneralCommission
 // never reported and what the fabric index owes is not settled before the
 // new fabric uses it. With either cluster absent there is nothing to
 // connect, and the result is nil.
-func rootAdminEntryLink(servers []contract.ClusterServer) (connect func() (stop func()), err error) {
+//
+// The event log admits the entry's fabric before it is reported: the report
+// is the new fabric's first event, and an earlier fabric may have left the
+// index ([im.EventLog.AdmitFabric]).
+func rootAdminEntryLink(servers []contract.ClusterServer, log *im.EventLog) (connect func() (stop func()), err error) {
 	var source contract.ClusterServer
 	var reporter contract.ClusterServer
 	for _, s := range servers {
@@ -189,7 +196,12 @@ func rootAdminEntryLink(servers []contract.ClusterServer) (connect func() (stop 
 	if !ok {
 		return nil, fmt.Errorf("bridge: the root's AccessControl server %T lacks contract.AdminEntryReporter: the Administer entry AddNOC installs would never be reported", reporter)
 	}
-	return func() func() { return src.OnAdminEntryInstalled(rep.NotifyAdminEntryInstalled) }, nil
+	return func() func() {
+		return src.OnAdminEntryInstalled(func(entry contract.ACLEntry) {
+			log.AdmitFabric(entry.FabricIndex)
+			rep.NotifyAdminEntryInstalled(entry)
+		})
+	}, nil
 }
 
 // notifySessionsClosing sends a CloseSession on each of ids that is still
@@ -215,14 +227,14 @@ func (b *Bridge) notifySessionsClosing(ids []datatype.SessionID) {
 // closePASESessionsOnCommissioningComplete clears the PASE sessions open
 // now — the one AddNOC adopted onto the fabric included — when the root's
 // GeneralCommissioning completed a CommissioningComplete (Matter
-// §11.10.6.6 step 4): the server calls it as the completion's session
+// §11.10.7.6 step 4): the server calls it as the completion's session
 // closer the bridge wired ([contract.GeneralCommissioningServer]) inside
 // its handling, before the response goes out — at once and silently (no CloseSession). The
 // response cannot need the PASE session: the command is CASE-only
 // (cluster/core/general_commissioning.go refuses it over PASE and closes
 // nothing). The session is marked closed with no timer on the path
-// (matter.js packages/protocol/src/session/NodeSession.ts:450-453,
-// Session.ts:331-344, NodeSession.ts:485-504 at db91886c). Before, the
+// (matter.js packages/protocol/src/session/NodeSession.ts:457-460,
+// Session.ts:331-344, NodeSession.ts:492-511 at 2fc8945be). Before, the
 // bridge closed after the response plus a 100 ms grace, inside which a
 // request on the PASE session was still served with the commissioning
 // channel's implicit Administer grant.
@@ -232,7 +244,7 @@ func (b *Bridge) notifySessionsClosing(ids []datatype.SessionID) {
 // reads for "Commissioning channel … is terminated" (TC-DD-3.5 step 15),
 // where matter.js logs "Session ended" for the PASE session and chip
 // "Released - Type:1 LSID" (matter.js
-// support/chip-testing/test/cert/TC-DD-3.5.test.ts:72-75 at db91886c).
+// support/chip-testing/test/cert/TC-DD-3.5.test.ts:72-75 at 2fc8945be).
 func (b *Bridge) closePASESessionsOnCommissioningComplete() {
 	closeNow, ids := b.paseSessionsCloser()
 	if closeNow == nil {
@@ -257,17 +269,17 @@ func (b *Bridge) closePASESessionsOnCommissioningComplete() {
 // named when this is called and closed by id: a PASE session a new
 // commissioning establishes before the response is out is not this
 // fail-safe context's and stays (matter.js closes the PASE session it
-// finds when the hook runs, FailsafeContext.ts:191-196 at db91886c,
+// finds when the hook runs, FailsafeContext.ts:191-196 at 2fc8945be,
 // closePaseSession). closing, when set, runs with the named ids just
 // before they close. It returns the named ids.
 //
 // The deferral is matter.js's force close with the current exchange:
-// packages/protocol/src/common/FailsafeContext.ts:283 at db91886c
+// packages/protocol/src/common/FailsafeContext.ts:283 at 2fc8945be
 // (rollback → closePaseSession with currentExchange) reaches
-// packages/protocol/src/session/Session.ts:336-342 at db91886c
+// packages/protocol/src/session/Session.ts:336-342 at 2fc8945be
 // (initiateForceClose: deferredClose only for the current exchange among
 // the PASE session's own exchanges, the others closed), and
-// Session.ts:315-317 at db91886c holds the close only then. matter.js tests whether
+// Session.ts:315-317 at 2fc8945be holds the close only then. matter.js tests whether
 // the command's exchange is one of the PASE session's own; here that is
 // whether the interaction's session id is one of the named ids — exact,
 // not "is PASE":
@@ -275,7 +287,7 @@ func (b *Bridge) closePASESessionsOnCommissioningComplete() {
 // ([Bridge.paseSessionExists]). Before, the close waited for the response
 // of a command over CASE as well, and a request on the PASE session in
 // that window was served with the commissioning channel's implicit
-// Administer grant (F-b25ed960-54).
+// Administer grant.
 func (b *Bridge) closePASESessions(ctx context.Context, closing func(ids []datatype.SessionID)) []datatype.SessionID {
 	closeNow, ids := b.paseSessionsCloser()
 	if closeNow == nil {
@@ -298,10 +310,10 @@ func (b *Bridge) closePASESessions(ctx context.Context, closing func(ids []datat
 // listPASESessions names the PASE sessions open now, those whose graceful
 // close is deferred left out: they are closing, and a close finds only a
 // PASE session that is not — matter.js's getPaseSession skips a closing
-// session (packages/protocol/src/session/SessionManager.ts:660-664 at
-// db91886c), so neither the fail-safe's rollback nor CommissioningComplete
+// session (packages/protocol/src/session/SessionManager.ts:668-672 at
+// 2fc8945be), so neither the fail-safe's rollback nor CommissioningComplete
 // force-closes a session a revoke closes gracefully, and a second revoke
-// does not close it again (Session.ts:305-307 at db91886c). Empty without
+// does not close it again (Session.ts:305-307 at 2fc8945be). Empty without
 // a [SessionRegistry].
 func (b *Bridge) listPASESessions() []datatype.SessionID {
 	b.mu.RLock()
@@ -310,9 +322,14 @@ func (b *Bridge) listPASESessions() []datatype.SessionID {
 	if reg == nil {
 		return nil
 	}
+	return slices.DeleteFunc(paseSessionsOf(reg), b.paseCloseDeferred)
+}
+
+// paseSessionsOf names the PASE sessions of reg.
+func paseSessionsOf(reg SessionRegistry) []datatype.SessionID {
 	var ids []datatype.SessionID
 	for _, s := range reg.Sessions() {
-		if s.IsPASE && !b.paseCloseDeferred(s.SessionID) {
+		if s.IsPASE {
 			ids = append(ids, s.SessionID)
 		}
 	}
@@ -333,11 +350,11 @@ func (b *Bridge) paseSessionsCloser() (closeNow func(), ids []datatype.SessionID
 	}
 	// Named for closing, the sessions are closing: no new PASE exchange
 	// waits for the response their close follows ([Bridge.paseSessionExists]).
-	b.gate.markClosing(ids)
+	b.gate.closing().begin(ids, false)
 	return func() {
 		for _, id := range ids {
 			_ = reg.Close(id) // gone already: nothing to clear
 		}
-		b.gate.unmarkClosing(ids...)
+		b.gate.closing().end(ids...)
 	}, ids
 }

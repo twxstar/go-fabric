@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller
 
@@ -20,12 +20,12 @@ import (
 
 // TCPConfig selects the controller's Matter TCP roles — matter.js
 // NetworkServer.State.tcp resolved by resolveTcpConfig
-// (packages/node/src/behavior/system/network/NetworkServer.ts:276-291 at
-// db91886c; the state :212-223, its TcpConfig :264-268). The zero value is
+// (packages/node/src/behavior/system/network/NetworkServer.ts:282-297 at
+// 2fc8945be; the state :218-229, its TcpConfig :270-274). The zero value is
 // TCP off.
 type TCPConfig struct {
 	// Incoming accepts TCP connections on the controller's UDP port (the
-	// tcpServer role, ServerNetworkRuntime.ts:334-338; the listener :203-226).
+	// tcpServer role, ServerNetworkRuntime.ts:342-346; the listener :211-232).
 	Incoming bool
 	// Outgoing opens TCP connections to peers that serve TCP when an
 	// interaction requires or prefers it (the tcpClient role).
@@ -47,17 +47,16 @@ type TCPConfig struct {
 	// [ErrConfiguration]; without one it is not used. Mirrors matter.js
 	// NetworkServer.resolveTcpConfig and
 	// SessionParameters.assertMaxTcpMessageSize
-	// (packages/node/src/behavior/system/network/NetworkServer.ts:276-291,
+	// (packages/node/src/behavior/system/network/NetworkServer.ts:282-297,
 	// packages/protocol/src/session/SessionParameters.ts:128-137 at
-	// db91886c; review II, R2-P6-par-3209), except that matter.js defaults
-	// an absent value and refuses an explicit 0 (:131); here zero is the
-	// absent value.
+	// 2fc8945be), except that matter.js defaults an absent value and
+	// refuses an explicit 0 (:131); here zero is the absent value.
 	MaxMessageSize int
 }
 
 // maxMessageSize is the TCP message bound t selects: the configured one,
 // sessionparams.DefaultMaxTCPMessageSize for zero or without a TCP role
-// (resolveTcpConfig, NetworkServer.ts:277-288 at db91886c).
+// (resolveTcpConfig, NetworkServer.ts:283-294 at 2fc8945be).
 func (t TCPConfig) maxMessageSize() int {
 	if t.MaxMessageSize == 0 || (!t.Incoming && !t.Outgoing) {
 		return int(sessionparams.DefaultMaxTCPMessageSize)
@@ -68,7 +67,7 @@ func (t TCPConfig) maxMessageSize() int {
 // validMessageSize reports whether t's MaxMessageSize is one its roles
 // may use: anything without a TCP role, else zero or a whole number from
 // exchange.MaxUDPMessageSize to the uint32 maximum
-// (SessionParameters.ts:128-137 at db91886c).
+// (SessionParameters.ts:128-137 at 2fc8945be).
 func (t TCPConfig) validMessageSize() bool {
 	if (!t.Incoming && !t.Outgoing) || t.MaxMessageSize == 0 {
 		return true
@@ -78,9 +77,8 @@ func (t TCPConfig) validMessageSize() bool {
 
 // defaultMaxInboundTCPConnections is the controller's default total bound
 // on inbound TCP connections: the bound on its inbound unsecured sessions
-// (client/exchange/manager.go:949, maxInboundUnsecuredSessions = 256),
-// owner decision 56 (review II). The device's default is the smaller
-// tcp.MaxInboundConnections.
+// (client/exchange/manager.go:948, maxInboundUnsecuredSessions = 256).
+// The device's default is the smaller tcp.MaxInboundConnections.
 const defaultMaxInboundTCPConnections = 256
 
 // maxInboundConnections is the listener's total bound t selects: the
@@ -92,10 +90,9 @@ func (t TCPConfig) maxInboundConnections() int {
 	return t.MaxInboundConnections
 }
 
-// localParameters are our session parameters with the TCP roles: TCP is
-// reported in our session parameters, not only over DNS-SD, so a peer
-// learns it during PASE and CASE (ServerNetworkRuntime.ts:355-364); the
-// MAX_TCP_MESSAGE_SIZE field only when a TCP role is (SessionManager.ts:346-359).
+// localParameters go into PASE and CASE. The TCP roles are in them besides
+// DNS-SD (ServerNetworkRuntime.ts:204-210 at 2fc8945be), and only a TCP role
+// adds MAX_TCP_MESSAGE_SIZE (SessionManager.ts:446-452 at 2fc8945be).
 func localParameters(t TCPConfig, s *SessionIntervals) *sessionparams.Parameters {
 	if !t.Incoming && !t.Outgoing && s == nil {
 		return nil
@@ -137,7 +134,7 @@ func (c *Controller) dialTCP() func(ctx context.Context, addr *net.UDPAddr) (exc
 // maxPortAssignmentRetries bounds the attempts to find a port free for
 // both UDP and TCP when the port is auto-assigned. Mirrors matter.js
 // packages/node/src/behavior/system/network/ServerNetworkRuntime.ts:54
-// (MAX_PORT_ASSIGNMENT_RETRIES = 10) at db91886c, applied only to an
+// (MAX_PORT_ASSIGNMENT_RETRIES = 10) at 2fc8945be, applied only to an
 // auto-assigned port (:165); the bridge's openTransports
 // (bridge/tcp_listen.go) applies the same bound.
 const maxPortAssignmentRetries = 10
@@ -152,12 +149,12 @@ var retryAddr = portbind.RetryAddr
 
 // bindTransports binds the UDP socket — the one given, or one per listen —
 // and the TCP listener on its port. Mirrors matter.js
-// ServerNetworkRuntime.ts:212-231 at db91886c (MatterController.ts:349
+// ServerNetworkRuntime.ts:212-231 at 2fc8945be (MatterController.ts:349
 // runs the controller as a ServerNode, whose runtime it is,
 // ServerNode.ts:130-132): the TCP transport listens on the UDP
 // interface's port, and when that port is taken for TCP and was
 // auto-assigned the UDP socket is closed and the pair is bound again
-// (matter.js closes its UDP interfaces, :224-227; the TCP listener that
+// (matter.js closes its UDP interfaces, ServerNetworkRuntime.ts:224-227; the TCP listener that
 // failed was never open), up to maxPortAssignmentRetries times. A socket the host gave is not
 // replaced: its port is the host's choice, as a configured one is.
 // "Taken" is portbind.Taken, shared with the bridge's openTransports: the
@@ -176,7 +173,7 @@ func (c *Controller) bindTransports(listen string, given *UDPListener) (udpListe
 	for attempt := 1; ; attempt++ {
 		udpListener = given
 		if udpListener == nil {
-			if udpListener, err = udp.New(udp.Config{LocalAddr: addr, Logger: c.log}); err != nil {
+			if udpListener, err = udp.New(udp.Config{LocalAddr: addr, Interfaces: c.interfaces, Logger: c.log}); err != nil {
 				if refused == nil || !portbind.Taken(err) || attempt >= attempts {
 					return nil, nil, err
 				}
@@ -234,8 +231,7 @@ func (c *Controller) serveTCP(ctx context.Context, l *tcp.Listener) {
 	go func() {
 		defer close(served)
 		// Serve retries a failed accept and returns nil on its close, so
-		// an error means TCP is not served: the host must see it (review
-		// II, R2-P3-ctl-lan-04).
+		// an error means TCP is not served: the host must see it.
 		if err := l.Serve(serveCtx, inboundTCPHandler(mgr), nil); err != nil {
 			c.log.WarnContext(serveCtx, "matter.tcp.serve.exit", slog.Any("err", err))
 		}
@@ -249,10 +245,9 @@ func (c *Controller) serveTCP(ctx context.Context, l *tcp.Listener) {
 // connection it arrived on is noted as session traffic
 // ([tcp.Conn.NoteSessionTraffic]), as the bridge notes its sessions'
 // messages, so the listener keeps the place of a connection by its
-// sessions' messages and not by any frame (review II, N3-finnet-4). A
-// session is bound to a connection once it was established over it; a
-// frame on that connection comes from the peer the session authenticated,
-// whose connection it is.
+// sessions' messages and not by any frame. A session is bound to a
+// connection once it was established over it; a frame on that connection
+// comes from the peer the session authenticated, whose connection it is.
 func inboundTCPHandler(mgr *exchange.Manager) tcp.Handler {
 	return func(conn *tcp.Conn, msg []byte, _ func()) {
 		mgr.HandleChannelMessage(conn, msg)

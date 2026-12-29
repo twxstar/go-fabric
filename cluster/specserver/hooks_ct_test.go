@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package specserver_test
 
@@ -20,10 +20,10 @@ import (
 	"thingfabric.dev/go-fabric/schema"
 )
 
-// The unit cases of brief CT's hooks beside their ports: MarkChanged's
-// refusals and report, the unimplemented mandatory commands, the response
-// check, the stored defaults and the conformance operators the ported
-// tables do not reach.
+// Unit cases of the server beside the ported tables: MarkChanged's refusals
+// and report, the unimplemented mandatory commands, the response check,
+// the stored defaults and the conformance operators the ported tables do
+// not reach.
 
 func TestMarkChangedRefusalsAndReport(t *testing.T) {
 	t.Parallel()
@@ -61,7 +61,7 @@ func TestMarkChangedRefusalsAndReport(t *testing.T) {
 		}
 	}
 	if err := specserver.MarkChanged(context.Background(), nil, 0); !errors.Is(err, specserver.ErrNoMarkChanged) {
-		t.Errorf("MarkChangedOf(nil) = %v", err)
+		t.Errorf("MarkChanged(nil) = %v", err)
 	}
 }
 
@@ -99,8 +99,8 @@ func TestResponseFieldPresence(t *testing.T) {
 			},
 			{
 				ID: 1, Name: "Resp", Direction: spec.Response, Decode: decodesAs[ctResp](), Conformance: op(schema.ConfMandatory),
-				Fields: []spec.Field{{ID: 0, Name: "Result", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: spec.Conformance{
-					Text: "Req.Enable", Op: schema.ConfDot, Args: []spec.Conformance{name("Req"), name("Enable")},
+				Fields: []spec.Field{{ID: 0, Name: "Result", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: schema.Conformance{
+					Text: "Req.Enable", Op: schema.ConfDot, Args: []schema.Conformance{name("Req"), name("Enable")},
 				}}},
 			},
 		},
@@ -122,8 +122,8 @@ func TestResponseFieldPresence(t *testing.T) {
 		{"missing", ctReq{Enable: &yes}, ctResp{}, true},
 		{"present", ctReq{Enable: &yes}, &ctResp{Result: &v}, false},
 		{"disallowed", ctReq{}, ctResp{Result: &v}, true},
-		// An absent response is judged as {} (F-b25ed960-30, matter.js
-		// ProtocolService.ts:624-625, :717-733 at db91886c): Result,
+		// An absent response is judged as {} (matter.js
+		// ProtocolService.ts:617-618, :710-726 at 2fc8945be): Result,
 		// required by Req.Enable, is missing; without Enable it is not.
 		{"absent payload", ctReq{Enable: &yes}, nil, true},
 		{"nil pointer", ctReq{Enable: &yes}, (*ctResp)(nil), true},

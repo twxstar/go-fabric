@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -13,10 +13,9 @@ import (
 	"testing"
 )
 
-// TestPackageDocNamesEveryConstructor (review II, R2-P6-doc-1260): the
-// package doc's list of servers names every exported New… constructor of
-// the package, so a server added — or one the doc calls unmounted — cannot
-// drift from the list again.
+// TestPackageDocNamesEveryConstructor: the package doc's list of servers
+// names every exported New… constructor of the package, so a server added
+// — or one the doc calls unmounted — cannot drift from the list again.
 func TestPackageDocNamesEveryConstructor(t *testing.T) {
 	t.Parallel()
 	doc, err := os.ReadFile("doc.go")

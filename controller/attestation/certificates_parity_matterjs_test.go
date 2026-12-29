@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2023 Project CHIP Authors, Apache-2.0.
 
 package attestation
 
 // A port of matter.js packages/protocol/test/certificate/CertificatesTest.ts at
-// 862ad75f: the attestation-certificate cases — Paa/Pai/Dac.fromAsn1 (here
+// 2fc8945be: the attestation-certificate cases — Paa/Pai/Dac.fromAsn1 (here
 // parseAttCert), the Mvid:/Mpid: commonName fallback (parseMatterFallbackVidPid,
 // here fallbackID). The operational-certificate cases are in
 // secure/mattercert/certificates_parity_matterjs_test.go.
@@ -29,8 +29,10 @@ func certificatesDER(t *testing.T, s string) []byte {
 
 func certificatesParse(t *testing.T, der []byte, authorityKeyID bool) *attCert {
 	t.Helper()
-	// A DAC or PAI read without its profile, as the certificate tests
-	// read them (acceptProfileViolation); a PAA without an AKID.
+	// A DAC or PAI is read here without its profile (parseAttCert's
+	// acceptViolation); matter.js's cases keep the profile on
+	// (Dac.fromAsn1(NUKI_DAC_ASN1), certificate/CertificatesTest.ts:326).
+	// A PAA is read without an AKID.
 	kind := kindPAA
 	if authorityKeyID {
 		kind = kindPAI
@@ -51,22 +53,34 @@ func certificatesID[T ~uint16](t *testing.T, what string, got *T, want T) {
 
 // TestCertificatesFallbackVendorIDProductID is the describe "parses
 // VendorID/ProductID encoded via the fallback method (spec 6.2.2.2)"
-// (CertificatesTest.ts:295). Dac.fromAsn1 and Pai.fromAsn1 are
-// parseAttCert with the authorityKeyIdentifier required.
+// (CertificatesTest.ts:315). Dac.fromAsn1 and Pai.fromAsn1 are
+// parseAttCert with the authorityKeyIdentifier required. Not ported:
+// "returns the RDN list of a DAC subject and issuer"
+// (certificate/CertificatesTest.ts:332-337) and the two cases
+// "re-encodes a fallback DAC without injecting Matter VID/PID OIDs" and
+// "re-encodes a fallback PAI without injecting Matter VID/PID OIDs"
+// (certificate/CertificatesTest.ts:356-375).
 func TestCertificatesFallbackVendorIDProductID(t *testing.T) {
 	t.Run("parses fallback VendorID and ProductID from a DAC commonName", func(t *testing.T) {
 		dac := certificatesParse(t, certificatesDER(t, certificatesNukiDAC), true)
-		certificatesID(t, "vendorId", dac.vendorID, 0x135d)
-		certificatesID(t, "productId", dac.productID, 0x00a1)
+		certificatesID(t, "vendorId", dac.VendorID, 0x135d)
+		certificatesID(t, "productId", dac.ProductID, 0x00a1)
+
+		vid, pid, err := MatterIDs(dac.X509)
+		if err != nil {
+			t.Fatal(err)
+		}
+		certificatesID(t, "MatterIDs vendorId", vid, 0x135d)
+		certificatesID(t, "MatterIDs productId", pid, 0x00a1)
 	})
 	t.Run("parses fallback VendorID from a PAI commonName", func(t *testing.T) {
 		pai := certificatesParse(t, certificatesDER(t, certificatesNukiPAI), true)
-		certificatesID(t, "vendorId", pai.vendorID, 0x135d)
+		certificatesID(t, "vendorId", pai.VendorID, 0x135d)
 	})
 	t.Run("parses fallback VendorID from a DAC issuer commonName", func(t *testing.T) {
-		// CertificatesTest.ts:345-350 at effbe2151: dac.cert.issuer.vendorId.
+		// CertificatesTest.ts:345-350 at 2fc8945be: dac.cert.issuer.vendorId.
 		dac := certificatesParse(t, certificatesDER(t, certificatesNukiDAC), true)
-		vid, pid, err := IssuerMatterIDs(dac.x509)
+		vid, pid, err := IssuerMatterIDs(dac.X509)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -78,8 +92,12 @@ func TestCertificatesFallbackVendorIDProductID(t *testing.T) {
 }
 
 // TestCertificatesParseMatterFallbackVidPid is the describe
-// "parseMatterFallbackVidPid" (CertificatesTest.ts:357); the vectors are
-// spec 6.2.2.2.1's as matter.js lists them.
+// "parseMatterFallbackVidPid" (CertificatesTest.ts:378). The vectors
+// matter.js lists are those of connectedhomeip's
+// src/crypto/tests/TestChipCryptoPAL.cpp:3466-3486 and, for the one with the
+// product id first, credentials/development/commissioner_dut/
+// struct_dac_vidpid_fallback_encoding_02 at 043d5633; the four malformed ones
+// are matter.js's shortened forms (CertificatesTest.ts:406-409) of TestChipCryptoPAL.cpp:3476-3479.
 func TestCertificatesParseMatterFallbackVidPid(t *testing.T) {
 	t.Run("returns undefined when the prefix is absent", func(t *testing.T) {
 		if id, err := fallbackID("Matter Test Cert", "Mvid:"); id != nil || err != nil {
@@ -89,10 +107,10 @@ func TestCertificatesParseMatterFallbackVidPid(t *testing.T) {
 	t.Run("parses the spec's valid encodings (VID 0xFFF1, PID 0x00B1)", func(t *testing.T) {
 		for _, cn := range []string{
 			"ACME Matter Devel DAC 5CDA9899 Mvid:FFF1 Mpid:00B1",
-			"ACME Matter Devel DAC 5CDA9899 Mpid:00B1 Mvid:FFF1", // order irrelevant
-			"Mpid:00B1,ACME Matter Devel DAC 5CDA9899,Mvid:FFF1", // separators irrelevant
-			"ACME Matter Devel DAC 5CDA9899 Mvid:FFF1Mpid:00B1",  // adjacent
-			"Mvid:FFF1ACME Matter Devel DAC 5CDAMpid:00B19899",   // trailing hex ignored (consume exactly 4)
+			"ACME Matter Devel DAC 5CDA9899 Mpid:00B1 Mvid:FFF1", // the product first
+			"Mpid:00B1,ACME Matter Devel DAC 5CDA9899,Mvid:FFF1", // commas for spaces
+			"ACME Matter Devel DAC 5CDA9899 Mvid:FFF1Mpid:00B1",  // nothing between
+			"Mvid:FFF1ACME Matter Devel DAC 5CDAMpid:00B19899",   // four digits are read, the rest is text
 		} {
 			vid, err := fallbackID(cn, "Mvid:")
 			if err != nil {
@@ -115,10 +133,10 @@ func TestCertificatesParseMatterFallbackVidPid(t *testing.T) {
 	})
 	t.Run("throws on the spec's malformed encodings", func(t *testing.T) {
 		for _, c := range []struct{ cn, prefix string }{
-			{"DAC Mvid:FF1 Mpid:00B1", "Mvid:"},  // 3 digits
-			{"DAC Mvid:fff1 Mpid:00B1", "Mvid:"}, // lowercase
-			{"DAC Mvid:FFF1 Mpid:B1", "Mpid:"},   // 2 digits
-			{"DAC Mpid: Mvid:FFF1", "Mpid:"},     // prefix only
+			{"DAC Mvid:FF1 Mpid:00B1", "Mvid:"},
+			{"DAC Mvid:fff1 Mpid:00B1", "Mvid:"},
+			{"DAC Mvid:FFF1 Mpid:B1", "Mpid:"},
+			{"DAC Mpid: Mvid:FFF1", "Mpid:"},
 		} {
 			if id, err := fallbackID(c.cn, c.prefix); err == nil {
 				t.Errorf("fallbackID(%q, %q) = %v, want an error", c.cn, c.prefix, *id)
@@ -128,7 +146,7 @@ func TestCertificatesParseMatterFallbackVidPid(t *testing.T) {
 }
 
 // TestCertificatesPaaFromAsn1 is the describe "Paa.fromAsn1"
-// (CertificatesTest.ts:648): parseAttCert without the
+// (CertificatesTest.ts:688): parseAttCert without the
 // authorityKeyIdentifier requirement (REQUIRED_PAA_EXTENSIONS).
 func TestCertificatesPaaFromAsn1(t *testing.T) {
 	withoutAKID, err := base64.StdEncoding.DecodeString(certificatesPAAWithoutAuthKeyID)
@@ -146,23 +164,24 @@ func TestCertificatesPaaFromAsn1(t *testing.T) {
 	} {
 		t.Run(c.it, func(t *testing.T) {
 			paa := certificatesParse(t, c.der, false)
-			if got := paa.x509.Subject.CommonName; got != c.cn {
+			if got := paa.X509.Subject.CommonName; got != c.cn {
 				t.Errorf("commonName = %q, want %q", got, c.cn)
 			}
-			if got := strings.ToUpper(hex.EncodeToString(paa.x509.SubjectKeyId)); got != c.skid {
+			if got := strings.ToUpper(hex.EncodeToString(paa.X509.SubjectKeyId)); got != c.skid {
 				t.Errorf("subjectKeyIdentifier = %s, want %s", got, c.skid)
 			}
 			if c.vid != nil {
-				certificatesID(t, "vendorId", paa.vendorID, *c.vid)
+				certificatesID(t, "vendorId", paa.VendorID, *c.vid)
 			}
 		})
 	}
 }
 
-// The fixtures below are matter.js at effbe2151, verbatim:
+// The fixtures below are matter.js at 2fc8945be, verbatim:
 // ChipPAAuthorities.ts:20-39 (TestCert_PAA_NoVID_Cert, TestCert_PAA_FFF1_Cert,
-// TestCert_WithoutAuthKeyId, base64) and CertificatesTest.ts:317-322
-// (NUKI_DAC_ASN1, NUKI_PAI_ASN1).
+// TestCert_WithoutAuthKeyId, base64) and CertificatesTest.ts:318-323
+// (NUKI_DAC_ASN1, NUKI_PAI_ASN1). The two test PAAs are connectedhomeip's
+// credentials/test/attestation/Chip-Test-PAA-*-Cert.pem at 043d5633.
 
 const (
 	certificatesPAANoVID            = "3082019130820137a00302010202070b8fbaa8dd86ee300a06082a8648ce3d040302301a3118301606035504030c0f4d61747465722054657374205041413020170d3231303632383134323334335a180f39393939313233313233353935395a301a3118301606035504030c0f4d61747465722054657374205041413059301306072a8648ce3d020106082a8648ce3d0301070342000410ef02a81a87b68121fba8d31978f807a317e50aa8a828446828914b933de8edd4a5c39c9ff71a4ce3647fd7f62653b7d2495fcba4c0f47f876880039e07204aa366306430120603551d130101ff040830060101ff020101300e0603551d0f0101ff040403020106301d0603551d0e04160414785ce705b86b8f4e6fc793aa60cb43ea696882d5301f0603551d23041830168014785ce705b86b8f4e6fc793aa60cb43ea696882d5300a06082a8648ce3d0403020348003045022100b9efdb3ea06a52ec0bf01e61daed2c2d156ddb6cf014101dab798fac05fa47e5022060061d3e35d60d9d4b0d448dad7612f7e85c582e3fc312dc18794dd373715e5d"

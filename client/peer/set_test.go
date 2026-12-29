@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
@@ -50,7 +50,8 @@ func TestNewSetNeedsItsCollaborators(t *testing.T) {
 }
 
 // TestSetForGetAndUnknownFabric: For creates once and returns the same
-// peer after; an unknown fabric index is refused (PeerSet.ts:159-175).
+// peer after (`for`, PeerSet.ts:164-175); an unknown fabric index is
+// refused, which matter.js's `for` does not check.
 func TestSetForGetAndUnknownFabric(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -75,9 +76,11 @@ func TestSetForGetAndUnknownFabric(t *testing.T) {
 }
 
 // TestAddKnownPeerMergeAndCoalescedSave: the merge table of
-// PeerSet.ts:315-337 — operational address and CATs replace, discovery
-// data fills what the peer lacks, reported parameters only when unknown
-// — and one save per burst of changes (packages/protocol/src/peer/Peer.ts:99-106 at effbe2151).
+// PeerSet.ts:315-337 — the operational address replaces, discovery data
+// fills what the peer lacks, reported parameters only when unknown; the
+// CATs matter.js replaces too have no field in a Descriptor — and one save
+// per burst of changes (`isSaving`, packages/protocol/src/peer/Peer.ts:99-106
+// at 2fc8945be).
 func TestAddKnownPeerMergeAndCoalescedSave(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -154,13 +157,12 @@ func TestServiceChangeUpdatesDiscoveryData(t *testing.T) {
 			t.Fatalf("SessionParameters from TXT = %+v", sp)
 		}
 		// The replacement arrives later on the bubble's clock, as matter.js's
-		// test advances MockTime before it (DnssdNamesTest.ts:1203-1215 at
-		// db91886c): the old record's eviction changes the parameters only
+		// test advances MockTime before it (DnssdNamesTest.ts:1203-1216 at
+		// 2fc8945be): the old record's eviction changes the parameters only
 		// when a TXT record installed strictly after it remains
 		// (IpService.ts:240-247, Service.isSuperseded). Without the advance
-		// the step raced the first wait — when that wait found the record
-		// without sleeping, both records carried one InstalledAt, the
-		// eviction was no supersession and the peer kept SII.
+		// both records may carry one InstalledAt; the eviction is then no
+		// supersession and the peer keeps SII.
 		time.Sleep(time.Second)
 		h.mdns.announce(t, txtRR(h.qname, 0, "SII=800", "SAI=300"), txtRR(h.qname, 120, "SAI=500"))
 		eventually(t, "the second TXT record", func() bool {
@@ -170,10 +172,10 @@ func TestServiceChangeUpdatesDiscoveryData(t *testing.T) {
 	})
 }
 
-// TestAdoptSessions: a CASE session of our fabric becomes its peer's —
-// operational address and reported parameters follow it, NewestSession is
-// the one last heard from, and a closing session leaves the peer, the last
-// firing Disconnected (PeerSet.ts:95-125, Peer.ts:141-187, :562-592).
+// TestAdoptSessions: a CASE session of our fabric becomes its peer's — the
+// operational address follows it, NewestSession is the one last heard from,
+// and a closing session leaves the peer, the last firing Disconnected
+// (PeerSet.ts:95-125, Peer.ts:141-187, Peer.ts:562-592).
 func TestAdoptSessions(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -233,9 +235,10 @@ func TestSessionParametersPreferTheReport(t *testing.T) {
 }
 
 // TestCloseDeleteAndDisconnect: Close sends CloseSession for each session
-// and leaves the set (Peer.ts:534-556); Delete forgets the resumption
-// record and the stored descriptor (:520-532); Disconnect with a cause
-// gives the sessions up without a word (:495-518).
+// and leaves the set (`close`, Peer.ts:537-556); Delete forgets the
+// resumption record (`delete`, Peer.ts:523-532) and, here, the stored
+// descriptor; Disconnect with a cause gives the sessions up without a word
+// (`disconnect`, Peer.ts:502-518).
 func TestCloseDeleteAndDisconnect(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -280,20 +283,18 @@ func TestCloseDeleteAndDisconnect(t *testing.T) {
 	})
 }
 
-// TestInitiateConnectionWithLiveSession (W4-ctlnet-04): a connection
-// requested while the peer already holds a live session — one a process
-// adopted after the caller looked — completes at once and starts no
-// second process (no second CASE handshake). Mirrors matter.js
-// Peer.ts:429-453, which checks newestSession() and starts the process in
-// one turn of the event loop.
+// TestInitiateConnectionWithLiveSession: a connection requested while the
+// peer already holds a live session — one a process adopted after the
+// caller looked — completes at once and starts no second process (no
+// second CASE handshake). Mirrors matter.js Peer.ts:429-453, which checks
+// newestSession() and starts the process in one turn of the event loop.
 func TestInitiateConnectionWithLiveSession(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t, nil)
 		p := h.set.Adopt(h.secureSession(t, 0x12, udpAddr("[fd00::1]:5540")))
-		c := p.initiateConnection(ConnectOptions{})
-		if c == nil || c.fatal != nil || !isDone(c.done) {
-			t.Fatalf("connection %+v: want a completed one without error", c)
+		if c, err := p.initiateConnection(ConnectOptions{}); c != nil || err != nil {
+			t.Fatalf("connection %+v, %v: want none, and no error", c, err)
 		}
 		p.mu.Lock()
 		running := p.connecting
@@ -304,19 +305,11 @@ func TestInitiateConnectionWithLiveSession(t *testing.T) {
 	})
 }
 
-func isDone(c <-chan struct{}) bool {
-	select {
-	case <-c:
-		return true
-	default:
-		return false
-	}
-}
-
-// TestCloseSweepsSessionsAfterWorkers (W4-ctlnet-05): a CASE session an
-// attempt registers while Close runs — after Close's first sweep, before
-// the workers are done — is closed too, not left owned by nobody. Mirrors
-// the close order of matter.js Peer.close (Peer.ts:537-556).
+// TestCloseSweepsSessionsAfterWorkers: a CASE session an attempt
+// registers while Close runs — after Close's first sweep, before the
+// workers are done — is closed too, not left owned by nobody. matter.js
+// sweeps once, before it awaits the workers (`close`, Peer.ts:537-556);
+// the second sweep is this module's.
 func TestCloseSweepsSessionsAfterWorkers(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -339,7 +332,7 @@ func TestCloseSweepsSessionsAfterWorkers(t *testing.T) {
 }
 
 // TestNewestSessionActivityParityMatterJS ports two SessionManagerTest.ts
-// cases of matter.js's maybeSessionFor (db91886c), whose Go twin is
+// cases of matter.js's maybeSessionFor (2fc8945be), whose Go twin is
 // Peer.NewestSession: "returns session with most recent activeTimestamp,
 // not timestamp" (:267-305 — a session's own sends move its timestamp,
 // only a message from the peer moves the active stamp the order sorts by)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -13,12 +13,11 @@ import (
 	"thingfabric.dev/go-fabric/mdns"
 )
 
-// TestStopWaitsForTheFailSafeRollback pins review II R2-P2-stop-06: a
-// fail-safe whose expiry fired before Stop runs its rollback on the
-// watcher's goroutine; Stop does not return over it — it waits for the
-// rollback, bounded by its ctx, and says so when the ctx ends first —
-// so no rollback writes into a store Stop closed or a host already
-// erased.
+// TestStopWaitsForTheFailSafeRollback: a fail-safe whose expiry fired
+// before Stop runs its rollback on the watcher's goroutine; Stop does
+// not return over it — it waits for the rollback, bounded by its ctx,
+// and says so when the ctx ends first — so no rollback writes into a
+// store Stop closed or a host already erased.
 func TestStopWaitsForTheFailSafeRollback(t *testing.T) {
 	t.Parallel()
 	n, fake, _ := commissionedKeeperNode(t, mdns.NewNoop())
@@ -59,5 +58,8 @@ func TestStopWaitsForTheFailSafeRollback(t *testing.T) {
 type blockingParticipant struct{ expired func() }
 
 func (*blockingParticipant) AttachFailSafe(func() (datatype.FabricIndex, bool), func(uint64)) {}
-func (p *blockingParticipant) OnFailSafeExpired(context.Context)                              { p.expired() }
-func (*blockingParticipant) OnCommissioningComplete(context.Context)                          {}
+func (p *blockingParticipant) OnFailSafeExpired(_ context.Context, _ datatype.FabricIndex) {
+	p.expired()
+}
+
+func (*blockingParticipant) OnCommissioningComplete(_ context.Context, _ datatype.FabricIndex) {}

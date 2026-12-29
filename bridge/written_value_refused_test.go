@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
 import (
 	"reflect"
 	"testing"
+
+	bindingdef "thingfabric.dev/go-fabric/cluster/spec/binding"
+	userlabeldef "thingfabric.dev/go-fabric/cluster/spec/userlabel"
 
 	"thingfabric.dev/go-fabric/cluster/spec"
 
@@ -43,7 +46,7 @@ func attrPath(cluster datatype.ClusterID, attr datatype.AttributeID) im.Concrete
 	return im.ConcreteAttributePath{Endpoint: 1, Cluster: cluster, Attribute: attr, HasEndpoint: true, HasCluster: true, HasAttribute: true}
 }
 
-// TestContainerWrittenToAScalarIsRefused (R2-P6-wire-0442): a structure or
+// TestContainerWrittenToAScalarIsRefused: a structure or
 // list written to a scalar attribute is not a null: it decodes to a value
 // the definition refuses, for a nullable attribute as for another.
 func TestContainerWrittenToAScalarIsRefused(t *testing.T) {
@@ -84,13 +87,13 @@ func TestContainerWrittenToAScalarIsRefused(t *testing.T) {
 	}
 }
 
-// TestAccessControlWritesDecodeThroughTheirDefinitions (R2-P6-acl-0441,
-// R2-P6-wire-1703): AccessControl.ACL, .Extension and
-// GroupKeyManagement.GroupKeyMap decode through their generated
-// definitions: a well-formed list decodes to the cluster's types as
-// before; an over-wide integer, a mistyped field and a list element that
-// is not a struct are refused whole — never cut to width, read as 0 or
-// dropped.
+// TestAccessControlWritesDecodeThroughTheirDefinitions:
+// AccessControl.ACL, .Extension and GroupKeyManagement.GroupKeyMap
+// decode through their generated definitions: a well-formed list decodes
+// to the cluster's types, each entry of no fabric until the dispatcher sets
+// the writer's; an over-wide integer, a mistyped
+// field and a list element that is not a struct are refused whole —
+// never cut to width, read as 0 or dropped.
 func TestAccessControlWritesDecodeThroughTheirDefinitions(t *testing.T) {
 	t.Parallel()
 	acl := attrPath(0x001F, 0x0000)
@@ -127,7 +130,7 @@ func TestAccessControlWritesDecodeThroughTheirDefinitions(t *testing.T) {
 
 	good := writeValueOf(t, acl, list(func(enc *tlv.Encoder) { entry(enc, 5, okSubject, okTarget) }))
 	cl := datatype.ClusterID(6)
-	want := []acldef.AccessControlEntryStruct{{Privilege: 5, AuthMode: 2, Subjects: spec.ValueOf([]uint64{0x1122}), Targets: spec.ValueOf([]acldef.AccessControlTargetStruct{{Cluster: spec.ValueOf(cl), Endpoint: spec.NullOf[datatype.EndpointNumber](), DeviceType: spec.NullOf[datatype.DeviceTypeID]()}}), FabricIndex: 1}}
+	want := []acldef.AccessControlEntryStruct{{Privilege: 5, AuthMode: 2, Subjects: spec.ValueOf([]uint64{0x1122}), Targets: spec.ValueOf([]acldef.AccessControlTargetStruct{{Cluster: spec.ValueOf(cl), Endpoint: spec.NullOf[datatype.EndpointNumber](), DeviceType: spec.NullOf[datatype.DeviceTypeID]()}})}}
 	if !reflect.DeepEqual(good.Value, want) {
 		t.Errorf("a well-formed ACL decoded to %#v, want %#v", good.Value, want)
 	}
@@ -187,51 +190,49 @@ func TestAccessControlWritesDecodeThroughTheirDefinitions(t *testing.T) {
 		enc.PutUint(tlv.ContextTag(2), 7)
 		_ = enc.EndContainer()
 	}))
-	if want := []gkmdef.GroupKeyMapStruct{{GroupId: 0x0101, GroupKeySetId: 7, FabricIndex: 1}}; !reflect.DeepEqual(gkmOK.Value, want) {
+	if want := []gkmdef.GroupKeyMapStruct{{GroupId: 0x0101, GroupKeySetId: 7}}; !reflect.DeepEqual(gkmOK.Value, want) {
 		t.Errorf("a well-formed GroupKeyMap decoded to %#v, want %#v", gkmOK.Value, want)
 	}
 }
 
-// TestCoreListWriteChoosesByClusterAndAttribute: the three hand-mapped list
-// decoders are chosen by cluster and attribute together, and only for a
-// container — another attribute of AccessControl or GroupKeyManagement,
-// the same attribute id on another cluster, and a scalar get none
-// (R2-P6-test-0812).
-func TestCoreListWriteChoosesByClusterAndAttribute(t *testing.T) {
+// TestCoreListsDecodeAsTheirServersHoldThem: the lists the cluster/core servers
+// keep as plain slices arrive as one, written whole and entry by entry — an
+// append finds the server's own type; another cluster's list keeps the
+// generated one.
+func TestCoreListsDecodeAsTheirServersHoldThem(t *testing.T) {
 	t.Parallel()
-	container := tlv.Element{IsContainer: true}
-	fn := func(f func(tlv.Element, *tlv.Decoder, bool) (im.AttributeValue, error)) uintptr {
-		if f == nil {
-			return 0
-		}
-		return reflect.ValueOf(f).Pointer()
-	}
-	for _, c := range []struct {
-		name string
+	for name, c := range map[string]struct {
 		path im.ConcreteAttributePath
-		el   tlv.Element
-		want uintptr
+		want any
 	}{
-		{"ACL", attrPath(acldef.ClusterID, acldef.AttrAcl), container, fn(aclWriteValue)},
-		{"Extension", attrPath(acldef.ClusterID, acldef.AttrExtension), container, fn(extensionWriteValue)},
-		{"GroupKeyMap", attrPath(gkmdef.ClusterID, gkmdef.AttrGroupKeyMap), container, fn(groupKeyMapWriteValue)},
-		{"ACL, a scalar", attrPath(acldef.ClusterID, acldef.AttrAcl), tlv.Element{}, 0},
-		{"AccessControl, another attribute", attrPath(acldef.ClusterID, 0x0002), container, 0},
-		{"GroupKeyManagement, another attribute", attrPath(gkmdef.ClusterID, 0x0001), container, 0},
-		{"the Extension id on another cluster", attrPath(gkmdef.ClusterID, acldef.AttrExtension), container, 0},
-		{"the ACL id on another cluster", attrPath(0x0006, acldef.AttrAcl), container, 0},
-		{"the GroupKeyMap id on another cluster", attrPath(acldef.ClusterID+0x0100, gkmdef.AttrGroupKeyMap), container, 0},
+		"ACL":         {attrPath(acldef.ClusterID, acldef.AttrAcl), []acldef.AccessControlEntryStruct{}},
+		"Extension":   {attrPath(acldef.ClusterID, acldef.AttrExtension), []acldef.AccessControlExtensionStruct{}},
+		"GroupKeyMap": {attrPath(gkmdef.ClusterID, gkmdef.AttrGroupKeyMap), []gkmdef.GroupKeyMapStruct{}},
+		"Binding":     {attrPath(bindingdef.ClusterID, bindingdef.AttrBinding), []bindingdef.TargetStruct{}},
+		"LabelList":   {attrPath(userlabeldef.ClusterID, userlabeldef.AttrLabelList), spec.List[userlabeldef.LabelStruct]{}},
 	} {
-		if got := fn(coreListWrite(c.path, c.el)); got != c.want {
-			t.Errorf("%s: decoder %#x, want %#x", c.name, got, c.want)
+		whole := writeValueOf(t, c.path, func(enc *tlv.Encoder) { enc.StartArray(tlv.AnonymousTag()); _ = enc.EndContainer() })
+		if reflect.TypeOf(whole.Value) != reflect.TypeOf(c.want) {
+			t.Errorf("%s written whole: %T, want %T", name, whole.Value, c.want)
 		}
+	}
+	c := attrPath(bindingdef.ClusterID, bindingdef.AttrBinding)
+	c.ListAppend = true
+	entry := writeValueOf(t, c, func(enc *tlv.Encoder) {
+		enc.StartStruct(tlv.AnonymousTag())
+		enc.PutUint(tlv.ContextTag(1), 0x11)
+		enc.PutUint(tlv.ContextTag(3), 1)
+		_ = enc.EndContainer()
+	})
+	if l, ok := entry.Value.([]bindingdef.TargetStruct); !ok || len(l) != 1 {
+		t.Errorf("one binding appended: %#v, want a plain list of it", entry.Value)
 	}
 }
 
 // TestACLEmptyListsDecodeAsNull: an ACL entry's empty Subjects or Targets
 // list decodes as the wire gave it — an empty list, or null — and the
 // AccessControl server stores both as null, which matches every subject or
-// target (R2-P6-test-0812; cluster/core TestACLWriteEmptyListsStoreAsNull).
+// target (cluster/core TestACLWriteEmptyListsStoreAsNull).
 func TestACLEmptyListsDecodeAsNull(t *testing.T) {
 	t.Parallel()
 	for _, empty := range []bool{true, false} {

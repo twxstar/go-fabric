@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2026 Project CHIP Authors, Apache-2.0.
+
+// Structure: parallel to src/app/clusters/commodity-price-server/CommodityPriceCluster.cpp (connectedhomeip) — pin lifts are followed function by function.
 
 // This file, gridconditions.go, commoditymetering.go and
 // commoditytariff.go add the energy-market clusters the ElectricalEnergyTariff
@@ -30,6 +32,9 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/internal/hostcall"
 )
+
+// Parts of this file are ported from connectedhomeip:
+//   - src/app/clusters/commodity-price-server/CommodityPriceCluster.cpp: the detail filter and the checks of a price.
 
 // CommodityPrice (0x0095). One chip source carries its rules, cited below
 // by file name and line: CommodityPriceCluster.cpp and
@@ -145,16 +150,16 @@ func validatePrice(p cp.CommodityPriceStruct) error {
 	constraint := func(msg string) error {
 		return spec.Errorf(contract.StatusConstraintError, "%s", "energy: CommodityPrice: "+msg)
 	}
-	if !p.PeriodEnd.Null && p.PeriodStart > p.PeriodEnd.Value { // :93-94
+	if !p.PeriodEnd.Null && p.PeriodStart > p.PeriodEnd.Value {
 		return constraint("PeriodEnd before PeriodStart")
 	}
-	if p.Price == nil && p.PriceLevel == nil { // :97
+	if p.Price == nil && p.PriceLevel == nil {
 		return constraint("neither Price nor PriceLevel")
 	}
-	if p.Description != nil && len(*p.Description) > commodityPriceMaxDescriptionLength { // :98
+	if p.Description != nil && len(*p.Description) > commodityPriceMaxDescriptionLength {
 		return constraint("Description too long")
 	}
-	if p.Components != nil { // :100-109
+	if p.Components != nil {
 		if len(*p.Components) > commodityPriceMaxComponentsPerPriceEntry {
 			return constraint("too many Components")
 		}
@@ -255,7 +260,7 @@ func (s *CommodityPriceServer) setCurrentPrice(ctx context.Context, tx *specserv
 		event.CurrentPrice = spec.ValueOf(filtered)
 	}
 	// The store first: a value it refuses leaves the price the detail
-	// request answers as it was (review II, R2-P6-err-1612).
+	// request answers as it was.
 	if err := s.set(ctx, tx, cp.AttrCurrentPrice, stored); err != nil {
 		return err
 	}
@@ -302,7 +307,7 @@ func (s *CommodityPriceServer) setForecast(ctx context.Context, tx *specserver.T
 		filtered[i] = filterDetails(p, 0)
 	}
 	if err := s.set(ctx, tx, cp.AttrPriceForecast, filtered); err != nil {
-		return err // the forecast the detail request answers stays as it was (R2-P6-err-1612)
+		return err // the forecast the detail request answers stays as it was
 	}
 	s.forecast = make([]cp.CommodityPriceStruct, len(forecast))
 	for i, p := range forecast {
@@ -350,13 +355,13 @@ func (s *CommodityPriceServer) getDetailedPrice(_ context.Context, fields any) (
 	if err != nil {
 		return nil, err
 	}
-	if !validDetails(details) { // :341
+	if !validDetails(details) {
 		return nil, spec.Errorf(contract.StatusInvalidCommand, "energy: GetDetailedPriceRequest: invalid Details")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	resp := cp.GetDetailedPriceResponse{CurrentPrice: spec.NullOf[cp.CommodityPriceStruct]()}
-	if s.current != nil { // GetCurrentPrice, :272-284
+	if s.current != nil { // GetCurrentPrice
 		resp.CurrentPrice = spec.ValueOf(filterDetails(*s.current, details))
 	}
 	return resp, nil
@@ -369,13 +374,13 @@ func (s *CommodityPriceServer) getDetailedForecast(_ context.Context, fields any
 	if err != nil {
 		return nil, err
 	}
-	if !validDetails(details) { // :355
+	if !validDetails(details) {
 		return nil, spec.Errorf(contract.StatusInvalidCommand, "energy: GetDetailedForecastRequest: invalid Details")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]cp.CommodityPriceStruct, len(s.forecast))
-	for i, p := range s.forecast { // :361-371
+	for i, p := range s.forecast {
 		out[i] = filterDetails(p, details)
 	}
 	return cp.GetDetailedForecastResponse{PriceForecast: out}, nil
@@ -434,10 +439,10 @@ func (s *CommodityPriceServer) set(ctx context.Context, tx *specserver.Tx, attrI
 
 // MatterStart implements [contract.Lifecycle]: it starts the
 // [specserver.Server] CommodityPriceServer wraps, whose lifecycle a type assertion on CommodityPriceServer
-// would not otherwise find (decision A35).
+// would not otherwise find.
 func (s *CommodityPriceServer) MatterStart(ctx context.Context) error { return s.srv.MatterStart(ctx) }
 
 // MatterClose implements [contract.Lifecycle]: it closes the
 // [specserver.Server] CommodityPriceServer wraps, so its quieter attributes' timers end
-// with the server (decision A35).
+// with the server.
 func (s *CommodityPriceServer) MatterClose(ctx context.Context) error { return s.srv.MatterClose(ctx) }

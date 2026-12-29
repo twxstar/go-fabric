@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package store_test
 
@@ -152,10 +152,10 @@ func TestICDKeysSealedAtRest(t *testing.T) {
 	}
 }
 
-// TestICDKeyNotStoredErrorWrapsNothing (R2-P6-err-0111): when the ICD key
-// is not readable after its INSERT OR IGNORE and the read itself did not
-// fail — a trigger deletes the row here — the error names the missing key
-// and carries no %w of a nil error.
+// TestICDKeyNotStoredErrorWrapsNothing: when the ICD key is not readable
+// after its INSERT OR IGNORE and the read itself did not fail — a trigger
+// deletes the row here — the error names the missing key and carries no
+// %w of a nil error.
 func TestICDKeyNotStoredErrorWrapsNothing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package core
 
@@ -17,10 +17,12 @@ import (
 	otadef "thingfabric.dev/go-fabric/cluster/spec/otasoftwareupdaterequestor"
 )
 
-// The requestor's two departures from matter.js the certification wave of
-// 2026-12 decided: the BDX idle window (BD-Spec-OTARequestor-BDXIdleTimeOut,
-// TC-SU-2.2) and no apply without Proceed
-// (BD-Matter-OTARequestor-NoApplyWithoutProceed, TC-SU-2.5).
+// The requestor's departures from matter.js that a certification case
+// checks: the BDX idle window (BD-Spec-OTARequestor-BDXIdleTimeOut,
+// TC-SU-2.2), Failure after a failed query
+// (BD-Spec-OTARequestor-QueryFailureReason, TC-SU-2.2) and no apply
+// without Proceed (BD-Matter-OTARequestor-NoApplyWithoutProceed,
+// TC-SU-2.5).
 
 // errNoAck stands in for a transport that no longer reaches the provider:
 // neither a BDX status nor a local storage failure.
@@ -257,7 +259,7 @@ func TestOTARequestor_BDXIdleWindowOnTheMonotonicClock(t *testing.T) {
 
 // TestOTARequestor_BDXProviderStatusRetriedAtOnce: a provider that answers
 // with a BDX failure status is alive; its attempts follow matter.js — no
-// wait, Failure after the third (:1007-1027 at effbe2151).
+// wait, Failure after the third (OtaSoftwareUpdateRequestorServer.ts:1007-1027 at 2fc8945be).
 func TestOTARequestor_BDXProviderStatusRetriedAtOnce(t *testing.T) {
 	t.Parallel()
 	h := newOtaHarness(t, nil)
@@ -278,7 +280,7 @@ func TestOTARequestor_BDXProviderStatusRetriedAtOnce(t *testing.T) {
 // (TC_SU_2_2.py:1236-1252 at 043d5633): the provider does not answer the
 // QueryImage, and the one transition back is Querying → Idle for reason
 // Failure. matter.js reports Success (OtaSoftwareUpdateRequestorServer.ts:
-// 641-650 at effbe2151). The control is a provider that answers
+// 641-650 at 2fc8945be). The control is a provider that answers
 // NotAvailable: that query succeeded.
 func TestOTARequestor_FailedQueryReportsFailure(t *testing.T) {
 	t.Parallel()
@@ -312,7 +314,7 @@ func TestOTARequestor_FailedQueryReportsFailure(t *testing.T) {
 // downloaded image is dropped and never applied; the next query asks the
 // provider and downloads again, and only its Proceed applies the image.
 // matter.js keeps the file and applies it at the next query
-// (:600-618, :795-798 at effbe2151).
+// (OtaSoftwareUpdateRequestorServer.ts:600-618, OtaSoftwareUpdateRequestorServer.ts:795-798 at 2fc8945be).
 func TestOTARequestor_FailedApplyRequestDropsTheImage(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -353,4 +355,27 @@ func TestOTARequestor_FailedApplyRequestDropsTheImage(t *testing.T) {
 			t.Fatalf("applied %v", h.applier.applied)
 		}
 	})
+}
+
+// TestOTARequestor_UpdateTokenOfAnotherLengthIsRefused: an offer whose update
+// token the provider's own commands would not take back is refused before
+// anything is downloaded. The decoder takes it, as it takes any length in a
+// response.
+func TestOTARequestor_UpdateTokenOfAnotherLengthIsRefused(t *testing.T) {
+	t.Parallel()
+	for length, taken := range map[int]bool{7: false, 8: true, 32: true, 33: false} {
+		h := newOtaHarness(t, nil)
+		h.addActive(t)
+		h.provider.image = h.image(2)
+		h.provider.answer = func(int) (provdef.QueryImageResponse, error) {
+			r := h.available(2)
+			token := make([]byte, length)
+			r.UpdateToken = &token
+			return r, nil
+		}
+		h.r.performUpdateQuery(context.Background())
+		if got := len(h.provider.applies) != 0; got != taken {
+			t.Errorf("a token of %d bytes: applied %t, want %t", length, got, taken)
+		}
+	}
 }

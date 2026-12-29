@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -16,7 +16,10 @@ import (
 )
 
 // keepingACLStore keeps the last ReplaceACL list.
-type keepingACLStore struct{ stored []mstore.ACLEntry }
+type keepingACLStore struct {
+	noACLExtensions
+	stored []mstore.ACLEntry
+}
 
 func (s *keepingACLStore) ListACL(context.Context, datatype.FabricIndex) ([]mstore.ACLEntry, error) {
 	return append([]mstore.ACLEntry(nil), s.stored...), nil
@@ -27,11 +30,15 @@ func (s *keepingACLStore) ReplaceACL(_ context.Context, _ datatype.FabricIndex, 
 	return nil
 }
 
-// TestACLWriteEmptyListsStoreAsNull (review finding #39, R2-P6-test-0812):
-// the AccessControl server takes the generated entry and stores a null and
-// an empty Subjects or Targets list alike — nil, which matches every
-// subject or target — and a target's null field as absent; its read
-// answers the stored entry with both lists null.
+// ListFabrics satisfies core.ACLStoreFacade.
+func (*keepingACLStore) ListFabrics(context.Context) ([]mstore.FabricRecord, error) {
+	return []mstore.FabricRecord{{FabricIndex: 1}}, nil
+}
+
+// TestACLWriteEmptyListsStoreAsNull: the AccessControl server takes the
+// generated entry and stores a null and an empty Subjects or Targets list
+// alike — nil, which matches every subject or target — and a target's null
+// field as absent; its read answers the stored entry with both lists null.
 func TestACLWriteEmptyListsStoreAsNull(t *testing.T) {
 	t.Parallel()
 	for _, empty := range []bool{true, false} {

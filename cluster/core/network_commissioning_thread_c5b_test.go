@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -14,11 +14,11 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestThreadNetworkCommandAfterTheWindowExpired (review II, R3-fsm-3055):
-// a fail-safe that expires between the gate's check and the command's
-// write — the port runs the expiry before it answers armed — fails the
-// command with FAILSAFE_REQUIRED: no backup is taken that no expiry would
-// revert, and the staged network stays.
+// TestThreadNetworkCommandAfterTheWindowExpired: a fail-safe that expires
+// between the gate's check and the command's write — the port runs the
+// expiry before it answers armed — fails the command with
+// FAILSAFE_REQUIRED: no backup is taken that no expiry would revert, and
+// the staged network stays.
 func TestThreadNetworkCommandAfterTheWindowExpired(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range []struct {
@@ -40,7 +40,7 @@ func TestThreadNetworkCommandAfterTheWindowExpired(t *testing.T) {
 			n.AttachFailSafe(func() (datatype.FabricIndex, bool) {
 				if !expired {
 					expired = true
-					n.OnFailSafeExpired(context.Background())
+					n.OnFailSafeExpired(context.Background(), 0)
 				}
 				return 1, true
 			}, nil)

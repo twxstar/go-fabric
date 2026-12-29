@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package dcl
 
@@ -12,8 +12,7 @@ import (
 
 // init installs the resolver of internal/dclseam, through which the
 // commissioner's CRL download and GitHub fallback in controller/dcl reach
-// this client's guarded download client (review II, R3-api-3780,
-// decision 577).
+// this client's guarded download client.
 func init() {
 	//nolint:errcheck,forcetypeassert // a subject of another type is a build defect: the resolver panics, by design
 	dclseam.Of = func(c any) dclseam.Client { return seamClient{c.(*Client)} }

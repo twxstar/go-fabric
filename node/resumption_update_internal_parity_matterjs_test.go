@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node
 
@@ -21,11 +21,11 @@ import (
 // TestUpdateNOCDropsResumptionRecordsParity pins that UpdateNOC's
 // fabric-updated hook deletes the fabric's resumption records, so no peer
 // resumes a session established under the replaced NOC. Mirrors matter.js
-// packages/protocol/src/common/FailsafeContext.ts:167-170 (replaceFabric →
-// SessionManager.deleteResumptionRecordsForFabric, SessionManager.ts:537).
-// The node here holds only the store, an empty CASE identity table and an
-// unstarted bridge, so the hook ends the fabric's (no) sessions after the
-// drop and announces nothing (the identity reload fails).
+// packages/protocol/src/common/FailsafeContext.ts:171-174 (replaceFabric →
+// SessionManager.deleteResumptionRecordsForFabric, SessionManager.ts:591).
+// The node here holds only the store, an empty CASE identity table, a groups
+// manager and an unstarted bridge, so the hook ends the fabric's (no) sessions
+// after the drop and announces nothing (the identity reload fails).
 func TestUpdateNOCDropsResumptionRecordsParity(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

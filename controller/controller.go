@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Package controller is the controller role's composition root: one call,
 // [New], builds what a controller program otherwise wires from nine
@@ -8,12 +8,13 @@
 // client subscriptions, the commissioner and the registry of client
 // nodes — in the order the reference controller builds them, and
 // [Controller.Close] tears them down in reverse. [Controller.Pair]
-// commissions a node by its QR or manual pairing code; the nodes are
+// commissions a node by its QR or manual pairing code ([ByCode]), or by a
+// discovery identifier and its passcode ([ByPasscode]); the nodes are
 // controller/client's ([client.Node]: Read, Subscribe, Write, Invoke, the
 // typed reads of the generated <cluster>def.StateFrom).
 //
 // It mirrors matter.js's CommissioningController
-// (packages/matter.js/src/CommissioningController.ts at db91886c): one
+// (packages/matter.js/src/CommissioningController.ts at 2fc8945be): one
 // object owns one fabric and the nodes paired into it (:315), start brings
 // the stack up and connects the commissioned nodes (:859-878),
 // commissionNode discovers a node by its setup identifier and commissions
@@ -38,7 +39,7 @@ import (
 	"log/slog"
 	"math"
 	"net"
-	"net/netip"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -51,7 +52,6 @@ import (
 	"thingfabric.dev/go-fabric/client/peer"
 	"thingfabric.dev/go-fabric/clock"
 	"thingfabric.dev/go-fabric/contract"
-	"thingfabric.dev/go-fabric/controller/attestation"
 	"thingfabric.dev/go-fabric/controller/ca"
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/controller/client/sqlstore"
@@ -63,6 +63,7 @@ import (
 	"thingfabric.dev/go-fabric/internal/commissionbound"
 	"thingfabric.dev/go-fabric/internal/diagrecord"
 	"thingfabric.dev/go-fabric/internal/metriclabel"
+	"thingfabric.dev/go-fabric/internal/netiface"
 	"thingfabric.dev/go-fabric/internal/tracing"
 	"thingfabric.dev/go-fabric/store"
 	"thingfabric.dev/go-fabric/thread/brdiscovery"
@@ -76,8 +77,9 @@ import (
 var (
 	// ErrConfiguration: a required [Config] field is missing.
 	ErrConfiguration = errors.New("controller: configuration")
-	// ErrNoDevice: no commissionable device answered for the code before
-	// the pairing's deadline.
+	// ErrNoDevice: no commissionable device answered for the pairing's
+	// target before its deadline. A device that answered and could not be
+	// commissioned, or was found as the search ended, is another error.
 	ErrNoDevice = errors.New("controller: no commissionable device answered")
 	// ErrClosed is the error of a method called on a controller after or
 	// during [Controller.Close]. It is not an [ErrConfiguration]: a closed
@@ -90,18 +92,17 @@ var (
 const DefaultVendorID datatype.VendorID = 0xFFF1
 
 // DefaultPairTimeout bounds the search of [Controller.Pair] for the
-// device when its context has no deadline: a code no device answers
-// within it is [ErrNoDevice]. It does not bound the commissioning of a
+// device: a target no device answers for within it is [ErrNoDevice]. It does not bound the commissioning of a
 // device that was found — that has the commissioner's own budgets
 // (commissioner.DefaultPASETimeout, commissioner.DefaultCASEConnectionTimeout
 // and the fail-safe), as matter.js's has: its commissionNode sets no
-// overall deadline (CommissioningController.ts:465-511 at db91886c), only
+// overall deadline (CommissioningController.ts:465-511 at 2fc8945be), only
 // the discovery's timeout, three minutes unless the caller sets one — the
 // specification's minimum commissioning window, as a device that comes
 // from a factory reset or moves from BLE onto Wi-Fi or Thread may take
 // two minutes or more before it advertises
 // (packages/node/src/behavior/system/controller/discovery/
-// CommissioningDiscovery.ts:41-45 at db91886c). [PairOptions].SearchTimeout
+// CommissioningDiscovery.ts:41-45 at 2fc8945be). [PairOptions].SearchTimeout
 // sets another bound for one pairing.
 const DefaultPairTimeout = 3 * time.Minute
 
@@ -125,18 +126,40 @@ type Config struct {
 	// BLE scanner (controller/ble.Scanner) still holding its commissioning
 	// advertisement, say: matter.js's ScannerSet, which the commissioner
 	// walks after the commissioning steps succeeded
-	// (packages/protocol/src/peer/ControllerCommissioner.ts:339-359,
-	// :778-780 at db91886c). nil is none.
+	// (packages/protocol/src/peer/ControllerCommissioner.ts:344-364,
+	// :783-785 at 2fc8945be). nil is none.
 	Scanners []CommissionedScanner
 	// Listen is the UDP address to listen on; "" is "[::]:0".
 	Listen string
+	// Interfaces, when non-empty, holds the controller to the host's network
+	// interfaces of these names ("eth0", "en0"), as node.MDNSResponder.Interfaces
+	// takes them; empty is every interface. It holds for the
+	// DNS-SD queries, which go out on each of them while an answer of any
+	// other is dropped, for the group messages, for what the controller
+	// announces (Advertise, the record of its own endpoints), and for the IPv6
+	// link-local addresses it dials: a device's link-local address on another
+	// interface is not tried, wherever it is from. Every other address is
+	// reached as the host's routing table says, and what a device sends is
+	// taken on every interface Listen covers.
+	//
+	// New fails with [ErrConfiguration], before it opens a socket, when a name
+	// is empty or repeated or the host has no interface of it: a controller
+	// told a wrong name would find no device and not say why. The advertiser
+	// of a node accepts such a name and announces nothing until it appears. An
+	// interface that is down or without an address is accepted and used from
+	// when it is up. A container bridge that is named is used.
+	//
+	// A Names, Listener, Advertiser or GroupTransport of the host's own is not
+	// held to them: it opens them on the interfaces it wants
+	// (discovery.OpenOn, udp.Config.Interfaces).
+	Interfaces []string
 	// VendorID is our fabric's vendor ID on its first run; 0 is
 	// [DefaultVendorID]. A loaded fabric keeps its own.
 	VendorID datatype.VendorID
 	// Label is our fabric's label. It is applied on every start, not only
 	// the first: a loaded fabric whose label differs takes it and is
 	// saved, as matter.js's FabricAuthority.defaultFabric does
-	// (packages/protocol/src/fabric/FabricAuthority.ts:96-98 at db91886c).
+	// (packages/protocol/src/fabric/FabricAuthority.ts:96-98 at 2fc8945be).
 	// "" leaves a loaded fabric's label as stored.
 	Label string
 	// FabricID is our fabric's id on its first run; 0 draws one at
@@ -162,14 +185,14 @@ type Config struct {
 	Node client.Config
 	// ManualStart leaves the commissioned nodes stopped when New returns;
 	// false starts each, as matter.js's start connects them unless
-	// autoConnect is false (CommissioningController.ts:878-880 at db91886c). A
+	// autoConnect is false (CommissioningController.ts:878-880 at 2fc8945be). A
 	// program that only pairs, or reads once, sets it; so does one that
 	// observes its nodes from their start: it registers its observers on
 	// [Controller.Registry] (client.Registry.OnNode…) and then starts the
 	// nodes with the registry's Start.
 	ManualStart bool
 	// KeepOnboardingCodes keeps the QR or manual pairing code of every
-	// device [Controller.Pair] commissions with the node
+	// device [Controller.Pair] commissions by it ([ByCode]) with the node
 	// (client.Node.OnboardingCode), so that [Controller.Inventory] can
 	// show it again when the paper is lost. It is kept when the
 	// commissioning succeeded — also when the node's start then failed —
@@ -205,7 +228,7 @@ type Config struct {
 	// [ErrNoSealer]. The node registry carries its own seal canary
 	// (sqlstore.NewSealed).
 	Sealer Sealer
-	// Names opens the DNS-SD browser; nil is discovery.Open. A test
+	// Names opens the DNS-SD browser; nil is discovery.OpenOn Interfaces. A test
 	// passes one over its own socket.
 	Names func(*slog.Logger) (*DiscoveryNames, error)
 	// Clock is the time source of the whole stack — the exchanges' and
@@ -227,7 +250,7 @@ type Config struct {
 	// from the database. nil keeps the root key in the database.
 	// matter.js has no such seam: its CertificateAuthority keeps the key
 	// pair in its storage (packages/protocol/src/certificate/
-	// CertificateAuthority.ts:53, :169 at db91886c).
+	// CertificateAuthority.ts:53, :169 at 2fc8945be).
 	CAKey crypto.Signer
 	// Advertise, when set, publishes our commissioner record
 	// (`_matterd._udp`) on the controller's UDP port until Close
@@ -237,22 +260,22 @@ type Config struct {
 	// Networks overrides the network profiles' templates field-wise — the
 	// throttles and MRP margins the peers' connections and exchanges use
 	// (client/peer NetworkProfiles; matter.js NetworkServer.State.profiles,
-	// packages/node/src/behavior/system/network/NetworkServer.ts:162-183,
-	// :254 at db91886c). nil keeps the defaults.
+	// packages/node/src/behavior/system/network/NetworkServer.ts:168-189,
+	// :260 at 2fc8945be). nil keeps the defaults.
 	Networks *NetworkProfiles
 	// OwnNetworkProfile is the profile of our own network, whose margin
 	// pads every exchange's sends: matter.js ownNetworkProfileId
-	// (NetworkServer.ts:238-242, "fast" by default, "thread" on a Thread
-	// node; applied at ServerNetworkRuntime.ts:405-406). "" is "fast"; a
+	// (NetworkServer.ts:250-254, "fast" by default, "thread" on a Thread
+	// node; applied at ServerNetworkRuntime.ts:409-410). "" is "fast"; a
 	// name no profile has is [ErrConfiguration].
 	OwnNetworkProfile string
 	// TCP selects the controller's TCP roles ([TCPConfig]); the zero value
-	// is TCP off, as matter.js's (NetworkServer.ts:211-217).
+	// is TCP off, as matter.js's (NetworkServer.ts:218-223).
 	TCP TCPConfig
 	// Sessions sets the session intervals the controller reports in its
 	// handshakes (PBKDFParamRequest / Sigma1 SessionParameters) —
 	// matter.js's sessions.intervals fed into the SessionManager
-	// (ServerNetworkRuntime.ts:362-367 at db91886c), the controller-side
+	// (ServerNetworkRuntime.ts:363-367 at 2fc8945be), the controller-side
 	// counterpart of node.Config.Sessions. nil is the Matter defaults
 	// (500 ms / 300 ms / 4000 ms); an interval outside whole milliseconds
 	// from 0 to the field's bound is [ErrConfiguration].
@@ -260,8 +283,8 @@ type Config struct {
 	// TransportPreference is the transport each peer prefers for its
 	// connections: route.TransportTCP is a soft hint — a connection
 	// falls back to UDP when the peer does not serve TCP — and needs
-	// TCP.Outgoing; anything else is UDP (NetworkServer.ts:225-228,
-	// NetworkClient.ts:73-79 at db91886c).
+	// TCP.Outgoing; anything else is UDP (NetworkServer.ts:231-234,
+	// NetworkClient.ts:73-79 at 2fc8945be).
 	TransportPreference Transport
 	// PeerTiming sets the connection timing of the controller's peer set,
 	// every parameter [client.Timing] names: the connection timeout, the
@@ -275,6 +298,10 @@ type Config struct {
 	// OTA provider on the controller's endpoint tree ([OTAConfig],
 	// [OTAProviderEndpoint]); nil runs neither.
 	OTA *OTAConfig
+	// Time, when set, gives the nodes the host's time: at commissioning, on
+	// request ([Controller.Time]) and, with its Service, for as long as they
+	// are connected ([TimeConfig]); nil gives them none.
+	Time *TimeConfig
 	// GroupTransport is the transport group messages leave on; nil is the
 	// controller's own UDP socket, as matter.js's node sends from its own
 	// interface. A test hands a redirecting transport here.
@@ -284,6 +311,10 @@ type Config struct {
 	// thread/brdiscovery); the zero value keeps one, as matterjs-server's
 	// controller always does.
 	BorderRouters BorderRouterConfig
+	// ThreadDiagnostics turns on the diagnostics of the Thread networks
+	// around ([Controller.ThreadDiagnostics], thread/netdiag); the zero value
+	// has none.
+	ThreadDiagnostics ThreadDiagnosticsConfig
 	// Camera, when set, turns on the controller side of Matter cameras
 	// ([CameraConfig]): the controller serves a Camera Controller endpoint
 	// with a WebRtcTransportRequestor under its own identity and
@@ -307,7 +338,7 @@ type Config struct {
 	// reads, subscription reports and invoke responses of the paired nodes
 	// together: the chunk that would pass it is answered ResourceExhausted
 	// and the call returns interaction.ErrReportTooLarge. 0 is
-	// interaction.DefaultMaxReportBytesPerSession (16 MiB, about 70 000
+	// interaction.DefaultMaxReportBytesPerSession (16 MiB, about 67 000
 	// scalar attributes of a wildcard read); a negative
 	// bound is [ErrConfiguration]. It holds for every interaction with a
 	// paired node, the reads a pairing makes once the node is commissioned
@@ -334,12 +365,12 @@ type Config struct {
 	// icd.checkins_missed); nil records nothing. node/metrics/expvar
 	// implements it.
 	Metrics contract.Metrics
-	// Tracer receives the controller's spans (concept v16 §E):
-	// matter.controller.pair around each Pair and PairDiscovered,
-	// matter.commissioning and its steps under it, and the client
-	// stack's — the handshakes, the Interaction Model requests sent and
-	// served, every reliable send — over the controller's socket and a
-	// BLE commissioning channel alike. nil traces nothing.
+	// Tracer receives the controller's spans: matter.controller.pair around
+	// each Pair, matter.commissioning and its steps
+	// under it, and the client stack's — the handshakes, the Interaction
+	// Model requests sent and served, every reliable send — over the
+	// controller's socket and a BLE commissioning channel alike. nil traces
+	// nothing.
 	Tracer contract.Tracer
 	// HandlerContext, when set, derives the context the controller's
 	// handlers run under from the base the controller would use without it
@@ -403,7 +434,10 @@ type Controller struct {
 	fabric     *Fabric
 	mgr        *exchange.Manager
 	names      *DiscoveryNames
+	// interfaces is [Config].Interfaces.
+	interfaces []string
 	brs        *BorderRouterRegistry
+	threadDiag *ThreadDiagnostics
 	peers      *PeerSet
 	subs       *interaction.Subscriptions
 	com        *Commissioner
@@ -411,9 +445,8 @@ type Controller struct {
 	// stopping is the registry a Close left with nodes still stopping —
 	// report jobs and the store's final flush queued behind a hook that
 	// outlasted Close's ctx ([client.Node.Stop]). Erase waits for it
-	// before it deletes a row (review II, R2-P1-ctl-02). eraseMu guards
-	// it and serialises Erase: concurrent Erases wait and erase one after
-	// the other.
+	// before it deletes a row. eraseMu guards it and serialises Erase:
+	// concurrent Erases wait and erase one after the other.
 	stopping *client.Registry
 	eraseMu  sync.Mutex
 	udp      *UDPListener
@@ -441,7 +474,7 @@ type Controller struct {
 	vendorInfo *VendorInfoService
 	// vendorBuilding is closed when the build of vendorInfo in flight
 	// ends; nil while none runs. The build runs without vendorMu, so
-	// Close does not wait for the ledger (review II, R2-P6-err-2317).
+	// Close does not wait for the ledger.
 	vendorBuilding chan struct{}
 
 	// The OTA push (ota.go): the update manager and the reboot armer;
@@ -452,8 +485,11 @@ type Controller struct {
 	otaHandoffs otaHandoffs
 	registry    atomic.Pointer[client.Registry]
 	armer       *peer.RebootResubscribeArmer
-	armerObs    atomic.Pointer[armerObserver] // a test seam, nil in production (ota.go)
-	// groups is the controller's group sender (groups.go).
+	// time gives the nodes the host's time (time.go), nil without
+	// Config.Time; New sets it.
+	time     *Time
+	armerObs atomic.Pointer[armerObserver] // a test seam, nil in production (ota.go)
+	// groups is the groups the controller sends to (groups.go).
 	groups *Groups
 	// links is the controller's link operation (links.go), built on the
 	// first [Controller.Links].
@@ -493,7 +529,7 @@ type Controller struct {
 	// goroutines Close does not wait for, so they read these instead of
 	// the fields Close clears: each is set once its component exists and
 	// cleared when Close begins its teardown (clearLive), and a callback
-	// that finds nil does nothing (review II, R2-P6-conc-2305).
+	// that finds nil does nothing.
 	live struct {
 		mgr   atomic.Pointer[exchange.Manager]
 		peers atomic.Pointer[PeerSet]
@@ -505,11 +541,10 @@ type Controller struct {
 	// otaProvider) — under it, so a method either saw the controller
 	// open and read them before Close began or returns closed. closeDone
 	// is closed when the Close that set closed returns; a second Close
-	// waits for it (review II, R2-P2-stop-01).
-	// life carries New's values to the work the controller begins on its
-	// own, after New returned — the diagnostic reports it cuts without a
-	// caller (diagreport_reach.go, diagreport_ota.go), the update
-	// manager's lifetime (ota.go) — and ends when Close returns;
+	// waits for it. life carries New's values to the work the controller
+	// begins on its own, after New returned — the diagnostic reports it
+	// cuts without a caller (diagreport_reach.go, diagreport_ota.go), the
+	// update manager's lifetime (ota.go) — and ends when Close returns;
 	// endLife ends it. Work that must finish within Close (a report being
 	// kept) runs under context.WithoutCancel(life): its values, never its
 	// end.
@@ -525,13 +560,13 @@ type Controller struct {
 }
 
 // checkRequired refuses a configuration without its required fields or
-// with a negative report, image or inbound TCP bound, or a TCP message
-// bound its roles cannot use.
+// with a negative report, image or inbound TCP bound, a TCP message
+// bound its roles cannot use, or an interface the host does not have.
 func checkRequired(cfg *Config) error {
 	switch {
 	case cfg.DB == nil:
 		return fmt.Errorf("%w: DB is required", ErrConfiguration)
-	case cfg.Attestation == nil:
+	case cfg.Attestation == nil, cfg.Attestation == PAAStore((*TrustStore)(nil)):
 		return fmt.Errorf("%w: Attestation is required (Trust(attestation.Development) for development devices, attestation.Unchecked() to check no chain)", ErrConfiguration)
 	case cfg.MaxReportBytesPerSession < 0:
 		return fmt.Errorf("%w: MaxReportBytesPerSession %d is negative", ErrConfiguration, cfg.MaxReportBytesPerSession)
@@ -540,7 +575,10 @@ func checkRequired(cfg *Config) error {
 	case cfg.TCP.MaxInboundConnections < 0:
 		return fmt.Errorf("%w: TCP.MaxInboundConnections %d is negative", ErrConfiguration, cfg.TCP.MaxInboundConnections)
 	case !cfg.TCP.validMessageSize():
-		return fmt.Errorf("%w: TCP.MaxMessageSize of %d is not a whole number from %d to %d", ErrConfiguration, cfg.TCP.MaxMessageSize, exchange.MaxUDPMessageSize, uint64(math.MaxUint32))
+		return fmt.Errorf("%w: TCP.MaxMessageSize %d is outside of [%d, %d]", ErrConfiguration, cfg.TCP.MaxMessageSize, exchange.MaxUDPMessageSize, uint64(math.MaxUint32))
+	}
+	if err := netiface.Check(cfg.Interfaces); err != nil {
+		return fmt.Errorf("%w: %w", ErrConfiguration, err)
 	}
 	return nil
 }
@@ -575,12 +613,8 @@ func New(ctx context.Context, cfg Config) (_ *Controller, err error) {
 	log = slog.New(diagrecord.NewHandler(log.Handler(), captures))
 	listen := cmp.Or(cfg.Listen, "[::]:0")
 	vendor := cmp.Or(cfg.VendorID, DefaultVendorID)
-	openNames := cfg.Names
-	if openNames == nil {
-		openNames = discovery.Open
-	}
 	clk := clock.Or(cfg.Clock)
-	c := &Controller{db: cfg.DB, sealed: cfg.Sealer != nil, log: log, clock: clk, stop: func() {}, dcl: cfg.DCL, tcp: cfg.TCP, metrics: cfg.Metrics, metricsPort: metriclabel.PortOf(cfg.Metrics), trace: tracing.New(cfg.Tracer), handlers: handlers, diagRing: newTrace(cfg.Diagnostics, clk), keepCodes: cfg.KeepOnboardingCodes, captures: captures, injectedClock: cfg.Clock != nil}
+	c := &Controller{interfaces: slices.Clone(cfg.Interfaces), db: cfg.DB, sealed: cfg.Sealer != nil, log: log, clock: clk, stop: func() {}, dcl: cfg.DCL, tcp: cfg.TCP, metrics: cfg.Metrics, metricsPort: metriclabel.PortOf(cfg.Metrics), trace: tracing.New(cfg.Tracer), handlers: handlers, diagRing: newTrace(cfg.Diagnostics, clk), keepCodes: cfg.KeepOnboardingCodes, captures: captures, injectedClock: cfg.Clock != nil}
 	c.life, c.endLife = context.WithCancel(context.WithoutCancel(ctx))
 	// The start's report (diagreport_startup.go): kept at New's end, and
 	// carried by a failed New's error before Close tears the rest down.
@@ -610,33 +644,32 @@ func New(ctx context.Context, cfg Config) (_ *Controller, err error) {
 	}
 	// The operational key is rotated on every start, as matter.js's
 	// controller does for the fabric it keeps itself (FabricAuthority
-	// defaultFabric with rotateNoc, packages/matter.js/src/MatterController.ts:402-415
-	// at db91886c).
+	// defaultFabric, whose second argument is "rotate the NOC key",
+	// packages/matter.js/src/MatterController.ts:402-415 at 2fc8945be).
 	if c.fabric, err = commissioner.NewFabricAuthority(c.authority, log).DefaultFabric(ctx, fcfg, true); err != nil {
 		return nil, err
 	}
 	// The own fabric row before the socket opens and the CASE responder is
 	// registered: a row the former own node left is taken over with its
 	// resumption records gone, so no peer resumes with one of them in the
-	// start-up window (review II, Fable P-4a).
-	if err := c.ensureFabricRow(ctx, c.st); err != nil {
+	// start-up window.
+	if err := c.readyFabric(ctx, log); err != nil {
 		return nil, err
 	}
-	networks, err := c.openTransportsRecorded(ctx, cfg, listen, openNames, clk, log, rec)
+	networks, err := c.openTransportsRecorded(ctx, cfg, listen, namesOpener(&cfg), clk, log, rec) //nolint:contextcheck // the DNS-SD cache outlives New, until Close
 	if err != nil {
 		return nil, err
 	}
 	// One resumption record per peer, kept in the database: a controller
-	// restarted resumes with a node instead of a full CASE (review II,
-	// R2-P5-port-06, F-db021da0-19). The records hang on the controller's
-	// own fabric row, which ensureFabricRow settled above, before the
-	// socket opened and before the peer set and the CASE responder below
-	// read the table.
+	// restarted resumes with a node instead of a full CASE. The records
+	// hang on the controller's own fabric row, which ensureFabricRow
+	// settled above, before the socket opened and before the peer set and
+	// the CASE responder below read the table.
 	c.resumption = handshake.NewStoreResumption(c.st)
 	fabrics := []*Fabric{c.fabric}
 	pctx := peer.Context{
 		Exchanges: c.mgr, Names: c.names, Fabrics: c.fabric.Lookup, Resumption: c.resumption, Logger: log, Clock: clk, Networks: networks,
-		TransportPreference: cfg.TransportPreference, Timing: cfg.PeerTiming,
+		TransportPreference: cfg.TransportPreference, Timing: cfg.PeerTiming, Interfaces: c.interfaces,
 	}
 	if cfg.TCP.Outgoing {
 		pctx.DialTCP = c.dialTCP()
@@ -674,8 +707,6 @@ func New(ctx context.Context, cfg Config) (_ *Controller, err error) {
 	return c, nil
 }
 
-// openRegistry builds the node registry over the commissioner and, with
-// OTA, starts the OTA push: the steps of [New] after the commissioner.
 // openState migrates cfg.DB, opens the controller's stores and loads the
 // kept diagnostic reports.
 func (c *Controller) openState(ctx context.Context, cfg Config, log *slog.Logger) (err error) {
@@ -689,6 +720,8 @@ func (c *Controller) openState(ctx context.Context, cfg Config, log *slog.Logger
 	return c.reports.Load(ctx)
 }
 
+// openRegistry builds the node registry over the commissioner and, with
+// OTA, starts the OTA push: the steps of [New] after the commissioner.
 func (c *Controller) openRegistry(ctx context.Context, cfg Config, fabrics []*Fabric, clk Clock, log *slog.Logger) error {
 	nodeCfg := cfg.Node
 	if nodeCfg.Logger == nil {
@@ -719,6 +752,7 @@ func (c *Controller) openRegistry(ctx context.Context, cfg Config, fabrics []*Fa
 	if cfg.OTA != nil {
 		c.observeOTA(c.reg) //nolint:contextcheck // the observers carry no context; the manager's work runs on its own lifetime
 	}
+	c.openTime(cfg.Time, c.reg, log) //nolint:contextcheck // the service's pushes run on its own lifetime, until Close
 	c.registry.Store(c.reg)
 	c.startTrace() //nolint:contextcheck // a missed ICD Check-In cuts the offline report on the recorder's own bounded context (cutOnce), as the observers carry none
 	c.reach.observe(c.mgr, c.peers)
@@ -745,7 +779,7 @@ func (c *Controller) serveAndStart(ctx context.Context, cfg Config, log *slog.Lo
 		return c.startOTA(ctx)
 	}
 	// A database that ran the own node is migrated whether or not the
-	// controller serves OTA (review II, R2-P1-ctl-03).
+	// controller serves OTA.
 	return c.retireOwnNode(ctx, c.st, c.log)
 }
 
@@ -772,7 +806,7 @@ func (c *Controller) openPeers(pctx peer.Context) (err error) {
 // sessionMigrated closes the subscriptions of a peer whose session the
 // address monitor moved to another of its addresses, so they are
 // re-established, as matter.js's address monitor does after it moved the
-// session (PeerAddressMonitor.ts:243-246 at db91886c,
+// session (PeerAddressMonitor.ts:243-246 at 2fc8945be,
 // interaction.subscriptions.closeForPeer). It runs on the monitor's
 // goroutine, which Close does not wait for: it reads the registry from
 // live and does nothing once Close cleared it.
@@ -814,8 +848,8 @@ func (c *Controller) closeOTA(ctx context.Context) {
 // sealed with cfg.Sealer when one is set — store.NewSealed, then
 // sqlstore.NewSealed, the schemas applied — as node's openCredentials
 // opens a node's credential store (node/node.go). A sealing whose scrub
-// did not finish opens both (decision 132) and is said once, as node says
-// it (node/node.go, matter.store.seal_scrub_owed).
+// did not finish opens both and is said once, as node says it
+// (node/node.go, matter.store.seal_scrub_owed).
 func openStores(ctx context.Context, cfg Config, log *slog.Logger) (st *store.Store, nodes *sqlstore.Store, err error) {
 	if cfg.Sealer == nil {
 		return store.New(cfg.DB), sqlstore.New(cfg.DB), nil
@@ -827,7 +861,7 @@ func openStores(ctx context.Context, cfg Config, log *slog.Logger) (st *store.St
 		return nil, nil, fmt.Errorf("controller: open the sealed node registry: %w", err)
 	}
 	// The rows are sealed; the old bytes may remain in the file until a
-	// later open scrubs them (review II, fx-csql F2, decision 132).
+	// later open scrubs them.
 	for _, owed := range []func(context.Context) (bool, error){st.ScrubOwed, nodes.ScrubOwed} {
 		if o, err := owed(ctx); err != nil || o {
 			log.WarnContext(ctx, "matter.store.seal_scrub_owed",
@@ -837,6 +871,23 @@ func openStores(ctx context.Context, cfg Config, log *slog.Logger) (st *store.St
 		}
 	}
 	return st, nodes, nil
+}
+
+// noneDialable reports whether a device has addresses and a controller held to
+// interfaces may dial none of them. A device without an address is not the
+// interfaces' to refuse.
+func noneDialable(interfaces []string, addrs []discovery.Address) bool {
+	return len(addrs) > 0 && !slices.ContainsFunc(addrs, func(a discovery.Address) bool { return netiface.Dialable(interfaces, a.IP) })
+}
+
+// namesOpener opens the DNS-SD cache: the host's Names, else the module's on
+// the interfaces the controller is held to.
+func namesOpener(cfg *Config) func(*slog.Logger) (*DiscoveryNames, error) {
+	if cfg.Names != nil {
+		return cfg.Names
+	}
+	interfaces := slices.Clone(cfg.Interfaces)
+	return func(log *slog.Logger) (*DiscoveryNames, error) { return discovery.OpenOn(interfaces, log) }
 }
 
 // openTransports builds the network profiles and opens the network over
@@ -865,7 +916,7 @@ func (c *Controller) openTransports(ctx context.Context, cfg Config, listen stri
 		}
 	}
 	if err := c.openNetwork(ctx, listen, l, openNames, exchange.Config{
-		Logger: log, Clock: clk, LocalAdditionalMrpDelay: own.AdditionalMrpDelay, LocalParameters: localParameters(cfg.TCP, cfg.Sessions),
+		Logger: log, Clock: clk, LocalAdditionalMrpDelay: own.Margins.Messaging, LocalParameters: localParameters(cfg.TCP, cfg.Sessions),
 		Retransmitted: c.retransmitted, Tracer: cfg.Tracer,
 	}); err != nil {
 		if tl != nil {
@@ -876,6 +927,7 @@ func (c *Controller) openTransports(ctx context.Context, cfg Config, listen stri
 	if !cfg.BorderRouters.Disabled {
 		c.brs = brdiscovery.New(c.names, brdiscovery.Config{Clock: clk, Logger: log})
 	}
+	c.openThreadDiagnostics(cfg, clk)
 	if tl != nil {
 		c.serveTCP(ctx, tl)
 	}
@@ -894,7 +946,7 @@ func (c *Controller) openNetwork(ctx context.Context, listen string, l *UDPListe
 	log := c.log
 	if l == nil {
 		var err error
-		if l, err = udp.New(udp.Config{LocalAddr: listen, Logger: log}); err != nil {
+		if l, err = udp.New(udp.Config{LocalAddr: listen, Interfaces: c.interfaces, Logger: log}); err != nil {
 			return err
 		}
 	}
@@ -910,7 +962,7 @@ func (c *Controller) openNetwork(ctx context.Context, listen string, l *UDPListe
 	mgr := c.mgr // bound here: Close clears c.mgr while Serve runs
 	// A secure session's datagrams are handled in arrival order
 	// (message.SessionOrderKey), as the node's are: matter.js runs one
-	// unawaited chain per datagram (ExchangeManager.ts:670 at db91886c) and
+	// unawaited chain per datagram (ExchangeManager.ts:670 at 2fc8945be) and
 	// its runtime finishes the earlier datagram's non-I/O continuation
 	// before the next I/O callback (a runtime property); chip dispatches
 	// run-to-completion on its one thread (ExchangeMgr.cpp:295-302 at
@@ -926,7 +978,7 @@ func (c *Controller) openNetwork(ctx context.Context, listen string, l *UDPListe
 			// closed under the controller or failing every read — leaves
 			// the controller deaf, which the operator must see, as the
 			// node's bridge says it (bridge/bridge_lifecycle.go,
-			// matter.udp.serve.exit; R2-P6-test-2519).
+			// matter.udp.serve.exit).
 			log.WarnContext(serveCtx, "matter.udp.serve.exit", slog.Any("err", cmp.Or(err, errServeEnded)))
 		}
 	}()
@@ -975,6 +1027,7 @@ func (c *Controller) Close(ctx context.Context) error {
 		// is the one subs.Close below returns.
 		_ = c.subs.BlockNewActivity(ctx)
 	}
+	errs = append(errs, c.time.close(ctx))
 	c.unwatchAllICD()
 	c.reach.stop()
 	c.clearLive()
@@ -985,8 +1038,7 @@ func (c *Controller) Close(ctx context.Context) error {
 	c.closeVendorInfo()
 	c.closeOTA(ctx)
 	if c.groups != nil {
-		c.groups.SetTransport(nil)
-		c.groups = nil
+		c.groups.mgr.SetTransport(nil)
 	}
 	c.closeOTAProvider()
 	if c.armer != nil {
@@ -1011,6 +1063,35 @@ func (c *Controller) Close(ctx context.Context) error {
 		c.peers.Close(ctx)
 		c.peers = nil
 	}
+	errs = append(errs, c.closeAdvertisements(ctx))
+	if c.stopTCP != nil {
+		c.stopTCP()
+		c.stopTCP = nil
+	}
+	if c.mgr != nil {
+		errs = append(errs, c.mgr.Close(ctx))
+		c.mgr = nil
+	}
+	c.stop()
+	c.stop = func() {}
+	errs = append(errs, c.threadDiag.Close(ctx))
+	if c.brs != nil {
+		c.brs.Close()
+	}
+	if c.names != nil {
+		errs = append(errs, c.names.Close())
+		c.names = nil
+	}
+	// A closed peer's sessions leave without SessionDeleted (its context
+	// ends first): the gauge reads none once the stack is down.
+	c.sessionsOpen.Zero(c.runValues(), MetricSessionsOpen) //nolint:contextcheck // a metric of the controller's own work: the run's values, not Close's caller's
+	return errors.Join(errs...)
+}
+
+// closeAdvertisements takes back what the controller announces over DNS-SD, and
+// closes the advertiser when it is the controller's own.
+func (c *Controller) closeAdvertisements(ctx context.Context) error {
+	var errs []error
 	if c.served != nil && c.served.withdraw != nil {
 		errs = append(errs, c.served.withdraw(ctx))
 		c.served.withdraw = nil
@@ -1025,26 +1106,6 @@ func (c *Controller) Close(ctx context.Context) error {
 		}
 		c.adv = nil
 	}
-	if c.stopTCP != nil {
-		c.stopTCP()
-		c.stopTCP = nil
-	}
-	if c.mgr != nil {
-		errs = append(errs, c.mgr.Close(ctx))
-		c.mgr = nil
-	}
-	c.stop()
-	c.stop = func() {}
-	if c.brs != nil {
-		c.brs.Close()
-	}
-	if c.names != nil {
-		errs = append(errs, c.names.Close())
-		c.names = nil
-	}
-	// A closed peer's sessions leave without SessionDeleted (its context
-	// ends first): the gauge reads none once the stack is down.
-	c.sessionsOpen.Zero(c.runValues(), MetricSessionsOpen) //nolint:contextcheck // a metric of the controller's own work: the run's values, not Close's caller's
 	return errors.Join(errs...)
 }
 
@@ -1187,8 +1248,9 @@ type BorderRouterConfig struct {
 // BorderRouters is the passive registry of the Thread border routers the
 // controller's DNS-SD cache sees (`_meshcop`, `_trel`), which
 // controller/topology classifies Thread neighbours by — matterjs-server's
-// controller keeps one always (NetworkTopologyService.ts:88-89 of
-// matterjs-server at 0bd06f2). Nil when [BorderRouterConfig].Disabled;
+// controller keeps one always
+// (packages/ws-controller/src/controller/MatterController.ts:315 of
+// matterjs-server at 9df552b). Nil when [BorderRouterConfig].Disabled;
 // the registry's methods are safe on nil (no entries, no events). Nil
 // once Close has begun.
 func (c *Controller) BorderRouters() *BorderRouterRegistry {
@@ -1201,7 +1263,7 @@ func (c *Controller) BorderRouters() *BorderRouterRegistry {
 // Registry is the registry of the paired nodes: Commissioned lists them,
 // Get finds one by id, and its OnNode… registrations observe every node's
 // events (matter.js gives each paired node its own events,
-// packages/matter.js/src/device/PairedNode.ts:279-292 at db91886c,
+// packages/matter.js/src/device/PairedNode.ts:279-292 at 2fc8945be,
 // attributeChanged and eventTriggered among them). A registration sees
 // the events from the moment it is made; [Config].ManualStart says how to
 // see a node's from its start. A seam of the role
@@ -1221,16 +1283,27 @@ func (c *Controller) Nodes() []*client.Node {
 	return st.reg.Commissioned()
 }
 
+// UnfinishedDecommissions is [client.Registry.UnfinishedDecommissions]: the
+// nodes whose removal from the fabric began and whose end is not known.
+// They are among [Controller.Nodes] and not started; decommission, forget or
+// keep each through the [Controller.Registry]. None once Close has begun.
+func (c *Controller) UnfinishedDecommissions() []*client.Node {
+	st, ok := c.open()
+	if !ok {
+		return nil
+	}
+	return st.reg.UnfinishedDecommissions()
+}
+
 // stack is what Close tears down, as a method read it under closeMu
 // while the controller was open.
 type stack struct {
-	mgr    *exchange.Manager
-	reg    *client.Registry
-	peers  *PeerSet
-	com    *Commissioner
-	names  *DiscoveryNames
-	groups *Groups
-	bdx    *BDXResponder
+	mgr   *exchange.Manager
+	reg   *client.Registry
+	peers *PeerSet
+	com   *Commissioner
+	names *DiscoveryNames
+	bdx   *BDXResponder
 }
 
 // open is the stack of an open controller, read under the closed gate;
@@ -1243,7 +1316,7 @@ func (c *Controller) open() (stack, bool) {
 	if c.closed {
 		return stack{}, false
 	}
-	st := stack{mgr: c.mgr, reg: c.reg, peers: c.peers, com: c.com, names: c.names, groups: c.groups}
+	st := stack{mgr: c.mgr, reg: c.reg, peers: c.peers, com: c.com, names: c.names}
 	if c.otaProvider != nil {
 		st.bdx = c.otaProvider.bdx
 	}
@@ -1259,7 +1332,7 @@ func (c *Controller) Fabric() *Fabric { return c.fabric }
 // registry (its own node on a known address, say) adds it here
 // (peer.Set.AddKnownPeer) and reaches it with
 // Commissioner().Interaction. A seam of the role — matter.js's node
-// peers (packages/node/src/node/client/Peers.ts:99 at db91886c).
+// peers (packages/node/src/node/client/Peers.ts:99 at 2fc8945be).
 // Nil once Close has begun.
 func (c *Controller) Peers() *PeerSet {
 	st, _ := c.open()
@@ -1287,33 +1360,38 @@ func (c *Controller) Commissioner() *Commissioner {
 	return st.com
 }
 
-// PairOptions configure [Controller.Pair] and [Controller.PairDiscovered];
-// the zero value pairs with the defaults.
+// PairOptions configure [Controller.Pair]; the zero value pairs with the
+// defaults. An option its [PairTarget] cannot use is [ErrConfiguration]
+// where the option's doc says so.
 type PairOptions struct {
-	// AutoSubscribe, when non-nil, overrides the registry's default
-	// subscription of the new node (client.CommissionOptions.AutoSubscribe);
-	// nil keeps it, as a resident program wants.
-	AutoSubscribe *bool
-	// OnAttestationFailure decides a node whose attestation fails; the zero
-	// value rejects it (attestation.Reject()).
+	// AutoSubscribe is whether the new node keeps the default subscription
+	// (client.CommissionOptions.AutoSubscribe); the zero value does, as a
+	// resident program wants.
+	AutoSubscribe client.AutoSubscribe
+	// OnAttestationFailure decides about a node whose attestation has
+	// findings; the zero value rejects it.
 	OnAttestationFailure AttestationPolicy
 	// BLE, when set, is the Bluetooth LE central Pair finds the device
 	// through, by its advertisement in place of DNS-SD, and commissions it
 	// over BTP: PASE over BLE, then the network steps put the device on
 	// WiFi or Thread, where CASE finds it over DNS-SD (ADR 0024). A device
 	// on BLE has no network yet, so one of WiFi and Thread is required
-	// ([ErrConfiguration] otherwise). The BlueZ central is ble/bluez's.
+	// ([ErrConfiguration] otherwise). A [Discovered] target has its
+	// addresses, and BLE is [ErrConfiguration] with it. The BlueZ central is
+	// ble/bluez's.
 	BLE BLECentral
 	// Address, when set, is the device's UDP address: Pair dials it
 	// without DNS-SD — no advertisement is needed — as a client.Device
 	// holding that address alone (no instance id, no TXT record, so the
-	// registry never matches it to a node it knows). The code still
-	// supplies the passcode; its discriminator is not checked. Mirrors
+	// registry never matches it to a node it knows). The target still
+	// supplies the passcode; the discriminator of a [ByCode] and the
+	// identifier of a [ByPasscode] target are not checked. Mirrors
 	// matter.js MatterController.commission, which commissions a
 	// discovery's knownAddress through Peers.forDescriptor({addresses})
 	// without a scan (packages/matter.js/src/MatterController.ts:539-566 at
-	// db91886c; the option is CommissioningController.ts:292). Address
-	// and BLE together are [ErrConfiguration].
+	// 2fc8945be; the option is CommissioningController.ts:292). Address
+	// and BLE together are [ErrConfiguration], and so is Address with a
+	// [Discovered] target, which has its own.
 	Address *net.UDPAddr
 	// WiFi and Thread are the operational network the commissioning
 	// provisions on a device that advertises Wi-Fi or Thread
@@ -1353,9 +1431,19 @@ type PairOptions struct {
 	// JointFabric, when set, runs Joint Commissioning
 	// (commissioner.Options.JointFabric, [JointFabricOptions]).
 	JointFabric *JointFabricOptions
-	// PASETimeout is the PASE budget across every address
-	// (commissioner.Options.Timeout); 0 is
-	// [commissioner.DefaultPASETimeout].
+	// PASETimeout is the PASE budget of one device across every address it
+	// has (commissioner.Options.Timeout). 0 is, for a device a search
+	// found, the search's own bound — [PairOptions].SearchTimeout or
+	// [DefaultPairTimeout] — so that a device which announces addresses
+	// nobody answers at is still reached at a later one; for a device at a
+	// known address it is [commissioner.DefaultPASETimeout]. Mirrors
+	// matter.js, whose CommissioningDiscovery.onDiscovered hands its
+	// options to each node's commissioning
+	// (packages/node/src/behavior/system/controller/discovery/CommissioningDiscovery.ts:62-78
+	// at 2fc8945be), whose timeout is the budget of the
+	// LocatedNodeCommissioningOptions
+	// (packages/node/src/behavior/system/commissioning/CommissioningClient.ts:300-317
+	// at 2fc8945be).
 	PASETimeout time.Duration
 	// CASEConnectionTimeout bounds the operational CASE connection after
 	// the network steps (commissioner.Options.CASEConnectionTimeout); 0 is
@@ -1374,8 +1462,8 @@ type PairOptions struct {
 	RegulatoryCountryCode string
 	// CommissionTimeout, when positive, bounds the commissioning of a
 	// device once it is reached — from PASE to the commit cut-off, for each
-	// device a search found and for one [PairOptions].Address or
-	// [Controller.PairDiscovered] names — on the controller's clock,
+	// device a search found and for one [PairOptions].Address or a
+	// [Discovered] target names — on the controller's clock,
 	// independently of the search's bound: a ctx without a deadline keeps
 	// [DefaultPairTimeout] on the search and this on what follows it. A
 	// commissioning that outlasts it is given up as a caller's
@@ -1384,29 +1472,28 @@ type PairOptions struct {
 	// context.DeadlineExceeded; once CommissioningComplete was sent it no
 	// longer ends the commissioning (matter.js's commit cut-off), and the
 	// node's start runs under ctx alone. matter.js calls node.start()
-	// without the abort signal (CommissioningClient.ts:375 at db91886c). It is
+	// without the abort signal (CommissioningClient.ts:375 at 2fc8945be). It is
 	// [client.CommissionOptions].CommissionTimeout's bound: Pair hands
 	// that option the rest of its own (go-fabric#675).
 	// Zero (or less) sets none, as matter.js's commissionNode sets no
-	// overall deadline (CommissioningController.ts:465-511 at db91886c);
+	// overall deadline (CommissioningController.ts:465-511 at 2fc8945be);
 	// ctx, the commissioner's own budgets and the fail-safe still apply
 	// (go-fabric#554).
 	CommissionTimeout time.Duration
 	// SearchTimeout, when positive, bounds [Controller.Pair]'s search for
 	// the device — one bound for every transport of the discovery race,
 	// DNS-SD and the BLE scan of [PairOptions].BLE alike — on the
-	// controller's clock, whether or not ctx has a deadline: a code no
-	// device answers within it is [ErrNoDevice]. It does not bound the
+	// controller's clock, whether or not ctx has a deadline: a target no
+	// device answers for within it is [ErrNoDevice]. It does not bound the
 	// commissioning of a device that was found; [PairOptions].
 	// CommissionTimeout bounds that, so the two compose: the search's
-	// bound, then the commissioning's. Zero (or less) keeps the default:
-	// [DefaultPairTimeout] for a ctx without a deadline, none beyond ctx's
-	// otherwise. ctx still bounds the whole pairing. It mirrors matter.js's
-	// discovery timeout, which bounds the scanners of one discovery
+	// bound, then the commissioning's. Zero (or less) is
+	// [DefaultPairTimeout]. ctx still bounds the whole pairing. It mirrors
+	// matter.js's discovery timeout, which bounds the scanners of one discovery
 	// together (packages/node/src/behavior/system/controller/discovery/
-	// Discovery.ts:285-301 at db91886c) and no longer stops the device
+	// Discovery.ts:290-306 at 2fc8945be) and no longer stops the device
 	// that won PASE (ParallelPaseDiscovery.ts:167-171, :208-209). Address
-	// and [Controller.PairDiscovered] search nothing, so it has no effect
+	// and a [Discovered] target search nothing, so it has no effect
 	// there (go-fabric#666).
 	SearchTimeout time.Duration
 
@@ -1417,7 +1504,7 @@ type PairOptions struct {
 	// test's seam (WithoutIPSearch) for a device that is on the site's
 	// network and must be reached over BLE.
 	withoutIP bool
-	// onboardingCode is the code Pair was called with, set when
+	// onboardingCode is the code of a [ByCode] target, set when
 	// Config.KeepOnboardingCodes is on.
 	onboardingCode string
 	// editForTest adjusts the commissioner's options last; only a package
@@ -1428,7 +1515,7 @@ type PairOptions struct {
 // PairingStep is one report of [PairOptions].Progress: the step's
 // number, sub-step and name — matter.js's step names verbatim
 // (packages/protocol/src/peer/ControllerCommissioningFlow.ts:565-685 at
-// db91886c), so a UI can show them, "Discovery" 2.1 and "PASE" 2.2,
+// 2fc8945be), so a UI can show them, "Discovery" 2.1 and "PASE" 2.2,
 // this module's names for the steps before matter.js's flow, and
 // "Subscribe" 21.1, its name for the node's start after it (the initial
 // read and the default subscription) — its
@@ -1447,20 +1534,30 @@ const (
 	PairingSkipped   PairingPhase = commissioner.StepSkipped
 )
 
-// Pair finds the commissionable device a QR code ("MT:…") or a manual
-// pairing code names, over DNS-SD by its discriminator, and commissions
-// it into our fabric with the code's passcode: PASE, attestation against
-// [Config].Attestation, the operational certificate,
-// CommissioningComplete. A code [ParsePairingCode] refuses is
-// [ErrPairingCode]; with a ctx without a deadline the search for the
-// device ends after [DefaultPairTimeout], and a code no device answers
-// before it is [ErrNoDevice]; the commissioning of a found device is
-// bounded by ctx and the commissioner's own budgets, not by that
-// timeout — [PairOptions].CommissionTimeout bounds that, and
-// [PairOptions].SearchTimeout replaces the search's bound. With [PairOptions].BLE the device is found over BLE and
-// commissioned over BTP; with [PairOptions].Address it is dialled at that
-// address without discovery. Mirrors CommissioningController.commissionNode
-// (CommissioningController.ts:465-511 at db91886c), whose discovery takes
+// Pair finds the commissionable device target names, commissions it into
+// our fabric and returns its node: PASE with the target's passcode,
+// attestation against [Config].Attestation, the operational certificate,
+// CommissioningComplete. [ByCode] names the device by its QR or manual
+// pairing code, [ByPasscode] by a discovery identifier and its setup
+// passcode, [Discovered] is one a discovery already found; what follows is
+// the same for all three, the attestation policy of
+// [PairOptions].OnAttestationFailure included, whose zero value rejects. The
+// zero target is [ErrConfiguration], and so is an option the target cannot
+// use, before anything is sent.
+//
+// The search for the device ends after [DefaultPairTimeout], or when ctx
+// does; no device before that is [ErrNoDevice]. The search
+// runs to its end while no device accepted the passcode: a refusal is then
+// one of the errors Pair's error wraps, client/handshake's
+// ErrPasscodeMismatch.
+// The commissioning of a found device is bounded by ctx and the
+// commissioner's own budgets, not by that timeout —
+// [PairOptions].CommissionTimeout bounds that, and
+// [PairOptions].SearchTimeout replaces the search's bound. With
+// [PairOptions].BLE the device is found over BLE too and commissioned over
+// BTP; with [PairOptions].Address it is dialled at that address without
+// discovery. Mirrors CommissioningController.commissionNode
+// (CommissioningController.ts:465-511 at 2fc8945be), whose discovery takes
 // BLE when the options name a BLE capability (discoveryCapabilities,
 // :283-286).
 //
@@ -1469,120 +1566,30 @@ const (
 // race may fail while another wins), recorded through the Progress hook
 // before opts.Progress runs, then the paired node, or — when
 // Pair returns an error — the failed pairing as an error, counted once as
-// pair.failures ([Config].Metrics). [Controller.PairDiscovered] runs the
-// same pipeline for a device a discovery found.
-func (c *Controller) Pair(ctx context.Context, code string, opts PairOptions) (*client.Node, error) {
-	return c.runPairing(ctx, opts, func() (pairRequest, error) {
-		pc, err := ParsePairingCode(code)
-		if err != nil {
-			return pairRequest{}, err
+// pair.failures ([Config].Metrics).
+func (c *Controller) Pair(ctx context.Context, target PairTarget, opts PairOptions) (*client.Node, error) {
+	prepare := target.request
+	if prepare == nil {
+		prepare = func() (pairRequest, error) {
+			return pairRequest{}, fmt.Errorf("%w: Pair needs a target: ByCode, ByPasscode or Discovered", ErrConfiguration)
 		}
-		return pairRequest{
-			start: codeStart(pc), input: codeInput(pc), passcode: pc.Passcode, code: code,
-			reach: func(opts PairOptions) (*client.Device, error) {
-				if opts.BLE != nil && opts.Address != nil {
-					return nil, fmt.Errorf("%w: PairOptions.BLE and Address name two ways to reach the device", ErrConfiguration)
-				}
-				var known *client.Device
-				if opts.Address != nil {
-					d, err := DeviceAt(opts.Address)
-					if err != nil {
-						return nil, err
-					}
-					known = &d
-				}
-				if opts.BLE != nil && opts.WiFi == nil && opts.Thread == nil {
-					return nil, fmt.Errorf("%w: pairing over BLE needs PairOptions.WiFi or Thread: a device on BLE has no network yet", ErrConfiguration)
-				}
-				return known, nil
-			},
-			search: func(ctx context.Context, st stack, opts PairOptions) (*client.Node, error) {
-				identity := discovery.Identity{VendorID: pc.VendorID, ProductID: pc.ProductID}
-				// Without a deadline of the caller's the search alone is
-				// bounded: a deadline around the whole pairing would cut the
-				// commissioning of a device that was found — over BLE onto
-				// Thread the step-18 reconnect alone may take minutes.
-				searchTimeout := opts.SearchTimeout
-				if _, ok := ctx.Deadline(); !ok && searchTimeout <= 0 {
-					searchTimeout = DefaultPairTimeout
-				}
-				return c.pairDiscovered(ctx, st, pc, identity, opts, searchTimeout)
-			},
-		}, nil
-	}, "pair")
+	}
+	return c.runPairing(ctx, opts, prepare, target.entry)
 }
 
-// PairDiscovered commissions dev, a commissionable device a discovery
-// found ([Controller.Discover], client.Registry.ForDevice's input), into
-// our fabric with passcode, the device's setup passcode: the pairing of
-// [Controller.Pair] with [PairOptions].Address, the device's own
-// addresses in place of that one. It is the same pipeline as Pair's:
-// "Discovery" 2.1 reported as skipped, the attestation policy of
-// [PairOptions].OnAttestationFailure (the zero value rejects), the
-// network, node id, regulatory and terms options, and the diagnostic trace — the
-// pairing's start ("Pairing started.", with dev's discriminator), each
-// failed step, then the paired node or the failed pairing, counted once
-// as pair.failures ([Config].Metrics). There is no onboarding code, so
-// [Config].KeepOnboardingCodes keeps none.
-//
-// dev names how the device is reached, so [PairOptions].BLE and
-// [PairOptions].Address are [ErrConfiguration], and so are a dev without
-// an address, an address without IP or port, and a passcode the setup
-// codes refuse ([ValidatePasscode]), as [Pair] refuses it in the code.
-func (c *Controller) PairDiscovered(ctx context.Context, dev client.Device, passcode uint32, opts PairOptions) (*client.Node, error) {
-	return c.runPairing(ctx, opts, func() (pairRequest, error) {
-		return pairRequest{
-			start: deviceStart(dev), input: deviceInput(dev), passcode: passcode,
-			reach: func(opts PairOptions) (*client.Device, error) {
-				switch {
-				case opts.BLE != nil:
-					return nil, fmt.Errorf("%w: PairDiscovered reaches the discovered device at its addresses, not over PairOptions.BLE", ErrConfiguration)
-				case opts.Address != nil:
-					return nil, fmt.Errorf("%w: PairDiscovered reaches the discovered device at its addresses, not at PairOptions.Address", ErrConfiguration)
-				case len(dev.Addresses) == 0:
-					return nil, fmt.Errorf("%w: the discovered device has no address", ErrConfiguration)
-				}
-				if err := ValidatePasscode(passcode); err != nil {
-					return nil, err
-				}
-				for _, a := range dev.Addresses {
-					if !a.IP.IsValid() || a.Port == 0 {
-						return nil, fmt.Errorf("%w: the discovered device's address %v has no IP or no port", ErrConfiguration, netip.AddrPortFrom(a.IP, a.Port))
-					}
-				}
-				return &dev, nil
-			},
-		}, nil
-	}, "pair-discovered")
-}
-
-// pairRequest is what one pairing entry hands [Controller.runPairing]:
-// the trace's start detail, the passcode, the onboarding code ("" for
-// none), the entry's own option checks returning the device to commission
-// when it is known (nil to search), and the search (nil for an entry that
-// always knows its device).
-type pairRequest struct {
-	start    map[string]string
-	input    func(*diagreport.Input)
-	passcode uint32
-	code     string
-	reach    func(PairOptions) (*client.Device, error)
-	search   func(context.Context, stack, PairOptions) (*client.Node, error)
-}
-
-// runPairing is the one pipeline of [Controller.Pair] and
-// [Controller.PairDiscovered]: prepare's request, the trace around the
-// progress hook, the commissioning — of the known device, or the
-// request's search — and the trace's final record with pair.failures.
+// runPairing is the one pipeline of every [PairTarget]: prepare's request,
+// the trace around the progress hook, the commissioning — of the known
+// device, or of the one the request's search finds — and the trace's final
+// record with pair.failures.
 //
 // The attempt is recorded into a diagnostic report of
 // [diagreport.KindPairing] (diagreport.go): kept once it reported a step
 // ([Controller.DiagnosticReport]), and named by the error it returns
 // ([diagreport.Error]).
 //
-// The call is the span matter.controller.pair (concept v16 §E): the
-// discovery transport the device was reached over and, once paired, its
-// node id; failed with every error the call returns.
+// The call is the span matter.controller.pair: the discovery transport
+// the device was reached over and, once paired, its node id; failed
+// with every error the call returns.
 func (c *Controller) runPairing(ctx context.Context, opts PairOptions, prepare func() (pairRequest, error), entry string) (*client.Node, error) {
 	ctx, sp := c.trace.Start(ctx, contract.SpanControllerPair, contract.SpanInternal)
 	defer tracing.EndOnPanic(&sp)
@@ -1629,7 +1636,7 @@ func (c *Controller) runPairingTraced(ctx context.Context, opts PairOptions, pre
 // pair is [Controller.runPairing] without the trace's final record.
 func (c *Controller) pair(ctx context.Context, opts PairOptions, prepare func() (pairRequest, error), rec *pairRecorder) (*client.Node, error) {
 	if opts.NodeID != 0 && !opts.NodeID.IsOperational() {
-		return nil, fmt.Errorf("%w: PairOptions.NodeID %v is not an operational node id", ErrConfiguration, opts.NodeID)
+		return nil, fmt.Errorf("%w: PairOptions.NodeID %v lies outside the operational node ids", ErrConfiguration, opts.NodeID)
 	}
 	req, err := prepare()
 	if err != nil {
@@ -1648,12 +1655,15 @@ func (c *Controller) pair(ctx context.Context, opts PairOptions, prepare func() 
 	if err != nil {
 		return nil, err
 	}
+	if known != nil && noneDialable(c.interfaces, known.Addresses) {
+		return nil, fmt.Errorf("%w: the device's address %v is on none of the interfaces %v (Config.Interfaces)", ErrConfiguration, known.Addresses, c.interfaces)
+	}
 	rec.input(opts, req.input)
 	rec.begin(st, attemptSecrets(req.passcode, req.code, opts), opts.BLE != nil)
 	if known == nil {
-		return req.search(ctx, st, opts)
+		return c.searchAndPair(ctx, st, req, opts)
 	}
-	commissioner.ReportDiscovery(ctx, opts.Progress, PairingSkipped, nil)
+	commissioner.DiscoveryStep.Report(ctx, opts.Progress, PairingSkipped, nil)
 	ci := rec.candidate(string(discovery.TransportIP), *known)
 	bctx, cancel, ended, remaining := opts.commissionContext(ctx, c.clock)
 	defer cancel()
@@ -1698,7 +1708,7 @@ func (opts PairOptions) keptCode(o CommissioningOptions, passcode uint32) string
 // the channel (nil over IP), the network, the terms acknowledgement,
 // the node id, the regulatory configuration, the CATs, Joint
 // Commissioning, the PASE and CASE budgets, progress and the attestation
-// policy (Reject by default), then a package test's seam (editForTest).
+// policy, then a package test's seam (editForTest).
 func (c *Controller) pairOptions(passcode uint32, channel commissioner.Channel, opts PairOptions, progress func(context.Context, PairingStep)) CommissioningOptions {
 	o := CommissioningOptions{
 		Passcode: passcode, NodeID: opts.NodeID, OnAttestationFailure: opts.OnAttestationFailure,
@@ -1709,8 +1719,8 @@ func (c *Controller) pairOptions(passcode uint32, channel commissioner.Channel, 
 		CASEConnectionTimeout: opts.CASEConnectionTimeout, CASEConnectionTiming: opts.CASEConnectionTiming,
 		Logger: opts.rec.logger(c.log),
 	}
-	if o.OnAttestationFailure.Decide == nil && o.OnAttestationFailure.OnFailure == nil {
-		o.OnAttestationFailure = attestation.Reject()
+	if c.time != nil {
+		o.Time = &c.time.src
 	}
 	if opts.editForTest != nil {
 		opts.editForTest(&o)
@@ -1725,7 +1735,7 @@ func (c *Controller) pairOptions(passcode uint32, channel commissioner.Channel, 
 // Peers.forDescriptor does for a descriptor of addresses only
 // (RemoteDescriptor.is matches nothing on an absent identifier,
 // packages/node/src/behavior/system/commissioning/RemoteDescriptor.ts:37-50
-// at db91886c) — and what [PairOptions].Address pairs. An address without
+// at 2fc8945be) — and what [PairOptions].Address pairs. An address without
 // an IP or a port is [ErrConfiguration].
 func DeviceAt(addr *net.UDPAddr) (client.Device, error) {
 	if addr == nil {

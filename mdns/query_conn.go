@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns
 
 import (
 	"encoding/binary"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"strings"
 
@@ -17,7 +18,8 @@ import (
 // delivers every DNS message received there, with the index of the
 // interface it arrived on. The DNS-SD cache of client/discovery keeps a
 // record cache on top of it. Production joins the groups on every multicast interface
-// ([OpenQueryConn]); tests substitute a fake responder.
+// ([OpenQueryConn]) or on the ones a host names ([OpenQueryConnOn]); tests
+// substitute a fake responder.
 //
 // It is the socket half of matter.js's MdnsSocket
 // (packages/general/src/net/dns-sd/MdnsSocket.ts): receive with the source
@@ -50,6 +52,27 @@ type QueryResponse struct {
 // family could join.
 func OpenQueryConn() (QueryConn, error) {
 	return openMulticastQueryConn()
+}
+
+// OpenQueryConnOn is OpenQueryConn held to the host's interfaces of the given
+// names; an empty list is OpenQueryConn. A message goes out on each of them,
+// and one received on any other is dropped, as is one whose interface is not
+// known: that the sockets are members of the groups on the named interfaces
+// alone does not keep what another socket of the host joined away from them.
+//
+// An empty or a repeated name and one the host has no interface for are an
+// error, before a socket is opened: a querier waiting for a misspelt name
+// would find nothing and say nothing. An interface that is down, or without an
+// address, is used from when it is ready: every message sent and an interface
+// check each minute join the groups on what came up. Every named interface is
+// used, a container bridge as well: [DefaultInterfaceFilter] is about what an
+// advertiser publishes. logger has which of the interfaces are in use; nil is
+// slog.Default().
+func OpenQueryConnOn(interfaces []string, logger *slog.Logger) (QueryConn, error) {
+	if len(interfaces) == 0 {
+		return openMulticastQueryConn()
+	}
+	return openNamedQueryConn(interfaces, logger)
 }
 
 // DNSType is a DNS resource-record type.
@@ -121,13 +144,12 @@ type DNSMessage struct {
 	Additional  []DNSRecord
 }
 
-// ParseDNSMessage decodes msg. A record whose value does not parse is
-// dropped and the others kept; the message fails when its header, a
-// question or a record's name, fixed fields or length do not parse.
+// ParseDNSMessage decodes msg. A peer's bad record value costs that record
+// only, since its length says where the next one starts; anything else that
+// does not parse fails the message.
 // Mirrors matter.js packages/general/src/codec/DnsCodec.ts:265-289 at
-// db91886c (decodeRecord: the reader stands after the record before its
-// value is decoded, so "a record we cannot read costs only itself") and
-// :216-253 (decode, undefined on any other failure).
+// 2fc8945be (decodeRecord) and DnsCodec.ts:216-253 (decode, undefined on
+// failure).
 func ParseDNSMessage(msg []byte) (DNSMessage, error) {
 	m := new(dns.Msg)
 	if err := m.Unpack(msg); err != nil {
@@ -149,9 +171,8 @@ func ParseDNSMessage(msg []byte) (DNSMessage, error) {
 }
 
 // PackDNSQuery encodes an mDNS query (id 0, RFC 6762 §18.1) with the given
-// questions and known answers. Known answers are written without the
-// cache-flush bit, which means nothing outside a response (RFC 6762
-// §18.12), whatever their CacheFlush says.
+// questions and known answers. A set CacheFlush is ignored: the bit belongs to
+// responses (RFC 6762 §18.12).
 func PackDNSQuery(questions []DNSQuestion, knownAnswers []DNSRecord) ([]byte, error) {
 	m := new(dns.Msg)
 	m.Id = 0
@@ -218,19 +239,17 @@ func unpackReadable(msg []byte) (m *dns.Msg, ok bool) {
 
 // MaxMessageSize is the largest mDNS message the module writes: an IPv6
 // minimum MTU of 1280 bytes less the IPv6 and UDP headers. Mirrors
-// matter.js packages/general/src/codec/DnsCodec.ts:26 at db91886c
+// matter.js packages/general/src/codec/DnsCodec.ts:26 at 2fc8945be
 // (MAX_MDNS_MESSAGE_SIZE).
 const MaxMessageSize = 1232
 
-// PackDNSQueries encodes an mDNS query as the messages it takes to stay
-// within [MaxMessageSize]. Questions that do not fit one message are split
-// across several, each without known answers (known-answer suppression
-// cannot span the split); questions that fit carry their known answers,
-// and answers past the limit spill into follow-up messages without the
-// questions, every message but the last flagged truncated (RFC 6762
-// §7.2). Mirrors matter.js
-// packages/general/src/net/dns-sd/MdnsSocket.ts:140-249 at db91886c (send)
-// and :255-285 (#splitQueries).
+// PackDNSQueries is PackDNSQuery for any amount, as messages of at most
+// [MaxMessageSize]. Too many known answers continue in further messages, with
+// the truncated flag on all but the last (RFC 6762 §7.2). Too many questions
+// make several queries, and these go without known answers, as an answer could
+// not be matched to its query any more.
+// Mirrors matter.js packages/general/src/net/dns-sd/MdnsSocket.ts:140-249 at
+// 2fc8945be (send) and MdnsSocket.ts:255-285 (#splitQueries).
 func PackDNSQueries(questions []DNSQuestion, knownAnswers []DNSRecord) ([][]byte, error) {
 	msgOf := func(qs []dns.Question, rrs []dns.RR, truncated bool) *dns.Msg {
 		m := new(dns.Msg)
@@ -361,7 +380,7 @@ func rrOf(r DNSRecord) dns.RR {
 		// An empty TXT record is a single zero-length string (RFC 6763
 		// §6.1), and an entry is at most 255 bytes, a longer one cut there.
 		// Mirrors matter.js packages/general/src/codec/DnsCodec.ts:477-497
-		// at db91886c (encodeTxtRecord).
+		// at 2fc8945be (encodeTxtRecord).
 		txt := make([]string, 0, max(len(r.TXT), 1))
 		for _, e := range r.TXT {
 			txt = append(txt, escapeText(e[:min(len(e), 255)]))

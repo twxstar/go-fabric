@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Copyright 2022-2023 Project CHIP Authors, Apache-2.0.
 
 package endpoint
 
@@ -11,7 +11,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// privAdminister5 is the Matter Administer privilege level (§9.10.5.3).
+// privAdminister5 is the Matter Administer privilege level (§9.10.5.2).
 const privAdminister5 = datatype.PrivilegeAdminister
 
 // TestCheckACL_AdoptedPASESessionKeepsAdminister pins the auth-mode keying
@@ -23,7 +23,7 @@ const privAdminister5 = datatype.PrivilegeAdminister
 func TestCheckACL_AdoptedPASESessionKeepsAdminister(t *testing.T) {
 	// Over a real topology: NewTopologyDispatcher(nil) is nil, ignores the
 	// lister, and denies every CASE call — the negative control below then
-	// held nothing (R2-P5-tmut-06).
+	// held nothing.
 	d := NewTopologyDispatcher(&Topology{})
 	// The post-AddNOC ACL table: one CASE ACE for a real admin subject.
 	d.SetACLLister(fakeACLLister{entries: []contract.ACLEntry{

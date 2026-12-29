@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -202,7 +202,7 @@ func otaProviderACLFabrics(t *testing.T, adjust func(*node.OTAProviderConfig)) (
 // TestOTAProviderACLNotWrittenUnasked: without
 // OTAProviderConfig.GrantFabric no fabric's ACL gets the provider's entry.
 // matter.js writes it only into the first fabric its own controller
-// administers (OtaSoftwareUpdateProviderServer.ts:99-141 at db91886c,
+// administers (OtaSoftwareUpdateProviderServer.ts:100-142 at 2fc8945be,
 // FabricAuthority.ts:112-114, :126-128), and a node has no controller of
 // its own.
 func TestOTAProviderACLNotWrittenUnasked(t *testing.T) {
@@ -230,9 +230,8 @@ func TestOTAProviderACLOnGrantedFabrics(t *testing.T) {
 }
 
 // TestOTAProviderACLWithdrawnGrantKeepsTheEntry: a grant withdrawn between
-// two starts — GrantFabric that granted every fabric, as the node granted
-// every fabric before OTAProviderConfig.GrantFabric, then none — removes no
-// ACL entry. The node never deletes an entry from a fabric's ACL: one it
+// two starts — GrantFabric that granted every fabric, then none — removes
+// no ACL entry. The node never deletes an entry from a fabric's ACL: one it
 // wrote cannot be told from one the fabric's administrator wrote, and
 // removing it would again write into that ACL unasked. The administrator
 // removes it.
@@ -300,9 +299,9 @@ func TestOTAProviderACLWithdrawnGrantKeepsTheEntry(t *testing.T) {
 	}
 }
 
-// TestOTAProviderStatusWithAHostManager (C-28): the node's status
-// listeners learn the statuses of a provider whose update attempts a
-// host's OTAUpdateManager owns — the provider observes what it reports
+// TestOTAProviderStatusWithAHostManager: the node's status listeners
+// learn the statuses of a provider whose update attempts a host's
+// OTAUpdateManager owns — the provider observes what it reports
 // (mattercore.OTAProviderConfig.OnAttemptStatus), whichever manager runs.
 func TestOTAProviderStatusWithAHostManager(t *testing.T) {
 	t.Parallel()

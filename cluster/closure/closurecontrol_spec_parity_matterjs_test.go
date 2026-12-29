@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package closure_test
 
@@ -63,9 +63,9 @@ func TestServerMatchesTheGeneratedDefinition(t *testing.T) {
 }
 
 // TestFeatureMapIsDerivedFromWhatTheServerServes pins the refusal: a
-// FeatureMap naming a feature whose elements the server does not serve —
-// LT, SP and CL on a mover without their interface — or leaving out
-// Positioning, fails construction with ErrFeatures instead of
+// FeatureMap naming SP or CL without a Mover, or an undefined bit, or
+// leaving out Positioning (LT alone, VT alone), fails construction with
+// ErrFeatures instead of
 // advertising attributes, commands or events nobody answers.
 func TestFeatureMapIsDerivedFromWhatTheServerServes(t *testing.T) {
 	t.Parallel()
@@ -82,7 +82,7 @@ func TestFeatureMapIsDerivedFromWhatTheServerServes(t *testing.T) {
 	}
 }
 
-// TestMoveToTakesTheGeneratedRequest pins the shape the bridge now hands
+// TestMoveToTakesTheGeneratedRequest pins the shape the bridge hands
 // over: MoveTo decodes through the generated definition.
 func TestMoveToTakesTheGeneratedRequest(t *testing.T) {
 	t.Parallel()

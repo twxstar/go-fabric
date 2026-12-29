@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -21,7 +21,7 @@ import (
 
 // driftWindow is how far, in lines either side of the cited range, a name
 // the citing sentence gives may stand before the citation counts as
-// drifted (concept v4 §A.2 step 3).
+// drifted.
 const driftWindow = 15
 
 // treeRoots are the matter.js source roots a citation may name: the
@@ -30,7 +30,7 @@ const driftWindow = 15
 // nothing and only widens the basename space.
 var treeRoots = []string{"examples", "packages", "support"}
 
-// Resolution rules (concept v4 §A.2 step 2).
+// Resolution rules.
 const (
 	ruleExact    = "exact"    // a path from a tree root (packages/…), as written
 	ruleSuffix   = "suffix"   // a partial path, a unique suffix of the tree
@@ -54,6 +54,8 @@ type gitRepo struct {
 	whole bool
 	trees map[string]*gitTree
 	batch *catFile
+	// commits are the full ids of the commits asked for, "" for none.
+	commits map[string]string
 }
 
 func (r *gitRepo) git(args ...string) ([]byte, error) {
@@ -67,13 +69,22 @@ func (r *gitRepo) git(args ...string) ([]byte, error) {
 	return out, nil
 }
 
-// commit resolves sha to a full commit id, or fails.
+// commit resolves sha to a full commit id, or fails (cached).
 func (r *gitRepo) commit(sha string) (string, error) {
-	out, err := r.git("rev-parse", "--verify", "--quiet", sha+"^{commit}")
-	if err != nil {
+	full, ok := r.commits[sha]
+	if !ok {
+		if out, err := r.git("rev-parse", "--verify", "--quiet", sha+"^{commit}"); err == nil {
+			full = strings.TrimSpace(string(out))
+		}
+		if r.commits == nil {
+			r.commits = map[string]string{}
+		}
+		r.commits[sha] = full
+	}
+	if full == "" {
 		return "", fmt.Errorf("commit %s not in %s", sha, r.dir)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return full, nil
 }
 
 // at returns the tree at sha (cached).
@@ -137,7 +148,7 @@ func (t *gitTree) content(p string) ([]string, error) {
 		// The path is in the tree's listing (resolve reads ls-tree), so a
 		// blob that cannot be read is the clone's failure — a lazy fetch
 		// of CI's blobless clone that did not complete — never "file not
-		// found" (R2-P6-err-2812).
+		// found".
 		return nil, fmt.Errorf("%w: %s at %s: %w", errEnv, p, t.sha, err)
 	}
 	lines := strings.Split(string(data), "\n")
@@ -298,7 +309,7 @@ func occurrences(lines []string, ident string, loose bool) []int {
 	re := identRE(ident, loose)
 	var out []int
 	for i, l := range lines {
-		if re.MatchString(l) {
+		if strings.Contains(l, ident) && re.MatchString(l) {
 			out = append(out, i+1)
 		}
 	}
@@ -373,9 +384,12 @@ type result struct {
 	// checked at when that is its own `at <sha>` (the pin included);
 	// empty when it was checked at the pin for naming none.
 	commit string
+	// edge is what the first cited line is when no range should start
+	// there ([edgeOf]).
+	edge string
 }
 
-// check checks one citation against t (concept v4 §A.2 step 3).
+// check checks one citation against t.
 func check(t tree, c citation) result {
 	r := result{cite: c}
 	resolved, rule, cands := resolve(t, c.Path)
@@ -429,6 +443,7 @@ func checkLines(t tree, r result, resolved string) result {
 		r.hard = errLine
 		return r
 	}
+	r.edge = edgeOf(lines, c.Lo)
 	if len(found) == 0 {
 		return r
 	}

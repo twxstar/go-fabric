@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera
 
@@ -13,7 +13,7 @@ import (
 // TestForgottenNodeIsRemoved: a node that leaves the registry without a
 // decommission — Registry.Forget fires OnNodeDeleted only — is forgotten
 // by the camera service as a decommissioned one is: the requestor's
-// sessions of the node go (review II, R2-P2-fabric-08).
+// sessions of the node go.
 func TestForgottenNodeIsRemoved(t *testing.T) {
 	t.Parallel()
 	d := newDevSite(t)

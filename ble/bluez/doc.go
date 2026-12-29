@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package bluez is the BlueZ platform of both BLE roles over the D-Bus
 // system bus, without cgo (ADR 0024 decision 3): the commissioner's
@@ -10,7 +10,7 @@
 // pulls godbus.
 //
 // The peripheral follows connectedhomeip's Linux platform
-// (src/platform/Linux/bluez/ at 6170af84) — matter.js's peripheral is
+// (src/platform/Linux/bluez/ at 043d5633) — matter.js's peripheral is
 // bleno on a raw HCI socket, which has no D-Bus to mirror: a GATT
 // application under an ObjectManager root registered with
 // GattManager1.RegisterApplication, C1 and C2 acquired as socket pairs
@@ -20,11 +20,11 @@
 // module's (bridge, transport/btp).
 //
 // The central's sequence is matter.js's (packages/nodejs-ble/src/NobleBleClient.ts,
-// NobleBleChannel.ts at 0ceb202d): scan for the Matter service with
+// NobleBleChannel.ts at 2fc8945be): scan for the Matter service with
 // duplicates reported, connect, find the Matter service and its C1, C2 and
-// C3 characteristics, take the ATT_MTU, subscribe C2, write C1. matter.js
-// speaks to the radio through noble, so the D-Bus mapping has no matter.js
-// line; it cites the BlueZ API documents
+// C3 characteristics, take the ATT_MTU, write the handshake request to C1,
+// subscribe C2. matter.js speaks to the radio through noble, so the D-Bus
+// mapping has no matter.js line; it cites the BlueZ API documents
 // (https://github.com/bluez/bluez/tree/master/doc) by file and section:
 //
 //   - org.bluez.Adapter.rst — SetDiscoveryFilter (Transport,
@@ -57,7 +57,7 @@ import (
 
 // The adapter, the sentinels and the error type are declared here, without
 // a build tag, so code that names them builds on every platform; only the
-// constructors' bodies are Linux's (review #158).
+// constructors' bodies are Linux's.
 
 // DefaultAdapter is the adapter NewCentral and NewPeripheral use for an
 // empty name.
@@ -80,7 +80,7 @@ var ErrServing = errors.New("bluez: the Matter GATT service is registered alread
 
 // ErrNoMatterService is a Connect to a peripheral whose GATT database has
 // no Matter service with C1 and C2 — matter.js's "Missing required Matter
-// characteristics" (NobleBleChannel.ts:378-384).
+// characteristics" (NobleBleChannel.ts:381-386).
 var ErrNoMatterService = errors.New("bluez: no Matter service with C1 and C2")
 
 // Error is a D-Bus call that failed: the operation, the object, and the

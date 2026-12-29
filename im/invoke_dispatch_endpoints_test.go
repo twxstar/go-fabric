@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -10,7 +10,6 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 
 	"thingfabric.dev/go-fabric/datatype"
-	"thingfabric.dev/go-fabric/schema"
 )
 
 // gateDispatcher serves OnOff (0x0006) on endpoints 1 and 2, the second
@@ -86,11 +85,15 @@ func (*gateDispatcher) EventPathStatus(p ConcreteEventPath) contract.Status {
 	return contract.StatusSuccess
 }
 
-// TestDispatchEndpoints is matter.js's dispatch-endpoint set
-// (CommandInvokeResponseTest.ts "reports the endpoints it dispatches to
-// before any command runs" at 862ad75f): a concrete path that passes its
-// checks, the targets of a wildcard, nothing for a refused path; and the
-// wildcard invoke runs on the targets only.
+// TestDispatchEndpoints: the endpoints an invoke will run on are the one of
+// a concrete path that passes its checks and the targets of a wildcard, none
+// for a refused path; and the wildcard invoke runs on the targets only.
+// Mirrors three cases of matter.js
+// packages/node/test/node/CommandInvokeResponseTest.ts:667-790 at 2fc8945be
+// ("names the endpoint of a concrete path", "names every endpoint a wildcard
+// path expands to", "leaves out a concrete path that fails validation"). Its
+// cases for a missing timed interaction and for a fabric-scoped command on a
+// session without a fabric are not here.
 func TestDispatchEndpoints(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, NodeID: 0x55})
@@ -123,7 +126,8 @@ func TestDispatchEndpoints(t *testing.T) {
 
 // TestDeniedEventPathStatusesExistence: a concrete event path that does not
 // exist answers its existence status (EventReadResponse.ts:158-224 at
-// db91886c); a wildcard is skipped; Messages is fabric-sensitive.
+// 2fc8945be); a wildcard is skipped. The event scope of Messages 0x00 is
+// fabric-sensitive, and AccountLogin 0x00 reads at Administer.
 func TestDeniedEventPathStatusesExistence(t *testing.T) {
 	t.Parallel()
 	d := &gateDispatcher{}
@@ -137,7 +141,7 @@ func TestDeniedEventPathStatusesExistence(t *testing.T) {
 		t.Fatalf("statuses %+v", got)
 	}
 	if !eventScope(0x0097, 0x00).Sensitive || eventScope(0x050E, 0x00).ReadPrivilege != 5 {
-		t.Fatal("Messages / AccountLogin not fabric-sensitive")
+		t.Fatal("Messages not fabric-sensitive, or AccountLogin not read at Administer")
 	}
 }
 
@@ -151,32 +155,24 @@ func (c levelChecker) CheckACL(_ context.Context, _ contract.Subject, _ datatype
 	return contract.StatusUnsupportedAccess
 }
 
-// TestDeniedEventPathStatusesUseTheEventPrivilege: a concrete event path is
+// TestEventPathVerdictUsesTheEventPrivilege: a concrete event path is
 // denied at its event's read privilege, not at the lowest of its cluster's
-// (EventReadResponse.ts:220-225 at effbe2151, the event's readLevel), the
-// level AuthorizeEventReports holds the event's records to. The model has
-// no cluster whose events differ in read privilege, so the scope is stated
-// here: event 1 needs Manage, event 0 View.
-func TestDeniedEventPathStatusesUseTheEventPrivilege(t *testing.T) {
+// (EventReadResponse.ts:220-225 at 2fc8945be, the event's readLevel), the
+// level AuthorizeEventReports holds the event's records to.
+func TestEventPathVerdictUsesTheEventPrivilege(t *testing.T) {
 	t.Parallel()
-	scope := func(_ datatype.ClusterID, event datatype.EventID) schema.EventScope {
-		if event == 1 {
-			return schema.EventScope{ReadPrivilege: datatype.PrivilegeManage}
+	path := ConcreteEventPath{Endpoint: 1, Cluster: 0xFFF1FC00, Event: 1, HasEndpoint: true, HasCluster: true, HasEvent: true}
+	for _, tc := range []struct {
+		holds, needs datatype.Privilege
+		want         contract.Status
+	}{
+		{datatype.PrivilegeOperate, datatype.PrivilegeView, contract.StatusSuccess},
+		{datatype.PrivilegeOperate, datatype.PrivilegeManage, contract.StatusUnsupportedAccess},
+		{datatype.PrivilegeManage, datatype.PrivilegeManage, contract.StatusSuccess},
+	} {
+		auth := EventReadAuthorizer{Checker: levelChecker{tc.holds}, Subject: contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, NodeID: 0x55}}
+		if got := eventPathVerdict(context.Background(), auth, path, tc.needs); got != tc.want {
+			t.Errorf("subject at %v, event at %v: %v, want %v", tc.holds, tc.needs, got, tc.want)
 		}
-		return schema.EventScope{ReadPrivilege: datatype.PrivilegeView}
-	}
-	paths := []ConcreteEventPath{
-		{Endpoint: 1, Cluster: 0xFFF1FC00, Event: 0, HasEndpoint: true, HasCluster: true, HasEvent: true},
-		{Endpoint: 1, Cluster: 0xFFF1FC00, Event: 1, HasEndpoint: true, HasCluster: true, HasEvent: true},
-	}
-	subject := contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, NodeID: 0x55}
-	operate := EventReadAuthorizer{Checker: levelChecker{datatype.PrivilegeOperate}, Subject: subject}
-	got := deniedEventPathStatusesIn(context.Background(), operate, paths, scope)
-	if len(got) != 1 || got[0].Path.Event != 1 || got[0].Status.Status != contract.StatusUnsupportedAccess {
-		t.Fatalf("Operate subject: statuses %+v, want UNSUPPORTED_ACCESS for event 1 only", got)
-	}
-	manage := EventReadAuthorizer{Checker: levelChecker{datatype.PrivilegeManage}, Subject: subject}
-	if got := deniedEventPathStatusesIn(context.Background(), manage, paths, scope); len(got) != 0 {
-		t.Fatalf("Manage subject: statuses %+v, want none", got)
 	}
 }

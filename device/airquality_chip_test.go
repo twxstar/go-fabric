@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2023-2026 Project CHIP Authors, Apache-2.0.
 
 package device_test
 
-// The host-value check of AirQuality (brief 27-B §6), ported by meaning
-// from connectedhomeip's src/app/clusters/air-quality-server/tests/
+// The host-value check of AirQuality, by meaning a port of
+// connectedhomeip's src/app/clusters/air-quality-server/tests/
 // TestAirQualityCluster.cpp at 043d5633 against the kit's AirQuality
 // server: chip's SetAirQuality (AirQualityCluster.cpp:63-90) refuses Fair,
 // Moderate, VeryPoor and ExtremelyPoor with ConstraintError when their
 // feature is off, accepts Unknown, Good and Poor always, and leaves the
 // value as it was on a refusal. The kit's server holds the same check in
 // its definition (the enum members' conformance, specserver.Elements
-// EnumSupported); a refused value is never served.
+// EnumSupported); a refused value is never served. Not ported: DefaultValue
+// (TestAirQualityCluster.cpp:101-104, kUnknown); the kit gives AirQuality no
+// default and refuses the device until the host states one.
 
 import (
 	"context"
@@ -92,7 +94,7 @@ func TestChipAirQualitySetAndGet(t *testing.T) {
 }
 
 // InvalidValueRejected: a value outside the enum is refused and the value
-// stays. chip answers InvalidValue (:86); the kit's definition answers
+// stays. chip answers InvalidValue (AirQualityCluster.cpp:86); the kit's definition answers
 // ConstraintError, as it does for any value outside an attribute's type.
 func TestChipAirQualityInvalidValueRejected(t *testing.T) {
 	t.Parallel()

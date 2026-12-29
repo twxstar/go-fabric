@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package loggercheck guards the passing half of ADR 0026 principle 9:
 // a component that holds a logger hands it to what it builds. script/
 // slogcheck holds the other half (slog.Default() only as the default of
 // a logger left nil); a configuration built without its Logger satisfies
 // that rule and still logs past the host's handler, level and
-// attributes — the gap review finding W4-g found in seven servers the
-// device layer built without the device's logger.
+// attributes.
 //
 // The rule runs on the type-checked tree (go/packages) over the module's
 // non-test Go files outside examples/ and script/; package main is exempt

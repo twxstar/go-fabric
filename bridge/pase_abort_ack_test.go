@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -25,7 +25,7 @@ func TestPASEAbortReportIsAcknowledged(t *testing.T) {
 		r := newUnsecuredRig(t)
 		provider := NewPerExchangePaseProvider(func() *PaseAdapter {
 			a := newPaseAdapterWithVerifier(t)
-			a.SetPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
+			a.setPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
 			return a
 		})
 		r.b.AttachPaseHandlerProvider(provider.Resolve)
@@ -81,8 +81,7 @@ func TestPASEAbortReportIsAcknowledged(t *testing.T) {
 // TestSecureStatusReportDoesNotAbortPASE: a failure StatusReport on a
 // secure session names no handshake, so it does not end the PASE handshake
 // in flight even when its exchange id and source node id are the
-// handshake's (R2-P6-test-0821); the same report on the unsecured session
-// does.
+// handshake's; the same report on the unsecured session does.
 func TestSecureStatusReportDoesNotAbortPASE(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -99,14 +98,14 @@ func TestSecureStatusReportDoesNotAbortPASE(t *testing.T) {
 		failure := secureChannelReport(mrp.GeneralStatusFailure, mrp.SecureChannelStatusInvalidParam)
 		proto := message.ProtocolHeader{ProtocolID: mrp.SecureChannelProtocolID, Opcode: uint8(mrp.SCOpcodeStatusReport), ExchangeID: key.ExchangeID}
 		secure := &message.Header{SessionID: 0x0901, MessageCounter: 7, HasSourceNodeID: true, SourceNodeID: uint64(key.InitiatorNodeID)}
-		if b.abortPaseOnStatusReport(loopbackSrc(), secure, proto, failure) {
+		if b.abortPaseOnStatusReport(inbound{src: loopbackSrc(), hdr: secure, proto: proto}, failure) {
 			t.Error("a secure session's report was taken as the PASE handshake's")
 		}
 		if !inFlight() {
 			t.Fatal("a secure session's failure report ended the PASE handshake in flight")
 		}
 		unsecured := &message.Header{SessionID: 0, MessageCounter: 8, HasSourceNodeID: true, SourceNodeID: uint64(key.InitiatorNodeID)}
-		if !b.abortPaseOnStatusReport(loopbackSrc(), unsecured, proto, failure) || inFlight() {
+		if !b.abortPaseOnStatusReport(inbound{src: loopbackSrc(), hdr: unsecured, proto: proto}, failure) || inFlight() {
 			t.Fatal("the unsecured failure report did not end the PASE handshake")
 		}
 	})

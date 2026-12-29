@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/node/client/PeersForDescriptorTest.ts
-// at 862ad75f: finding or creating the controller's node for a discovered
+// at 2fc8945be: finding or creating the controller's node for a discovered
 // device descriptor (Peers.forDescriptor; client.Registry.ForDevice).
 // matter.js runs it on a MockServerNode's peers; the port on a fabrictest
-// controller's registry, the device descriptor matter.js's DEVICE.
+// controller's registry, the device descriptor matter.js's DEVICE. The two
+// cases of a lookup while the node is deleted are not ported.
 package client_test
 
 import (

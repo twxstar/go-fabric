@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020 Project CHIP Authors, Apache-2.0.
 
 package im
 
@@ -40,8 +40,10 @@ func TestInvokeResponse_MarshalTLV_Empty(t *testing.T) {
 // TestInvokeResponse_MarshalTLV_StatusEntry verifies the CommandStatus
 // branch (IsStatus=true) produces context tag 1 inside the InvokeResponseIB.
 //
-// Mirrors matter.js packages/types/src/protocol/types/TlvInvokeResponse.ts
-// and chip src/app/CommandResponseSender.cpp:SendCommandResponse.
+// Mirrors matter.js
+// packages/types/src/protocol/types/TlvInvokeResponseData.ts:17 at
+// 2fc8945be and chip src/app/CommandHandlerImpl.cpp:894-918 at 043d5633
+// (PrepareStatus).
 func TestInvokeResponse_MarshalTLV_StatusEntry(t *testing.T) {
 	t.Parallel()
 	ir := InvokeResponse{
@@ -190,8 +192,8 @@ func TestInvokeResponse_MarshalTLV_DataEntry(t *testing.T) {
 	}
 }
 
-// TestInvokeResponse_MarshalTLV_CommandRef verifies that CommandRef
-// is encoded when HasCommandRef is true.
+// TestInvokeResponse_MarshalTLV_CommandRef verifies that a response
+// carries the CommandRef of the command it answers.
 func TestInvokeResponse_MarshalTLV_CommandRef(t *testing.T) {
 	t.Parallel()
 	ir := InvokeResponse{
@@ -215,10 +217,11 @@ func TestInvokeResponse_MarshalTLV_CommandRef(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Bytes: %v", err)
 	}
-	// Verify the wire is non-empty and parseable — structural check only.
-	dec := tlv.NewDecoder(wire)
-	el, err := dec.Next()
-	if err != nil || !el.IsContainer {
-		t.Fatalf("top-level container: err=%v el=%+v", err, el)
+	got, err := UnmarshalInvokeResponseTLV(tlv.NewDecoder(wire), nil)
+	if err != nil || len(got.Responses) != 1 {
+		t.Fatalf("decoded %+v, %v; want one response", got, err)
+	}
+	if r := got.Responses[0]; !r.HasCommandRef || r.CommandRef != 0xABCD {
+		t.Errorf("CommandRef %#x (present %v), want 0xABCD", r.CommandRef, r.HasCommandRef)
 	}
 }

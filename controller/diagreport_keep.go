@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller
 
@@ -13,7 +13,7 @@ import (
 
 // KeptDiagnosticReports is how many reports of each kind the controller
 // keeps: the newest, in its store, so they survive a restart — after a
-// failed pairing a host is often restarted (concept v14 §D.4).
+// failed pairing a host is often restarted.
 const KeptDiagnosticReports = diagrecord.Kept
 
 // The controller's diagnostic reports are kept under these store keys and
@@ -33,8 +33,7 @@ func newReportKeeper(st store.Settings, log *slog.Logger) *diagrecord.Keeper {
 // DiagnosticReports returns the heads of the diagnostic reports the
 // controller keeps, newest first: of kind, or of every kind for "". This
 // release records [diagreport.KindPairing]: one report per
-// [Controller.Pair] and [Controller.PairDiscovered] that got as far as
-// its first step — and [diagreport.KindReachability]: per node, on
+// [Controller.Pair] that got as far as its first step — and [diagreport.KindReachability]: per node, on
 // demand ([Controller.DiagnoseReachability]) and when a node goes
 // offline, leaves the fabric or no longer holds it; the newest [KeptDiagnosticReports] of each kind are
 // kept in the store and survive a restart, a successful attempt compact.
@@ -77,11 +76,11 @@ func (c *Controller) OnDiagnosticReport(fn func(ctx context.Context, s Diagnosti
 // AddDiagnosticSection registers src as a source of the host's own
 // sections in every report of kind the controller keeps from now on —
 // the host's view of the operation (a mapping decision, a channel), which
-// the module cannot see (concept v14 §I.3). src runs before the report is
-// kept and the observers hear of it, on a copy of the report, bounded by
-// 2 s; it returns its sections structured and already free of secrets,
-// and the public rendering redacts them again. It returns the function
-// that removes src; once Close has begun it registers nothing.
+// the module cannot see. src runs before the report is kept and the
+// observers hear of it, on a copy of the report, bounded by 2 s; it
+// returns its sections structured and already free of secrets, and the
+// public rendering redacts them again. It returns the function that
+// removes src; once Close has begun it registers nothing.
 func (c *Controller) AddDiagnosticSection(kind DiagnosticReportKind, src DiagnosticSectionSource) (remove func()) {
 	if _, ok := c.open(); !ok || src == nil || c.reports == nil {
 		return func() {}

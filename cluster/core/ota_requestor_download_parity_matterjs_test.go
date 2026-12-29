@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core
 
@@ -14,7 +14,7 @@ import (
 
 // The download bound of the requestor: matter.js
 // packages/node/test/behaviors/ota/OtaTest.ts "download attempts" (at
-// effbe2151), ported by meaning onto the requestor harness. Its BDX
+// 2fc8945be), ported by meaning onto the requestor harness. Its BDX
 // provider announces the image's length, so a too-large image is refused
 // at the transfer's negotiation.
 
@@ -75,7 +75,9 @@ func TestOTARequestor_BDXDownloadProviderLengthTooLargeIsRetried(t *testing.T) {
 }
 
 // "refuses to start with a maxDownloadSize of ...": a negative value fails
-// the constructor; 0 is the default, matter.js's 102,400,000 bytes.
+// the constructor. matter.js refuses a maxDownloadSize of 0 too (OtaTest.ts:2747-2775); here 0
+// is the unset field and selects the default, matter.js's 102,400,000
+// bytes. Its NaN and infinity have no int64.
 func TestOTARequestor_MaxDownloadSizeValidated(t *testing.T) {
 	t.Parallel()
 	h := newOtaHarness(t, nil)

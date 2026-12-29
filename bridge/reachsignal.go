@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -12,11 +12,10 @@ import (
 )
 
 // The reachability signals the bridge hands the node's recorders through
-// the pairing sink (internal/pairsignal; notes/reads/2026-12-14-fact-reachability-report.md
-// §1.1, §2.1): a subscription's establishment, its acknowledged reports
-// and its end with the reason only the reporter knows, a fabric's
-// teardown before it closes anything, and the operational record's
-// publication. Each is a no-op without a recorder.
+// the pairing sink (internal/pairsignal): a subscription's establishment, its acknowledged
+// reports and its end with the reason only the reporter knows, a fabric's teardown before
+// it closes anything, and the operational record's publication. Each is a no-op without a
+// recorder.
 
 // signalSubscriptionEstablished hands the recorder subID's negotiated
 // intervals once its SubscribeResponse went out, or once a former
@@ -64,8 +63,8 @@ func partsListCoverage(paths []im.ConcreteAttributePath) (all bool, endpoints []
 
 // wildcardEndpointPath reports an attribute path without an endpoint:
 // such a subscription receives a new endpoint's attributes without a
-// request (fact note §E.3: the dirty set is processed against the
-// subscription's own request).
+// request (the dirty set is processed against the subscription's own
+// request).
 func wildcardEndpointPath(paths []im.ConcreteAttributePath) bool {
 	for _, p := range paths {
 		if !p.HasEndpoint {
@@ -82,21 +81,6 @@ func (b *Bridge) signalSubscription(kind pairsignal.Kind, subID uint32, cause st
 		return
 	}
 	b.pairSignal(pairsignal.Event{Kind: kind, SubscriptionID: subID, Cause: cause, Count: count})
-}
-
-// resolvedFabric is the fabric the adapter's responder resolved the
-// Sigma1's destination identifier to, 0 for none (a Sigma1 it refused
-// leaves the responder without an identity).
-func (a *CaseAdapter) resolvedFabric() datatype.FabricIndex {
-	r := a.snapshotResponder()
-	if r == nil {
-		return 0
-	}
-	fi, _, ok := r.SessionIdentity()
-	if !ok {
-		return 0
-	}
-	return fi
 }
 
 // markPeerCancel names the subscriber's replacement as the end reason of

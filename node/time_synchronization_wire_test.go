@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2023-2025 Project CHIP Authors, Apache-2.0.
 
 package node_test
 
@@ -23,7 +23,7 @@ import (
 // wire: SetTimeZone answers SetTimeZoneResponse, SetTrustedTimeSource
 // stores the source with the accessing fabric, a list beyond its
 // capacity is refused, and the AttributeList carries the features'
-// attributes (TimeSynchronizationCluster.cpp at 6170af84).
+// attributes (TimeSynchronizationCluster.cpp at 043d5633).
 func TestTimeSynchronizationFeaturesOnTheWire(t *testing.T) {
 	site := fabrictest.NewSite(t, fabrictest.Options{})
 	pair := site.CommissionedPair(fabrictest.PairOptions{Device: fabrictest.Topology{Configure: func(cfg *node.Config) {
@@ -63,8 +63,7 @@ func TestTimeSynchronizationFeaturesOnTheWire(t *testing.T) {
 	if !ok || tts.FabricIndex != 1 || tts.NodeId != pair.Controller.Fabric().RootNodeID {
 		t.Errorf("TrustedTimeSource %+v %v", tts, ok)
 	}
-	// The enum attributes go on the wire as their values: a named enum type
-	// went out as null.
+	// The enum attributes go on the wire as their values, not as null.
 	for _, id := range []uint32{uint32(tsdef.AttrTimeZoneDatabase), uint32(tsdef.AttrTimeSource)} {
 		v, err := fabrictest.Read(ctx, pair, client.AttributeAt(0, tsdef.ClusterID, datatype.AttributeID(id)))
 		if err != nil || v.Value.El.IsNull {

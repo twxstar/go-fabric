@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package im
 
@@ -300,12 +300,9 @@ func TestEventReport_Marshal_DataIB(t *testing.T) {
 }
 
 // TestEventReport_Marshal_DataIB_MatterJsParity locks the wire-byte
-// layout of EventDataIB against matter.js's
-// `packages/types/src/protocol/types/TlvEventData.ts` so we cannot
-// silently revert to the previous incorrect layout (Data at context tag 5)
-// that broke chip-tool with `CHIP Error 0x26: Wrong TLV type`.
-//
-// The pinned mapping per matter.js (Matter Core Spec §10.6.9, table 80):
+// layout of EventDataIB against matter.js's TlvEventData
+// (packages/types/src/protocol/types/TlvEventData.ts:17-27 at 2fc8945be;
+// Matter Core Spec §10.6.9):
 //
 //	tag 0  Path                       (List)
 //	tag 1  EventNumber                (uint64)
@@ -317,11 +314,12 @@ func TestEventReport_Marshal_DataIB(t *testing.T) {
 //	tag 7  Data                       (TlvAny, optional)
 //
 // The test feeds an EventReport with a non-null payload and walks the
-// inner EventDataIB; every tag we encounter MUST be in the spec set.
+// inner EventDataIB; every tag we encounter must be in the spec set.
 // Specifically:
 //   - tag 7 carries the data — never 5 (DeltaEpoch).
 //   - EventNumber and EpochTimestamp go out at the smallest fitting
-//     width, as matter.js TlvEventData.ts:20,22 (TlvUInt64) does; chip
+//     width, as matter.js's eventNumber and epochTimestamp do
+//     (TlvEventData.ts:20, TlvEventData.ts:22, both a TlvUInt64); chip
 //     reads both with TLVReader::Get(uint64_t&), which takes any width.
 func TestEventReport_Marshal_DataIB_MatterJsParity(t *testing.T) {
 	t.Parallel()
@@ -409,19 +407,24 @@ func TestEventReport_Marshal_DataIB_MatterJsParity(t *testing.T) {
 	}
 
 	// No tag should ever land in the forbidden slot 5
-	// (DeltaEpochTimestamp) — the pre-fix code wrote Data there.
+	// (DeltaEpochTimestamp): Data belongs at tag 7.
 	for _, f := range got {
 		if f.Tag == tagEventDataDeltaEpochTimestamp {
-			t.Errorf("EventDataIB unexpectedly carries tag 5 (DeltaEpochTimestamp); pre-2026-05-11 layout regressed")
+			t.Errorf("EventDataIB unexpectedly carries tag 5 (DeltaEpochTimestamp); Data belongs at tag 7")
 		}
 	}
 }
 
 // TestEventReport_Marshal_DataIB_NullPayload_OmitsData verifies the
-// Data field at tag 7 is skipped entirely when the payload is nil/null.
-// matter.js declares `data` as TlvOptionalField and never emits an
-// explicit `null` placeholder; mirroring that keeps the wire compact and
-// avoids the controller having to ignore a meaningless null.
+// Data field at tag 7 is left out for a report that carries no payload
+// value, and no null stands in its place; the field is optional in
+// matter.js (`data: TlvOptionalField` in
+// packages/types/src/protocol/types/TlvEventData.ts:26). matter.js itself
+// always writes it
+// (packages/protocol/src/interaction/AttributeDataEncoder.ts:141
+// `data: tlv.encodeTlv`): an event without fields goes out with an empty
+// structure, and so does this module's ShutDown, whose payload is an empty
+// struct.
 func TestEventReport_Marshal_DataIB_NullPayload_OmitsData(t *testing.T) {
 	t.Parallel()
 	rep := EventReport{
@@ -445,7 +448,7 @@ func TestEventReport_Marshal_DataIB_NullPayload_OmitsData(t *testing.T) {
 		return nil
 	})
 	if called {
-		t.Errorf("expected EventDataWriter NOT to be invoked for nil payload; matter.js omits the optional Data field")
+		t.Errorf("expected EventDataWriter NOT to be invoked for nil payload; the optional Data field is left out")
 	}
 	if err := enc.EndContainer(); err != nil {
 		t.Fatalf("EndContainer: %v", err)
@@ -495,11 +498,11 @@ func TestEventReport_Marshal_DataIB_NullPayload_OmitsData(t *testing.T) {
 	}
 }
 
-// ---- EventReport.marshal: IsUrgent stripped from EventDataIB path (Fix G) ----
+// ---- EventReport.marshal: IsUrgent stripped from EventDataIB path ----
 
 // TestEventReport_Marshal_DataIB_IsUrgentNotInDataPath mirrors matter.js
-// packages/protocol/src/interaction/AttributeDataEncoder.ts:137 at effbe2151
-// (#3988, Matter §8.9.3.4): an EventDataIB path MUST NOT carry
+// packages/protocol/src/interaction/AttributeDataEncoder.ts:137 at 2fc8945be
+// (#3988, Matter §8.9.3.4): an EventDataIB path must not carry
 // tagEventPathIsUrgent (context tag 4) even when Path.IsUrgent=true on the
 // EventReport. IsUrgent is a SubscribeRequest path qualifier; it is deleted
 // before the data path is encoded so the controller's EventDataIB decoder
@@ -564,7 +567,7 @@ func TestEventReport_Marshal_DataIB_IsUrgentNotInDataPath(t *testing.T) {
 			break
 		}
 		if inner.Tag.Kind == tlv.TagKindContext && inner.Tag.Number == uint32(tagEventPathIsUrgent) {
-			t.Errorf("EventDataIB path carries tagEventPathIsUrgent (tag 4); must be stripped per matter.js AttributeDataEncoder.ts:137 at effbe2151")
+			t.Errorf("EventDataIB path carries tagEventPathIsUrgent (tag 4); must be stripped per matter.js AttributeDataEncoder.ts:137 at 2fc8945be")
 		}
 	}
 }
@@ -598,7 +601,7 @@ func decodeReportDataTags(t *testing.T, wire []byte) map[uint8]bool {
 		}
 		// Record context tags at top-level BEFORE incrementing depth for containers.
 		if depth == 1 && el.Tag.Kind == tlv.TagKindContext {
-			found[uint8(el.Tag.Number)] = true //nolint:gosec // context tag number is 0..7 in spec-conforming TLV
+			found[uint8(el.Tag.Number)] = true //nolint:gosec // a context tag number is one byte
 		}
 		if el.IsContainer {
 			depth++
@@ -659,9 +662,10 @@ func TestReportData_MarshalTLV_WithEventReports_ArrayPresent(t *testing.T) {
 // ---- buildEventReports ----
 
 // TestBuildEventReports_EmptyPaths verifies that an empty path slice
-// produces nil output — no allocation, no panic.
-// Mirrors matter.js packages/protocol/src/action/server/EventReadResponse.ts
-// (EventReadResponse.process early-return when eventRequests is empty).
+// produces nil output. matter.js answers a request with neither attribute
+// nor event paths before it reads anything
+// (packages/node/src/node/server/InteractionServer.ts:357-364 at 2fc8945be,
+// `eventRequests === undefined`).
 func TestBuildEventReports_EmptyPaths(t *testing.T) {
 	t.Parallel()
 	log := NewEventLog()
@@ -672,7 +676,7 @@ func TestBuildEventReports_EmptyPaths(t *testing.T) {
 		EventID:  0x01,
 		Payload:  uint8(1),
 	})
-	got := buildEventReports(nil, log, nil)
+	got := buildEventReports(nil, log, 0)
 	if got != nil {
 		t.Errorf("expected nil for empty paths, got %v", got)
 	}
@@ -686,7 +690,7 @@ func TestBuildEventReports_EmptyPaths(t *testing.T) {
 func TestBuildEventReports_OneEvent(t *testing.T) {
 	t.Parallel()
 	log := NewEventLog()
-	num := log.AppendRecord(EventRecord{
+	num := appended(log, EventRecord{
 		Priority: EventPriorityCritical,
 		Endpoint: 3,
 		Cluster:  0x003B,
@@ -701,7 +705,7 @@ func TestBuildEventReports_OneEvent(t *testing.T) {
 			Event: 0x02, HasEvent: true,
 		},
 	}
-	got := buildEventReports(paths, log, nil)
+	got := buildEventReports(paths, log, 0)
 	if len(got) != 1 {
 		t.Fatalf("expected 1 EventReport, got %d", len(got))
 	}
@@ -728,7 +732,7 @@ func TestBuildEventReports_OneEvent(t *testing.T) {
 // is queried separately, so without a final sort the output is a
 // sequence of independently ascending runs. matter.js collects the
 // allowed paths first and then walks the occurrence store once
-// (packages/protocol/src/action/server/EventReadResponse.ts:334
+// (packages/protocol/src/action/server/EventReadResponse.ts:335
 // #readAllowedEvents), which is globally ascending by construction.
 func TestBuildEventReports_MultiPathOutputIsGloballyAscending(t *testing.T) {
 	t.Parallel()
@@ -749,7 +753,7 @@ func TestBuildEventReports_MultiPathOutputIsGloballyAscending(t *testing.T) {
 		{Endpoint: 1, HasEndpoint: true, Cluster: 0x003B, HasCluster: true, Event: 0x01, HasEvent: true},
 		{Endpoint: 2, HasEndpoint: true, Cluster: 0x003B, HasCluster: true, Event: 0x01, HasEvent: true},
 	}
-	got := buildEventReports(paths, log, nil)
+	got := buildEventReports(paths, log, 0)
 	if len(got) != 4 {
 		t.Fatalf("expected 4 EventReports, got %d", len(got))
 	}

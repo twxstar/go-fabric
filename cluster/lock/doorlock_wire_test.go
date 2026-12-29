@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package lock_test
 
@@ -12,10 +12,11 @@ import (
 )
 
 // TestRequestValidationOverTheWire holds the bridge's DoorLock request
-// decoding to matter.js DoorLockServer.ts:1491-1526 at effbe2151: a
+// decoding to matter.js DoorLockServer.ts:1491-1526 at 2fc8945be: a
 // request the schema refuses answers INVALID_COMMAND for the commands
-// matter.js remaps, and the Get…Schedule commands answer an index out of
-// range in their response (TC-DRLK-2.7 step 5, TC-DRLK-2.8 step 6c).
+// matter.js remaps (connectedhomeip's TC-DRLK-2.7 step 5 and TC-DRLK-2.8
+// step 6c), and the Get…Schedule commands answer an index out of range in
+// their response.
 func TestRequestValidationOverTheWire(t *testing.T) {
 	f := setUpScheduledLock(t, nil, scheduledUser(lockdef.UserTypeUnrestrictedUser, nil))
 
@@ -29,7 +30,8 @@ func TestRequestValidationOverTheWire(t *testing.T) {
 		t.Errorf("SetWeekDaySchedule hour 24: 0x%02X, want INVALID_COMMAND", se.Status)
 	}
 	// The responses echo the index out of range, which their own schema
-	// refuses, as matter.js's do (:704-707); the status field is read raw.
+	// refuses, as matter.js's do (DoorLockServer.ts:704-707); the status
+	// field is read raw.
 	if st := statusField(f.must(lockdef.CmdGetWeekDaySchedule, lockdef.GetWeekDayScheduleRequest{WeekDayIndex: 0, UserIndex: 1}), 2); st != uint64(contract.StatusInvalidCommand) {
 		t.Errorf("GetWeekDaySchedule 0: status %d, want INVALID_COMMAND in the response", st)
 	}

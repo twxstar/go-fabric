@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -67,16 +67,16 @@ func awaitDisconnect(t *testing.T, d *capableDriver) {
 	}
 }
 
-// TestWiFiLinkWatcherMovesTheNetworkState (R2-P5-port-09): a link the
-// driver reports lost leaves the committed network disconnected with the
-// reported status and error, and starts no rejoin; the link the radio
-// regains reads connected again.
+// TestWiFiLinkWatcherMovesTheNetworkState: a link the driver reports
+// lost leaves the committed network disconnected with the reported
+// status and error, and starts no rejoin; the link the radio regains
+// reads connected again.
 func TestWiFiLinkWatcherMovesTheNetworkState(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.Unix(1_700_000_000, 0))
 	var armed atomic.Bool
 	d := newCapableDriver("home")
-	w, err := NewWiFiNetworkCommissioning(WiFiNetworkCommissioningConfig{Driver: d, FailSafe: func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, Clock: clk})
+	w, err := newAttachedWiFi(WiFiNetworkCommissioningConfig{Driver: d, Clock: clk}, func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,16 +111,16 @@ func TestWiFiLinkWatcherMovesTheNetworkState(t *testing.T) {
 	}
 }
 
-// TestFailSafeExpiryDisconnectsWithoutACommittedNetwork (R2-P5-port-10):
-// a first commissioning whose fail-safe expires after ConnectNetwork joined
-// leaves no committed network; the radio leaves the network the
-// commissioning joined.
+// TestFailSafeExpiryDisconnectsWithoutACommittedNetwork: a first
+// commissioning whose fail-safe expires after ConnectNetwork joined leaves
+// no committed network; the radio leaves the network the commissioning
+// joined.
 func TestFailSafeExpiryDisconnectsWithoutACommittedNetwork(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.Unix(1_700_000_000, 0))
 	var armed atomic.Bool
 	d := newCapableDriver("away")
-	w, err := NewWiFiNetworkCommissioning(WiFiNetworkCommissioningConfig{Driver: d, FailSafe: func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, Clock: clk})
+	w, err := newAttachedWiFi(WiFiNetworkCommissioningConfig{Driver: d, Clock: clk}, func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestFailSafeExpiryDisconnectsWithoutACommittedNetwork(t *testing.T) {
 	}
 	awaitJoin(t, d.linkDriver)
 	armed.Store(false)
-	w.OnFailSafeExpired(context.Background())
+	w.OnFailSafeExpired(context.Background(), 0)
 	clk.Advance(0)
 	awaitDisconnect(t, d)
 	if d.on() != "" || d.disconnectCount() != 1 {
@@ -141,15 +141,15 @@ func TestFailSafeExpiryDisconnectsWithoutACommittedNetwork(t *testing.T) {
 	}
 }
 
-// TestFailSafeExpiryDisconnectsAfterAFailedRejoin (R2-P5-port-10): the
-// expiry finds the radio on a network the revert removed, and the rejoin
-// of the committed network fails: the radio leaves the removed network.
+// TestFailSafeExpiryDisconnectsAfterAFailedRejoin: the expiry finds the
+// radio on a network the revert removed, and the rejoin of the committed
+// network fails: the radio leaves the removed network.
 func TestFailSafeExpiryDisconnectsAfterAFailedRejoin(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.Unix(1_700_000_000, 0))
 	var armed atomic.Bool
 	d := newCapableDriver("home", "new")
-	w, err := NewWiFiNetworkCommissioning(WiFiNetworkCommissioningConfig{Driver: d, FailSafe: func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, Clock: clk})
+	w, err := newAttachedWiFi(WiFiNetworkCommissioningConfig{Driver: d, Clock: clk}, func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestFailSafeExpiryDisconnectsAfterAFailedRejoin(t *testing.T) {
 	d.reachable["home"] = false
 	d.linkDriver.mu.Unlock()
 	armed.Store(false)
-	w.OnFailSafeExpired(context.Background())
+	w.OnFailSafeExpired(context.Background(), 0)
 	clk.Advance(0)
 	if got := awaitJoin(t, d.linkDriver); got != "home" {
 		t.Fatalf("the expiry rejoined %q, want home", got)
@@ -173,18 +173,18 @@ func TestFailSafeExpiryDisconnectsAfterAFailedRejoin(t *testing.T) {
 	}
 }
 
-// TestWiFiOnConnectedRunsAfterASuccessfulJoin (review II, R2-P6-api-2450):
-// the OnConnected hook runs once after a ConnectNetwork the driver
-// answers successfully, and not after one it refuses.
+// TestWiFiOnConnectedRunsAfterASuccessfulJoin: the OnConnected hook runs
+// once after a ConnectNetwork the driver answers successfully, and not
+// after one it refuses.
 func TestWiFiOnConnectedRunsAfterASuccessfulJoin(t *testing.T) {
 	t.Parallel()
 	var armed atomic.Bool
 	var joined atomic.Int32
 	d := newCapableDriver("home")
-	w, err := NewWiFiNetworkCommissioning(WiFiNetworkCommissioningConfig{
-		Driver: d, FailSafe: func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, Clock: clocktest.New(time.Unix(1_700_000_000, 0)),
+	w, err := newAttachedWiFi(WiFiNetworkCommissioningConfig{
+		Driver: d, Clock: clocktest.New(time.Unix(1_700_000_000, 0)),
 		OnConnected: func(context.Context) { joined.Add(1) },
-	})
+	}, func() (datatype.FabricIndex, bool) { return 0, armed.Load() }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2021 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -36,7 +36,7 @@ func (s *replaceACLFailStore) ReplaceACL(_ context.Context, _ datatype.FabricInd
 
 // upsertIdentityFailStore wraps fakeStore and injects a failure on UpsertIdentity.
 // Simulates the AddNOC failure path where AddFabric has committed but UpsertIdentity
-// fails, verifying that the canonical revertAddNOC helper cleans up the fabric row.
+// fails, verifying that the canonical rollbackFailedNOC helper cleans up the fabric row.
 type upsertIdentityFailStore struct {
 	*fakeStore
 	upsertIdentityErr error
@@ -52,8 +52,8 @@ func (s *upsertIdentityFailStore) UpsertIdentity(_ context.Context, _ mstore.Ide
 //
 // The rollback removes the fabric, and the removal takes the fabric's
 // group-key rows with it in every store — the cascade the store.Fabrics
-// port requires (review finding #143) — so no orphaned key material stays
-// tied to a fabric that never completed commissioning.
+// port requires — so no orphaned key material stays tied to a fabric that
+// never completed commissioning.
 func TestAddNOC_ReplaceACLFailure_CleansUpGroupKeys(t *testing.T) {
 	t.Parallel()
 
@@ -109,7 +109,7 @@ func TestAddNOC_ReplaceACLFailure_CleansUpGroupKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddNOC: unexpected IM error: %v", err)
 	}
-	nocResp, ok := resp.(core.NOCResponse)
+	nocResp, ok := nocAnswerOf(resp)
 	if !ok {
 		t.Fatalf("AddNOC response type = %T, want NOCResponse", resp)
 	}
@@ -142,10 +142,11 @@ func TestAddNOC_ReplaceACLFailure_CleansUpGroupKeys(t *testing.T) {
 }
 
 // TestAddNOC_UpsertIdentityFailure_RevertsViaCanonicalHelper verifies that
-// when AddNOC fails during UpsertIdentity the canonical revertAddNOC helper
-// removes the fabric row that AddFabric already committed. The rollback path
-// for every failure after AddFabric must use the same helper so new store
-// tables added in a future iteration are also cleaned up in one place.
+// when AddNOC fails during UpsertIdentity the canonical rollbackFailedNOC
+// helper removes the fabric row that AddFabric already committed. The
+// rollback path for every failure after AddFabric must use the same helper
+// so new store tables added in a future iteration are also cleaned up in
+// one place.
 func TestAddNOC_UpsertIdentityFailure_RevertsViaCanonicalHelper(t *testing.T) {
 	t.Parallel()
 
@@ -194,7 +195,7 @@ func TestAddNOC_UpsertIdentityFailure_RevertsViaCanonicalHelper(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddNOC: unexpected IM error: %v", err)
 	}
-	nocResp, ok := resp.(core.NOCResponse)
+	nocResp, ok := nocAnswerOf(resp)
 	if !ok {
 		t.Fatalf("AddNOC response type = %T, want NOCResponse", resp)
 	}
@@ -203,7 +204,7 @@ func TestAddNOC_UpsertIdentityFailure_RevertsViaCanonicalHelper(t *testing.T) {
 	}
 
 	// The fabric row added by AddFabric must have been rolled back via
-	// revertAddNOC.
+	// rollbackFailedNOC.
 	fabrics, err := inner.ListFabrics(ctx)
 	if err != nil {
 		t.Fatalf("ListFabrics: %v", err)
@@ -217,7 +218,7 @@ func TestAddNOC_UpsertIdentityFailure_RevertsViaCanonicalHelper(t *testing.T) {
 // CaseAdminSubject range check runs before the fabric, the identity
 // (including its private key) and the IPK key set are written. A subject
 // the bridge refuses must not leave a half-installed fabric behind: a
-// retry inside the same fail-safe window would hit fabricAlreadyInstalled
+// retry inside the same fail-safe window would hit fabricInstalled
 // and answer FabricConflict instead of re-running cleanly.
 //
 // The Group node ID case additionally pins the operational-node upper
@@ -269,7 +270,7 @@ func TestAddNOC_InvalidCaseAdminSubject_PersistsNothing(t *testing.T) {
 			if err != nil {
 				t.Fatalf("AddNOC: unexpected IM error: %v", err)
 			}
-			nocResp, ok := resp.(core.NOCResponse)
+			nocResp, ok := nocAnswerOf(resp)
 			if !ok {
 				t.Fatalf("AddNOC response type = %T, want NOCResponse", resp)
 			}
@@ -334,7 +335,7 @@ func TestAddNOC_VersionedCASEAuthTagSubjectIsAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddNOC: unexpected IM error: %v", err)
 	}
-	nocResp, ok := resp.(core.NOCResponse)
+	nocResp, ok := nocAnswerOf(resp)
 	if !ok {
 		t.Fatalf("AddNOC response type = %T, want NOCResponse", resp)
 	}
@@ -378,8 +379,7 @@ func (s *upsertGroupKeySetFailStore) UpsertGroupKeySet(context.Context, mstore.G
 }
 
 // AddNOC whose write of the IPK key set fails is not OK and leaves no
-// fabric row, as connectedhomeip fails AddNOC there and reverts (review
-// II, R2-P6-err-1004).
+// fabric row, as connectedhomeip fails AddNOC there and reverts.
 func TestAddNOC_IPKKeySetWriteFailure_FailsAndRollsBack(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModePASE})
@@ -406,7 +406,7 @@ func TestAddNOC_IPKKeySetWriteFailure_FailsAndRollsBack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddNOC: unexpected IM error: %v", err)
 	}
-	if noc, ok := resp.(core.NOCResponse); !ok || noc.StatusCode != opcredsdef.NodeOperationalCertStatusInvalidNoc {
+	if noc, ok := nocAnswerOf(resp); !ok || noc.StatusCode != opcredsdef.NodeOperationalCertStatusInvalidNoc {
 		t.Fatalf("AddNOC = %#v, want NOCResponse InvalidNOC", resp)
 	}
 	fabrics, err := inner.ListFabrics(ctx)

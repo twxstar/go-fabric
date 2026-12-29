@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -181,11 +181,11 @@ func (b *Bridge) reestablishPeer(ctx context.Context, k peerKey, recs []subscrip
 	}
 
 	var ok []uint32
-	// Newest first: an older record is likelier the one the peer dropped,
-	// and InvalidSubscription ends this peer's loop. recs is in the
-	// store's order, least recently saved first. Mirrors matter.js
-	// SubscriptionsServer.ts:323-325 at effbe2151
-	// (`peerSubscriptions.reverse()`); review II, R2-P2-sess-01.
+	// From the last saved record to the first, the reverse of the store's
+	// order: the loop stops at the first record the peer refuses, and the
+	// chance that it still knows one falls with the record's age. As matter.js
+	// SubscriptionsServer.ts:323-325 at 2fc8945be
+	// (`peerSubscriptions.reverse()`);
 	for _, rec := range slices.Backward(recs) {
 		if block.has(k) {
 			b.logger.DebugContext(ctx, "matter.subscription.reestablish.skip",
@@ -210,17 +210,16 @@ func (b *Bridge) reestablishPeer(ctx context.Context, k peerKey, recs []subscrip
 		var rejected *chunkStatusError
 		switch {
 		case errors.Is(err, errPeerGone):
-			// Report sends do not declare peer loss, so nothing else would
-			// stop this loop from spending a full MRP window on each of the
-			// peer's remaining subscriptions.
+			// Nobody else ends the peer here (a report given up closes no
+			// session), and each further record would wait its
+			// retransmissions out.
 			return ok
 		case errors.Is(err, errChunkWaitAborted):
 			// The bridge stopped while a chunk's answer was awaited.
 			return ok
 		case errors.As(err, &rejected) && rejected.status == contract.StatusInvalidSubscription:
-			// The peer dropped its state for us; another of its
-			// subscriptions surviving is too unlikely to spend a priming
-			// report finding out.
+			// The peer refused this one as unknown: its older ones are not
+			// tried.
 			return ok
 		}
 	}
@@ -244,8 +243,7 @@ func (e *chunkStatusError) Error() string {
 // records it again.
 func (b *Bridge) establishFormerSubscription(ctx context.Context, rec subscription.PeerSubscription, link peerLink) error {
 	m := b.subscriptionManagerLocked()
-	// The re-established subscription's priming report is one request
-	// (review E17, finding 138).
+	// The re-established subscription's priming report is one request.
 	dispatcher := b.requestDispatcher()
 	if m == nil || dispatcher == nil {
 		return errors.New("bridge: no subscription manager or dispatcher")
@@ -257,55 +255,47 @@ func (b *Bridge) establishFormerSubscription(ctx context.Context, rec subscripti
 		// (as [Bridge.supersedingSubjectMatches] refuses it).
 		return errors.New("bridge: re-establishment session not described")
 	}
-	subjectNodeID, subjectCATs := d.PeerNodeID, d.PeerCATs
-	if subjectNodeID == 0 {
-		subjectNodeID = rec.PeerNodeID
-	}
-	fabricIndex := d.Fabric
-	if fabricIndex == 0 {
-		fabricIndex = rec.FabricIndex
+	if d.AuthMode != datatype.AuthModeCASE || d.Fabric != rec.FabricIndex || d.PeerNodeID != rec.PeerNodeID {
+		// A session of another subject than the record's.
+		return errors.New("bridge: re-establishment session is not the subscriber's")
 	}
 
 	// A record written before a subscription's paths were cleared of
 	// this node's id restores as Subscribe admits one: a path naming this
-	// node names none, a path naming another node is left out (review
-	// II, R2-P6-store-0506, N4-im2-2; as handleSubscribeRequest,
-	// R2-P2-alloc-07, R2-P4-imread-07). The priming report reads the
-	// same paths.
-	d.Fabric = fabricIndex
+	// node names none, a path naming another node is left out (as
+	// handleSubscribeRequest). The priming report reads the same paths.
 	localNodeID := d.localNodeID()
 	rec.AttributeRequests = pathsForThisNode(rec.AttributeRequests, localNodeID)
 	rec.EventRequests = im.EventPathsForNode(rec.EventRequests, localNodeID)
-	sub, err := m.Restore(rec, link.sessionID)
-	if err != nil {
-		return err
-	}
-	b.recordSubscriptionsActive(ctx, m)
 	target := subTarget{
-		src:           link.addr,
-		sessionID:     link.sessionID,
-		exchangeID:    b.nextOutboundExchangeID(),
-		peerInitiator: false, // this node opens the exchange
+		src:       link.addr,
+		sessionID: link.sessionID,
 		// A persisted subscription is a CASE peer's
 		// ([Bridge.persistSubscription] keeps no PASE one).
 		subject: contract.Subject{
 			AuthMode:       datatype.AuthModeCASE,
-			Fabric:         fabricIndex,
-			NodeID:         subjectNodeID,
-			CATs:           subjectCATs,
+			Fabric:         d.Fabric,
+			NodeID:         d.PeerNodeID,
+			CATs:           d.PeerCATs,
 			LocalNodeID:    localNodeID,
 			FabricFiltered: rec.IsFabricFiltered,
 		},
 	}
-	b.reports.storeTarget(sub.ID, target)
-	// A newer session that superseded link's while the route was stored
-	// has the subscription already ([Bridge.SessionSuperseded]).
-	b.followMovedSession(m, sub.ID)
-	if b.releaseTargetOfClosed(m, sub.ID) {
+	sub, err := m.Restore(rec, link.sessionID, b.newReportState(m, target))
+	if err != nil {
+		return err
+	}
+	b.recordSubscriptionsActive(ctx, m)
+	if sub.IsClosed() {
 		return fmt.Errorf("bridge: former subscription %d closed while it was re-established", sub.ID)
 	}
 
-	readCtx := withReadAuthority(contract.WithSubject(ctx, b.reportSubject(target)), dispatcher)
+	subject, ok := b.reportSubject(target)
+	if !ok {
+		_ = m.Release(sub.ID)
+		return fmt.Errorf("bridge: the session of former subscription %d ended while it was re-established", sub.ID)
+	}
+	readCtx := withReadAuthority(contract.WithSubject(ctx, subject), dispatcher)
 	primingReq := im.SubscribeRequest{
 		MinIntervalFloor:   rec.MinIntervalFloor,
 		MaxIntervalCeiling: rec.MaxIntervalCeiling,
@@ -320,10 +310,9 @@ func (b *Bridge) establishFormerSubscription(ctx context.Context, rec subscripti
 		return &chunkStatusError{status: contract.StatusInvalidAction}
 	}
 	// The report is generated chunk by chunk, as a Subscribe's priming
-	// report (review II, decision 44). `suppressStatusReports`:
-	// re-establishment simulates a subscription that never went away, so
-	// per-path errors are not reported again — the event paths' as the
-	// attribute paths' (R2-P6-wire-0510).
+	// report. `suppressStatusReports`: re-establishment simulates a
+	// subscription that never went away, so per-path errors are not
+	// reported again — the event paths' as the attribute paths'.
 	attributes := b.newPrimingSource(readCtx, dispatcher, primingReq)
 	attributes.suppressStatuses = true
 	var report im.ReportData
@@ -336,13 +325,13 @@ func (b *Bridge) establishFormerSubscription(ctx context.Context, rec subscripti
 	}
 	limits := b.chunkLimitsFor(target.src, target.sessionID)
 	chunker := newReportChunker(b.logger, im.ReportData{HasSubscription: true, SubscriptionID: sub.ID}, limits.budget, limits.hardCap, attributes.next, events)
-	if err := b.sendPrimingReport(target, chunker); err != nil {
+	if err := b.sendPrimingReport(reportSend{subTarget: target, exchangeID: b.nextOutboundExchangeID()}, chunker); err != nil {
 		_ = m.Release(sub.ID)
 		return err
 	}
 	// The priming ends as a SubscribeRequest's does (sendSubscribeResponse):
 	// the events the report carried are not owed again, and the engine
-	// reports from now on (review II, R2-P1-dr-req-06).
+	// reports from now on.
 	if latest, ok := latestEventNumber(report.EventReports); ok {
 		sub.PrimedEvents(latest)
 	}
@@ -353,7 +342,7 @@ func (b *Bridge) establishFormerSubscription(ctx context.Context, rec subscripti
 		slog.Int("session_id", int(link.sessionID)),
 		slog.Int("max_interval", int(sub.MaxIntervalCeiling)),
 		slog.Duration("send_interval", sub.SendInterval()))
-	b.persistSubscription(ctx, sub.ID)
+	b.persistSubscription(ctx)
 	return nil
 }
 
@@ -369,44 +358,30 @@ func (b *Bridge) establishFormerSubscription(ctx context.Context, rec subscripti
 // cancels it — and not with the context the re-establishment was called
 // under, which a host may bound to its start-up (node.Start derives the
 // node's lifetime from its ctx WithoutCancel).
-func (b *Bridge) sendPrimingReport(target subTarget, chunker *reportChunker) error {
+func (b *Bridge) sendPrimingReport(target reportSend, chunker *reportChunker) error {
 	leg := chunkLeg{
 		op: "subscribe.reestablish", src: target.src,
-		sessionID: target.sessionID, exchangeID: target.exchangeID, role: true,
+		exchange: reportExchangeKey(target.sessionID, target.exchangeID),
 		send: func(_ int, body []byte) (datatype.MessageCounter, error) {
 			chunkTarget := target
-			if counter, ok := b.takeOwedAck(target.sessionID, target.exchangeID, true); ok {
+			if counter, ok := b.takeOwedAck(reportExchangeKey(target.sessionID, target.exchangeID)); ok {
 				chunkTarget.hasAck, chunkTarget.ackCounter = true, counter
 			}
 			return b.sendUnsolicitedIM(chunkTarget, im.OpcodeReportData, body)
 		},
 		done: b.handlerContext().Done(),
 	}
-	chunk, have, err := chunker.Next()
-	if err != nil {
+	first, have, err := chunker.Next()
+	if err != nil || !have {
 		return err
 	}
-	for i := 0; have; i++ {
-		body, err := EncodeReportData(chunk)
-		if err != nil {
-			return err
-		}
-		res, err := b.sendChunk(leg, i, body, chunk, chunkWaitHere)
-		var rejected *chunkRejectedError
-		switch {
-		case err == nil:
-		case !res.sent:
-			return fmt.Errorf("%w: %w", errPeerGone, err)
-		case errors.As(err, &rejected):
-			return &chunkStatusError{status: rejected.status}
-		case errors.Is(err, errChunkUnanswered), errors.Is(err, errChunkWaitDisarmed):
-			return fmt.Errorf("%w: chunk %d: %w", errPeerGone, i, err)
-		default:
-			return err
-		}
-		if chunk, have, err = chunker.Next(); err != nil {
-			return err
-		}
+	n, err := b.streamChunks(leg, first, chunker)
+	var rejected *chunkRejectedError
+	switch {
+	case errors.As(err, &rejected):
+		return &chunkStatusError{status: rejected.status}
+	case errors.Is(err, errChunkUnsent), errors.Is(err, errChunkUnanswered), errors.Is(err, errChunkWaitDisarmed):
+		return fmt.Errorf("%w: chunk %d: %w", errPeerGone, n, err)
 	}
-	return nil
+	return err
 }

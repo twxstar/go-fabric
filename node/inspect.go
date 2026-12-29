@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -47,7 +47,7 @@ type SetupPayload struct {
 // and the pairingCodes property derived from them with BasicInformation's
 // vendorId and productId
 // (packages/node/src/behavior/system/commissioning/CommissioningServer.ts:
-// 405-414, :421-454 at db91886c).
+// 409-414, :421-454 at 2fc8945be).
 func (n *Node) SetupPayload() (SetupPayload, error) {
 	cm, pd := n.cfg.Commissioning, n.cfg.ProductDescription
 	qr, manual, err := pairingCodes(pd, cm.Discriminator, cm.Passcode, n.cfg.Network.hasBLE(), cm.Flow)
@@ -88,11 +88,11 @@ type Occupancy = diag.Occupancy
 // session.
 //
 // matter.js exposes the same per-session facts on its sessions
-// (packages/protocol/src/session/NodeSession.ts:201 `subscriptions`,
-// :327 `fabric`, :339 `id`, :359 `peerNodeId`; the activity timestamps
+// (packages/protocol/src/session/NodeSession.ts:208 `subscriptions`,
+// :334 `fabric`, :346 `id`, :366 `peerNodeId`; the activity timestamps
 // `timestamp` and `activeTimestamp` of
 // packages/protocol/src/session/Session.ts:57, :66, :143-147 at
-// db91886c); the occupancy split is this module's
+// 2fc8945be); the occupancy split is this module's
 // (operational.SessionTableOccupancy).
 func (n *Node) SessionDiagnostics() SessionDiagnostics {
 	now := n.Clock().Now()
@@ -105,7 +105,7 @@ func (n *Node) SessionDiagnostics() SessionDiagnostics {
 		out.Sessions = append(out.Sessions, sessionInfoOf(s, subs[s.SessionID], now))
 	}
 	occ := n.sec.sessions.Occupancy()
-	out.Occupancy = Occupancy{Live: occ.Live, Reserved: occ.Reserved, Capacity: occ.Capacity, Free: occ.Free()}
+	out.Occupancy = Occupancy{Live: occ.Live, Reserved: occ.Reserved, Held: occ.Held, Capacity: occ.Capacity, Free: occ.Free()}
 	return out
 }
 

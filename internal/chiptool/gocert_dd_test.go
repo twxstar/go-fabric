@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -32,7 +32,7 @@ import (
 // QR code, it goes back into commissioning mode once its last fabric is
 // removed, and it serves the endpoints the case reaches. The DD cases
 // whose substance is the controller's alone (parsing and refusing
-// onboarding payloads) are phase 29b's.
+// onboarding payloads) are in gocert_dddut_test.go.
 
 func init() {
 	for _, c := range []func() goCertCase{caseDD318, caseDD320, caseDD321} {
@@ -93,7 +93,7 @@ func (d *ddRun) discriminatorHonored(devices ...*bridgeProcess) func(th *goTH) e
 		}
 		ctx, cancel := context.WithTimeout(th.ctx, ddAbsentGiveUp)
 		defer cancel()
-		if n, err := d.ctrl.Pair(ctx, code, gocontroller.PairOptions{OnAttestationFailure: attestation.Accept()}); err == nil {
+		if n, err := d.ctrl.Pair(ctx, gocontroller.ByCode(code), gocontroller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}}); err == nil {
 			_ = d.ctrl.Registry().Decommission(th.ctx, n)
 			return fmt.Errorf("a code naming discriminator %d commissioned a device", absent)
 		}
@@ -137,10 +137,10 @@ func commissionableInstances(th *goTH, dev *bridgeProcess) []string {
 	return read()
 }
 
-// commissionableOf is commissionableCheck (tc-dd-support.ts:1219-1222):
-// the device is discoverable as commissionable, and only its own instance
-// counts — a record under a name its log does not state is another
-// device's, or one an earlier device left for the same discriminator.
+// commissionableOf is commissionableCheck (tc-dd-support.ts:1219-1222): the
+// device can be found as commissionable, under an instance name its log has. A
+// record under another name is no evidence; it may be of another device or of
+// a daemon that is gone.
 func (th *goTH) commissionableOf(dev *bridgeProcess) (*discovery.Device, error) {
 	instances := commissionableInstances(th, dev)
 	found, err := th.commissionableAmong(dev.info.discriminator, dev.info.port, ddMDNSTimeout, instances)
@@ -170,7 +170,7 @@ func (d *ddRun) commissionableStep(b func(th *goTH) *bridgeProcess) func(th *goT
 	}
 }
 
-// parseStep is recordParse (tc-dd-support.ts:312-360), read mirrored: the
+// parseStep is recordParse (tc-dd-support.ts:312-341), read mirrored: the
 // QR code the device prints decodes to its own discriminator and passcode.
 func parseStep(b func(th *goTH) *bridgeProcess) func(th *goTH) error {
 	return func(th *goTH) error {
@@ -279,7 +279,7 @@ func caseDD320() goCertCase {
 			{n: "1", line: 53, title: "TH in commissioning mode", run: d.commissionableStep(dutDevice)},
 			{n: "2.a", line: 59, pics: "MCORE.DD.SCAN_QR_CODE", title: "scan TH's QR code", run: parseStep(dutDevice)},
 			{n: "2.b", line: 71, title: "commission TH from its QR code", run: d.commissionByQR(dutDevice)},
-			// recordUnpair (tc-dd-support.ts:1620-1672 at effbe2151): the
+			// recordUnpair (tc-dd-support.ts:1620-1666 at 2fc8945be): the
 			// removed fabric's operational instance answers before the
 			// removal — the control of the absence check after it — then
 			// the fabric removal, and the device ending the fabric's
@@ -354,7 +354,7 @@ func caseDD321() goCertCase {
 					return err
 				}
 				// The TS holds its all-clusters TH to two such endpoints
-				// (:141-145), that app's topology; the reference daemon's
+				// (TC-DD-3.21.test.ts:141-145), that app's topology; the reference daemon's
 				// topology has what it has, and the step is about each.
 				if len(eps) == 0 {
 					return errors.New("the TH implements the On/Off Light device type on no endpoint")

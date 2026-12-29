@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // The guard over this host's mounted endpoints.
 //
@@ -348,10 +348,10 @@ func (s *reporterSpy) reported() [][]im.ConcreteAttributePath {
 	return append([][]im.ConcreteAttributePath(nil), s.calls...)
 }
 
-// TestBridgedDevicesServeNoVendorNameOfTheNode (review E17, finding 128,
-// W2-D5a): the demo devices state no manufacturer of their own, so no
-// bridged endpoint serves a VendorName — the node's own is the root's
-// BasicInformation and is not handed down.
+// TestBridgedDevicesServeNoVendorNameOfTheNode: the demo devices state
+// no manufacturer of their own, so no bridged endpoint serves a
+// VendorName — the node's own is the root's BasicInformation and is not
+// handed down.
 func TestBridgedDevicesServeNoVendorNameOfTheNode(t *testing.T) {
 	_, br := startFleetBridge(t)
 	topo := br.Topology()
@@ -372,8 +372,8 @@ func TestBridgedDevicesServeNoVendorNameOfTheNode(t *testing.T) {
 
 // TestSmokeAlarmHasItsPowerSourcePart: the SmokeCoAlarm's PowerSource
 // component is a part of the alarm endpoint (matter.js
-// examples/device-smoke-co-alarm), so the device-type validator no longer
-// reports the missing component.
+// examples/device-smoke-co-alarm), so the device-type validator reports
+// nothing for the two endpoints.
 func TestSmokeAlarmHasItsPowerSourcePart(t *testing.T) {
 	_, br := startFleetBridge(t)
 	topo := br.Topology()
@@ -438,11 +438,9 @@ func TestButtonPressWiringThroughTheDeviceLayer(t *testing.T) {
 // pathsSender is a [subscription.ReportSender] that hands the attribute
 // paths of a report, and the keep-alive, to report.
 func pathsSender(report func(context.Context, *subscription.Subscription, []im.ConcreteAttributePath)) subscription.ReportSender {
-	return func(ctx context.Context, sub *subscription.Subscription, r subscription.Report) subscription.ReportOutcome {
-		if len(r.Paths) == 0 && !r.KeepAlive {
-			return subscription.NothingForSubscriber
+	return func(ctx context.Context, sub *subscription.Subscription, r subscription.Report) {
+		if len(r.Paths) > 0 || r.KeepAlive {
+			report(ctx, sub, r.Paths)
 		}
-		report(ctx, sub, r.Paths)
-		return subscription.Sent
 	}
 }

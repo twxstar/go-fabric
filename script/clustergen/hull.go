@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
@@ -8,14 +8,14 @@ import (
 	"strings"
 )
 
-// The typed server ("the hull", concept v6 A.3 step 1): server_gen.go
-// beside each definition declares State, Patch and Server, a typed view of
-// any contract.ClusterServer of the cluster (brief BT and its addendum) that
-// adds no behavior, with Record<Event> per event. The runtime half is
-// cluster/specserver/typed.go and cluster/specserver/wrapper.go.
+// The typed server ("the hull"): server_gen.go beside each definition
+// declares State, Patch and Server, a typed view of any
+// contract.ClusterServer of the cluster that adds no behavior, with
+// Record<Event> per event. The runtime half is cluster/specserver/typed.go
+// and cluster/specserver/wrapper.go.
 //
 // Server.Set takes a Patch: the fields set, the others left. Mirrors
-// matter.js packages/node/src/endpoint/Endpoint.ts:260-266 at db91886c
+// matter.js packages/node/src/endpoint/Endpoint.ts:260-266 at 2fc8945be
 // (`set`, a
 // patch of the behaviors' state applied in one transaction, an error
 // leaving no change): specserver.Server.SetAttributes checks every value before
@@ -26,7 +26,7 @@ import (
 // packages/node/src/behavior/state/managed/Datasource.ts:302 (Events, the
 // per-attribute `$Changed` observables emitted after a change commits) and
 // :1702-1708 (each emitted with the new value, the old one and the session
-// that made the change) at db91886c, delivered through the server's
+// that made the change) at 2fc8945be, delivered through the server's
 // contract.AttributeChangeNotifier or contract.ChangeNotifier.
 // Server.OnChangedAsync queues the same call on the device's goroutine.
 //
@@ -37,7 +37,7 @@ import (
 // Mirrors matter.js packages/node/src/behavior/state/managed/Datasource.ts:1381-1418
 // (preCommit, which emits `$Changing` with the new and old value before a
 // change commits; only for a returned change, :1405-1408, and a deep-equal
-// value is none, :1615-1617, at db91886c) and
+// value is none, :1615-1617, at 2fc8945be) and
 // packages/general/src/transaction/Participant.ts:16-23
 // (a preCommit failure rolls the transaction back). matter.js fires
 // `$Changing` for every change in the transaction; the hull vetoes the
@@ -46,9 +46,8 @@ import (
 //
 // Server.Handle<Command> registers a typed handler for a request command.
 // Mirrors matter.js packages/node/src/devices/on-off-light.ts:48-100 at
-// db91886c
-// (OnOffServer and the other requirement behaviors a device type names,
-// which an application extends to override a command method with the
+// 2fc8945be (OnOffServer and the other requirement behaviors a device type
+// names, which an application extends to override a command method with the
 // command's typed request and response).
 
 // hullField is one attribute field of State and Patch.
@@ -147,7 +146,7 @@ func (g *generator) hullCommands() []hullCommand {
 			}
 			// A named response no payload answers fails the generation
 			// ([renderError]) rather than typing the handler as answering
-			// by status alone (R2-P6-par-2715).
+			// by status alone.
 			if hc.response == "struct{}" {
 				panic(renderError{fmt.Errorf("command %s: response %q is no response payload of the cluster", cmd.Name, e.Response)})
 			}
@@ -169,7 +168,7 @@ func (g *generator) server() ([]byte, error) {
 		return g.stateOnly(fields, omitted)
 	}
 	w := &writer{}
-	w.WriteString(header)
+	w.WriteString(serverHeader(ports[c.Name].chip))
 	w.p("package %s", g.pkg)
 	w.p("")
 	w.p("import (")
@@ -329,7 +328,7 @@ func (g *generator) stateTypes(w *writer, fields []hullField, omitted []hullOmit
 	}
 	w.p("type State struct {")
 	for _, f := range fields {
-		w.p("\t%s %s // attribute 0x%04X: %s", f.goName, f.goType, f.a.ID, describe(&f.a.Effective.value))
+		w.p("\t%s %s // attribute 0x%04X: %s", f.goName, f.goType, f.a.ID, describe(&f.a.Effective.value, confText(f.a.Effective.Conformance)))
 	}
 	w.p("}")
 	w.p("")
@@ -356,9 +355,9 @@ func (g *generator) stateTypes(w *writer, fields []hullField, omitted []hullOmit
 
 // stateClone renders State.Clone, on every State whatever its fields
 // hold, so a server copies its state by one call that stays deep when a
-// snapshot adds a list (decision 142, review II, R2-P6-err-1460): each
-// list, octet string, nullable attribute's pointer and nested struct of
-// the copy is its own, through the structs' generated Clone.
+// snapshot adds a list: each list, octet string, nullable attribute's
+// pointer and nested struct of the copy is its own, through the
+// structs' generated Clone.
 func (g *generator) stateClone(w *writer, fields []hullField) {
 	w.p("// Clone returns a deep copy of st: every list, octet string, nullable")
 	w.p("// attribute and nested struct of the copy is its own, so a change to")

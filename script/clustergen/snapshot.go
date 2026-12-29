@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
@@ -38,6 +38,12 @@ type cluster struct {
 	Events     []*element  `json:"events"`
 	Features   []*feature  `json:"features"`
 	Datatypes  []*datatype `json:"datatypes"`
+	// Source is where a cluster of a host's snapshot was read; nil for one
+	// of parity/schema.json.
+	Source *place `json:"source"`
+	// Extension is set for an entry of a host's "extensions": the
+	// elements a source adds to the standard cluster of this id and name.
+	Extension bool `json:"-"`
 }
 
 type element struct {
@@ -61,7 +67,6 @@ type effective struct {
 type value struct {
 	ID          *uint32         `json:"id"`
 	Name        string          `json:"name"`
-	Title       string          `json:"title"`
 	Type        string          `json:"type"`
 	Metatype    string          `json:"metatype"`
 	Primitive   string          `json:"primitive"`
@@ -143,7 +148,7 @@ func (d *datatype) UnmarshalJSON(b []byte) error {
 }
 
 func loadSnapshot(path string) (*snapshot, error) {
-	raw, err := os.ReadFile(path) //nolint:gosec // the module's own snapshot, or a test's
+	raw, err := os.ReadFile(path) //nolint:gosec // the module's own snapshot
 	if err != nil {
 		return nil, err
 	}
@@ -168,9 +173,9 @@ func parseSnapshot(raw []byte) (*snapshot, error) {
 			}
 		}
 		for _, f := range c.Features {
-			// Without a bit the feature would decode as bit 0
-			// (R2-P6-par-2714); one above 31 the generated Feature
-			// constant's uint32 cannot hold, which its compile refuses.
+			// Without a bit the feature would decode as bit 0; one above 31 the
+			// generated Feature constant's uint32 cannot hold, which its compile
+			// refuses.
 			if f.Bit == nil {
 				return nil, fmt.Errorf("%s.%s: feature without a bit", c.Name, f.Name)
 			}

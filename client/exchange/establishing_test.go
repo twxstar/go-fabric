@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package exchange
 
@@ -44,8 +44,8 @@ func newEstablishingPair(t *testing.T, m *Manager, id uint16) (*Session, *secure
 // TestEstablishingSessionHoldsUntilActivated: a session registered before
 // its handshake finished decrypts what the peer sends but serves nothing
 // and is not listed until it is activated; then it delivers what it held,
-// at most maxHeldWhileEstablishing messages (owner decision 269,
-// BD-Matter-CASEClient-SessionBeforeSigma3).
+// at most maxHeldWhileEstablishing messages
+// (BD-Matter-CASEClient-SessionBeforeSigma3).
 func TestEstablishingSessionHoldsUntilActivated(t *testing.T) {
 	t.Parallel()
 	m, _, _ := newTestManager(t, Config{})
@@ -169,10 +169,11 @@ func (c *gateConn) Send(*net.UDPAddr, []byte) error {
 // a CASE responder session the close reaches while it still establishes is
 // never established in between — not handed over, not counted for the
 // per-peer cap, its record not saved. Mirrors matter.js
-// packages/protocol/src/session/Session.ts:311 before :319 at db91886c
-// (initiateClose: closing first, then the close) with NodeSession.ts:490-492
-// (only the close emits the graceful close that sends CloseSession) and
-// :245-247 (completeEstablishment declines from :311 on).
+// packages/protocol/src/session/Session.ts:304-320 at 2fc8945be
+// (initiateClose: closing first, then the close) with
+// NodeSession.ts:497-499 (only the close emits gracefulClose, which sends
+// the CloseSession) and NodeSession.ts:248-258 (completeEstablishment
+// declines a session that is closing).
 func TestCloseSessionMarksClosingBeforeItsCloseSession(t *testing.T) {
 	t.Parallel()
 	conn := &gateConn{entered: make(chan struct{}, 1), release: make(chan struct{})}

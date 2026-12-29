@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -22,12 +22,12 @@ import (
 // TestCommandFieldDecoders_RejectOverWideIntegers pins that every
 // narrow integer field is validated against its schema width. matter.js
 // validates each command against its TlvSchema before the invoker runs
-// (packages/protocol/src/action/server/CommandInvokeResponse.ts:484-487 at db91886c
-// requestTlv.validate; TlvNumber.ts:151-156 validateBoundaries throws
-// ValidationOutOfBoundsError, a ValidationError carrying
-// Status.ConstraintError). Truncating instead executes a value the
-// controller never asked for — 0x10099 mireds became 153, and an
-// ArmFailSafe of 0x10000 s became a DISARM.
+// (packages/protocol/src/action/server/CommandInvokeResponse.ts:490-493 at
+// 2fc8945be requestTlv.validate; TlvNumber.ts:151-156 validateBoundaries
+// throws ValidationOutOfBoundsError, a ValidationError carrying
+// Status.ConstraintError). Truncating instead would execute a value the
+// controller never asked for: 0x10099 mireds would be 153, and an
+// ArmFailSafe of 0x10000 s would disarm.
 func TestCommandFieldDecoders_RejectOverWideIntegers(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -78,14 +78,13 @@ func TestCommandFieldDecoders_RejectOverWideIntegers(t *testing.T) {
 // CertificateChainRequest's CertificateType 0x100 to INVALID_COMMAND, not
 // CONSTRAINT_ERROR: the field's TLV is an enum over a 32-bit integer, so
 // the value decodes (packages/types/src/tlv/TlvOfModel.ts:221-224 at
-// db91886c); the command is model-validated, so the TLV check is skipped
-// (packages/protocol/src/action/server/CommandInvokeResponse.ts:317, :359,
-// :485-487 at db91886c); the model rejects the undefined member
+// 2fc8945be); the command is model-validated, so the TLV check is skipped
+// (packages/protocol/src/action/server/CommandInvokeResponse.ts:323, :365,
+// :491-493 at 2fc8945be); the model rejects the undefined member
 // (packages/node/src/behavior/state/validation/ValueValidator.ts:176-181
-// at db91886c) and the server's onValidationError answers INVALID_COMMAND
-// (packages/node/src/behaviors/operational-credentials/
-// OperationalCredentialsServer.ts:636-638 at db91886c, through
-// packages/node/src/node/integration/ProtocolService.ts:693-694).
+// at 2fc8945be) and the server's onValidationError answers INVALID_COMMAND
+// (Supervision, OperationalCredentialsServer.ts:636-638 at 2fc8945be, called
+// from ProtocolService.ts:686-687, onValidationError(errors[0])).
 func TestCertificateChainRequest_UndefinedTypeIsInvalidCommand(t *testing.T) {
 	t.Parallel()
 	dec := buildDecoderAfterStructOpen(func(enc *tlv.Encoder) {
@@ -103,8 +102,7 @@ func TestCertificateChainRequest_UndefinedTypeIsInvalidCommand(t *testing.T) {
 
 // viaFieldsReader decodes the fields after the struct opener through
 // commandFieldsReader, the public path of a command: the definition's
-// decode refuses an over-wide field (R2-P6-test-0811 — the hand readers'
-// own width checks went with the readers).
+// decode refuses an over-wide field.
 func viaFieldsReader(cluster datatype.ClusterID, command datatype.CommandID) func(*tlv.Decoder) error {
 	return func(d *tlv.Decoder) error {
 		path := im.WildcardCommandPath{Cluster: cluster, Command: command}

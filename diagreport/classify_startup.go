@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagreport
 
@@ -8,10 +8,9 @@ import (
 	"strings"
 )
 
-// startupClassifier reads [KindStartup] reports
-// (notes/reads/2026-12-14-fact-startup-report.md §3): a failed step's
-// error classes first — the store before anything else, because nothing
-// can be trusted without it, then the socket, the host's wiring and the
+// startupClassifier reads [KindStartup] reports: a failed step's error
+// classes first — the store before anything else, because nothing can be
+// trusted without it, then the socket, the host's wiring and the
 // attestation files — and for a start that ran, the degradations in the
 // note's order: interfaces, IPv6 and multicast, DNS-SD, then the fabrics.
 // The clock and the attestation test chain stay findings.
@@ -194,7 +193,7 @@ func sendsFailed(sends []StartSend) bool {
 		return false
 	}
 	for _, s := range sends {
-		if s.Reach != "failed" {
+		if s.Reach != SendFailed {
 			return false
 		}
 	}

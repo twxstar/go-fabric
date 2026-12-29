@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
@@ -25,7 +25,7 @@ type batchResult struct {
 // in one InvokeRequest numbered by CommandRef; the answers are matched by
 // it whatever their order, a response for no command of the batch is
 // dropped, and a command without an answer is NoCommandResponse
-// (ClientInteraction.ts:528-535, :637-667 at db91886c).
+// (ClientInteraction.ts:529-536, :638-668 at 2fc8945be).
 func TestInvokeBatchOneExchange(t *testing.T) {
 	t.Parallel()
 	s := newScripted(t)
@@ -62,6 +62,9 @@ func TestInvokeBatchOneExchange(t *testing.T) {
 	}
 	if len(r.res) != 3 || r.res[0].Status != contract.StatusSuccess || r.res[1].Status != contract.StatusBusy || r.res[2].Status != contract.StatusNoCommandResponse {
 		t.Fatalf("results %+v", r.res)
+	}
+	if !r.res[0].Received || !r.res[1].Received || r.res[2].Received {
+		t.Errorf("results %+v, want the peer's two answers marked and the missing one not", r.res)
 	}
 }
 

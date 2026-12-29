@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -18,9 +18,9 @@ import (
 )
 
 // TestMaxReportBytesPerSessionReachesTheNodes: Config.MaxReportBytesPerSession
-// bounds the report chunks a paired node's interactions hold (owner
-// decision 48): under a bound below one report's chunk the pairing's read
-// of the commissioned node fails with interaction.ErrReportTooLarge.
+// bounds the report chunks a paired node's interactions hold: under a bound
+// below one report's chunk the pairing's read of the commissioned node fails
+// with interaction.ErrReportTooLarge.
 func TestMaxReportBytesPerSessionReachesTheNodes(t *testing.T) {
 	t.Parallel()
 	site, dev, c := siteController(t, fabrictest.Topology{}, func(cfg *controller.Config) {
@@ -30,7 +30,7 @@ func TestMaxReportBytesPerSessionReachesTheNodes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	err := site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	if !errors.Is(err, interaction.ErrReportTooLarge) {
@@ -53,8 +53,8 @@ func TestMaxReportBytesPerSessionBoundsTheCommissioningSteps(t *testing.T) {
 	defer cancel()
 	var failed []controller.PairingStep
 	err := site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{
-			OnAttestationFailure: attestation.Accept(),
+		_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{
+			OnAttestationFailure: attestation.Policy{On: attestation.Accept},
 			Progress: func(_ context.Context, s controller.PairingStep) {
 				if s.Phase == controller.PairingFailed {
 					failed = append(failed, s)
@@ -86,9 +86,9 @@ func TestMaxReportBytesPerSessionNegativeIsRefused(t *testing.T) {
 }
 
 // TestMaxImageBytesPerNodeReachesTheNodes: Config.MaxImageBytesPerNode
-// bounds a paired node's image (owner decision 54): under a bound below
-// the node's first read, the read's report is not applied and the image
-// holds no endpoint beyond the root, which holds no cluster.
+// bounds a paired node's image: under a bound below the node's first
+// read, the read's report is not applied and the image holds no
+// endpoint beyond the root, which holds no cluster.
 func TestMaxImageBytesPerNodeReachesTheNodes(t *testing.T) {
 	t.Parallel()
 	site, dev, c := siteController(t, fabrictest.Topology{}, func(cfg *controller.Config) {
@@ -100,7 +100,7 @@ func TestMaxImageBytesPerNodeReachesTheNodes(t *testing.T) {
 	var n *client.Node
 	err := site.Run(ctx, func(ctx context.Context) error {
 		var err error
-		n, err = c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		n, err = c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	if err != nil {

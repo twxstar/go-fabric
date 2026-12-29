@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package device
 
@@ -34,7 +34,7 @@ import (
 // refusedDefaults are the device types whose constructor refuses its
 // defaults, with the part of the error that says why. A mandatory cluster
 // whose features the application must choose is not mounted by default in
-// matter.js either (RequirementGenerator.ts:188-199, EndpointFile.ts:144-158);
+// matter.js either (RequirementGenerator.ts:188-198, EndpointFile.ts:144-158);
 // the rest name a cluster without a default server here.
 var refusedDefaults = map[string]string{
 	// Mandatory with extension: the host selects the features.
@@ -141,7 +141,7 @@ func part(t *testing.T, owner *Device, name string, conds []string, with ...Decl
 // (namespace 0x44, tag 0x06), ClosurePanelTag.Lift (0x45, 0x00) and
 // CommodityTariffCommodityTag.ElectricalEnergy (0x0D, 0x00), the ids of
 // packages/node/src/tags/{ClosureTag,ClosurePanelTag,
-// CommodityTariffCommodityTag}.ts at db91886c.
+// CommodityTariffCommodityTag}.ts at 2fc8945be.
 var fixtureTags = map[string][]SemanticTag{
 	"Closure":                {closureDoorTag},
 	"ClosurePanel":           {{MfgCode: spec.NullOf[datatype.VendorID](), NamespaceId: 0x45, Tag: 0x00}},
@@ -168,8 +168,7 @@ var (
 	// states PA (device_energy_management requirements of the composing
 	// type).
 	adjustable = feat(0x0098, demdef.FeaturePowerAdjustment|demdef.FeaturePowerForecastReporting)
-	// PowerAdjustment requires OptOutState (decision 17): test input, no
-	// reference value.
+	// PowerAdjustment requires OptOutState: test input, no reference value.
 	optOutState = withInitial(0x0098, map[datatype.AttributeID]any{demdef.AttrOptOutState: demdef.OptOutStateNoOptOut})
 )
 
@@ -203,8 +202,7 @@ var fixtures = map[string]fixture{
 					psdef.AttrBatVoltage, psdef.AttrBatPercentRemaining, psdef.AttrBatTimeRemaining, psdef.AttrActiveBatFaults,
 					psdef.AttrBatCapacity, psdef.AttrBatTimeToFullCharge, psdef.AttrBatChargingCurrent, psdef.AttrActiveBatChargeFaults,
 				}}),
-				// BatChargeState is required (decision 17): test input, no
-				// reference value.
+				// BatChargeState is required: test input, no reference value.
 				withInitial(0x002F, map[datatype.AttributeID]any{psdef.AttrBatChargeState: psdef.BatChargeStateUnknown}))
 			part(t, d, "DeviceEnergyManagement", nil, adjustable, optOutState)
 		},
@@ -259,9 +257,9 @@ var fixtures = map[string]fixture{
 	}},
 	"MicrowaveOven":   {with: opts(feat(0x005F, mwocdef.FeaturePowerAsNumber))},
 	"OccupancySensor": {with: opts(feat(0x0406, occdef.FeaturePassiveInfrared))},
-	// The composites' components are parts (brief 27-B §4): matter.js
-	// counts a simple component only on an endpoint below the composite
-	// (DeviceTypeConformance.ts:596-613 at db91886c).
+	// The composites' components are parts: matter.js counts a simple
+	// component only on an endpoint below the composite
+	// (DeviceTypeConformance.ts:602-619 at 2fc8945be).
 	"FloodlightCamera": {parts: func(t *testing.T, d *Device) {
 		t.Helper()
 		part(t, d, "OnOffLight", nil)
@@ -308,8 +306,8 @@ var fixtures = map[string]fixture{
 // noFixture are the device types the table assembles no device of, with
 // the reason.
 var noFixture = map[string]string{
-	"RootNode":     "the root endpoint is the node's (brief Q), not a bridged device",
-	"Aggregator":   "the aggregator endpoint is the node's (brief Q), not a bridged device",
+	"RootNode":     "the root endpoint is the node's, not a bridged device",
+	"Aggregator":   "the aggregator endpoint is the node's, not a bridged device",
 	"BridgedNode":  "the assembler adds BridgedNode to every bridged endpoint; a BridgedNode device would list it twice",
 	"OtaRequestor": "no OTA Software Update Requestor server in the module takes a device-layer form (the reference bridge's is host code)",
 }
@@ -330,7 +328,7 @@ func TestEveryTypeConstructsAndConforms(t *testing.T) {
 			want, refused := refusedDefaults[ty.Name]
 			if req, _ := ty.RequiredInitial(); !refused && len(req) > 0 {
 				// An attribute matter.js requires a value of: the host
-				// states it (decision 17; initial_values_test.go).
+				// states it (initial_values_test.go).
 				want, refused = "has no value; state it with", true
 			}
 			switch {

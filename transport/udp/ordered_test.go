@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package udp
 
@@ -20,10 +20,9 @@ func keyOf(buf []byte) (uint32, bool) {
 	return uint32(buf[0]), true
 }
 
-// TestServeOrderedKeepsAStreamInOrder: the datagrams of one stream are
-// handled one at a time in arrival order, even when the first handler is
-// slow; another stream does not wait; a handler that releases its turn lets
-// the next datagram of its stream run while it goes on.
+// TestServeOrderedKeepsAStreamInOrder: a slow handler holds up the datagrams
+// behind it on its own stream, not those of another; once it releases its
+// turn, the next one is handled beside it.
 func TestServeOrderedKeepsAStreamInOrder(t *testing.T) {
 	a, b := newLoopbackPair(t)
 	var mu sync.Mutex
@@ -197,12 +196,12 @@ func TestWaitIdleWaitsForRunningHandlers(t *testing.T) {
 	}
 }
 
-// TestOrderedBacklogLeavesRoomForAnotherSource holds R2-P6-bound-0211: the
-// stream key is read before any decryption, so a party may flood forged
-// datagrams carrying an active session's id from its own address — here
-// from two ports, which count as one source. Alone it fills the backlog;
-// the genuine peer's datagrams then take the places of the flooder's
-// newest (the longest sub-queue's).
+// TestOrderedBacklogLeavesRoomForAnotherSource: the stream key is read
+// before any decryption, so a party may flood forged datagrams carrying an
+// active session's id from its own address — here from two ports, which
+// count as one source. Alone it fills the backlog; the genuine peer's
+// datagrams then take the places of the flooder's newest (the longest
+// sub-queue's).
 func TestOrderedBacklogLeavesRoomForAnotherSource(t *testing.T) {
 	block, started := make(chan struct{}), make(chan struct{})
 	var once sync.Once

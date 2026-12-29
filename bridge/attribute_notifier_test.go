@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -112,10 +112,8 @@ func TestAttributeChangeNotifierMarksOnlyTheNamedAttributes(t *testing.T) {
 
 // TestAttributeChangeNotifierOnRootIsReported: a root cluster server that
 // names its changed attributes — the OTA requestor's UpdateState is one —
-// gets them marked dirty on endpoint 0. Before, only bridged endpoints were
-// wired, so TC-SU-2.2's UpdateState subscription saw empty keep-alive
-// reports while the requestor moved to DelayedOnQuery (CI families run
-// 38136443914, SU_2.2-daemon.log: `paths=0` reports after the Busy answer).
+// gets them marked dirty on endpoint 0. Without that wiring a
+// subscription to UpdateState would get empty keep-alive reports only.
 func TestAttributeChangeNotifierOnRootIsReported(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -137,8 +135,7 @@ func TestAttributeChangeNotifierOnRootIsReported(t *testing.T) {
 
 		srv.fire(2)
 		// The server keeps no tracker of its own, so the root's endpoint-held
-		// version is its version and advances with the change (review II,
-		// decision 46).
+		// version is its version and advances with the change.
 		if after := root.ClusterDataVersion(srv.MatterDescribe().ID); after == before {
 			t.Error("a root fire left the endpoint-held DataVersion of a server without a tracker of its own unchanged")
 		}

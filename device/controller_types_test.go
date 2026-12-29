@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package device
 
@@ -13,11 +13,12 @@ import (
 )
 
 // controllerParity is what one matter.js controller device file states
-// (packages/node/src/devices/<name>.ts at effbe2151): the type's identity,
+// (packages/node/src/devices/<name>.ts at 2fc8945be): the type's identity,
 // its `server.mandatory` / `server.optional` blocks and its
-// `client.mandatory` / `client.optional` blocks, transcribed in order —
+// `client.mandatory` / `client.optional` blocks, transcribed in order: this
+// file ports parts of matter.js packages/node/src/devices —
 // packages/node/src/devices/on-off-light-switch.ts:75-95 is the shape of all eleven.
-// CastingVideoClient (casting-video-client.ts at 862ad75f: the Binding
+// CastingVideoClient (packages/node/src/devices/casting-video-client.ts:182-212 at 2fc8945be: the Binding
 // server, the optional ContentAppObserver server, client behaviours only)
 // has the same shape and is held here too.
 type controllerParity struct {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -43,16 +43,15 @@ func (f *wireNTP) QueryTime(_ context.Context, server string) (time.Time, error)
 	return f.at, nil
 }
 
-// The time client on the wire (brief 39 §2.3, after connectedhomeip's
-// TimeSynchronizationCluster.cpp:379-593 at 6170af84): a controller sets
-// the source node's UTC with SetUTCTime, which moves its offset (the host
-// clock stays); a node whose host clock is no time source, told the source
-// as its trusted time source, reads the source's UTCTime and Granularity
-// over its own client stack and adopts the time with TimeSource
-// NodeTimeCluster and seconds for the source's milliseconds. A second such
-// node the source does not let read falls back to its host's NTP client
-// asking DefaultNTP (NonMatterSNTP); both emitted TimeFailure at start,
-// when they had no source.
+// The time client on the wire: a controller sets the source node's UTC
+// with SetUTCTime, which moves its offset (the host clock stays); a node
+// whose host clock is no time source, told the source as its trusted time
+// source, reads the source's UTCTime and Granularity over its own client
+// stack and adopts the time with TimeSource NodeTimeCluster and seconds
+// for the source's milliseconds. A second such node the source does not
+// let read falls back to its host's NTP client asking DefaultNTP
+// (NonMatterSNTP); both emitted TimeFailure at start, when they had no
+// source.
 func TestTimeSynchronizationClientOnTheWire(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()

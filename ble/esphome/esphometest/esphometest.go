@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package esphometest is an in-process ESPHome Bluetooth proxy for tests:
 // the native API over a TCP listener, plaintext or with Noise when a key is
@@ -87,7 +87,7 @@ type Proxy struct {
 	peripherals []*bletest.Peripheral
 	rssi        map[string]int32
 	// conns are the API connections from accept on, the handshake
-	// included; sessions are those past it (R2-P6-err-2052).
+	// included; sessions are those past it.
 	conns      map[net.Conn]bool
 	sessions   map[*session]bool
 	subscriber *session
@@ -312,7 +312,7 @@ func (p *Proxy) accept(ln net.Listener) {
 
 // serve runs one API client. The connection is known from the accept on,
 // so DropClients and Close reach a client that stalls in the handshake,
-// which has no deadline of its own (R2-P6-err-2052).
+// which has no deadline of its own.
 func (p *Proxy) serve(nc net.Conn) {
 	defer p.wg.Done()
 	defer func() { _ = nc.Close() }()
@@ -476,7 +476,7 @@ func (p *Proxy) deviceRequest(m *wire.BluetoothDeviceRequest) {
 		p.event("connect %s type=%d", mac, m.AddressType)
 		// A connect without the address type is refused
 		// (bluetooth_proxy.cpp:340-345), and so is one without a free slot
-		// (:334-339).
+		// (bluetooth_proxy.cpp:334-339).
 		p.mu.Lock()
 		full := len(p.slots) >= p.opts.Slots && p.slots[m.Address] == nil
 		p.mu.Unlock()
@@ -492,7 +492,7 @@ func (p *Proxy) deviceRequest(m *wire.BluetoothDeviceRequest) {
 		// A connect for an address that holds a slot replaces it: the kit
 		// keeps one link per address and ends the earlier one, whose end
 		// then reports nothing (below). This case is the kit's own rule;
-		// the firmware's answer to it is not modelled (R2-P6-test-2055).
+		// the firmware's answer to it is not modelled.
 		sl := &slot{addr: m.Address, conn: conn}
 		p.mu.Lock()
 		old := p.slots[m.Address]
@@ -643,8 +643,9 @@ func (p *Proxy) gatt(m *wire.AddressHandle) {
 var noiseAdvertisement = []byte{0x02, 0x01, 0x06, 0x05, 0x16, 0x0d, 0x18, 0x01, 0x02}
 
 // advertise forwards a batch of advertisements to the subscriber every
-// AdvertiseInterval (bluetooth_proxy.cpp:118-121, :686-709): every peripheral's, and a
-// device's that is none.
+// AdvertiseInterval (bluetooth_proxy.cpp:118-121 and
+// bluetooth_proxy.cpp:686-709): every peripheral's, and a device's that is
+// none.
 func (p *Proxy) advertise() {
 	defer p.wg.Done()
 	t := time.NewTicker(p.opts.AdvertiseInterval)
@@ -656,7 +657,7 @@ func (p *Proxy) advertise() {
 		case <-t.C:
 		}
 		// raw is read with the subscriber, under the lock a resubscribe
-		// writes it under (R2-P6-conc-2050).
+		// writes it under.
 		p.mu.Lock()
 		s := p.subscriber
 		var raw bool

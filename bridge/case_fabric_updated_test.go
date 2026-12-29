@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -15,12 +15,12 @@ import (
 
 // TestFabricUpdateAbortsPendingHandshake: UpdateNOC's session teardown
 // ([Bridge.CloseFabricSessionsAfterUpdate]) ends a CASE handshake on the
-// updated fabric that no Sigma3 completed yet — its Sigma3 is then
-// acknowledged and not answered, and no session is installed — while a
+// updated fabric that no Sigma3 completed yet — its record is gone and
+// its Sigma3 installs no session — while a
 // handshake on another fabric goes on. connectedhomeip aborts a pending
 // establishment on the updated fabric
-// (src/protocols/secure_channel/CASESession.h:149-153, CASESession.cpp:423-433
-// at 6170af84). Review II, R2-P6-sec-2412.
+// (src/protocols/secure_channel/CASESession.h:149-153, CASESession.cpp:454-464
+// at 043d5633).
 func TestFabricUpdateAbortsPendingHandshake(t *testing.T) {
 	t.Parallel()
 	t.Run("the updated fabric", func(t *testing.T) {

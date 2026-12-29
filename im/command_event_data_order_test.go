@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -52,12 +52,12 @@ func fieldsReaderSeeing(seen *ConcreteCommandPath) CommandFieldsReader {
 	}
 }
 
-// TestCommandFieldsAreDecodedWithTheFinalPath (review #107): a
-// CommandDataIB whose CommandFields precede its CommandPath hands the
-// fields reader the final path — on a server's InvokeRequest and in a
-// client's InvokeResponse — as one in wire order does. matter.js takes the
-// members by id and keeps CommandFields as raw TLV
-// (packages/types/src/protocol/types/TlvCommandData.ts:18 at effbe2151).
+// TestCommandFieldsAreDecodedWithTheFinalPath: a CommandDataIB whose
+// CommandFields precede its CommandPath hands the fields reader the final
+// path — on a server's InvokeRequest and in a client's InvokeResponse — as
+// one in wire order does. matter.js takes the members by id and keeps
+// CommandFields as raw TLV
+// (packages/types/src/protocol/types/TlvCommandData.ts:18 at 2fc8945be).
 func TestCommandFieldsAreDecodedWithTheFinalPath(t *testing.T) {
 	t.Parallel()
 	want := ConcreteCommandPath{Endpoint: 1, Cluster: 6, Command: 2}
@@ -117,10 +117,10 @@ func TestCommandFieldsAreDecodedWithTheFinalPath(t *testing.T) {
 	}
 }
 
-// TestEventDataIsDecodedWithTheFinalPath (review #107): an EventDataIB
-// whose Data precedes its Path hands the event reader the final path, as
-// one in wire order does. matter.js keeps the Data as raw TLV
-// (packages/types/src/protocol/types/TlvEventData.ts:26 at effbe2151).
+// TestEventDataIsDecodedWithTheFinalPath: an EventDataIB whose Data
+// precedes its Path hands the event reader the final path, as one in
+// wire order does. matter.js keeps the Data as raw TLV
+// (packages/types/src/protocol/types/TlvEventData.ts:26 at 2fc8945be).
 func TestEventDataIsDecodedWithTheFinalPath(t *testing.T) {
 	t.Parallel()
 	for _, dataFirst := range []bool{false, true} {

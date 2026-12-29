@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagreport_test
 
@@ -14,8 +14,7 @@ import (
 	"thingfabric.dev/go-fabric/diagreport"
 )
 
-// The ota and camera classifiers (concept v14 §H rows `ota` and
-// `camera`; notes/reads/2026-12-14-fact-ota-camera-report.md §D, §E).
+// The ota and camera classifiers.
 
 func otaReport(b diagreport.OTARecord) *diagreport.Report {
 	if b.Side == "" {

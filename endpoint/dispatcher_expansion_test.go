@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package endpoint
 
@@ -15,8 +15,7 @@ import (
 
 // TestReadAtEndpointConcatenatesToRead pins that the per-endpoint
 // expansion ([im.EndpointExpander]) returns what Read returns, endpoint by
-// endpoint in Read's order, for the wildcard paths an expansion walks
-// (review II, decision 44).
+// endpoint in Read's order, for the wildcard paths an expansion walks.
 func TestReadAtEndpointConcatenatesToRead(t *testing.T) {
 	t.Parallel()
 	srv1 := &fakeServerFull{id: 0x0006, readVal: uint8(0), readOK: true}

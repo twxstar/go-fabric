@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package store
 
@@ -23,7 +23,7 @@ import (
 // DoorLock credentials' scheme ([SettingDoorLockCredentialKey],
 // cluster/lock NewCredentialCipher: AES-128-GCM, a random nonce ahead of
 // the sealed data). matter.js keeps the ICD keys as nonvolatile behaviour
-// state in clear (IcdManagementServer.ts:788-792 at effbe2151); the store
+// state in clear (IcdManagementServer.ts:788-792 at 2fc8945be); the store
 // seals them (ADR 0029). In memory, [ICDRegistration].Key stays clear.
 const SettingICDKey SecretSetting = "icd_management.key" //nolint:gosec // the name of a settings key, not a credential
 

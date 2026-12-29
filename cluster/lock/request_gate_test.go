@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package lock_test
 
@@ -13,12 +13,12 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestRefusedRequestNeverReachesTheHostHandler: SetUser is one of the ten
-// commands whose definition states INVALID_COMMAND as its refusal; a
-// request with a UserType the cluster does not define is refused with it
-// before the host's handler runs, and so is a SetHolidaySchedule with an
-// undefined OperatingMode — the server's own handlers no longer judge the
-// enums themselves (R2-P5-apispec-09, F-db021da0-20).
+// TestRefusedRequestNeverReachesTheHostHandler: SetUser is one of the
+// fifteen commands whose definition states INVALID_COMMAND as its refusal
+// (throwInvalidCommand, DoorLockServer.ts:1494-1515); a request with a
+// UserType the cluster does not define is refused with it before the host's
+// handler runs, and so is a SetHolidaySchedule with an undefined
+// OperatingMode.
 func TestRefusedRequestNeverReachesTheHostHandler(t *testing.T) {
 	srv, _ := newLocal(t, nil)
 	calls := 0
@@ -59,12 +59,13 @@ func TestRefusedRequestNeverReachesTheHostHandler(t *testing.T) {
 }
 
 // TestRefusedRequestOfTheFiveNewRefusalCommandsNeverReachesTheHostHandler:
-// at db91886c GetWeekDaySchedule, GetYearDaySchedule, GetHolidaySchedule,
+// GetWeekDaySchedule, GetYearDaySchedule, GetHolidaySchedule,
 // ClearCredential and GetCredentialStatus answer a validation error with
-// INVALID_COMMAND too (DoorLockServer.ts:1509-1513), where db021da0 left
-// them unchecked: a CredentialType the enum does not define and a request
-// without fields (validated as {}, ProtocolService.ts:624-625) are refused
-// before the host's handler runs.
+// INVALID_COMMAND too ("getWeekDaySchedule" to "getCredentialStatus",
+// DoorLockServer.ts:1509-1513 at 2fc8945be): a CredentialType
+// the enum does not define and a request without fields (validated as {},
+// validateCommandPayload, ProtocolService.ts:617-618) are refused before
+// the host's handler runs.
 func TestRefusedRequestOfTheFiveNewRefusalCommandsNeverReachesTheHostHandler(t *testing.T) {
 	srv, _ := newLocal(t, nil)
 	calls := 0

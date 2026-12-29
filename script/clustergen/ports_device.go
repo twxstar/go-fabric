@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2024-2026 Project CHIP Authors, Apache-2.0.
 
 package main
 
-// The host ports of the appliance, closure, energy and pump servers (brief
-// BU-b): each is the port its server in cluster/<package> runs on, in the
-// generated types, and the server package names it by alias — one form.
-// The method lines carry their docs as comments.
+// The host ports of the appliance, closure, energy and pump servers: each
+// is the port its server in cluster/<package> runs on, in the generated
+// types, and the server package names it by alias — one form. The method
+// lines carry their docs as comments.
 var devicePorts = map[string]portSet{
 	"PumpConfigurationAndControl": {
 		ports: []portDecl{{
@@ -53,8 +53,8 @@ var devicePorts = map[string]portSet{
 			doc: []string{
 				"StateSource is the alarm: SmokeCOState reports its state, read on",
 				"every attribute read; the kit's server derives ExpressedState from",
-				"it by the priority order — an ExpressedState of Inoperative is the",
-				"host's \"the sensor cannot detect\" — and emits the events of each",
+				"it by the priority order — Inoperative is for a host whose sensor",
+				"is out of order — and emits the events of each",
 				"change when the source, a contract.ChangeNotifier, reports one. A",
 				"source that also implements SelfTester takes SelfTestRequest, one",
 				"that implements SensitivitySetter the SmokeSensitivityLevel write",
@@ -198,7 +198,8 @@ var devicePorts = map[string]portSet{
 			"(LVL): the readers report the valve's level in percent, known false",
 			"for null (quality X). A valve reports CurrentLevel as it moves and",
 			"TargetLevel while a level is outstanding — the level an Open resolved,",
-			"0 after a Close (chip :253-256) — and null once it is reached.",
+			"0 after a Close (chip ValveConfigurationAndControlCluster.cpp:253-257)",
+			"— and null once it is reached.",
 		},
 		methods: []string{
 			"// CurrentLevel reports the valve's observed level.",
@@ -214,7 +215,8 @@ var devicePorts = map[string]portSet{
 			"the DefaultOpenLevel attribute (conformance \"[LVL]\", access \"RW VO\",",
 			"quality N): the level an Open without TargetLevel opens to, 1 to 100,",
 			"persisted by the host. The server checks a write against the range",
-			"and LevelStep before SetDefaultOpenLevel (chip :175-192).",
+			"and LevelStep before SetDefaultOpenLevel (chip",
+			"ValveConfigurationAndControlCluster.cpp:175-193).",
 		},
 		methods: []string{
 			"// DefaultOpenLevel reports the configured default open level.",
@@ -250,15 +252,16 @@ var devicePorts = map[string]portSet{
 			"Selector decides a SelectAreas request whose areas are all",
 			"supported (areas without duplicates): a non-Success status is",
 			"answered as is and changes nothing, an error answers its status,",
-			"FAILURE without one (cluster/servicearea).",
+			"FAILURE without one (cluster/servicearea). What the device sets on",
+			"the server with ctx is a part of the command.",
 		},
 		methods: []string{"SelectAreas(ctx context.Context, areas []uint32) (SelectAreasStatus, string, error)"},
 	}, {
 		name: "Skipper",
 		doc: []string{
 			"Skipper carries out SkipArea for a selected area and updates",
-			"Progress itself; without one SkipArea is not accepted",
-			"(cluster/servicearea).",
+			"Progress itself, with ctx, which makes the change the command's;",
+			"without one SkipArea is not accepted (cluster/servicearea).",
 		},
 		methods: []string{"SkipArea(ctx context.Context, area uint32) (SkipAreaStatus, string, error)"},
 	}}},
@@ -367,14 +370,16 @@ var devicePorts = map[string]portSet{
 		},
 		methods: []string{"SetTemperature(ctx context.Context, target *int16, level *uint8) error"},
 	}}},
-	"MicrowaveOvenControl": {ports: []portDecl{{
+	"MicrowaveOvenControl": {chip: "2026 Project CHIP Authors", ports: []portDecl{{
 		name: "Oven",
 		doc: []string{
 			"Oven is the oven behind the kit's MicrowaveOvenControl server:",
 			"the first four answer from the endpoint's OperationalState and",
 			"MicrowaveOvenMode, the last two carry out a command; an error",
 			"wrapping an IM status answers it, any other FAILURE",
-			"(cluster/appliance).",
+			"(cluster/appliance). Its methods are those of connectedhomeip's",
+			"src/app/clusters/microwave-oven-control-server/IntegrationDelegate.h",
+			"and src/app/clusters/microwave-oven-control-server/AppDelegate.h.",
 		},
 		methods: []string{
 			"// OperationalState is the endpoint's current OperationalState.",
@@ -403,13 +408,14 @@ var devicePorts = map[string]portSet{
 			"CancelBoost(ctx context.Context) error",
 		},
 	}}},
-	"DeviceEnergyManagement": {ports: []portDecl{{
+	"DeviceEnergyManagement": {chip: "2024 Project CHIP Authors", ports: []portDecl{{
 		name: "DemManager",
 		doc: []string{
 			"DemManager is the device's energy management behind the kit's",
 			"server: the hooks run after the server's checks; an error",
 			"answers its status, FAILURE without one, and changes nothing",
-			"(cluster/energy).",
+			"(cluster/energy). Its methods are those of connectedhomeip's",
+			"DEMManufacturerDelegate.h.",
 		},
 		methods: []string{
 			"// ApproxEnergyDuringSession is PowerAdjustEnd's EnergyUse, in mWh.",

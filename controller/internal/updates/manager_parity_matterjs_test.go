@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package updates
 
@@ -23,12 +23,12 @@ import (
 )
 
 // The manager's queue cases of matter.js's OtaTest
-// (packages/node/test/behaviors/ota/OtaTest.ts at 862ad75f) that set the
-// queue entry's state directly (su.internal.updateQueue[0]) and feed the
-// manager its inputs (#reportAttemptStatus, the startUp, the resubscription)
-// rather than drive a device to them: the same here, on the manager's
-// own fields. The cases that run a device are the controller's
-// (controller/ota_parity_matterjs_test.go).
+// (packages/node/test/behaviors/ota/OtaTest.ts at 2fc8945be) that report an
+// attempt's status to the manager themselves (reportStatus,
+// OtaTest.ts:123-134) rather than have a device download the image. Here the
+// startUp and the resubscription, for which matter.js restarts or resubscribes
+// the device, are calls of the manager too. The cases that run a device are
+// the controller's (controller/ota_parity_matterjs_test.go).
 
 var testPeer = exchange.PeerAddress{FabricIndex: 1, NodeID: 0x11}
 
@@ -64,16 +64,15 @@ func newManagerRig(t *testing.T, edit func(*Config)) *managerRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The events as the change emits them, where the hooks the manager's
-	// Config carried before ran (updateDone, updateFailed).
-	m.seams().emitted = r.record
+	// The outcomes and every event, as the change emits them.
+	m.tap(r.record)
 	// The manager online without its timers (#nodeOnline's suppressUpdates
 	// lifted); no announcements to send.
 	m.mu.Lock()
 	m.suppress = false
 	m.mu.Unlock()
-	// testPeer's node: present, applicable on endpoint 0, the test product
-	// at version 0, as OtaTest's device (initSiteWithoutTestImages).
+	// testPeer's node: present, applicable on endpoint 0, at version 0 as
+	// OtaTest's device (initSiteWithoutTestImages).
 	r.basic = basicinfo.State{VendorId: 0xFFF1, ProductId: 0x8001}
 	m.seams().node = r.nodeOf
 	t.Cleanup(m.Close)
@@ -106,21 +105,21 @@ func (r *managerRig) setNode(gone bool, edit func(*basicinfo.State)) {
 }
 
 // queue adds the consent and the queued entry #storeConsent leaves for
-// an applicable node (SoftwareUpdateManager.ts:1590-1625 at db91886c),
+// an applicable node (SoftwareUpdateManager.ts:1590-1625 at 2fc8945be),
 // without the queue run; with status, the entry is in progress following
 // an answered attempt that offers target and reports status at the current
-// time, as matter.js's cases set su.internal.updateQueue directly.
+// time, as after reportStatus (OtaTest.ts:123-134).
 func (r *managerRig) queue(target uint32, status *mattercore.OTAUpdateStatus) *queueEntry {
 	t := softwareupdate.Target{VendorID: 0xFFF1, ProductID: 0x8001, TargetSoftwareVersion: target}
 	e := &queueEntry{Target: t, peer: testPeer, phase: &updatePhase{state: phaseQueued}}
 	r.m.mu.Lock()
 	if status != nil {
 		a := r.m.attempts.Begin(testOTAPeer)
-		if err := r.m.attempts.MakeOffer(a, binary.BigEndian.AppendUint64(nil, lastUpdateToken.Add(1)), target); err != nil {
-			panic(err)
+		if !r.m.attempts.OfferUpdate(a, binary.BigEndian.AppendUint64(nil, lastUpdateToken.Add(1)), target) {
+			panic("no offer")
 		}
 		r.m.attempts.AnswerAttempt(a)
-		r.m.attempts.SetStatus(a, *status, 0)
+		r.m.attempts.ReportStatus(a, *status)
 		e.phase = &updatePhase{state: phaseProgress, attempt: a}
 	}
 	r.m.consents[testPeer] = &consent{Target: t, peer: testPeer}
@@ -139,7 +138,8 @@ func statusPtr(s mattercore.OTAUpdateStatus) *mattercore.OTAUpdateStatus { retur
 
 // TestManagerCancelledResetsForRetryParity: a Cancelled status (a BDX
 // interruption) resets the entry for a retry and reports no failure —
-// OtaTest.ts:1349-1401, #reportAttemptStatus (SoftwareUpdateManager.ts:2021-2050 at db91886c).
+// OtaTest.ts:1566-1619, #reportAttemptStatus
+// (SoftwareUpdateManager.ts:2037-2066 at 2fc8945be).
 func TestManagerCancelledResetsForRetryParity(t *testing.T) {
 	t.Parallel()
 	r := newManagerRig(t, nil)
@@ -154,10 +154,10 @@ func TestManagerCancelledResetsForRetryParity(t *testing.T) {
 	}
 }
 
-// TestManagerStalledAfterApplyDelayParity: an Applying update counts as
-// in progress while the device waits out its apply delay and is given up
-// only past the delay and the progress timeout — OtaTest.ts:1660-1691,
-// queuedUpdates (:293-320).
+// TestManagerStalledAfterApplyDelayParity: an Applying update counts as in
+// progress while the device waits out its apply delay and is given up only
+// after that delay plus the progress timeout — OtaTest.ts:2039-2074,
+// queuedUpdates (SoftwareUpdateManager.ts:392-430).
 func TestManagerStalledAfterApplyDelayParity(t *testing.T) {
 	t.Parallel()
 	r := newManagerRig(t, nil)
@@ -184,8 +184,9 @@ func TestManagerStalledAfterApplyDelayParity(t *testing.T) {
 }
 
 // TestManagerApplyFailureOnStartUpParity: a startUp with the previous
-// version after Applying fails the update and drops its entry —
-// OtaTest.ts:1693-1752, #onSoftwareVersionChanged (:778-842).
+// version after Applying fails the update, which the queue then no longer
+// lists — OtaTest.ts:2158-2236, #onSoftwareVersionChanged
+// (SoftwareUpdateManager.ts:1035-1089).
 func TestManagerApplyFailureOnStartUpParity(t *testing.T) {
 	t.Parallel()
 	r := newManagerRig(t, nil)
@@ -204,7 +205,7 @@ func TestManagerApplyFailureOnStartUpParity(t *testing.T) {
 // session is not; the suppression is consumed either way —
 // OtaTest.ts:3286-3373 and :3375-3456, #suppressNextStartUp
 // (SoftwareUpdateManager.ts:1729-1731) and #onSoftwareVersionChanged
-// (:1035-1089), at effbe2151. The suppression is recorded as the
+// (:1035-1089), at 2fc8945be. The suppression is recorded as the
 // admission of a restart query records it (provider.go AdmitQuery); that
 // half is TestManagerRestartQuerySuppressesOnlyAQueuedUpdateParity.
 func TestManagerSuppressNextStartUpParity(t *testing.T) {
@@ -215,7 +216,7 @@ func TestManagerSuppressNextStartUpParity(t *testing.T) {
 		session, suppress uint16
 		wantFailed        int
 	}{
-		{"matching session suppresses", mattercore.OTAUpdateWaitForApply, 42, 42, 0},
+		{"matching session suppresses", mattercore.OTAUpdateApplying, 42, 42, 0},
 		{"different session does not suppress", mattercore.OTAUpdateApplying, 77, 999, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -247,10 +248,10 @@ func TestManagerSuppressNextStartUpParity(t *testing.T) {
 // whose node reports, over a subscription established after its restart
 // deadline, a version below the target failed; one at or above it, one
 // resubscribed before the deadline or during its apply delay, and one
-// waiting for its apply are kept — OtaTest.ts:1754-1900 (the outcome
-// half), #onSubscribedAfterApply (:848-870). The armer's half of these
-// cases (that the resubscription is forced past the deadline) is
-// RebootResubscribeArmerTest's (client/peer).
+// waiting for its apply are kept — OtaTest.ts:2242-2387 (the outcome
+// half), #onSubscribedAfterApply (SoftwareUpdateManager.ts:1098-1118). The
+// armer's half of these cases (that the resubscription is forced past the
+// deadline) is RebootResubscribeArmerTest's (client/peer).
 func TestManagerAppliedUpdateAfterResubscriptionParity(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -295,8 +296,8 @@ func TestManagerAppliedUpdateAfterResubscriptionParity(t *testing.T) {
 
 // TestManagerCleanupPurgesTestImagesParity: with test images not allowed
 // the update check purges the stored test-mode image and keeps the prod
-// and local ones — OtaTest.ts:2772-2817, #cleanupObsoleteUpdates
-// (:483-556).
+// and local ones — OtaTest.ts:3457-3501, #cleanupObsoleteUpdates
+// (SoftwareUpdateManager.ts:734-799).
 func TestManagerCleanupPurgesTestImagesParity(t *testing.T) {
 	t.Parallel()
 	r := newManagerRig(t, nil)

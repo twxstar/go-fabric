@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package specserver_test
 
@@ -19,9 +19,8 @@ import (
 // response leaves out a field the request makes mandatory, answers
 // FAILURE on the generated server (Handle), on a self-held server over a
 // Server (SelfHeld, InvokeHeld) and through HostHandlers called directly, once the dispatcher holds the response
-// to the definition (specserver.CheckResponse, decision 339 with H-2); a direct
-// call is a local one and is not judged; a correct response passes on
-// each (R2-P5-apispec-06).
+// to the definition (specserver.CheckResponse); a direct call is a local one and is not judged; a correct
+// response passes on each.
 func TestHostHandlerResponseCheckedEverywhere(t *testing.T) {
 	t.Parallel()
 	def := &spec.Cluster{
@@ -33,8 +32,8 @@ func TestHostHandlerResponseCheckedEverywhere(t *testing.T) {
 			},
 			{
 				ID: 1, Name: "Resp", Direction: spec.Response, Decode: decodesAs[ctResp](), Conformance: op(schema.ConfMandatory),
-				Fields: []spec.Field{{ID: 0, Name: "Result", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: spec.Conformance{
-					Text: "Req.Enable", Op: schema.ConfDot, Args: []spec.Conformance{name("Req"), name("Enable")},
+				Fields: []spec.Field{{ID: 0, Name: "Result", Type: spec.Type{Kind: spec.KindUint, Bits: 8}, Conformance: schema.Conformance{
+					Text: "Req.Enable", Op: schema.ConfDot, Args: []schema.Conformance{name("Req"), name("Enable")},
 				}}},
 			},
 		},

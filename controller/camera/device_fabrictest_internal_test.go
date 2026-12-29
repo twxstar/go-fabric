@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package camera
 
@@ -30,8 +30,8 @@ import (
 )
 
 // The cases of matterjs-server's
-// packages/ws-controller/test/WebRtcProviderDeviceTest.ts:66-392 at
-// 0bd06f2 that run against a device, ported onto fabrictest: a camera
+// packages/ws-controller/test/WebRtcProviderDeviceTest.ts:74-466 at
+// 9df552b that run against a device, ported onto fabrictest: a camera
 // device with cluster/camera's Provider, the controller over TCP, the
 // service attached. The clock cases run against the
 // session layer in provider_sessions_parity_matterjsserver_test.go.
@@ -41,6 +41,9 @@ import (
 type devPort struct {
 	mu  sync.Mutex
 	log []string
+	// duringOffer, set before the camera is paired, runs in every
+	// ProvideOffer, ahead of the camera's response.
+	duringOffer func(ctx context.Context, session wpdef.WebRTCSessionStruct)
 }
 
 func (p *devPort) logged() []string {
@@ -57,7 +60,10 @@ func (p *devPort) SolicitOffer(_ context.Context, a wpdef.OfferArgs) (wpdef.WebR
 	return p.session(a), false, nil
 }
 
-func (p *devPort) ProvideOffer(_ context.Context, a wpdef.OfferArgs) (wpdef.WebRTCSessionStruct, error) {
+func (p *devPort) ProvideOffer(ctx context.Context, a wpdef.OfferArgs) (wpdef.WebRTCSessionStruct, error) {
+	if p.duringOffer != nil {
+		p.duringOffer(ctx, p.session(a))
+	}
 	return p.session(a), nil
 }
 func (p *devPort) ProvideAnswer(context.Context, uint16, string) error { return nil }
@@ -106,9 +112,8 @@ func devCamera(t *testing.T, port *devPort, key string) *device.Camera {
 			Features: csdef.FeatureVideo | csdef.FeatureAudio | csdef.FeatureSnapshot,
 			Initial: csdef.Patch{
 				SupportedStreamUsages: &usages, StreamUsagePriorities: &usages, AllocatedVideoStreams: &streams,
-				// The state device.New requires (decision 17), matter.js's
-				// corpus values (StandardDeviceTypeCorpusTest.ts:132-143,
-				// :162, :166 at db91886c).
+				// The state device.New requires, matter.js's corpus values
+				// (StandardDeviceTypeCorpusTest.ts:132-143, :162, :166 at 2fc8945be).
 				MicrophoneCapabilities: &csdef.AudioCapabilitiesStruct{
 					MaxNumberOfChannels: 1, SupportedCodecs: []csdef.AudioCodecEnum{csdef.AudioCodecOpus},
 					SupportedSampleRates: []uint32{48000}, SupportedBitDepths: []uint8{16},
@@ -176,19 +181,19 @@ func (d *devSite) startService() {
 	var mu sync.Mutex
 	var reports []string
 	var signals []controller.CameraSignal
-	record := func(_ datatype.NodeID, ep datatype.EndpointNumber, present map[uint16]bool, restarted bool) {
+	record := func(at target, present map[uint16]bool, restarted bool) {
 		ids := make([]int, 0, len(present))
 		for id := range present {
 			ids = append(ids, int(id))
 		}
 		sort.Ints(ids)
 		mu.Lock()
-		reports = append(reports, fmt.Sprintf("%d [%s] restarted=%v", ep, strings.Trim(fmt.Sprint(ids), "[]"), restarted))
+		reports = append(reports, fmt.Sprintf("%d [%s] restarted=%v", at.endpointID, strings.Trim(fmt.Sprint(ids), "[]"), restarted))
 		mu.Unlock()
 	}
 	// The recorder is installed by the constructor, before the session
-	// watch can read it: assigning svc.reported after New raced with the
-	// watch's goroutine.
+	// watch can read it: assigning svc.reported after New would race with
+	// the watch's goroutine.
 	svc, err := newService(context.Background(), d.c, Config{Observer: Observer{Signal: func(_ context.Context, s controller.CameraSignal) {
 		mu.Lock()
 		signals = append(signals, s)
@@ -209,8 +214,9 @@ func newDevSite(t *testing.T) *devSite {
 }
 
 // newDevSiteWith is newDevSite with the controller's ManualStart set to
-// manual and beforePair run between controller.New and the pairing.
-func newDevSiteWith(t *testing.T, manual bool, beforePair func(d *devSite)) *devSite {
+// manual and beforePair run between controller.New and the pairing; configure
+// changes the controller's configuration ahead of both.
+func newDevSiteWith(t *testing.T, manual bool, beforePair func(d *devSite), configure ...func(cfg *controller.Config)) *devSite {
 	t.Helper()
 	d := &devSite{t: t, site: fabrictest.NewSite(t, fabrictest.Options{Loopback: true}), port: &devPort{}}
 	d.cam = devCamera(t, d.port, "camera")
@@ -221,6 +227,9 @@ func newDevSiteWith(t *testing.T, manual bool, beforePair func(d *devSite)) *dev
 	d.cfg.Camera = &controller.CameraConfig{}
 	d.cfg.TCP = controller.TCPConfig{Outgoing: true}
 	d.cfg.ManualStart = manual
+	for _, edit := range configure {
+		edit(&d.cfg)
+	}
 	d.run(func(ctx context.Context) (err error) { d.c, err = controller.New(ctx, d.cfg); return err })
 	t.Cleanup(func() { d.run(d.c.Close) })
 	if beforePair != nil {
@@ -231,7 +240,7 @@ func newDevSiteWith(t *testing.T, manual bool, beforePair func(d *devSite)) *dev
 		if err != nil {
 			return err
 		}
-		d.n, err = d.c.Pair(ctx, code, controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		d.n, err = d.c.Pair(ctx, controller.ByCode(code), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	var ok bool
@@ -246,8 +255,10 @@ func (d *devSite) cameraSession(id uint16, peer uint64) wpdef.WebRTCSessionStruc
 }
 
 // TestProviderDeviceParityMatterjsServer is describe("WebRTC provider
-// sessions against a simulated camera") (WebRtcProviderDeviceTest.ts:66-392,
-// matterjs-server at 0bd06f2).
+// sessions against a simulated camera") (WebRtcProviderDeviceTest.ts:74-466,
+// matterjs-server at 9df552b) but its describe "clock for an offer with a
+// turns: ICE server", which provider_sessions_parity_matterjsserver_test.go
+// ports.
 func TestProviderDeviceParityMatterjsServer(t *testing.T) {
 	t.Parallel()
 	t.Run("reports the camera's CurrentSessions change at the end of the report", func(t *testing.T) {
@@ -288,10 +299,10 @@ func TestProviderDeviceParityMatterjsServer(t *testing.T) {
 		}
 		// The service starts on a camera whose sessions the controller's
 		// image already lists, as the matterjs-server test starts its
-		// second run on them (WebRtcProviderDeviceTest.ts:215-249 at
-		// 0bd06f2): the sweep runs at the service's first report batch,
+		// second run on them (WebRtcProviderDeviceTest.ts:224-258 at
+		// 9df552b): the sweep runs at the service's first report batch,
 		// once per endpoint and run, and a batch end ahead of the
-		// sessions' own report swept the endpoint empty.
+		// sessions' own report would sweep the endpoint empty.
 		d.eventually("the leftovers in the controller's image", func() bool {
 			e := d.n.Endpoint(d.ep)
 			if e == nil {
@@ -356,12 +367,12 @@ func TestProviderDeviceParityMatterjsServer(t *testing.T) {
 		d.startService()
 		d.eventually("the first report", func() bool { return len(d.reports()) > 0 })
 		// The camera comes with the session an earlier run left, as the
-		// matterjs-server test sets it in the add's own tick
-		// (WebRtcProviderDeviceTest.ts:285-292 at 0bd06f2): the sweep runs
+		// matterjs-server test sets it directly after the add
+		// (WebRtcProviderDeviceTest.ts:359-366 at 9df552b): the sweep runs
 		// once per endpoint and run, at the first report batch that carries
 		// the endpoint, so a session set after that batch is no leftover
-		// of this run's sweep. Set after the add's Run, the session raced
-		// the endpoint's first report, which can go out while the site
+		// of this run's sweep. Set after the add's Run, the session would
+		// race the endpoint's first report, which can go out while the site
 		// paces the add.
 		added := devCamera(t, d.port, "camera2")
 		p, ok := added.WebRtcTransportProvider().Underlying().(*clustercamera.Provider)
@@ -390,7 +401,11 @@ func TestProviderDeviceParityMatterjsServer(t *testing.T) {
 // TestDeviceIOImageParityMatterjsServer is the image reads of
 // describe("MatterCameraDeviceIo.readCameraState"), ("…readWebRtcSessions")
 // and ("…missingCameraClusters") (MatterCameraDeviceIoTest.ts:734-909,
-// matterjs-server at 0bd06f2), on a camera and a snapshot camera.
+// matterjs-server at 9df552b), on a camera and a snapshot camera. Not here:
+// "reports only AV stream management missing when the endpoint carries just
+// the transport provider". The Provider holds no session without a stream,
+// so "reports a session that names no stream either way with empty lists"
+// asserts here only that no session read has a nil list.
 func TestDeviceIOImageParityMatterjsServer(t *testing.T) {
 	d := &devSite{t: t, site: fabrictest.NewSite(t, fabrictest.Options{Loopback: true}), port: &devPort{}}
 	d.cam = devCamera(t, d.port, "camera")
@@ -413,7 +428,7 @@ func TestDeviceIOImageParityMatterjsServer(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		d.n, err = d.c.Pair(ctx, code, controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		d.n, err = d.c.Pair(ctx, controller.ByCode(code), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	d.ep, _ = d.dev.EndpointOf("camera")
@@ -483,9 +498,8 @@ func TestDeviceIOImageParityMatterjsServer(t *testing.T) {
 	t.Run("names the streams a revision-1 camera states as singular ids", func(t *testing.T) {
 		s := d.cameraSession(5, uint64(root))
 		// The Provider holds a session to CurrentSessions' "O.a+", one or
-		// both lists of 1 to 16 streams (review II, R2-P6-par-1304): the
-		// session names its audio stream as a list and its video stream as
-		// the singular id only.
+		// both lists of 1 to 16 streams: the session names its audio stream as
+		// a list and its video stream as the singular id only.
 		s.VideoStreams, s.VideoStreamId, s.AudioStreams = nil, &spec.Nullable[uint16]{Value: 1}, &[]uint16{2}
 		if err := d.provider().UpsertSession(context.Background(), s); err != nil {
 			t.Fatal(err)

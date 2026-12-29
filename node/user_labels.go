@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -35,10 +35,10 @@ type userLabelSync struct {
 	persisted map[contract.ClusterServer]labelSub
 }
 
-// labelSub is a UserLabel server whose list the store keeps: its settings
-// key and the function that stops the saving.
+// labelSub is a UserLabel server whose list the store keeps: its endpoint's
+// stable key and the function that stops the saving.
 type labelSub struct {
-	key         string
+	at          string
 	unsubscribe func()
 }
 
@@ -53,15 +53,15 @@ func (u *userLabelSync) tracks(srv contract.ClusterServer) bool {
 	return ok
 }
 
-// release stops keeping the lists of the servers kept under one of keys
-// (a forgotten endpoint's, [nonVolatile.forget]): their later changes are
+// release stops keeping the lists of the servers at endpointKeys (a
+// forgotten endpoint's, [nonVolatile.forget]): their later changes are
 // not stored, and a server met under such a key again is restored as a
 // new one.
-func (u *userLabelSync) release(keys []string) {
+func (u *userLabelSync) release(endpointKeys []string) {
 	u.mu.Lock()
 	var unsubscribes []func()
 	for srv, sub := range u.persisted {
-		if slices.Contains(keys, sub.key) {
+		if slices.Contains(endpointKeys, sub.at) {
 			unsubscribes = append(unsubscribes, sub.unsubscribe)
 			delete(u.persisted, srv)
 		}
@@ -76,15 +76,13 @@ func (u *userLabelSync) release(keys []string) {
 // the node has not met before from the store and saves its later changes,
 // under the endpoint's stable key — before the bridge serves the
 // topology. LabelList is nonvolatile (quality N, matter.js
-// packages/model/src/standard/elements/user-label.element.ts:21-22 at effbe2151),
+// packages/model/src/standard/elements/user-label.element.ts:21-22 at 2fc8945be),
 // as the root's list is (buildLabels). A server met again in a reassembly
 // keeps its subscription; one that left the topology is released. An
 // endpoint without a stable key, and a server that is a value that cannot
-// be compared,
-// keep the list in memory only. A store
-// that fails a restore read fails the topology (review II,
-// R2-P6-store-2403): the servers restored before it are kept with the
-// ones the node met already, and none is released.
+// be compared, keep the list in memory only. A store that fails a restore
+// read fails the topology: the servers restored before it are kept with the ones the node met
+// already, and none is released.
 func (n *Node) persistUserLabels(ctx context.Context, t *endpoint.Topology) error {
 	n.userLabels.mu.Lock()
 	defer n.userLabels.mu.Unlock()
@@ -93,7 +91,7 @@ func (n *Node) persistUserLabels(ctx context.Context, t *endpoint.Topology) erro
 		if ep == nil {
 			continue
 		}
-		k, ok := keyString(ep.SourceKey)
+		at, ok := keyString(ep.SourceKey)
 		if !ok {
 			continue
 		}
@@ -107,8 +105,7 @@ func (n *Node) persistUserLabels(ctx context.Context, t *endpoint.Topology) erro
 				current[srv] = sub
 				continue
 			}
-			key := bridgedUserLabelKeyRoot + k
-			unsubscribe, err := n.userLabel(context.WithoutCancel(ctx), key, srv)
+			unsubscribe, err := n.userLabel(context.WithoutCancel(ctx), bridgedLabelID(at), srv)
 			if err != nil {
 				if n.userLabels.persisted == nil {
 					n.userLabels.persisted = map[contract.ClusterServer]labelSub{}
@@ -116,7 +113,7 @@ func (n *Node) persistUserLabels(ctx context.Context, t *endpoint.Topology) erro
 				maps.Copy(n.userLabels.persisted, current)
 				return err
 			}
-			current[srv] = labelSub{key: key, unsubscribe: unsubscribe}
+			current[srv] = labelSub{at: at, unsubscribe: unsubscribe}
 		}
 	}
 	for srv, sub := range n.userLabels.persisted {
@@ -128,13 +125,13 @@ func (n *Node) persistUserLabels(ctx context.Context, t *endpoint.Topology) erro
 	return nil
 }
 
-// userLabel restores srv's LabelList from key and saves each later change
-// of it there, through the nonvolatile persister's lock of the key
+// userLabel restores srv's LabelList, which id names, and saves each later
+// change of it, through the nonvolatile persister's lock of the key
 // ([nonVolatile.labelChanged]); it returns the function that stops the
 // saving. A store that fails the read returns its error and subscribes
 // nothing; a value that does not decode is logged and restores nothing.
-func (n *Node) userLabel(ctx context.Context, key string, srv contract.ClusterServer) (unsubscribe func(), err error) {
-	p := n.persisted
+func (n *Node) userLabel(ctx context.Context, id nvID, srv contract.ClusterServer) (unsubscribe func(), err error) {
+	p, key := n.persisted, id.setting()
 	v, ok, err := p.st.GetSetting(ctx, store.Setting(key))
 	if err != nil {
 		return nil, fmt.Errorf("node: load %s: %w", key, err)
@@ -152,7 +149,7 @@ func (n *Node) userLabel(ctx context.Context, key string, srv contract.ClusterSe
 	}
 	return specserver.Changes(srv, func(_ context.Context, c contract.Change) {
 		if slices.Contains(c.Attributes, userlabeldef.AttrLabelList) {
-			n.nonVolatile.labelChanged(ctx, key, srv)
+			n.nonVolatile.labelChanged(ctx, id, srv)
 		}
 	}), nil
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/identify/IdentifyServerTest.ts
-// describe "IdentifyServer countdown" at effbe2151 (80f8636b8): the reports
+// describe "IdentifyServer countdown" at 2fc8945be (80f8636b8): the reports
 // of IdentifyTime and the coupling of TriggerEffect to the countdown.
 //
 // matter.js logs its events in one list (start, stop, effect, report). Here
@@ -22,7 +22,8 @@
 // countdown started in the same transaction" (two commands in one
 // transaction have no Go form) and "reports a new time after a countdown
 // step was refused" (no veto of a countdown step); the close and reset
-// cases are TestIdentify_Close* and TestIdentify_MatterClose*.
+// cases are in identify_lifecycle_parity_matterjs_test.go and
+// identify_close_test.go.
 package core_test
 
 import (

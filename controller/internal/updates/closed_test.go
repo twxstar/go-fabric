@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package updates
 
@@ -11,9 +11,9 @@ import (
 	"thingfabric.dev/go-fabric/controller/softwareupdate"
 )
 
-// TestClosedManagerRefusesChangesAndChecks pins decision A9 at the
-// manager: after Close, a consent change and an update check answer
-// ErrClosed and store nothing.
+// TestClosedManagerRefusesChangesAndChecks, at the manager: after
+// Close, a consent change and an update check answer ErrClosed and
+// store nothing.
 func TestClosedManagerRefusesChangesAndChecks(t *testing.T) {
 	r := newManagerRig(t, nil)
 	r.m.Close()

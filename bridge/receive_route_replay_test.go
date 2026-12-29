@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Copyright 2013-2017 Nest Labs, Inc, Apache-2.0.
 
 package bridge
 
@@ -25,11 +25,11 @@ func sealHarnessStatusResponse(t *testing.T, h *secureHarness, xid datatype.Exch
 	}
 	plain := append(headerBytes(proto), 0x15, 0x24, 0x00, 0x00, 0x24, 0xFF, 0x0C, 0x18)
 	hdr := message.Header{SessionID: harnessLocalSessionID}
-	sealed, err := h.peer.Encrypt(&hdr, securityFlagsByte(&hdr), plain)
+	sealed, err := h.peer.Encrypt(&hdr, plain)
 	if err != nil {
 		t.Fatalf("Encrypt: %v", err)
 	}
-	return append(headerBytes(hdr), sealed.Ciphertext...)
+	return append(headerBytes(hdr), sealed...)
 }
 
 // assertHarnessRoute fails unless the harness session's outbound route is want.
@@ -45,10 +45,10 @@ func assertHarnessRoute(t *testing.T, h *secureHarness, step string, want net.Ad
 // authentic datagram, sent from another address, is a duplicate — anyone
 // who saw the original can send it — so it must not move the address the
 // session's reports, BDX and OTA exchanges and the CloseSession farewell go
-// to. connectedhomeip src/transport/SessionManager.cpp:1054-1068 at
-// 6170af84 updates the peer address only inside `if (isDuplicate ==
+// to. connectedhomeip src/transport/SessionManager.cpp:1072-1085 at 043d5633
+// updates the peer address only inside `if (isDuplicate ==
 // SessionMessageDelegate::DuplicateMessage::No)`; matter.js
-// packages/protocol/src/protocol/ExchangeManager.ts:456-461 at effbe2151
+// packages/protocol/src/protocol/ExchangeManager.ts:456-461 at 2fc8945be
 // adopts it only in a branch that requires `!isDuplicate`.
 func TestReceive_ReplayDoesNotMoveSessionRoute(t *testing.T) {
 	t.Parallel()
@@ -129,7 +129,7 @@ func receivesAckFor(t *testing.T, h *secureHarness, conn deadlineConn, counter d
 		if err != nil {
 			continue
 		}
-		body, _, err := h.peer.Decrypt(&hdr, securityFlagsByte(&hdr), append([]byte(nil), buf[hl:n]...))
+		body, _, err := h.peer.Decrypt(&hdr, append([]byte(nil), buf[hl:n]...))
 		if err != nil {
 			continue
 		}

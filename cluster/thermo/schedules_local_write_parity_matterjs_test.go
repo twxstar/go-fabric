@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/thermostat/SchedulesLocalWriteTest.ts
 // at b25ed960: local writes of the schedules — handles, the announcement,
@@ -26,16 +26,16 @@
 // handle from, and stays writable", "refuses a schedule an observer marks
 // built-in after the thermostat issued its handle", "validates a change
 // an observer makes after the thermostat normalized"), a seam the Go
-// server does not have. A divergence (by_design BD-Thermostat-HostSchedules,
-// owner decision O-8): SetSchedules is the host's authoritative replace,
-// held to matter.js's content rules but not to the lifecycle rules of a
-// Matter write — "rejects a schedule citing an unknown handle and keeps
+// server does not have. A divergence (by_design
+// BD-Thermostat-HostSchedules): SetSchedules is the host's authoritative
+// replace, held to matter.js's content rules but not to the lifecycle rules
+// of a Matter write — "rejects a schedule citing an unknown handle and keeps
 // the stored schedules", "refuses to remove the active schedule" (the
 // replace clears it) and "refuses to remove a schedule the application
 // marked built-in" are not ported; schedules_host_test.go holds the Go
-// behaviour. Planned: "keeps the generated handle across a
-// restart" — the Go server keeps the schedules in memory or behind the
-// host's SchedulePort; persisting them is a unit of its own.
+// behaviour. "keeps the generated handle across a restart" is not ported
+// either: the Go server keeps the schedules in memory or behind the host's
+// SchedulePort and stores none.
 package thermo_test
 
 import (
@@ -350,8 +350,7 @@ func TestParityMatterJS_SchedulesLocalWriteTest(t *testing.T) {
 
 	t.Run("rejects Auto transition setpoints closer than MinSetpointDeadBand", func(t *testing.T) {
 		t.Parallel()
-		// MinSetpointDeadBand is 2.5 °C in thermostatConfig, so a 2 °C gap
-		// is too narrow.
+		// 2 °C apart, with a MinSetpointDeadBand of 2.5 °C.
 		srv := thermostat(t, 5)
 		refused(t, srv, srv.SetSchedules(context.Background(), []tdef.ScheduleStruct{newSchedule(scTransitions(newScheduleTransition(trHeat(2400), trCool(2600))))}), contract.StatusConstraintError)
 	})

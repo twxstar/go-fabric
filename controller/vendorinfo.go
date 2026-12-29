@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller
 
@@ -13,14 +13,15 @@ import (
 )
 
 // DCLConfig configures the controller's ledger services — matter.js
-// DclBehavior's state (packages/node/src/behavior/system/dcl/DclBehavior.ts:180-206
-// at effbe2151): the production ledger's URL and the offline switch, which
+// DclBehavior's state (packages/node/src/behavior/system/dcl/DclBehavior.ts:159-198
+// at 2fc8945be): the production ledger's URL and the offline switch, which
 // keeps every service off the network.
 type DCLConfig struct {
 	// ProductionURL is the production ledger; "" is dcl.ProductionURL
 	// (DclConfig.production).
 	ProductionURL string
-	// Offline keeps the services off the network (dcl.offline, :188-198).
+	// Offline keeps the services off the network (dcl.offline,
+	// DclBehavior.ts:186-197 at 2fc8945be).
 	Offline bool
 	// VendorStore keeps the vendors the ledger answered across runs; nil
 	// keeps them in memory (a dcl.SettingStore over the host's settings,

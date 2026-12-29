@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // Mirrors matter.js packages/protocol/test/session/secure/CasePairingTest.ts.
 // Each test case loads a vector from testdata/matterjs-vectors.json and
@@ -10,7 +10,7 @@
 //   - sigma2_*         — CasePairingTest.ts:14-63 (Sigma2 key schedule + AES-CCM)
 //   - sigma3_*         — CasePairingTest.ts:75-129 (Sigma3 key schedule + AES-CCM)
 //   - session_keys_*   — CasePairingTest.ts:117-128 (final session-key derivation)
-//   - TestCasePairingSignature — CasePairingTest.ts:65-73 at effbe2151
+//   - TestCasePairingSignature — CasePairingTest.ts:65-73 at 2fc8945be
 //     ("generates the right signature"), inline
 //
 // If any assertion fails that is a REAL drift against matter.js — stop,
@@ -88,7 +88,7 @@ func TestParityMatterJS_Sigma_Vectors(t *testing.T) {
 	}
 	// Every vector names a case and every case has its vector: a renamed
 	// label or an emptied file fails here instead of dropping a security
-	// parity case unseen (review II, R2-P5-tassert-01).
+	// parity case unseen.
 	ran := map[string]bool{}
 	for _, v := range vecs {
 		run, ok := cases[v.Label]

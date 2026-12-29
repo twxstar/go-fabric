@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Apache-2.0.
 
 package endpoint
 
 // The per-path gates of a concrete and a wildcard invoke through
 // im.HandleInvokeRequest and the TopologyDispatcher, in the order of
 // matter.js packages/protocol/src/action/server/CommandInvokeResponse.ts at
-// db91886c (#processConcrete :240-296, #wildcardTargetOf :367-401): the
-// Operate pass, the existence statuses (:263-271), the command privilege
-// (:273-279), then the command's Large Message, fabric-scope and timed
-// qualities (:281-295).
+// 2fc8945be. A concrete path (#processConcrete :247-302): the Operate pass,
+// the existence statuses (:269-277), the command privilege (:279-285), then
+// the command's Large Message, fabric-scope and timed qualities (:287-301).
+// A wildcard path (#wildcardTargetOf :373-404) has no Operate pass and skips
+// an endpoint that fails a check.
 
 import (
 	"context"
@@ -94,9 +95,9 @@ func invokeStatus(ctx context.Context, t *testing.T, d im.Dispatcher, p im.Concr
 
 // TestInvokeExistenceBeforeFlagGatesParity: a command at a path that does
 // not exist answers the existence status before its fabric-scope and timed
-// qualities are looked at — CommandInvokeResponse.ts:263-271 ahead of
-// :287-295 at db91886c; connectedhomeip
-// src/app/InteractionModelEngine.cpp:1846-1851 at 6170af84.
+// qualities are looked at — CommandInvokeResponse.ts:269-277 ahead of
+// :293-301 at 2fc8945be; connectedhomeip
+// src/app/InteractionModelEngine.cpp:1857-1862 at 043d5633.
 func TestInvokeExistenceBeforeFlagGatesParity(t *testing.T) {
 	t.Parallel()
 	const (
@@ -133,9 +134,9 @@ func TestInvokeExistenceBeforeFlagGatesParity(t *testing.T) {
 // whose fields do not decode answers the decode status once per endpoint it
 // targets, and runs nowhere. matter.js selects the endpoints first
 // (#processEndpointForWildcard → #wildcardTargetOf,
-// CommandInvokeResponse.ts:330-361 at db91886c) and decodes per endpoint in
-// #invokeCommand (:484-487, the failure a status for that endpoint
-// :509-546); no target, no status.
+// CommandInvokeResponse.ts:336-367 at 2fc8945be) and decodes per endpoint in
+// #invokeCommand (:490-493, the failure a status for that endpoint
+// :515-552); no target, no status.
 func TestWildcardInvokeUndecodableFieldsParity(t *testing.T) {
 	t.Parallel()
 	const onOff, off = uint32(0x0006), uint32(0x00)

@@ -1,23 +1,22 @@
 # ADR 0027 — A Thread Border Router over OTBR REST: ThreadBorderRouterManagement enters the scope as a server with logic; the Thread radio stays out
 
-- **Status**: Accepted (2026-10-25; roadmap milestone 6, phase 26a — the four
+- **Status**: Accepted (2026-10-25; the four
   open points decided by the owner on 2026-10-23, see "Decisions taken");
-  implemented in wave 26a (brief `notes/briefs/2026-10-27-M6-26a-thread-border-router.md`,
-  report `notes/briefs/reports/26a.md`)
+  implemented
 - **Date**: 2026-10-23
 - **Related**: [ADR 0024 — BLE commissioning in the controller role](./0024-ble-commissioning-in-the-controller.md)
   (decision 4: provisioning a Thread dataset needs no Thread radio),
   [ADR 0016 — device-type validation](./0016-device-type-validation.md),
   [ADR 0017 — the generated default cluster server](./0017-generated-default-cluster-server.md),
   [ADR 0026 — architecture principles](./0026-architecture-principles.md) (the layers),
-  [roadmap](../roadmap.md) milestone 6 phase 26,
+  [roadmap](../roadmap.md),
   `docs/matterjs-comparison.md` (the `thread-br-client` row and the
   "Thread / network infrastructure (4)" row), `docs/architecture.md`
-  ("Boundaries that are decisions", the Thread radio row, concept v3)
+  ("Boundaries that are decisions", the Thread radio row)
 
 ## Context
 
-"No Thread radio" has been a scope boundary since concept v3: a Thread
+"No Thread radio" has been a scope boundary from early on: a Thread
 radio is hardware, and the stack that drives it (OpenThread: 802.15.4 MAC,
 6LoWPAN, MLE, MeshCoP) runs on an MCU or, as a border router, on a Linux
 host with a radio co-processor. Nothing of that is Go's place, and ADR 0024
@@ -44,8 +43,8 @@ diagnostics over CoAP/DTLS-EC-JPAKE, "read-only Thread diagnostics", with
 the mutating OTBR operations exposed but never triggered by the library.
 `OtbrRestClient.ts` (847 lines) wraps `/node`, `/node/state`,
 `/node/network-name`, `/node/rloc`, `/node/ext-address`, `/node/ext-panid`,
-`/node/ba-id`, `/node/leader-data`, `/node/dataset/active` and
-`/node/dataset/pending` (GET, and PUT in `setActiveDataset` :424 /
+`/node/ba-id`, `/node/leader-data` and the two of `/node/dataset/`, `active` and
+`pending` (GET, and PUT in `setActiveDataset` :424 /
 `setPendingDataset` :440), `/diagnostics` (:246), `/api/actions` (:582),
 `setState` (:410), `factoryReset` (:457), `setCommissionerState` (:467);
 `OtbrRestCapability.ts:8-30` probes the key casing (`pascal` on older
@@ -62,10 +61,10 @@ and nothing in `packages/*/src` wires `thread-br-client` into any of them
 finds only the model, the types and the device type).
 `NetworkCommissioningServer.ts` carries no Thread branch either.
 
-**What chip has at the harness pin (`6170af84`).** The CSA reference serves
+**What chip had at the harness pin of that day, `6170af84`.** The CSA reference serves
 the cluster with logic, and `CLAUDE.md` makes chip the authority where
 matter.js models nothing.
-`src/app/clusters/thread-border-router-management-server/ThreadBorderRouterManagementCluster.cpp`
+`ThreadBorderRouterManagementCluster.cpp`
 (330 lines) over `ThreadBorderRouterManagementDelegate.h` (109 lines), with
 `src/platform/OpenThread/GenericThreadBorderRouterDelegate.cpp` (233 lines)
 as the in-process OpenThread delegate of `examples/thread-br-app`. The rules,
@@ -84,19 +83,19 @@ each a readable line:
 | fail-safe disarm commits it | :321 |
 | `ActiveDatasetTimestamp` / `PendingDatasetTimestamp` read from the dataset's Active Timestamp TLV | :61-75 |
 
-The delegate (`ThreadBorderRouterManagementDelegate.h:63-106`): `Init`,
+The delegate (`ThreadBorderRouterManagementDelegate.h:76-119`): `Init`,
 `GetPanChangeSupported`, `GetBorderRouterName`, `GetBorderAgentId`,
 `GetThreadVersion`, `GetInterfaceEnabled`, `GetDataset`, `SetActiveDataset`
 with an `ActivateDatasetCallback` that fires once the border router is
-attached (:41-45), `CommitActiveDataset`, `RevertActiveDataset`,
+attached (:58-62), `CommitActiveDataset`, `RevertActiveDataset`,
 `SetPendingDataset`. The certification cases are in the harness checkout:
 `src/app/tests/suites/certification/Test_TC_TBRM_2_1.yaml` … `2_4` and
 `3_1_Simulated`. chip's own CI builds an `otbr-agent` with the simulation
 RCP for its tests (`.github/workflows/tests.yaml:345-346`).
 
 **The device type couples two clusters.** `thread-border-router.ts:36-39`:
-ThreadBorderRouterManagement and NetworkCommissioning "shall reflect the
-same underlying network configuration", `MaxNetworks` is 1. The module's
+ThreadBorderRouterManagement and NetworkCommissioning have to show one and the
+same network, and `MaxNetworks` is 1. The module's
 NetworkCommissioning has an Ethernet base and a Wi-Fi variant
 (`cluster/core/network_commissioning.go`, `network_commissioning_wifi.go`);
 a Thread variant does not exist yet.
@@ -123,14 +122,14 @@ optional feature `PC` (:22). The REST contract needs `net/http` only, which
    `roles` in `script/archcheck/layers.json`. `controller/thread` forwards
    until `v0.12.0`, the window the `controller/<name>` → `client/` moves
    use (`CLAUDE.md`, ADR 0026 principle 12). That window had passed when
-   the move landed: wave 26a removed `controller/thread` at once, with a
+   the move landed: the change removed `controller/thread` at once, with a
    migration-guide line, instead of keeping forwarders (owner decision
    2026-10-27).
 
 3. **Three servers, one delegate.** `cluster/threadbr/` holds
    - `ThreadBorderRouterManagement` with chip's rules from the table
      above, cited per line, against a `BorderRouter` interface that is
-     `ThreadBorderRouterManagementDelegate.h:63-106` in Go: name, agent
+     `ThreadBorderRouterManagementDelegate.h:76-119` in Go: name, agent
      id, Thread version, interface state, dataset read, active-dataset
      activation with completion, commit, revert, pending-dataset write;
    - `ThreadNetworkDiagnostics` read-only from the same interface: the
@@ -169,8 +168,8 @@ optional feature `PC` (:22). The REST contract needs `net/http` only, which
    `/node/state` until the role leaves `disabled`/`detached`, bounded by
    the fail-safe. The adapter exposes the mutating operations only
    through the cluster's fail-safe-guarded path; `factoryReset` and
-   `setCommissionerState` are not wrapped (the thread-br-client README's
-   own warning: they "can silently partition or brick a network").
+   `setCommissionerState` are not wrapped (the thread-br-client README itself
+   warns of the damage they can do to a network).
    The REST link is plaintext HTTP, as ot-br-posix serves it and as
    matter.js's `OtbrRestClient` builds its URLs: the operational dataset
    with its network key and PSKc crosses it in clear, so the border router
@@ -183,7 +182,7 @@ optional feature `PC` (:22). The REST contract needs `net/http` only, which
    needs it: everything the three servers read is on the REST surface.
    `_meshcop` discovery is not needed either — the host names its border
    router.
-   *Amended 2026-11-08 (owner decision, issue #461, wave W8): the second
+   *Amended 2026-11-08 (owner decision, issue #461): the second
    sentence is overtaken. The controller's network topology needs a
    border router as a `border_router` node with its name, as
    matterjs-server's `NetworkTopologyService` draws it, so the controller
@@ -195,6 +194,8 @@ optional feature `PC` (:22). The REST contract needs `net/http` only, which
    `thread/otbr` stays the border-router client and the registry does not
    feed its border-router list (a separate decision, named in
    `controller/topology/doc.go` "Left out").*
+   *Amended 2026-12-28 (issue #895): the registry feeds the REST client for
+   diagnostics, see the amendment at the end.*
 
 6. **The reference daemon** gains an optional flag (working name
    `--otbr http://[host]:8081`) that adds one `ThreadBorderRouter`
@@ -221,8 +222,7 @@ optional feature `PC` (:22). The REST contract needs `net/http` only, which
   stub. `docs/architecture.md` keeps the "Thread radio" row and gains a
   row for the border-router client. `docs/certifiability.md`: the TBRM
   family and the CNET Thread cases move from (d) out of scope to (c) not
-  yet run. `CLAUDE.md`'s scope line names the ADR. The roadmap carries
-  the work as its own phase 26a; phase 26 keeps the generated stubs and
+  yet run. `CLAUDE.md`'s scope line names the ADR. The roadmap carries the work as a phase of its own; the phase before keeps the generated stubs and
   loses "Thread network diagnostics".
 - `script/archcheck/layers.json` gains `thread`, `thread/otbr` and
   `cluster/threadbr`; the package move is a `CHANGELOG.md` entry and an
@@ -238,7 +238,7 @@ optional feature `PC` (:22). The REST contract needs `net/http` only, which
 
 The four points the draft left open, answered before it was filed:
 
-1. **Phase.** Its own phase 26a, after the stubs of 26: the `thread/` move,
+1. **Phase.** A phase of its own, after the generated stubs: the `thread/` move,
    `cluster/threadbr`, the Thread NetworkCommissioning variant,
    `thread/otbr` and the virtual OTBR in CI, with their own proof. Phase 26
    keeps the generated stubs and the camera work.
@@ -249,7 +249,7 @@ The four points the draft left open, answered before it was filed:
    active dataset, as written into decision 3.
 4. **Layer of `thread/`.** `foundation`.
 
-## Addendum (phase 34, owner decisions 2026-11-04)
+## Addendum (owner decisions 2026-11-04)
 
 The decisions above stand; the device side still has no Thread radio.
 Phase 34 adds the certification run of decision 7 and changes three
@@ -280,3 +280,43 @@ points of the border-router endpoint:
    green. Its agent starts with `script/otbr-virtual-test.sh`
    (`OTBR_SERVE=1`); an agent that does not come up is the environment
    (exit 2), reported as a warning and no defect.
+
+## Amendment (owner decisions 2026-12-28, issue #895)
+
+The controller collects the diagnostics of the Thread networks around it
+(`thread/netdiag`), as matterjs-server does. That changes two of the
+decisions above and confirms the third.
+
+1. **Decision 4: three requests outside the fail-safe.** To collect the
+   diagnostics, the REST client may send exactly three requests that change
+   something at the border router: `DELETE /api/diagnostics`, which drops the
+   results of the last collection, and `POST /api/actions` with
+   `updateDeviceCollectionTask`, which has it look for the network's devices,
+   or with `getNetworkDiagnosticTask`, which has it query one. matter.js's
+   collection sends the second before the third. None of them
+   changes the Thread network. Nothing else is added: the counter reset, the
+   energy scan, the commissioner and joiner operations and the factory reset
+   stay unwrapped. The client has a closed type of the two tasks and exports
+   none of the three requests on their own, and a test holds the request log
+   to them.
+2. **Decision 5, amendment of 2026-11-08: the registry feeds the REST
+   client, for diagnostics.** A border router of the registry is probed on
+   the REST port and asked for diagnostics when, and only when, the host
+   hands the REST transport to the diagnostics service
+   (`controller.Config.ThreadDiagnostics`). Without it no border router gets
+   a request, and the registry itself stays passive. The border-router
+   endpoint, with its dataset writes, is still only the border router the
+   host names.
+3. **Decision 5 stands: MeshCoP stays out.** No DTLS, no CoAP, no
+   commissioner. A MeshCoP source would be a second `netdiag.Transport`, and
+   `thread.DiagnosticResponse` declares the three records only it would fill.
+   Until then a border router without a REST API yields no diagnostics.
+
+Consequence: the controller of such a host sends HTTP requests to addresses it
+learned from DNS-SD, which any host on the link can announce. The transport
+therefore connects only to addresses on the host's own networks, the host's own
+interface addresses among them and the loopback address not, unless the
+host decides otherwise, checks that where the connection is made, uses no proxy
+and follows no redirect, and bounds the answers, the devices, the probes and
+the time (`docs/guides/limits.md`). What remains is stated in the
+[guide](../guides/thread-border-router.md#diagnostics-of-the-networks-around).

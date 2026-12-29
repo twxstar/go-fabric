@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package device
 
@@ -23,6 +23,7 @@ import (
 	"thingfabric.dev/go-fabric/endpoint/memstore"
 	"thingfabric.dev/go-fabric/groups"
 	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/internal/deviceseam"
 	"thingfabric.dev/go-fabric/internal/idvalue"
 	"thingfabric.dev/go-fabric/schema"
 	"thingfabric.dev/go-fabric/surface"
@@ -244,7 +245,7 @@ func optionalAttribute(t *testing.T) (cid datatype.ClusterID, attr datatype.Attr
 		ctx := spec.Context(r.Definition, r.Features|clusterMandatedFeatures(r.Definition))
 		for j := range r.Definition.Attributes {
 			a := &r.Definition.Attributes[j]
-			if a.Conformance.Applicability(ctx) == spec.ApplicabilityOptional && a.ID < 0xFFF0 {
+			if a.Conformance.Applicability(ctx) == schema.ApplicabilityOptional && a.ID < 0xFFF0 {
 				return r.ID, a.ID
 			}
 		}
@@ -358,7 +359,7 @@ func TestSurfaceRemoveElementAndCluster(t *testing.T) {
 		}
 	}
 	if optional == 0 {
-		// The fixture this test removes must exist (review II, phase 5a, G2).
+		// The fixture this test removes must exist.
 		t.Fatal("OnOffLight has no buildable optional cluster")
 	}
 	opts.Surface = surface.Policies{Custom: []surface.Policy{surfacetest.Remove(surface.KindCluster, surfacetest.Match{ID: optional})}}
@@ -433,8 +434,8 @@ func TestSurfaceReportComplete(t *testing.T) {
 	}
 }
 
-// TestSurfaceNumberOnceAssembled: the report states the endpoint number
-// once the device has one, and is a copy.
+// TestSurfaceNumberOnceAssembled: the report states no endpoint number
+// before the device has one, the number once a node has it, and is a copy.
 func TestSurfaceNumberOnceAssembled(t *testing.T) {
 	d, err := New(context.Background(), OnOffLightType(), testOptions("light"))
 	if err != nil {
@@ -447,6 +448,14 @@ func TestSurfaceNumberOnceAssembled(t *testing.T) {
 	r.Effective.Endpoints[0].Clusters[0].Attributes[0] = 0xDEAD
 	if d.Surface().Effective.Endpoints[0].Clusters[0].Attributes[0] == 0xDEAD {
 		t.Fatal("Surface returns shared lists")
+	}
+	detach, _, err := deviceseam.Attach(d, newTestHost(map[string]uint16{"test:light": 7}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer detach()
+	if n := d.Surface().Effective.Endpoints[0].Number; n != 7 {
+		t.Fatalf("number %d on the node, want 7", n)
 	}
 }
 
@@ -542,8 +551,8 @@ func TestSurfaceTypeMandatedElementDeclared(t *testing.T) {
 // builds — each device type with its fixture, the assembler's own servers
 // beside it — AcceptedCommandList and GeneratedCommandList read in
 // ascending id order. Mirrors matter.js
-// packages/node/src/behavior/internal/ServerBehaviorBacking.ts:140-141 at
-// db91886c (acceptedIds.sort, [...generatedIds].sort, ascending).
+// packages/node/src/behavior/internal/ServerBehaviorBacking.ts:139-140 at
+// 2fc8945be (acceptedIds.sort, [...generatedIds].sort, ascending).
 func TestEveryKitServerListsItsCommandsAscending(t *testing.T) {
 	t.Parallel()
 	var devices []*Device

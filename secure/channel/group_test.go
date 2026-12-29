@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Copyright 2022-2023 Project CHIP Authors, Apache-2.0.
 
 package channel
 
@@ -26,7 +26,7 @@ func groupHeader(privacy bool) message.Header {
 // TestEncryptGroupOpensWithTheReceiveNonce: the ciphertext EncryptGroup
 // seals opens under the nonce and AAD the receive path builds — the
 // Security Flags byte, the counter and the source node id, the
-// unobfuscated header (GroupSession.ts:259-267 / :360-372).
+// unobfuscated header (GroupSession.ts:314-318, GroupSession.ts:418-420).
 func TestEncryptGroupOpensWithTheReceiveNonce(t *testing.T) {
 	t.Parallel()
 	key := bytes.Repeat([]byte{0xA5}, 16)
@@ -44,7 +44,8 @@ func TestEncryptGroupOpensWithTheReceiveNonce(t *testing.T) {
 	if err != nil || !bytes.Equal(got, plain) {
 		t.Fatalf("open: %q, %v", got, err)
 	}
-	// The nonce is the sender's node id, not a value of the header.
+	// The nonce carries the header's source node id: another id does not
+	// open the message.
 	if _, err := ccm.Open(nil, buildNonce(raw[3], hdr.MessageCounter, 0x1B66A), ct, raw); err == nil {
 		t.Error("opened under another source node id")
 	}
@@ -75,7 +76,7 @@ func TestEncryptGroupRefusals(t *testing.T) {
 // TestObfuscateIsTheReceiveKeystream: ObfuscateGroupHeader masks the
 // region past the Security Flags with the keystream the receive path
 // removes (PrivacyKeystream + ApplyPrivacyMask), and the first four bytes
-// stay in the clear (GroupSession.ts:276-286).
+// stay in the clear (GroupSession.ts:328-331).
 func TestObfuscateIsTheReceiveKeystream(t *testing.T) {
 	t.Parallel()
 	opKey := bytes.Repeat([]byte{0x3C}, 16)
@@ -123,12 +124,11 @@ func TestObfuscateIsTheReceiveKeystream(t *testing.T) {
 }
 
 // TestObfuscateGroupHeaderFixture pins the wire bytes of the send path's
-// header obfuscation. The expected region was computed by the former
-// separate AES-CTR loop of Obfuscate (MessagePrivacy.obfuscate's nonce
-// built by PrivacyNonce) and equalled the receive keystream
-// (PrivacyKeystream) byte for byte before the two were merged into one
-// keystream function (review wave B, #76); it holds the merged path to
-// those bytes, over two counter blocks (a 20-byte region).
+// header obfuscation over two counter blocks (a 20-byte region): the
+// keystream of PrivacyKeystream under the nonce of PrivacyNonce, as
+// MessagePrivacy.obfuscate and MessagePrivacy.buildNonce of matter.js
+// have it. The expected region is a recording of this module's output,
+// not a vector of a source.
 func TestObfuscateGroupHeaderFixture(t *testing.T) {
 	t.Parallel()
 	pk := []byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}

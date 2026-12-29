@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package chiptool
 
@@ -26,12 +26,12 @@ import (
 // and fails instead under GOFABRIC_CHIP_REQUIRED, as internal/chipdm's
 // cross-check does (crosscheck_test.go chipRoot / chipModel).
 //
-// Why it exists (decision 642, the run-5 handover's second lesson): the
-// families' case lists come from the harness image's descriptor
-// (/lib/test-descriptor.json), not from chip's file tree, and the image's
-// generator skips a case file whose import raises — so a case missing there
-// is silently not run. This check holds the golden file's families lists to
-// chip's own Python cases at the commit the image was built from.
+// Why it exists: the families' case lists come from the harness image's
+// descriptor (/lib/test-descriptor.json), not from chip's file tree, and
+// the image's generator skips a case file whose import raises — so a case
+// missing there is silently not run. This check holds the golden file's
+// families lists to chip's own Python cases at the commit the image was
+// built from.
 
 var (
 	// rePyTestMethod is a test method of a Python case file. The generator
@@ -39,16 +39,15 @@ var (
 	// of each loaded MatterBaseTest subclass (matter.js
 	// support/chip/support/generate-test-descriptor:341 at effbe2151, the
 	// base image's matter.js commit; that the image's
-	// /bin/generate-test-descriptor is effbe2151's is not measured —
-	// 862ad75f's, :344-345, was byte-identical to the 6170af84 image's);
+	// /bin/generate-test-descriptor is effbe2151's is not measured);
 	// read statically, that is each indented `def test_…` of the file. The static
 	// read can only list more than mobly does — a nested function, a method
 	// of a class that is no MatterBaseTest, a method no CI run names — never
 	// fewer, so a surplus shows as a problem to classify, never as a pass.
 	rePyTestMethod = regexp.MustCompile(`(?m)^[ \t]+(?:async[ \t]+)?def[ \t]+(test_[A-Za-z0-9_]+)[ \t]*\(`)
 	// reSemanticName is the generator's semantic_name_pattern
-	// (generate-test-descriptor:485 at effbe2151): group 1 is the family
-	// ("parent"), "<2>.<3>[.<4>]" the case name (:486-492) — so a
+	// (generate-test-descriptor:485 at 2fc8945be): group 1 is the family
+	// ("parent"), "<2>.<3>[.<4>]" the case name (lines 486-492) — so a
 	// `_provisional` or `_Simulated` file suffix is part of the case name
 	// (4.11.provisional, 3.2.Simulated), filed and run like any other case.
 	reSemanticName = regexp.MustCompile(`^(.*)_(\d+)_(\d+)(?:[_\\-](.*))?`)
@@ -56,8 +55,8 @@ var (
 
 // chipPyCaseID derives a Python case's family and case name from its test
 // method name by the generator's own rule: the method name without "test_"
-// and then "TC_" (generate-test-descriptor:394 at effbe2151), split by
-// semantic_name_pattern (:485-492). ok is false for a name the pattern does
+// and then "TC_" (generate-test-descriptor:394 at 2fc8945be), split by
+// semantic_name_pattern (lines 485-492). ok is false for a name the pattern does
 // not match — the descriptor files such a test under no family.
 func chipPyCaseID(method string) (fam, name string, ok bool) {
 	n := strings.TrimPrefix(strings.TrimPrefix(method, "test_"), "TC_")
@@ -92,7 +91,7 @@ func chipCoverageRoot() string {
 
 // chipPythonCases reads every src/python_testing/*.py at commit (the
 // generator globs PYTHON_DIR/*.py, generate-test-descriptor:279 at
-// effbe2151) from the
+// 2fc8945be) from the
 // object store — the checkout's working tree may stand elsewhere or be
 // sparse — and returns family → case name → the files defining it.
 func chipPythonCases(root, commit string) (map[string]map[string][]string, error) {

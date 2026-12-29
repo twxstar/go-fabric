@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -15,12 +15,12 @@ import (
 )
 
 // The file keeps its name — the closed-findings register cites it — though
-// the test in it no longer reaches into the package: the close it pins
-// moved from the facade's hook into the bridge.
+// the test in it does not reach into the package: the close it pins is
+// the bridge's, not a hook of the facade.
 
 // TestPASEClosedOnFailSafeExpiryParity pins the fail-safe rollback's step
 // 1, matter.js packages/protocol/src/common/FailsafeContext.ts:281-283 at
-// db91886c (closePaseSession), through the facade's own root clusters: when
+// 2fc8945be (closePaseSession), through the facade's own root clusters: when
 // the root's fail-safe expires, the node holds no PASE session — the one
 // AddNOC adopted onto a fabric included — at once outside an interaction,
 // after the response inside one on the PASE session (ArmFailSafe with

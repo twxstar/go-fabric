@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package servicearea_test
 
@@ -13,7 +13,7 @@ import (
 
 // TestSetIsOneCommit: one host SetAttributes that changes SelectedAreas,
 // CurrentArea and EstimatedEndTime is one commit — the change listeners
-// hear one Change (F-db91886c-10).
+// hear one Change.
 func TestSetIsOneCommit(t *testing.T) {
 	t.Parallel()
 	srv := newServer(t, vacuum(&device{}))

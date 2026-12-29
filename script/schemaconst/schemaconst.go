@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package schemaconst reads the named constants of package schema from its
 // source, so the generators that state a snapshot value as one of them
 // (script/generate_matter_schema.go, script/devicegen, script/clustergen)
 // keep no table of their own: the constants in schema are the one list,
-// and a snapshot value none of them carries fails the generation (#125,
-// review notes N1-N3 of wave C).
+// and a snapshot value none of them carries fails the generation.
 package schemaconst
 
 import (

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -20,14 +20,13 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// TestOTAForgetsADeletedNodeThatFailedToLoad holds R3-fsm-3801, the
-// unavailable-node half of R2-C2-fsm-2302: a node that failed to load —
-// its stored record has a commissionedAt that is not a timestamp — keeps
-// its stored address, and when the registry forgets it the update manager
-// forgets that address (logged ota.manager.node_deleted) and the consent
-// the host gave for it goes. Before the fix the unavailable node did not
-// carry the controller's per-node hooks, so startOTA's seed found no
-// address cell and NodeDeleted never ran for it.
+// TestOTAForgetsADeletedNodeThatFailedToLoad: a node that failed to load
+// — its stored record has a commissionedAt that is not a timestamp —
+// keeps its stored address, and when the registry forgets it the update
+// manager forgets that address (logged ota.manager.node_deleted) and the
+// consent the host gave for it goes. Before the fix the unavailable node
+// did not carry the controller's per-node hooks, so startOTA's seed found
+// no address cell and NodeDeleted never ran for it.
 func TestOTAForgetsADeletedNodeThatFailedToLoad(t *testing.T) {
 	t.Parallel()
 	site := fabrictest.NewSite(t, fabrictest.Options{})
@@ -48,7 +47,7 @@ func TestOTAForgetsADeletedNodeThatFailedToLoad(t *testing.T) {
 	run(func(ctx context.Context) (err error) { first, err = controller.New(ctx, cfg); return err })
 	var id string
 	run(func(ctx context.Context) error {
-		n, err := first.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		n, err := first.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		if err == nil {
 			id = n.ID()
 		}
@@ -72,7 +71,7 @@ func TestOTAForgetsADeletedNodeThatFailedToLoad(t *testing.T) {
 	again.DB = cfg.DB
 	again.ManualStart = true
 	logs := &otaRig{site: site}
-	again.Logger = slog.New(&logCapture{next: slog.DiscardHandler, r: logs})
+	again.Logger = slog.New(newLogCapture(slog.DiscardHandler, logs))
 	var c *controller.Controller
 	run(func(ctx context.Context) (err error) { c, err = controller.New(ctx, again); return err })
 	t.Cleanup(func() { run(c.Close) })

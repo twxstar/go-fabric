@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package device
 
@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"thingfabric.dev/go-fabric/cluster/core"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	booleanstatedef "thingfabric.dev/go-fabric/cluster/spec/booleanstate"
 	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
@@ -165,21 +166,21 @@ var assemblerMounted = map[datatype.ClusterID]string{
 // decides what to show.
 //
 // New reads the servers it built: the attributes a value is required of
-// (decision 17) and the ones that start at their select default are read
-// through each server's MatterRead. A kit server backed by a declared host
-// port (a valve's or a fan's state source, …) answers that read from the
-// port, so a port the host declares is called from New and must answer
-// then, without blocking (R2-P6-api-2517).
+// and the ones that start at their select default are read through each
+// server's MatterRead. A kit server backed by a declared host port (a
+// valve's or a fan's state source, …) answers that read from the port, so
+// a port the host declares is called from New and must answer then,
+// without blocking.
 //
 // Mirrors matter.js's construction of an Endpoint from its generated
 // MutableEndpoint type (packages/node/src/devices/dimmable-light.ts:103-116,
-// packages/node/src/endpoint/Endpoint.ts:600-641 at db91886c).
+// packages/node/src/endpoint/Endpoint.ts:600-641 at 2fc8945be).
 func New(ctx context.Context, t *Type, opts Options, decls ...Declaration) (*Device, error) {
 	if t == nil {
 		return nil, fmt.Errorf("%w: no device type", ErrConfiguration)
 	}
 	// The device keeps a copy: a later change of the Type the host passed
-	// in changes nothing here (R2-P5-apidev-03).
+	// in changes nothing here.
 	t = t.clone()
 	if opts.StableKey == nil {
 		return nil, fmt.Errorf("%w: %s needs a StableKey", ErrConfiguration, t.Name)
@@ -229,6 +230,9 @@ func buildDevice(ctx context.Context, t *Type, opts Options, s *settings) (*Devi
 			return nil, fmt.Errorf("device: %s: Options.DeviceTypes: device type 0x%04X is not in the schema", t.Name, uint32(id))
 		}
 	}
+	if err := core.CheckTagList(opts.Tags); err != nil {
+		return nil, fmt.Errorf("%w: Options.Tags: %w", ErrConfiguration, err)
+	}
 	opts.DeviceTypes = slices.Clone(opts.DeviceTypes)
 	opts.Tags = slices.Clone(opts.Tags)
 	if bridgedPS && !slices.Contains(opts.Conditions, ConditionBridgedPowerSourceInfo) {
@@ -244,7 +248,7 @@ func buildDevice(ctx context.Context, t *Type, opts Options, s *settings) (*Devi
 	d.identifyType = s.identifyType
 	d.reachable.Store(true)
 	for id := range optInMounted {
-		if s.optional[id] {
+		if s.at(id).optIn {
 			d.optIn = append(d.optIn, id)
 		}
 	}
@@ -258,7 +262,9 @@ func buildDevice(ctx context.Context, t *Type, opts Options, s *settings) (*Devi
 	// they keep (compose, surface.go): the defaults in [buildOrder] — a
 	// default that couples to the endpoint's other servers after them —
 	// mounted in the type's order.
-	s.measured = m.ids
+	for id := range m.ids {
+		s.at(id).measured = true
+	}
 	if d.servers, d.report, err = compose(ctx, eff, s, opts); err != nil {
 		if errors.Is(err, surface.ErrWithheld) {
 			// The level withheld the device: it serves nothing and
@@ -274,18 +280,23 @@ func buildDevice(ctx context.Context, t *Type, opts Options, s *settings) (*Devi
 	if err := d.checkDeclaredCommands(s); err != nil {
 		return nil, err
 	}
-	d.hosted = make(map[datatype.ClusterID]bool, len(s.servers))
-	for id := range s.servers {
+	d.hosted = make(map[datatype.ClusterID]bool, len(s.serverOrder))
+	for _, id := range s.serverOrder {
 		d.hosted[id] = true
 	}
 	// An attribute matter.js requires a value of when the server
 	// initialises, which neither the model nor the kit gives one, is the
-	// host's to state (decision 17, R2-P5-apidev-10).
+	// host's to state.
 	if refused := d.refusedInitial(ctx); len(refused) > 0 && !s.skipInitialCheck {
 		return nil, initialError(t, refused)
 	}
 
-	d.ports = maps.Clone(s.ports)
+	d.ports = map[datatype.ClusterID]any{}
+	for id, c := range s.clusters {
+		if c.ports != nil {
+			d.ports[id] = c.ports
+		}
+	}
 	d.bindings = s.bindings
 	if d.identify, err = newIdentifyHandlers(s); err != nil {
 		return nil, fmt.Errorf("%s: %w", t.Name, err)
@@ -322,12 +333,16 @@ const identifyClusterID datatype.ClusterID = 0x0003
 // attachHooks installs every declaration's hooks on its cluster's server,
 // in cluster order.
 func (d *Device) attachHooks(s *settings) error {
-	for _, id := range slices.Sorted(maps.Keys(s.attach)) {
+	for _, id := range s.ids() {
+		hooks := s.at(id).attach
+		if len(hooks) == 0 {
+			continue
+		}
 		srv := d.Server(id)
 		if srv == nil {
 			return fmt.Errorf("%w: %s: cluster 0x%04X is declared but not mounted", ErrConfiguration, d.typ.Name, id)
 		}
-		for _, attach := range s.attach[id] {
+		for _, attach := range hooks {
 			if err := attach(srv); err != nil {
 				return fmt.Errorf("%w: %s: %w", ErrConfiguration, d.typ.Name, err)
 			}
@@ -353,39 +368,33 @@ func (n *notifyingSource) OnMatterValueChanged(cb func(ctx context.Context)) (un
 // not allow as a server — a host's server (a declared HostServer)
 // excepted — or one the assembler mounts itself.
 func checkOptedClusters(t *Type, s *settings) error {
-	ids := make([]datatype.ClusterID, 0, len(s.optional)+len(s.servers)+len(s.initial))
-	for id := range s.optional {
-		ids = append(ids, id)
-	}
-	for id := range s.servers {
-		ids = append(ids, id)
-	}
-	for id := range s.initial {
-		ids = append(ids, id)
-	}
-	for id, o := range s.elements {
-		ids = append(ids, id)
-		if o.Features != 0 {
+	ids := s.ids()
+	for _, id := range ids {
+		if s.at(id).elements.Features != 0 {
 			return fmt.Errorf("%w: %s: elements for cluster 0x%04X state features; select them as the declaration's Features", ErrConfiguration, t.Name, id)
 		}
 	}
-	slices.Sort(ids)
-	for _, id := range slices.Compact(ids) {
-		if name, ok := assemblerMounted[id]; ok && (!optInMounted[id] || !onlyOptIn(s, id)) {
+	for _, id := range ids {
+		c := s.at(id)
+		if !c.optIn && c.server == nil && c.initial == nil && !selects(c.elements) {
+			continue
+		}
+		if name, ok := assemblerMounted[id]; ok && (!optInMounted[id] || !c.onlyOptIn()) {
 			return fmt.Errorf("%w: %s: the endpoint assembler mounts %s (0x%04X) itself", ErrConfiguration, t.Name, name, id)
 		}
-		if _, ok := t.Server(id); !ok && !onlyHostServer(s, id) {
+		if _, ok := t.Server(id); !ok && !c.onlyHostServer() {
 			return fmt.Errorf("%w: %s has no server cluster requirement for cluster 0x%04X", ErrConfiguration, t.Name, id)
 		}
 	}
-	for id := range s.servers {
-		if _, ok := s.features[id]; ok {
+	for _, id := range ids {
+		c := s.at(id)
+		switch {
+		case c.server == nil:
+		case c.features != nil:
 			return fmt.Errorf("%w: %s: Features for cluster 0x%04X, whose server the host supplies (HostServer)", ErrConfiguration, t.Name, id)
-		}
-		if _, ok := s.elements[id]; ok {
+		case selects(c.elements):
 			return fmt.Errorf("%w: %s: elements for cluster 0x%04X, whose server the host supplies (HostServer)", ErrConfiguration, t.Name, id)
-		}
-		if _, ok := s.initial[id]; ok {
+		case c.initial != nil:
 			return fmt.Errorf("%w: %s: Initial for cluster 0x%04X, whose server the host supplies (HostServer)", ErrConfiguration, t.Name, id)
 		}
 	}
@@ -398,27 +407,6 @@ func checkOptedClusters(t *Type, s *settings) error {
 var optInMounted = map[datatype.ClusterID]bool{
 	0x0004: true, // Groups
 	0x0062: true, // ScenesManagement
-}
-
-// onlyOptIn reports whether the host opts into id and states nothing else
-// about it.
-func onlyOptIn(s *settings, id datatype.ClusterID) bool {
-	_, host := s.servers[id]
-	_, initial := s.initial[id]
-	_, elements := s.elements[id]
-	_, features := s.features[id]
-	return s.optional[id] && !host && !initial && !elements && !features
-}
-
-// onlyHostServer reports whether the host supplies its own server for id
-// and states nothing else about it: no feature selection, initial values,
-// elements or opt-in, which need a requirement to apply to.
-func onlyHostServer(s *settings, id datatype.ClusterID) bool {
-	_, host := s.servers[id]
-	_, initial := s.initial[id]
-	_, elements := s.elements[id]
-	_, features := s.features[id]
-	return host && !initial && !elements && !features && !s.optional[id]
 }
 
 // defaultServer builds the default server of one cluster — its self-held
@@ -437,8 +425,9 @@ func defaultServer(ctx context.Context, t *Type, r *ClusterRequirement, s *setti
 	// The default selection is the device type's mandated features and the
 	// features the cluster itself marks mandatory ("M"), which
 	// spec.CheckFeatures demands of every selection — EnergyEvse's PREF
-	// (owner's decision, 2026-10-11) — and the ones matter.js's default
-	// server enables ([serverEnabledFeatures]).
+	// — and the ones matter.js's default server enables
+	// ([serverEnabledFeatures]).
+	c := s.at(r.ID)
 	features, err := selection(t, r, s)
 	if err != nil {
 		return nil, err
@@ -450,7 +439,7 @@ func defaultServer(ctx context.Context, t *Type, r *ClusterRequirement, s *setti
 		return nil, fmt.Errorf("%w: %s %s needs a feature selection (the declaration's Features): %w", ErrConfiguration, t.Name, r.Name, err)
 	}
 	opts := specserver.Selection{Features: features}
-	for _, extra := range []specserver.Selection{s.elements[r.ID], s.implied[r.ID]} {
+	for _, extra := range []specserver.Selection{c.elements, c.implied} {
 		opts.Attributes = append(opts.Attributes, extra.Attributes...)
 		opts.Commands = append(opts.Commands, extra.Commands...)
 		opts.Events = append(opts.Events, extra.Events...)
@@ -471,17 +460,16 @@ func defaultServer(ctx context.Context, t *Type, r *ClusterRequirement, s *setti
 			initial[datatype.AttributeID(e.ID)] = v
 		}
 	}
-	maps.Copy(initial, s.cut.initial(r.ID, s.initial[r.ID]))
+	maps.Copy(initial, s.cut.initial(r.ID, c.initial))
 	if factory, held := selfHeldDefaults[r.ID]; held {
 		// The self-held server consumes the values it takes; a server
 		// that then declines the selection leaves the generated one the
-		// whole Initial (review II, R2-P5-apidev-10: the media and camera
-		// kit servers dropped it before).
+		// whole Initial (the media and camera kit servers dropped it before).
 		heldInitial := maps.Clone(initial)
 		var bindings []func() func()
 		srv, err := factory(defaultBuild{
 			ctx: ctx, def: def, opts: opts, clock: s.clock, sibling: sibling, deviceType: t.ID, key: s.key, logger: s.logger,
-			ports: s.ports[r.ID], transitions: s.transitions[r.ID], initial: heldInitial,
+			ports: c.ports, transitions: c.transitions, initial: heldInitial,
 			bind: func(subscribe func() func()) { bindings = append(bindings, subscribe) },
 		})
 		if err == nil {
@@ -497,7 +485,7 @@ func defaultServer(ctx context.Context, t *Type, r *ClusterRequirement, s *setti
 			return srv, nil
 		case !errors.Is(err, ErrSelectionNotServed):
 			return nil, fmt.Errorf("%w: %s %s: %w", ErrConfiguration, t.Name, r.Name, err)
-		case s.declared[r.ID] && (hasPorts(s.ports[r.ID]) || !errors.Is(err, errNoPort)):
+		case c.kitOnly || c.features != nil && !errors.Is(err, errNoPort):
 			// The host declared the cluster — a port, or features the
 			// kit's server takes without one — and so asked for the
 			// self-held server.
@@ -512,7 +500,7 @@ func defaultServer(ctx context.Context, t *Type, r *ClusterRequirement, s *setti
 	}
 	// The generated default is matter.js's generated behavior: its
 	// commands are unimplemented until the host registers handlers
-	// (ValidatedElements.ts:341-343, :361-368 at db91886c). Its state
+	// (ValidatedElements.ts:341-343, :361-368 at 2fc8945be). Its state
 	// starts where matter.js's does: the default server's initialize
 	// values, then SelectDefaultValue for what is still unset
 	// (defaults_fallback.go).
@@ -524,7 +512,7 @@ func defaultServer(ctx context.Context, t *Type, r *ClusterRequirement, s *setti
 		return nil, fmt.Errorf("%w: %s %s: %w", ErrConfiguration, t.Name, r.Name, err)
 	}
 	fillSelectDefaults(ctx, def, srv)
-	s.generated[r.ID] = srv
+	c.generated = srv
 	return srv, nil
 }
 
@@ -544,23 +532,24 @@ func defaultServer(ctx context.Context, t *Type, r *ClusterRequirement, s *setti
 // device-type validator, not here.
 func (d *Device) checkDeclaredCommands(s *settings) error {
 	var missing []error
-	for _, id := range slices.Sorted(maps.Keys(s.generated)) {
-		srv := s.generated[id]
-		if d.Server(id) != contract.ClusterServer(srv) {
+	for _, id := range s.ids() {
+		c := s.at(id)
+		srv := c.generated
+		if srv == nil || d.Server(id) != contract.ClusterServer(srv) {
 			continue
 		}
 		stubs := srv.UnimplementedMandatoryCommands()
 		// A generated Declare's commands are its implied elements; a
 		// declaration of elements alone states them in elements.
-		declared := append(slices.Clone(s.implied[id].Commands), s.elements[id].Commands...)
+		declared := slices.Concat(c.implied.Commands, c.elements.Commands)
 		slices.Sort(declared)
 		for _, cmd := range slices.Compact(declared) {
 			if !srv.Elements.Accepts(cmd) || srv.Handles(cmd) || slices.Contains(stubs, cmd) {
 				continue
 			}
 			name := fmt.Sprintf("0x%02X", cmd)
-			if c := srv.Definition().Command(cmd, spec.Request); c != nil {
-				name = fmt.Sprintf("%s (0x%02X)", c.Name, cmd)
+			if def := srv.Definition().Command(cmd, spec.Request); def != nil {
+				name = fmt.Sprintf("%s (0x%02X)", def.Name, cmd)
 			}
 			missing = append(missing, fmt.Errorf("%w: %s %s: the declaration selects command %s and nothing handles it; set its Handle field, or leave it out of Commands",
 				ErrConfiguration, d.typ.Name, srv.Definition().Name, name))
@@ -575,7 +564,8 @@ func (d *Device) checkDeclaredCommands(s *settings) error {
 // policies removed (compose).
 func selection(t *Type, r *ClusterRequirement, s *settings) (uint32, error) {
 	features := defaultSelection(r)
-	if sel, ok := s.features[r.ID]; ok {
+	if selected := s.at(r.ID).features; selected != nil {
+		sel := *selected
 		if missing := r.Features &^ sel; missing != 0 {
 			return 0, fmt.Errorf("%w: %s requires %s feature %s (conformance M); the selection 0x%X leaves it out",
 				ErrConfiguration, t.Name, r.Name, strings.Join(featureNames(r, missing), ", "), sel)
@@ -612,8 +602,8 @@ func powerSource(cfg *specserver.Config, features uint32, self func() (datatype.
 }
 
 // powerSourceDefaults fills what matter.js's PowerSourceServer.initialize
-// sets when the state leaves it unset (packages/node/src/behaviors/power-source/PowerSourceServer.ts:37-62
-// at db91886c): Status Unspecified; Description "Mains power" with WIRED,
+// sets when the state leaves it unset (packages/node/src/behaviors/power-source/PowerSourceServer.ts:36-62
+// at 2fc8945be): Status Unspecified; Description "Mains power" with WIRED,
 // else "Battery power" with BAT; with BAT, BatChargeLevel Ok and
 // BatReplaceability Unspecified; with WIRED, WiredCurrentType AC.
 func powerSourceDefaults(features uint32, initial map[datatype.AttributeID]any) {
@@ -645,8 +635,8 @@ func powerSourceDefaults(features uint32, initial map[datatype.AttributeID]any) 
 // endpoints a bridged device's power source feeds are its own, unless the
 // declaration's Initial names them. matter.js's PowerSourceServer sets no
 // EndpointList (packages/node/src/behaviors/power-source/PowerSourceServer.ts:21-63
-// at db91886c), and the model makes EndpointList mandatory
-// (power-source-cluster.element.ts:130 at db91886c), so the application
+// at 2fc8945be), and the model makes EndpointList mandatory
+// (power-source-cluster.element.ts:130 at 2fc8945be), so the application
 // fills it; the kit fills it as the measurement-projected server does
 // (cluster/measurement SetEndpoint).
 type ownEndpointList struct {
@@ -669,7 +659,7 @@ func (o ownEndpointList) MatterAttribute(_ context.Context, attrID datatype.Attr
 // conformance mandates: BooleanStateServer enables ChangeEvent, so
 // StateChange is served and emitted as it was before Matter 1.6 gated it
 // behind the feature (packages/node/src/behaviors/boolean-state/
-// BooleanStateServer.ts:11-13 at db91886c; the INTENTIONALLY_ENABLED
+// BooleanStateServer.ts:11-13 at 2fc8945be; the INTENTIONALLY_ENABLED
 // table of packages/node/test/behavior/cluster/ClusterBehaviorFeaturesTest.ts:28-38).
 // They join the default selection only: a host's selection replaces it.
 var serverEnabledFeatures = map[datatype.ClusterID]uint32{
@@ -769,7 +759,7 @@ func (d *Device) MatterClusterServers() []contract.ClusterServer { return d.Serv
 // (its deviceType requirements, schema.DeviceTypeDefinitionOf, through its
 // base types), except under a BridgedNode, whose "Separate Endpoints"
 // pattern hosts any application device type on descendants
-// (packages/node/src/endpoints/bridged-node.ts:39-73 at db91886c).
+// (packages/node/src/endpoints/bridged-node.ts:39-73 at 2fc8945be).
 //
 // A part of another device moves while it is bound to no running node:
 // it leaves its former owner's parts — and that owner's node, which has
@@ -777,15 +767,14 @@ func (d *Device) MatterClusterServers() []contract.ClusterServer { return d.Serv
 // is added. The bookkeeping mirrors matter.js's owner setter, which
 // removes the endpoint from its former owner's container before it adds
 // it to the new one (packages/node/src/endpoint/Endpoint.ts:710-729 at
-// db91886c); matter.js completes that move only while the endpoint is not
+// 2fc8945be); matter.js completes that move only while the endpoint is not
 // initialised. A part bound to a running node is refused with
 // [ErrComposition] and stays with its former owner, nothing moved: matter.js
 // refuses the move of a live endpoint too — the add starts its
 // construction (Parts.ts:64-70), which an active one refuses
 // (packages/general/src/util/Construction.ts:284-287) — and Go keeps the
 // state clean where matter.js's owner setter leaves the endpoint without
-// an owner (packages/node/src/endpoint/Endpoint.ts:719-723; R2-P6-fsm-2501,
-// decision 225). The node counts as running from before its first
+// an owner (packages/node/src/endpoint/Endpoint.ts:723-727). The node counts as running from before its first
 // snapshot (deviceseam.Composing), so no move lands between that snapshot and the node's start. Every refusal comes
 // before the move, so a refused AddPart leaves p with its former owner, as
 // matter.js's parts.add checks before it adds (Parts.ts:45-59); nothing
@@ -799,9 +788,8 @@ func (d *Device) MatterClusterServers() []contract.ClusterServer { return d.Serv
 // parts — another endpoint of that node serves is refused with the node's
 // node.ErrDuplicateKey, nothing moved: the node would assemble two Specs
 // under one key, and every later change of its set would fail until the
-// host removed one (decision 599, as an Add of the key is refused,
-// decision 580; review II, R4-err-4704). The check and the move are one
-// step against the node's set.
+// host removed one (as an Add of the key is refused). The check and the
+// move are one step against the node's set.
 func (d *Device) AddPart(p *Device) error { return d.addParts(p) }
 
 // errRebound is addParts' retry: the device was bound or unbound between
@@ -812,8 +800,8 @@ var errRebound = errors.New("device: rebound during AddPart")
 // refusal is checked for every part before any moves, under one hold of
 // composeMu, so a refused call leaves each part with its former owner. A
 // generated composite constructor adds its components with it
-// (R2-C2-fsm-2506: one AddPart per component moved the earlier
-// components into a device the constructor then discarded).
+// (one AddPart per component moved the earlier components into a device
+// the constructor then discarded).
 func (d *Device) addParts(parts ...*Device) error {
 	if err := d.partTypeRefusal(parts); err != nil {
 		return err
@@ -917,7 +905,7 @@ func (d *Device) composeLocked(parts []*Device, via deviceseam.Host, check func(
 		if former == d {
 			continue
 		}
-		// The move (packages/node/src/endpoint/Endpoint.ts:709-721 at db91886c): out of the former owner, then in.
+		// The move (packages/node/src/endpoint/Endpoint.ts:710-722 at 2fc8945be): out of the former owner, then in.
 		var formerHost deviceseam.Host
 		if former != nil {
 			former.mu.Lock()
@@ -949,8 +937,8 @@ func (d *Device) composeLocked(parts []*Device, via deviceseam.Host, check func(
 }
 
 // keyRefusalLocked is check's refusal of a key of a part's tree that
-// d's node, via, serves already (R4-err-4704); a part of d's already, or
-// one via holds, serves its keys as itself. composeMu is held.
+// d's node, via, serves already; a part of d's already, or one via
+// holds, serves its keys as itself. composeMu is held.
 func (d *Device) keyRefusalLocked(parts []*Device, via deviceseam.Host, check func(endpoint.SourceKey) error) error {
 	for _, p := range parts {
 		if p.owner.Load() == d || p.hostOf() == via {
@@ -1046,7 +1034,7 @@ func (d *Device) Spec() endpoint.Spec {
 	name := d.opts.Name
 	d.mu.Unlock()
 	// A declared NodeLabel is the name while no Rename gave another
-	// (Options.Name is refused beside it, R2-P5-apidev-02).
+	// (Options.Name is refused beside it).
 	if name == "" && d.bridgedInfo.NodeLabel != nil {
 		name = endpoint.ComposeNodeLabel(*d.bridgedInfo.NodeLabel, "")
 	}
@@ -1085,7 +1073,7 @@ func (d *Device) deviceTypes() []datatype.DeviceTypeID {
 // clientClusters are the client clusters the device type mandates — what
 // matter.js's MutableEndpoint registers into the type
 // (packages/node/src/endpoint/type/MutableEndpoint.ts:53-61) and its
-// DescriptorServer lists as ClientList (DescriptorServer.ts:290-296) —
+// DescriptorServer lists as ClientList (DescriptorServer.ts:289-295) —
 // followed by those the host declared ([WithClientClusters],
 // MutableEndpoint.ts:123-129), each once.
 func (d *Device) clientClusters() []datatype.ClusterID {

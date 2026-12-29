@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package topology
 
@@ -10,7 +10,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// Kind is a node's kind — matterjs-server's TopologyNodeKind at 0bd06f22
+// Kind is a node's kind — matterjs-server's TopologyNodeKind at 9df552b
 // (packages/ws-client/src/models/model.ts:237).
 type Kind string
 
@@ -29,7 +29,7 @@ const (
 )
 
 // NetworkType is a node's network — the network_type of matterjs-server's
-// NetworkTopologyNode at 0bd06f22 (packages/ws-client/src/models/model.ts:278).
+// NetworkTopologyNode at 9df552b (packages/ws-client/src/models/model.ts:278).
 // A [Connection] carries [NetworkThread] or [NetworkWiFi].
 type NetworkType string
 
@@ -41,7 +41,7 @@ const (
 	NetworkUnknown  NetworkType = "unknown"
 )
 
-// Role is a node's role — matterjs-server's TopologyRole at 0bd06f22
+// Role is a node's role — matterjs-server's TopologyRole at 9df552b
 // (packages/ws-client/src/models/model.ts:243-251): the Thread roles of
 // ThreadNetworkDiagnostics RoutingRole, station and ap for Wi-Fi. The
 // empty Role is an unknown one.
@@ -60,7 +60,7 @@ const (
 )
 
 // Strength is a link's quality bucket — matterjs-server's
-// TopologyStrength at 0bd06f22 (packages/ws-client/src/models/model.ts:258):
+// TopologyStrength at 9df552b (packages/ws-client/src/models/model.ts:258):
 // [StrengthNone] is a link observed dead, [StrengthUnknown] one without a
 // measurement.
 type Strength string
@@ -75,7 +75,7 @@ const (
 )
 
 // Topology is one snapshot of the graph — matterjs-server's
-// NetworkTopology at 0bd06f22 (packages/ws-client/src/models/model.ts:343-348).
+// NetworkTopology at 9df552b (packages/ws-client/src/models/model.ts:343-348).
 // Its slices are shared with every observer of the snapshot: read-only.
 type Topology struct {
 	// CollectedAt is when the snapshot was built.
@@ -88,7 +88,7 @@ type Topology struct {
 }
 
 // Node is one node of the graph — matterjs-server's NetworkTopologyNode
-// at 0bd06f22 (packages/ws-client/src/models/model.ts:273-315), with the
+// at 9df552b (packages/ws-client/src/models/model.ts:273-315), with the
 // node's operational addresses as go-fabric-server's port carries them.
 type Node struct {
 	// ID is the graph id: the decimal node id of a commissioned node,
@@ -126,8 +126,8 @@ type Node struct {
 	// Addresses are a commissioned node's known operational addresses,
 	// sorted.
 	Addresses []netip.Addr
-	// HostName is a border router's mDNS host name as a display label,
-	// without the trailing dot and ".local"; empty when nothing is left.
+	// HostName is a border router's mDNS host name for display, without the
+	// trailing dot and ".local"; empty when nothing is left.
 	HostName string
 	// VendorName and ModelName are a border router's `_meshcop` vn and mn.
 	VendorName, ModelName string
@@ -137,7 +137,7 @@ type Node struct {
 }
 
 // Connection is one edge — matterjs-server's NetworkTopologyConnection at
-// 0bd06f22 (packages/ws-client/src/models/model.ts:323-337) without the
+// 9df552b (packages/ws-client/src/models/model.ts:323-337) without the
 // route-table fields. A Thread pair has Source < Target by string order;
 // a Wi-Fi link runs from the station to its access point.
 type Connection struct {
@@ -151,11 +151,11 @@ type Connection struct {
 }
 
 // Direction is one direction's observed link quality — matterjs-server's
-// TopologyDirectionInfo at 0bd06f22 (packages/ws-client/src/models/model.ts:261-267).
+// TopologyDirectionInfo at 9df552b (packages/ws-client/src/models/model.ts:261-267).
 type Direction struct {
 	Strength Strength
-	// LQI is the Thread link quality indicator (0–3 on OpenThread); 0 on
-	// a Wi-Fi link, which has none.
+	// LQI is a Thread link's quality indicator, which OpenThread gives as 0 to
+	// 3; 0 on a Wi-Fi link, which has none.
 	LQI uint8
 	// RSSI is the signal strength in dBm; nil without a measurement.
 	RSSI *int8

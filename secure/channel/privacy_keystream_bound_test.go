@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package channel_test
 
@@ -9,11 +9,10 @@ import (
 	"thingfabric.dev/go-fabric/secure/channel"
 )
 
-// TestPrivacyKeystreamRefusesALengthItsCounterCannotCover holds
-// R2-P6-api-0115 (c): the keystream's block counter is 16 bits, so it
-// covers 65535 blocks of 16 bytes. A longer keystream is refused rather
-// than allocated and repeated after the counter wraps; the longest
-// length is the control.
+// TestPrivacyKeystreamRefusesALengthItsCounterCannotCover: the
+// keystream's block counter is 16 bits, so it covers 65535 blocks of 16
+// bytes. A longer keystream is refused rather than allocated and
+// repeated after the counter wraps; the longest length is the control.
 func TestPrivacyKeystreamRefusesALengthItsCounterCannotCover(t *testing.T) {
 	t.Parallel()
 	key := make([]byte, channel.PrivacyKeySize)

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
 // A port of matter.js packages/protocol/test/action/client/ClientInteractionInvokeTest.ts at
-// 862ad75f: the controller's single-command invoke on the wire (no
+// 2fc8945be: the controller's single-command invoke on the wire (no
 // commandRef, abort before and during the exchange, suppressResponse, no
 // DelayReportData, a response without InteractionModelRevision) and the
 // origin of its error statuses.
@@ -13,6 +13,16 @@ package interaction_test
 // their own exchange, unbatched; the batcher's cases are
 // invoke_batcher_parity_matterjs_test.go's. The context stands for both the
 // request's and the session's abort signal.
+//
+// Four cases are not ported.
+// "does not synthesize NO_COMMAND_RESPONSE for an unanswered wildcard
+// command (no concrete path)" is ClientInteractionInvokeTest.ts:151.
+// "passes a stray CommandStatusIB up to the caller (spec submits all status
+// entries)" is ClientInteractionInvokeTest.ts:186.
+// "sends DelayReportData in its own message" is
+// ClientInteractionInvokeTest.ts:823.
+// "refuses a request with DelayReportData before anything is sent" is
+// ClientInteractionInvokeTest.ts:835.
 
 import (
 	"context"
@@ -29,7 +39,7 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// The OnOff commands of ClientInteractionInvokeTest.ts:46-48.
+// The OnOff commands of ClientInteractionInvokeTest.ts:52-54.
 const (
 	ciOnOffCluster = 0x6
 	ciOn           = 1
@@ -63,7 +73,7 @@ func ciRequest(t *testing.T, m msg) im.InvokeRequest {
 }
 
 // ciRefLess answers like RefLessDeviceExchangeProvider
-// (ClientInteractionInvokeTest.ts:221-254): a ref-less Success per command.
+// (ClientInteractionInvokeTest.ts:227-260): a ref-less Success per command.
 func ciRefLess(t *testing.T, s *scripted, m msg) im.InvokeRequest {
 	t.Helper()
 	req := ciRequest(t, m)
@@ -126,7 +136,7 @@ func TestClientInteractionInvokeCommandRefWireHandling(t *testing.T) {
 	t.Run("stops a batch's own exchange once every command in it has been abandoned", func(t *testing.T) {
 		t.Parallel()
 		// The exchange the request went out on is what keeps
-		// retransmitting (ClientInteractionInvokeTest.ts:487-488): once
+		// retransmitting (ClientInteractionInvokeTest.ts:527-528): once
 		// the command is abandoned it sends nothing more.
 		s := newScripted(t)
 		c := interaction.Bind(interaction.SessionProvider(s.mgr, s.session), interaction.Config{})
@@ -237,11 +247,13 @@ func TestClientInteractionInvokeCommandRefWireHandling(t *testing.T) {
 }
 
 // TestClientInteractionInvokeLargeMessageInference ports the inference case
-// (ClientInteractionInvokeTest.ts:673-701 at db91886c): an invoke of
+// ("does not mutate the caller's request when inferring largeMessage",
+// ClientInteractionInvokeTest.ts:673-704 at 2fc8945be): an invoke of
 // WebRtcTransportProvider.ProvideOffer, a command with the "L" quality,
-// infers LargeMessage on a copy (ClientInteraction.ts:725-728) — the
+// infers LargeMessage on a copy (ClientInteraction.ts:726-729) — the
 // caller's options keep their nil. The session-bound rig ignores the
-// required transport (ClientRequest.ts:81-84), so the request goes out.
+// required transport, as matter.js's DedicatedChannelExchangeProvider does
+// (ClientRequest.ts:95-97), so the request goes out.
 func TestClientInteractionInvokeLargeMessageInference(t *testing.T) {
 	t.Parallel()
 	t.Run("does not mutate the caller's request when inferring largeMessage", func(t *testing.T) {
@@ -279,8 +291,8 @@ func TestClientInteractionInvokeDelayReportData(t *testing.T) {
 }
 
 // TestClientInteractionRequestFlags ports the "ClientInteraction request
-// flags" group of ClientInteractionInvokeTest.ts:847-917 at db91886c
-// (#5069): with OmitFalseFlags an Invoke goes without its false
+// flags" group of ClientInteractionInvokeTest.ts:847-917 at 2fc8945be
+// (matter.js #5069): with OmitFalseFlags an Invoke goes without its false
 // SuppressResponse and TimedRequest and a Write without its false
 // TimedRequest (the Go write never carries a false SuppressResponse);
 // without the option both Invoke flags go as false — this module's own
@@ -333,7 +345,7 @@ func TestClientInteractionInvokeResponseWithoutInteractionModelRevision(t *testi
 		m := s.next(t)
 		ciRequest(t, m)
 		// successStatus(ON, 1) without the InteractionModelRevision
-		// (ClientInteractionInvokeTest.ts:812-818).
+		// (ClientInteractionInvokeTest.ts:924-930).
 		s.reply(t, m, im.InteractionModelProtocolID, im.OpcodeInvokeResponse, encode(t, func(e *tlv.Encoder) {
 			e.StartStruct(tlv.AnonymousTag())
 			e.PutBool(tlv.ContextTag(0), false)
@@ -373,7 +385,7 @@ func TestClientInteractionInvokeStatusOrigin(t *testing.T) {
 			Path: ciPath(1, ciOn), IsStatus: true, Status: im.StatusIB{Status: contract.StatusFailure}, CommandRef: 1, HasCommandRef: true,
 		}))
 		var se *interaction.StatusError
-		if r := await(t, done); !errors.As(r.err, &se) || se.Status != contract.StatusFailure {
+		if r := await(t, done); !errors.As(r.err, &se) || se.Status != contract.StatusFailure || !se.Received || !r.res.Received {
 			t.Fatalf("err %v, want the received Failure", r.err)
 		}
 	})
@@ -402,7 +414,7 @@ func TestClientInteractionInvokeStatusOrigin(t *testing.T) {
 		ciRequest(t, m)
 		s.reply(t, m, im.InteractionModelProtocolID, im.OpcodeStatusResponse, statusResponse(t, contract.StatusUnsupportedAccess))
 		var se *interaction.StatusError
-		if r := await(t, done); !errors.As(r.err, &se) || se.Status != contract.StatusUnsupportedAccess {
+		if r := await(t, done); !errors.As(r.err, &se) || se.Status != contract.StatusUnsupportedAccess || !se.Received {
 			t.Fatalf("err %v, want the received UnsupportedAccess", r.err)
 		}
 	})

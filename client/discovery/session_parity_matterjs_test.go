@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package discovery_test
 
-// Ports of matter.js at effbe2151, by meaning, of
+// Ports of matter.js at 2fc8945be, by meaning, of
 // packages/node/test/behavior/system/controller/discovery/:
 // DiscoveryCancelTest.ts, DiscoveryErrorTest.ts, DiscoveryTransportsTest.ts,
 // ParallelPaseRaceTest.ts and ContinuousDiscoveryTest.ts, on the helpers of
@@ -11,13 +11,21 @@ package discovery_test
 // scans until the discovery stops (FixedScanner), one that fails on demand
 // (FailingScanner) and a race whose attempts the test supplies
 // (TestDiscovery). The attempts block on channels instead of MockTime; the
-// discovery's timeout and stagger run on a fake clock. DiscoveryCancelTest.ts
-// re-read at effbe2151 (#5049): the cases "after the result" (:276-416) —
-// two renamed, two added — are its cases there.
+// discovery's timeout and stagger run on a fake clock. The cases "with a
+// real device" are in cancel_device_parity_matterjs_test.go. Not ported:
+// "rejects with the cancel reason when the node fails to start after the
+// cancel" and "reports settled when first read after the discovery …" of
+// DiscoveryCancelTest.ts, "reports the error of a known node that could not
+// be refreshed" and "reports the error a subclass throws for the found
+// node" of DiscoveryErrorTest.ts, "names every identifier the caller
+// states" and the describe "discovery transport reporting" of
+// DiscoveryTransportsTest.ts.
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -31,7 +39,7 @@ import (
 )
 
 // fixedTransport is FixedScanner wrapped in FailingScanner
-// (discovery-helpers.ts:28-96).
+// (discovery-helpers.ts:41-110).
 type fixedTransport struct {
 	kind        discovery.TransportKind
 	devices     []discovery.Device
@@ -100,7 +108,7 @@ type testRace struct {
 	session             *discovery.Session[discovery.Candidate]
 }
 
-// race is TestDiscovery (:98-146): the winner's result is its candidate.
+// race is TestDiscovery (discovery-helpers.ts:130-169): the winner's result is its candidate.
 func race(ctx context.Context, clk *clocktest.Fake, opts discovery.SessionOptions, attempt func(ctx context.Context, win func() bool, index int) error, transports ...discovery.Transport) *testRace {
 	r := &testRace{}
 	opts.Clock = clk
@@ -115,8 +123,8 @@ func race(ctx context.Context, clk *clocktest.Fake, opts discovery.SessionOption
 
 func newClock() *clocktest.Fake { return clocktest.New(time.Unix(1_000_000, 0)) }
 
-// outcome waits for the session's outcome, advancing the fake clock by
-// step meanwhile so timeouts and staggers pass.
+// outcome waits for the session's outcome, advancing the fake clock
+// meanwhile so timeouts and staggers pass.
 func outcome[T any](t *testing.T, s *discovery.Session[T], clk *clocktest.Fake) (T, error) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -134,8 +142,8 @@ func outcome[T any](t *testing.T, s *discovery.Session[T], clk *clocktest.Fake) 
 	}
 }
 
-// winner is :60-68: wins at once, runs afterWin, then commissions until
-// commissioned is closed (nil: at once).
+// winner is DiscoveryCancelTest.ts:62-69 without its two waits: it wins, runs
+// afterWin, then commissions until commissioned is closed (nil: at once).
 func winner(afterWin func(), commissioned <-chan struct{}) func(context.Context, func() bool, int) error {
 	return func(_ context.Context, win func() bool, _ int) error {
 		if !win() {
@@ -151,8 +159,8 @@ func winner(afterWin func(), commissioned <-chan struct{}) func(context.Context,
 	}
 }
 
-// lateWinner is :45-58: an attempt that does not notice the abort; its
-// PASE completes when pase is closed and it then asks to win.
+// lateWinner is DiscoveryCancelTest.ts:48-59. It goes on after the race is
+// over: when pase is closed it asks to win.
 type lateWinner struct {
 	started, pase chan struct{}
 	won           chan bool
@@ -548,9 +556,13 @@ func TestDiscoveryCancelParity(t *testing.T) {
 			clk := newClock()
 			broken := newFixed()
 			broken.fail(errors.New("BLE did not start"))
-			s := discovery.FindAll(context.Background(), []discovery.Transport{broken, newFixed()}, discovery.SessionOptions{Timeout: 5 * time.Second, Clock: clk}, nil)
+			var log bytes.Buffer
+			s := discovery.FindAll(context.Background(), []discovery.Transport{broken, newFixed()}, discovery.SessionOptions{Timeout: 5 * time.Second, Clock: clk, Logger: debugLog(&log)}, nil)
 			if found, err := outcome(t, s, clk); err != nil || len(found) != 0 {
 				t.Fatalf("%v, %v; want nothing found and no error", found, err)
+			}
+			if out := log.String(); strings.Count(out, "level=WARN msg=matter.controller.discovery.scanner_failed") != 1 || !strings.Contains(out, "BLE did not start") {
+				t.Errorf("the failed scanner is not logged once with its error:\n%s", out)
 			}
 		})
 	})
@@ -746,14 +758,25 @@ func TestDiscoveryErrorParity(t *testing.T) {
 			// By meaning: the same device reported twice and unusable twice
 			// is one unusable device whose error is the outcome.
 			clk := newClock()
+			var log bytes.Buffer
 			s := discovery.FindInstance(context.Background(), []discovery.Transport{newFixed(deviceA, deviceA)}, discovery.SessionOptions{
-				Timeout: 5 * time.Second, Clock: clk, Prepare: func(context.Context, discovery.Candidate) error { return unusable },
+				Timeout: 5 * time.Second, Clock: clk, Logger: debugLog(&log), Prepare: func(context.Context, discovery.Candidate) error { return unusable },
 			})
 			if _, err := outcome(t, s, clk); !errors.Is(err, unusable) {
 				t.Fatalf("err %v", err)
 			}
+			out := log.String()
+			if warned, repeats := strings.Count(out, "level=WARN msg=matter.controller.discovery.device_unusable"), strings.Count(out, "level=DEBUG msg=matter.controller.discovery.device_still_unusable"); warned != 1 || repeats != 1 {
+				t.Errorf("%d warnings and %d repeats at debug, want one each:\n%s", warned, repeats, out)
+			}
 		})
 	})
+}
+
+// debugLog writes every record to w. A session's goroutine writes it, and
+// outcome returns once the session is done.
+func debugLog(w io.Writer) *slog.Logger {
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug}))
 }
 
 func TestDiscoveryTransportsParity(t *testing.T) {
@@ -847,8 +870,7 @@ func TestParallelPaseRaceParity(t *testing.T) {
 			clk := newClock()
 			r := race(context.Background(), clk, discovery.SessionOptions{Timeout: 30 * time.Second}, untilAborted, newFixed(deviceA, deviceB, deviceC))
 			// waitStarted settles the bubble: the race has started what it
-			// starts before the fake clock moves (W6-test-15: a 10 ms
-			// wall-clock window judged "not yet the second").
+			// starts before the fake clock moves.
 			waitStarted := func(n int32) {
 				t.Helper()
 				synctest.Wait()
@@ -858,8 +880,7 @@ func TestParallelPaseRaceParity(t *testing.T) {
 			}
 			waitStarted(1)
 			// The discovery's timeout and the wait for the next slot (one
-			// at a time: the slot counts from the latest start, review
-			// II, R2-P3-ble-01).
+			// at a time: the slot counts from the latest start).
 			if n := len(clk.Armed()); n < 2 {
 				t.Fatalf("%d timers armed, want the timeout and the stagger wait", n)
 			}
@@ -910,8 +931,10 @@ func TestContinuousDiscoveryParity(t *testing.T) {
 	t.Run("reports each device found and lists them when a timeout bounds the search", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
-			// By meaning of ContinuousDiscoveryTest.ts:63-85: two concurrent
-			// discoveries each report the device once.
+			// By meaning of "creates one node for a device that concurrent
+			// discoveries report while it is constructed"
+			// (ContinuousDiscoveryTest.ts:70-90): two concurrent discoveries
+			// each list the device once.
 			clk := newClock()
 			var seen atomic.Int32
 			opts := discovery.SessionOptions{Timeout: 5 * time.Second, Clock: clk}
@@ -942,10 +965,10 @@ func TestContinuousDiscoveryParity(t *testing.T) {
 	})
 }
 
-// TestPASERaceParity: PaseDiscovery (PaseDiscovery.ts:28-71 at effbe2151)
+// TestPASERaceParity: PaseDiscovery (PaseDiscovery.ts:33-76 at 2fc8945be)
 // — the race's winner is the attempt's result, and a race without a
-// device reports one of the discovery outcomes, ErrDiscovery's kinds
-// (DiscoveryError.ts:12-29).
+// device reports ErrDeviceNotDiscovered, a kind of ErrDiscovery
+// (DeviceNotDiscoveredError, DiscoveryError.ts:13-18).
 func TestPASERaceParity(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -969,7 +992,7 @@ func TestPASERaceParity(t *testing.T) {
 }
 
 // TestSessionDescriptions: a session names what it looks for as matter.js's
-// Discovery.toString does (Discovery.ts:120-161), and Wait gives up with
+// Discovery.toString does (Discovery.ts:128-165), and Wait gives up with
 // its own context while the discovery runs on.
 func TestSessionDescriptions(t *testing.T) {
 	t.Parallel()
@@ -1030,11 +1053,7 @@ func (l *syncLog) count() int {
 
 // TestSessionReleasesTheCallerBeforeTheOutcome pins that a discovery
 // stops listening to its caller's context before its outcome is visible:
-// a cancel after Wait returned reaches nothing of the session and logs
-// nothing (review W6-test-02 — the hook was released only after done
-// closed, and a cancel in between logged "interruption_ignored" into a
-// caller that had moved on, a DATA RACE in the reference controller's
-// test).
+// a cancel after Wait returned makes the session log nothing.
 func TestSessionReleasesTheCallerBeforeTheOutcome(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

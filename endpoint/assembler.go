@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint
 
@@ -31,8 +31,8 @@ type Config struct {
 	// ProductID is the bridge's vendor-assigned product identifier.
 	ProductID uint16
 	// Groups is the node's group state. When set, every bridged endpoint
-	// whose device type mandates the Groups cluster (on-off-light,
-	// on-off-plug-in-unit, … — schema.DeviceTypeRequiresServerCluster)
+	// whose device type mandates the Groups cluster (an on-off light, a
+	// plug-in unit, … — schema.DeviceTypeRequiresServerCluster)
 	// serves a real Groups server over it, and a Groups server a source
 	// supplies itself is replaced by one: group membership is stack state,
 	// as in matter.js (GroupsServer keeps it in the root's
@@ -42,8 +42,7 @@ type Config struct {
 	// assembler hands it to every Binding server an endpoint serves
 	// ([mattercore.Binding.SetFabricSource]), which checks a request's
 	// write against it. nil leaves the Binding servers without a source,
-	// and they refuse every request write — fail closed (review II,
-	// R2-P6-store-1010, decision 158).
+	// and they refuse every request write — fail closed.
 	Fabrics mattercore.FabricSource
 	// Persistence keeps a bridged endpoint's controller-written
 	// NodeLabel and its scene table across restarts ([Persistence]); the
@@ -65,13 +64,14 @@ type Config struct {
 	// A node passes its own (node.Config.Clock).
 	Clock clock.Clock
 	// UniqueIDSalt is mixed into the UniqueID of every bridged endpoint
-	// (BridgedDeviceBasicInformation). The zero value — the default and
-	// the only production setting — keeps each endpoint's UniqueID a
+	// whose host states none ([Spec.BridgedBasicInformation]). The zero value — the default and
+	// the only production setting — keeps each such UniqueID a
 	// stable function of its [Spec.StableKey]. A non-zero salt is a
-	// development aid: a fresh one per start makes a controller see new
-	// devices every time. Never set it in production: Apple Home and
-	// Google Home recognise accessories by their UniqueIDs across
-	// restarts. A node sets it from node.Config.RotateUniqueIDs.
+	// development aid: a fresh one per start makes a controller see new devices
+	// every time. Never set it in production: Apple Home was observed to
+	// recognise accessories by their UniqueIDs across restarts
+	// (docs/matter-ecosystem-observations.md). A node sets it from
+	// node.Config.RotateUniqueIDs.
 	UniqueIDSalt [16]byte
 }
 
@@ -79,7 +79,7 @@ type Config struct {
 // restarts, under the endpoint's stable key: its
 // BridgedDeviceBasicInformation NodeLabel and its scene table — matter.js
 // keeps both as nonvolatile endpoint state and stores a change in the
-// commit's first phase (Datasource.ts:1420-1470 at effbe2151). A change a
+// commit's first phase (Datasource.ts:1420-1470 at 2fc8945be). A change a
 // controller causes is stored with the change, and a refused store answers
 // FAILURE with nothing applied (the store-error rule of store/doc.go;
 // notes/parity/by_design.md BD-Matter-NonVolatileWrite-StoredBeforeApplied).
@@ -143,7 +143,7 @@ type Assembler struct {
 	// state — the DataVersion trackers of their clusters whose servers
 	// keep none of their own — bound to every assembled root and
 	// Aggregator, so a version survives reassembly as a bridged
-	// endpoint's does (review II, decision 46).
+	// endpoint's does.
 	rootState, aggregatorState *endpointState
 	// commitMu guards gen and every commit's run against the start of the
 	// next assembly.
@@ -238,8 +238,7 @@ func (a *Assembler) assemble(ctx context.Context, snapshots []Snapshot) (*Topolo
 	a.gen++
 	gen := a.gen
 	a.commitMu.Unlock()
-	// Apple-compatible three-tier topology (mirrors matter.js's
-	// `BridgedDevicesNode.ts`):
+	// Three-tier topology (mirrors matter.js's `BridgedDevicesNode.ts`):
 	//   EP 0 = RootNode  (DeviceType 0x0016) — system services
 	//   EP 1 = Aggregator(DeviceType 0x000E) — Descriptor.PartsList enumerates bridged
 	//   EP ≥ 2 = bridged devices
@@ -263,13 +262,13 @@ func (a *Assembler) assemble(ctx context.Context, snapshots []Snapshot) (*Topolo
 		ProductID: a.cfg.ProductID,
 	}
 
-	run := &assemblyRun{seen: make(map[SourceKey]struct{}), gen: gen}
+	run := &assemblyRun{seen: make(map[SourceKey]struct{}), uniqueIDs: make(map[string]uniqueIDHolder), gen: gen}
 	for _, snap := range snapshots {
 		if snap.Scope == "" {
 			return nil, errors.New("endpoint: snapshot Scope is required")
 		}
 		for i := range snap.Endpoints {
-			eps, err := a.buildEndpointTree(ctx, run, snap.Scope, &snap.Endpoints[i], 1, false, nil)
+			eps, err := a.buildEndpointTree(ctx, run, snap.Scope, &snap.Endpoints[i], 1, false, nil, "")
 			if err != nil {
 				return nil, err
 			}
@@ -288,8 +287,7 @@ func (a *Assembler) assemble(ctx context.Context, snapshots []Snapshot) (*Topolo
 		// endpoint of the same key, so what a spec restores into it is
 		// written only once the whole assembly succeeded and its topology
 		// is taken: a failed Assemble, or a topology its caller refused,
-		// leaves the topology that keeps serving untouched (R2-C2-fsm-0451,
-		// P10-fsm-6001).
+		// leaves the topology that keeps serving untouched.
 		for _, restore := range run.restores {
 			restore()
 		}
@@ -302,7 +300,7 @@ func (a *Assembler) assemble(ctx context.Context, snapshots []Snapshot) (*Topolo
 		// is retained, keeping their version stable. The dropped states are
 		// closed after commitMu is released: Identify.Close waits for its
 		// countdown, whose attribute listener may call back into the
-		// assembler (P10S-conc-7103).
+		// assembler.
 		dropped := a.states.retain(seen)
 		a.commitMu.Unlock()
 		for _, s := range dropped {
@@ -316,8 +314,7 @@ func (a *Assembler) assemble(ctx context.Context, snapshots []Snapshot) (*Topolo
 	// Hand every bridged endpoint the node's fabrics for its Binding
 	// servers. The node's VendorID, ProductID and VendorName are the
 	// root's BasicInformation and are not stamped on a bridged endpoint:
-	// its BridgedDeviceBasicInformation serves only what the host states
-	// (W2-D5a).
+	// its BridgedDeviceBasicInformation serves only what the host states.
 	for _, ep := range topology.Endpoints {
 		if ep == nil || ep.IsRoot() || ep.IsAggregator() {
 			continue
@@ -353,7 +350,7 @@ const deviceTypeRootNode = 0x0016
 
 // deviceTypeAggregator is the Matter Device Type ID for the
 // Aggregator endpoint (EP 1) that hosts bridged sub-endpoints in its
-// Descriptor.PartsList. Mirrors Matter Device Library §13.2
+// Descriptor.PartsList. Mirrors Matter Device Library §11.2
 // ("Aggregator" / 0x000E) and matter.js's `AggregatorDt.id`.
 const deviceTypeAggregator = 0x000E
 
@@ -373,20 +370,31 @@ const deviceTypeAggregator = 0x000E
 //
 // instance is the parent's [Spec.Instance], which a part without one of
 // its own takes.
-func (a *Assembler) buildEndpointTree(ctx context.Context, run *assemblyRun, scope string, spec *Spec, parent datatype.EndpointNumber, part bool, instance any) ([]*Endpoint, error) {
+func (a *Assembler) buildEndpointTree(ctx context.Context, run *assemblyRun, scope string, spec *Spec, parent datatype.EndpointNumber, part bool, instance any, uniqueID string) ([]*Endpoint, error) {
 	if err := run.claimKey(spec.StableKey); err != nil {
 		return nil, err
 	}
 	if err := checkBridgedInfo(spec, part); err != nil {
 		return nil, err
 	}
+	if servesBridgedInfo(spec, part) {
+		if err := run.claimUniqueID(a.cfg.UniqueIDSalt, spec); err != nil {
+			return nil, err
+		}
+	}
 	if err := checkIdentifyType(spec); err != nil {
+		return nil, err
+	}
+	if err := checkTags(spec); err != nil {
 		return nil, err
 	}
 	if spec.Instance != nil {
 		instance = spec.Instance
 	}
-	ep, err := a.buildEndpoint(ctx, run, scope, spec, instance, part)
+	if !part {
+		uniqueID = spec.UniqueID(a.cfg.UniqueIDSalt)
+	}
+	ep, err := a.buildEndpoint(ctx, run, scope, spec, instance, uniqueID, part)
 	if err != nil {
 		return nil, err
 	}
@@ -395,9 +403,8 @@ func (a *Assembler) buildEndpointTree(ctx context.Context, run *assemblyRun, sco
 	// or PowerSource that materialises nothing — a host defect, such as an
 	// unregistered measurement class — would leave an endpoint of the
 	// topology, listed in its parent's PartsList, that serves no cluster,
-	// not even a Descriptor (R2-C2-err-0453, decision 528); refused here,
-	// naming the key. A part is held to the same rule: it serves nothing
-	// either ([ClusterServers]).
+	// not even a Descriptor; refused here, naming the key. A part is held
+	// to the same rule: it serves nothing either ([ClusterServers]).
 	measured := ep.measuredServers()
 	if ep.Source == nil && len(measured) == 0 {
 		return nil, fmt.Errorf("endpoint: %s: no Source, and no Measurement or PowerSource that materialises a cluster: the endpoint would serve nothing", spec.StableKey)
@@ -406,7 +413,7 @@ func (a *Assembler) buildEndpointTree(ctx context.Context, run *assemblyRun, sco
 	// and battery materialise — requires only View, Operate, Manage or
 	// Administer of an element; a ProxyView, 0 or larger requirement is
 	// refused here, naming the key, the cluster and the element
-	// ([ErrPrivilegeNotRequirement], F-db91886c-15).
+	// ([ErrPrivilegeNotRequirement]).
 	var hostSurface []contract.ClusterServer
 	if ep.Source != nil {
 		hostSurface = ep.Source.MatterClusterServers()
@@ -418,7 +425,7 @@ func (a *Assembler) buildEndpointTree(ctx context.Context, run *assemblyRun, sco
 	ep.Part = part
 	out := []*Endpoint{ep}
 	for i := range spec.Parts {
-		children, err := a.buildEndpointTree(ctx, run, scope, &spec.Parts[i], ep.ID, true, instance)
+		children, err := a.buildEndpointTree(ctx, run, scope, &spec.Parts[i], ep.ID, true, instance, uniqueID)
 		if err != nil {
 			return nil, err
 		}
@@ -439,7 +446,7 @@ func (a *Assembler) buildEndpointTree(ctx context.Context, run *assemblyRun, sco
 // it resolves the persisted endpoint id for the spec's stable key and
 // binds the per-identity state that has to survive a reassembly — a new
 // one's trackers for a new instance ([Spec.Instance]).
-func (a *Assembler) buildEndpoint(ctx context.Context, run *assemblyRun, scope string, spec *Spec, instance any, part bool) (*Endpoint, error) {
+func (a *Assembler) buildEndpoint(ctx context.Context, run *assemblyRun, scope string, spec *Spec, instance any, uniqueID string, part bool) (*Endpoint, error) {
 	id, err := a.assignOrReuseID(ctx, scope, spec.StableKey, spec.DeviceType)
 	if err != nil {
 		return nil, err
@@ -463,17 +470,16 @@ func (a *Assembler) buildEndpoint(ctx context.Context, run *assemblyRun, scope s
 		Scope:        scope,
 		DeviceKey:    deviceKeyFor(spec),
 		VendorName:   spec.VendorName,
-		// What the host states of the bridged device's basic information
-		// (R2-P5-apidev-02).
+		// What the host states of the bridged device's basic information.
 		BridgedBasicInformation: spec.BridgedBasicInformation,
 		IdentifyType:            spec.IdentifyType,
 		// Reuse the state bound to this stable source key so the
 		// endpoint's per-cluster version and Identify server survive
 		// reassembly.
 		gen:   run.gen,
-		state: a.restoredState(run, spec, instance, part), //nolint:contextcheck // the restore may close a replaced Identify (setIdentifyType); Identify.Close bounds itself and takes no ctx by contract, as at the commit
+		state: a.restoredState(run, spec, instance, uniqueID, part), //nolint:contextcheck // the restore may close a replaced Identify (setIdentifyType); Identify.Close bounds itself and takes no ctx by contract, as at the commit
 		// Bridged endpoints are children of the Aggregator (EP 1).
-		// Mirrors chip examples/bridge-app/linux/main.cpp:261-276
+		// Mirrors chip examples/bridge-app/linux/main.cpp:265-280
 		// AddDeviceEndpoint(..., parentEndpointId=1) and matter.js
 		// aggregator.add(child) which establishes the same parent chain.
 		ParentEndpointID:    1,
@@ -491,19 +497,20 @@ func (a *Assembler) buildEndpoint(ctx context.Context, run *assemblyRun, scope s
 }
 
 // assemblyRun is what one [Assembler.Assemble] collects while it builds:
-// the keys its specs claimed, and the installs and restores of the
+// the keys and UniqueIDs its specs claimed, and the installs and restores of the
 // per-key state that wait for the topology's commit ([Topology.Commit]).
 type assemblyRun struct {
-	seen     map[SourceKey]struct{}
-	restores []func()
-	gen      uint64 // the assembly's number, stamped on its endpoints
+	seen      map[SourceKey]struct{}
+	uniqueIDs map[string]uniqueIDHolder
+	restores  []func()
+	gen       uint64 // the assembly's number, stamped on its endpoints
 }
 
 // claimKey holds the contract of [Spec.StableKey] — every spec of the
-// assembly has a key, and no two share one, across every scope and part
-// (R2-C2-err-0452). A nil key, or one whose rendering is empty, cannot
-// keep its endpoint number or a UniqueID of its own; a shared key would
-// give two endpoints one endpoint id and one state.
+// assembly has a key, and no two share one, across every scope and
+// part. A nil key, or one whose rendering is empty, cannot keep its
+// endpoint number or a UniqueID of its own; a shared key would give two
+// endpoints one endpoint id and one state.
 func (r *assemblyRun) claimKey(key SourceKey) error {
 	if key == nil || renderSourceKey(key) == "" {
 		return errors.New("endpoint: a Spec without a StableKey (nil, or rendering empty)")
@@ -520,15 +527,11 @@ func (r *assemblyRun) claimKey(key SourceKey) error {
 // installed unless a controller has written one during this process, and
 // the ConfigurationVersion. A state shared with the live topology's
 // endpoint of the same key gets the restore queued on run, applied at the
-// topology's commit ([Topology.Commit]) (R2-C2-fsm-0451). A key's first
-// state is private until its install, which stays in the commit, so it is
-// restored here: the topology a bridge serves before it commits it
-// already carries the restored values (P10S-fsm-7101).
-func (a *Assembler) restoredState(run *assemblyRun, spec *Spec, instance any, part bool) *endpointState {
-	st, install, first := a.states.stateFor(spec.StableKey, instance)
-	if install != nil {
-		run.restores = append(run.restores, install)
-	}
+// topology's commit ([Topology.Commit]). A key's first state is private
+// until its install, which stays in the commit, so it is restored here:
+// the topology a bridge serves before it commits it already carries the
+// restored values.
+func (a *Assembler) restoredState(run *assemblyRun, spec *Spec, instance any, uniqueID string, part bool) *endpointState {
 	label, identifyType := spec.NodeLabel, spec.IdentifyType
 	bridged := servesBridgedInfo(spec, part)
 	description := bridgedDescription(a.cfg.UniqueIDSalt, spec.StableKey, spec.VendorName, spec.BridgedBasicInformation, spec.FriendlyName, labelStoreFor(a.cfg.persistence(), spec.StableKey), a.logger)
@@ -537,6 +540,10 @@ func (a *Assembler) restoredState(run *assemblyRun, spec *Spec, instance any, pa
 		description.Reachable = reachable()
 	} else {
 		description.Reachable = true
+	}
+	st, install, first := a.states.stateFor(spec.StableKey, instance, uniqueID)
+	if install != nil {
+		run.restores = append(run.restores, install)
 	}
 	restore := func() {
 		// The IdentifyType the Spec states, from the commit on: a new
@@ -568,8 +575,7 @@ func (a *Assembler) assignOrReuseID(ctx context.Context, scope string, sourceKey
 		return 0, err
 	}
 	// A Store's number is held to [Record]'s range: 0 and 1 would put a
-	// second root or Aggregator into the topology, 65535 is reserved
-	// (R2-P6-store-0448).
+	// second root or Aggregator into the topology, 65535 is reserved.
 	if id < FirstBridgedEndpoint || id > LastBridgedEndpoint {
 		return 0, fmt.Errorf("endpoint: store answered endpoint id %d for %q, outside [%d, %d]", id, sourceKey.String(), FirstBridgedEndpoint, LastBridgedEndpoint)
 	}

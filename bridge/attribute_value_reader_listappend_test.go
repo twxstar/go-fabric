@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -23,7 +23,7 @@ import (
 // it.
 var listAppendCluster = func() *spec.Cluster {
 	rw := spec.Access{RW: spec.RWReadWrite}
-	m := spec.Conformance{Text: "M", Op: schema.ConfMandatory}
+	m := schema.Conformance{Text: "M", Op: schema.ConfMandatory}
 	u8 := spec.Type{Name: "uint8", Kind: spec.KindUint, Bits: 8}
 	octets := spec.Type{Name: "octstr", Kind: spec.KindBytes}
 	return &spec.Cluster{ID: 0xFFF1FC11, Name: "ListAppend", Revision: 1, Attributes: []spec.Attribute{
@@ -42,12 +42,11 @@ var listAppendCluster = func() *spec.Cluster {
 // (null ListIndex) to a list of scalars a registered definition decodes is
 // decoded with that definition — the list's entry type — into a one-entry
 // list of the type the definition decodes the whole list into, the type
-// a REPLACE stored and the dispatcher's appendListValue requires; an entry
-// the entry type refuses is refused. Before, it reached the dispatcher as
-// []any and every append answered CONSTRAINT_ERROR (P2b-F, TC-IDM-3.1
-// step 13). Mirrors matter.js
+// a REPLACE stored and the dispatcher's appendListValue requires (it
+// answers another one, []any, CONSTRAINT_ERROR); an entry the entry type
+// refuses is refused. Mirrors matter.js
 // packages/protocol/src/action/server/AttributeWriteResponse.ts:446-460 at
-// db91886c (an ADD decoded with the list schema's elementSchema, :455).
+// 2fc8945be (an ADD decoded with the list schema's elementSchema, :455).
 func TestAttributeValueReader_ListAppendOfAScalarEntry(t *testing.T) {
 	t.Parallel()
 	spec.Register(listAppendCluster)
@@ -94,13 +93,11 @@ func TestAttributeValueReader_ListAppendOfAScalarEntry(t *testing.T) {
 // ListIndex) to a list of structures — the ACL and a LabelList, decoded
 // from a whole WriteRequest as the bridge receives it, after the REPLACE of
 // the list — is refused by the list's decoder as the wrong type: an
-// undecodable value, which ends the write interaction with FAILURE (owner
-// decision 161; im valueGateFor). matter.js's element schema throws a
-// non-status error for another TLV type (packages/types/src/tlv/TlvObject.ts:205-207
-// at db91886c), which writeValue rethrows
-// (packages/protocol/src/action/server/AttributeWriteResponse.ts:463-470).
-// Before P2b-F the entry reached the dispatcher as []any and answered
-// CONSTRAINT_ERROR on its path (measured over a node, P2b-F report).
+// undecodable value, which ends the write interaction with FAILURE (im
+// valueGateFor). matter.js's element schema throws a non-status error for another
+// TLV type (packages/types/src/tlv/TlvObject.ts:205-207 at 2fc8945be), which
+// writeValue rethrows
+// (packages/protocol/src/action/server/AttributeWriteResponse.ts:463-471).
 func TestScalarAppendedToAStructListEndsTheWrite(t *testing.T) {
 	t.Parallel()
 	for name, list := range map[string]im.ConcreteAttributePath{

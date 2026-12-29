@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -10,8 +10,7 @@ import "time"
 // diagnostic only: nothing in the bridge steers on it, and it is deliberately
 // not exposed as a cluster attribute. Matter has its own vocabulary for
 // controller-visible diagnostics (the Diagnostic Logs and network-diagnostics
-// clusters), and inventing an attribute outside it is exactly the kind of
-// hand-rolled deviation from matter.js that produces silent pair-aborts.
+// clusters), and an attribute outside it would be one no controller knows.
 //
 // What it is for: telling a controller that has gone unreachable apart from
 // one that is merely slow. A retransmit storm and a healthy fabric both show
@@ -46,8 +45,8 @@ func (w *mrpRTTWindow) record(d time.Duration) {
 
 // MRPRTTStats summarises recent first-try round-trips to Matter controllers.
 //
-// Every field is published as a gauge; see [mqtt.LatencyStats] for why window
-// occupancy and the single most recent sample are not among them.
+// Every field is published as a gauge. Window occupancy and the single most
+// recent sample are not among them.
 type MRPRTTStats struct {
 	// Total counts every measurement since start. Zero is the steady state of
 	// a bridge nobody has paired; a total that stops advancing says the

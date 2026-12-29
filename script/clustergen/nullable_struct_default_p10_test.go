@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -8,11 +8,11 @@ import (
 	"testing"
 )
 
-// TestNullableStructAttributeGetsNoStructDefaultP10 (P10-doc-6905): a
-// struct-typed attribute without a stated default gets the struct default
-// its fields state, a nullable one does not — structDefault's comment
-// states the rule, the generator holds it for every snapshot, not only
-// the current one.
+// TestNullableStructAttributeGetsNoStructDefaultP10: a struct-typed
+// attribute without a stated default gets the struct default its fields
+// state, a nullable one does not — structDefault's comment states the
+// rule, the generator holds it for every snapshot, not only the current
+// one.
 func TestNullableStructAttributeGetsNoStructDefaultP10(t *testing.T) {
 	t.Parallel()
 	m := `"conformance":{"text":"M","ast":{"type":"M"}}`
@@ -39,7 +39,7 @@ func TestNullableStructAttributeGetsNoStructDefaultP10(t *testing.T) {
 		}
 		return strings.Join(strings.Fields(src[i:i+j]), " ") // gofmt's column alignment aside
 	}
-	if got := attr("Plain"); !strings.Contains(got, "Default: Pt{X: 0},") {
+	if got := attr("Plain"); !strings.Contains(got, "Default: spec.StructDefault{Value: Pt{X: 0}},") {
 		t.Errorf("Plain: no struct default: %s", got)
 	}
 	if got := attr("Nul"); strings.Contains(got, "Default:") {

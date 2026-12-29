@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -65,15 +65,15 @@ func (v AttributeValue) JSON() (json.RawMessage, error) {
 // as matter.js's local actor, so a fabric-scoped list holds every fabric's
 // entries whole, their fabric-sensitive fields included
 // (packages/protocol/src/action/server/AccessControl.ts:250-253, :342-345
-// and packages/node/src/behavior/state/managed/values/ListManager.ts:608-618
-// at db91886c). A value read here is the node's own; a host that shows it
+// and packages/node/src/behavior/state/managed/values/ListManager.ts:615-625
+// at 2fc8945be). A value read here is the node's own; a host that shows it
 // to a less trusted viewer withholds what that viewer may not see. An
 // attribute the node does not serve is a [contract.StatusError] with the
 // status a controller's read receives
 // (UNSUPPORTED_ENDPOINT, UNSUPPORTED_CLUSTER, UNSUPPORTED_ATTRIBUTE);
 // before [Node.Start] it is [ErrNotStarted]. After [Node.Stop] it reads
 // the topology the node served last, from servers no controller reaches
-// any more (review II, R2-P6-doc-2454).
+// any more.
 func (n *Node) ReadAttribute(ctx context.Context, endpoint datatype.EndpointNumber, cluster datatype.ClusterID, attribute datatype.AttributeID) (AttributeValue, error) {
 	results, err := n.readServed(ctx, im.ConcreteAttributePath{
 		Endpoint: endpoint, Cluster: cluster, Attribute: attribute,
@@ -156,7 +156,7 @@ func statusError(r im.ReadResult) error {
 // [Observers].OnEvent receives it: the record of the node's event log,
 // which answers a controller's event read.
 type Event struct {
-	// Number is the node-wide event number (Matter Core §7.14.2.1).
+	// Number is the node-wide event number (Matter Core §7.14.1.1).
 	Number   datatype.EventNumber
 	Priority contract.EventPriority
 	Endpoint datatype.EndpointNumber

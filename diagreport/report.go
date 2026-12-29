@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagreport
 
@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // SchemaID names the report's format and its version. A reader that finds
@@ -17,7 +19,7 @@ const SchemaID = "go-fabric.diagreport/v1"
 // Kind is the operation a report records. Each kind brings its own body
 // on [Report] and its own [Classifier]; the frame — head, environment,
 // steps, messages, log capture, diagnosis, variants, retention — is the
-// same for every kind. Concept v14 §H plans further kinds (reachability,
+// same for every kind. Further kinds are planned (reachability,
 // composition, command, ota, camera, startup); a kind is added as a
 // constant, a body field and a classifier, which breaks no reader.
 type Kind string
@@ -77,8 +79,8 @@ const (
 	// Full is the report as recorded: no secret, but every identifier.
 	// It stays with the host or goes to an assistant the user trusts.
 	Full Variant = "full"
-	// Public is the report with every identifier replaced (§D.3 of
-	// concept v14): fit for a public issue.
+	// Public is the report with every identifier replaced: fit for a public
+	// issue.
 	Public Variant = "public"
 )
 
@@ -136,14 +138,14 @@ type Report struct {
 	// Diagnosis is [Classify] of the report.
 	Diagnosis Diagnosis `json:"diagnosis"`
 	// Findings are the results of active probes the operation ran
-	// (concept v14 §I.4: multicast loopback, the own DNS-SD record, port
-	// binding, clock, DCL), each with its own code and steps beside the
-	// Diagnosis. A [KindReachability] report carries its probes here.
+	// (multicast loopback, the own DNS-SD record, port binding, clock,
+	// DCL), each with its own code and steps beside the Diagnosis. A
+	// [KindReachability] report carries its probes here.
 	Findings []Finding `json:"findings,omitempty"`
 	// Fabrics are the fabrics the report concerns, each mapped to its
-	// ecosystem by vendor id (concept v14 §I.5), so a step can name the
-	// ecosystem. What an ecosystem decides internally is not visible to
-	// the module; a report says so rather than guess (see [Fabric]).
+	// ecosystem by vendor id, so a step can name the ecosystem. What an
+	// ecosystem decides internally is not visible to the module; a report
+	// says so rather than guess (see [Fabric]).
 	Fabrics []Fabric `json:"fabrics,omitempty"`
 	// Sections are what the host added ([SectionSource]): its own view of
 	// the operation, structured and redacted by the host; the public
@@ -186,16 +188,31 @@ type Pairing struct {
 // onboarding payload (QR string, manual code) are never recorded: they
 // are the passcode.
 type Input struct {
-	// Entry is the API the attempt came through: "pair" or
-	// "pair-discovered" on the commissioner.
+	// Entry is what the attempt was given on the commissioner: "pair" for
+	// an onboarding code (controller.ByCode), "pair-passcode" for an
+	// identifier and a passcode (controller.ByPasscode), "pair-discovered"
+	// for a device a discovery had found (controller.Discovered).
 	Entry string `json:"entry"`
 	// CodeKind is "qr" or "manual" for an onboarding code, "" without.
 	CodeKind string `json:"code_kind,omitempty"`
-	// Discriminator is the code's discriminator (4 bits for a manual
-	// code, ShortDiscriminator then true) or the discovered device's.
+	// Identifier is what an attempt by identifier and passcode selected the
+	// device by: "instance", "long-discriminator", "short-discriminator",
+	// "vendor" (with a ProductID, vendor and product), "product",
+	// "device-type" or "any"; "" for another entry. Its values are in the
+	// fields below.
+	Identifier string `json:"identifier,omitempty"`
+	// Instance is the DNS-SD instance name an identifier selected by; the
+	// public variant hashes it, as a candidate's.
+	Instance string `json:"instance,omitempty"`
+	// DeviceType is the device type an identifier selected by.
+	DeviceType *uint32 `json:"device_type,omitempty"`
+	// Discriminator is the discriminator of the code or the identifier (4
+	// bits for a manual code or a short discriminator, ShortDiscriminator
+	// then true) or the discovered device's.
 	Discriminator      *uint16 `json:"discriminator,omitempty"`
 	ShortDiscriminator bool    `json:"short_discriminator,omitempty"`
-	// VendorID and ProductID are the code's, nil when it names none.
+	// VendorID and ProductID are the code's or the identifier's, nil when it
+	// names none.
 	VendorID  *uint16 `json:"vendor_id,omitempty"`
 	ProductID *uint16 `json:"product_id,omitempty"`
 	// Capabilities is a QR code's discovery capabilities bit map.
@@ -478,9 +495,8 @@ type StepData struct {
 	Reconnect *ReconnectState `json:"reconnect,omitempty"`
 }
 
-// ReconnectState is the device's network state the operational
-// reconnect's probe read last, each field unset when the device did not
-// report it.
+// ReconnectState is the device's network state the operational reconnect's
+// probe read last; a field without a value was not in the device's report.
 type ReconnectState struct {
 	// ThreadRole is ThreadNetworkDiagnostics RoutingRole by its enum name
 	// ("Leader", "Router", …).
@@ -783,12 +799,12 @@ type Fabric struct {
 // Sources: the test vendor ids, Apple and Google are connectedhomeip's
 // src/lib/core/CHIPVendorIdentifiers.hpp:46-51 at 043d5633; Apple
 // Keychain, Samsung and the Open Home Foundation are matter.js
-// packages/node/src/behavior/system/icd/IcdMultiAdminError.ts:37-39 at
-// db91886c, and Apple Keychain was observed as a fabric's
+// packages/node/src/behavior/system/icd/IcdMultiAdminError.ts:38-40 at
+// 2fc8945be, and Apple Keychain was observed as a fabric's
 // FabricDescriptor VendorID on a live bridge, 2026-12-13. 0x1217 is
 // connectedhomeip's manufacturers.xml:464 (Amazon Lab126), observed as an
 // Alexa fabric's FabricDescriptor VendorID on a live bridge, 2026-12-13.
-var ecosystems = map[uint16]string{
+var ecosystems = map[datatype.VendorID]string{
 	0xFFF1: "test", 0xFFF2: "test", 0xFFF3: "test", 0xFFF4: "test",
 	0x1349: "apple-home", 0x1384: "apple-home", 0x6006: "google-home",
 	0x1217: "amazon-alexa", 0x110A: "samsung-smartthings", 0x134B: "home-assistant",
@@ -796,7 +812,7 @@ var ecosystems = map[uint16]string{
 
 // EcosystemOf is the ecosystem of vendor id v, "" for one the module
 // does not know.
-func EcosystemOf(v uint16) string { return ecosystems[v] }
+func EcosystemOf(v uint16) string { return ecosystems[datatype.VendorID(v)] }
 
 // Section is a part of a report a host supplied: a title, its source
 // (the host's name for itself) and its content as key/value pairs and

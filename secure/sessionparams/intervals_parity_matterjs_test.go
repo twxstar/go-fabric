@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package sessionparams_test
 
@@ -12,7 +12,7 @@ import (
 )
 
 // TestIntervalsDefaultsParityMatterJS holds the defaults to matter.js
-// SessionIntervals.ts:45-49 at db91886c (500 ms, 300 ms, 4 s) and the
+// SessionIntervals.ts:45-49 at 2fc8945be (500 ms, 300 ms, 4 s) and the
 // resolution of an unstated field to them (:36-42).
 func TestIntervalsDefaultsParityMatterJS(t *testing.T) {
 	t.Parallel()
@@ -34,7 +34,7 @@ func TestIntervalsDefaultsParityMatterJS(t *testing.T) {
 // TestIntervalsActiveThresholdBoundParityMatterJS holds the one bound
 // matter.js checks: an active threshold above 65535 ms
 // (SessionIntervals.ts:63, maxActiveThreshold) is refused
-// (SessionManager.ts:63-69, assertActiveThreshold); 65535 ms itself passes.
+// (SessionManager.ts:71-77, assertActiveThreshold); 65535 ms itself passes.
 func TestIntervalsActiveThresholdBoundParityMatterJS(t *testing.T) {
 	t.Parallel()
 	if sessionparams.MaxActiveThreshold != 65535*time.Millisecond {
@@ -50,7 +50,7 @@ func TestIntervalsActiveThresholdBoundParityMatterJS(t *testing.T) {
 }
 
 // TestIntervalsUnboundedParityMatterJS holds the idle and active intervals
-// to matter.js's absence of a bound (SessionManager.ts:59-62): a large
+// to matter.js's absence of a bound (SessionManager.ts:67-70): a large
 // whole-millisecond interval passes.
 func TestIntervalsUnboundedParityMatterJS(t *testing.T) {
 	t.Parallel()

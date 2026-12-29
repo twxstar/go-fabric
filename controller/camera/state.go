@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
+
+// Structure: parallel to packages/ws-controller/src/camera/devicePolicy.ts (matterjs-server) — pin lifts are followed function by function.
 
 package camera
 
 import (
 	"errors"
+	"iter"
 	"math"
 	"slices"
 
@@ -16,7 +19,7 @@ import (
 
 // privacyState is the camera's three privacy switches; a nil switch is one
 // the camera does not report. Mirrors matterjs-server
-// packages/ws-controller/src/camera/cameraTypes.ts:194-204 at 0bd06f2.
+// packages/ws-controller/src/camera/cameraTypes.ts:194-204 at 9df552b.
 type privacyState struct {
 	softRecording  *bool
 	softLivestream *bool
@@ -25,8 +28,8 @@ type privacyState struct {
 
 // sensorParams is VideoSensorParams with the HDR capability the feature
 // map states. Mirrors matterjs-server
-// packages/ws-controller/src/camera/CameraStreamManager.ts:444-450 at
-// 0bd06f2.
+// packages/ws-controller/src/camera/CameraStreamManager.ts:460-466 at
+// 9df552b.
 type sensorParams struct {
 	width, height int
 	maxFPS        int
@@ -36,9 +39,13 @@ type sensorParams struct {
 
 // cameraState is the AVSM state the policies read: the attributes and the
 // FeatureMap, absent ones unset. Mirrors matterjs-server
-// packages/ws-controller/src/camera/CameraStreamManager.ts:436-466 at
-// 0bd06f2.
+// packages/ws-controller/src/camera/CameraStreamManager.ts:452-482 at
+// 9df552b.
 type cameraState struct {
+	// reported is the state as the camera reported it, which capabilities
+	// hands on; the fields below are the policies' reading of it.
+	reported avsmState
+
 	features              csdef.Feature
 	privacy               privacyState
 	maxConcurrentEncoders ceiling
@@ -57,10 +64,19 @@ type cameraState struct {
 	twoWayTalkSupport     *csdef.TwoWayTalkSupportTypeEnum
 }
 
+// avsmState is the AVSM state the controller's image holds, and the
+// attributes the camera left out of it.
+type avsmState struct {
+	csdef.State
+	absent []datatype.AttributeID
+}
+
+func (s avsmState) states(id datatype.AttributeID) bool { return !slices.Contains(s.absent, id) }
+
 // codecs is the camera's video codecs in RateDistortionTradeOffPoints
 // order, each once. Mirrors matterjs-server
-// packages/ws-controller/src/camera/CameraStreamManager.ts:1109-1112 at
-// 0bd06f2.
+// packages/ws-controller/src/camera/CameraStreamManager.ts:1125-1128 at
+// 9df552b.
 func (s *cameraState) codecs() []csdef.VideoCodecEnum {
 	var out []csdef.VideoCodecEnum
 	for _, p := range s.rateDistortionPoints {
@@ -71,19 +87,40 @@ func (s *cameraState) codecs() []csdef.VideoCodecEnum {
 	return out
 }
 
+// allocated are the streams the camera lists, of every kind.
+func (s *cameraState) allocated() iter.Seq[allocatedStream] {
+	return func(yield func(allocatedStream) bool) {
+		_ = yieldAll(s.video, yield) && yieldAll(s.audio, yield) && yieldAll(s.snapshot, yield)
+	}
+}
+
+func yieldAll[S allocatedStream](streams []S, yield func(allocatedStream) bool) bool {
+	for _, s := range streams {
+		if !yield(s) {
+			return false
+		}
+	}
+	return true
+}
+
+// stream is a stream the camera lists, nil when it does not.
+func (s *cameraState) stream(ref streamRef) allocatedStream {
+	for a := range s.allocated() {
+		if a.ref() == ref {
+			return a
+		}
+	}
+	return nil
+}
+
 // toCameraState converts the AVSM state the controller's image holds. An
 // attribute in absent is unset; RequiresHardwareEncoder absent reads as
 // false and the overlay flags of a stream are not defaulted. Mirrors
 // matterjs-server packages/ws-controller/src/camera/MatterCameraDeviceIo.ts:61-150
-// at 0bd06f2.
+// at 9df552b.
 func toCameraState(st csdef.State, absent []datatype.AttributeID, features csdef.Feature) *cameraState {
-	has := func(id datatype.AttributeID) bool { return !slices.Contains(absent, id) }
-	boolOf := func(id datatype.AttributeID, v bool) *bool {
-		if !has(id) {
-			return nil
-		}
-		return &v
-	}
+	reported := avsmState{State: st, absent: absent}
+	has := reported.states
 	ceilingOf := func(id datatype.AttributeID, v float64) ceiling {
 		if !has(id) {
 			return ceiling{}
@@ -91,11 +128,12 @@ func toCameraState(st csdef.State, absent []datatype.AttributeID, features csdef
 		return stated(v)
 	}
 	out := &cameraState{
+		reported: reported,
 		features: features,
 		privacy: privacyState{
-			softRecording:  boolOf(csdef.AttrSoftRecordingPrivacyModeEnabled, st.SoftRecordingPrivacyModeEnabled),
-			softLivestream: boolOf(csdef.AttrSoftLivestreamPrivacyModeEnabled, st.SoftLivestreamPrivacyModeEnabled),
-			hard:           boolOf(csdef.AttrHardPrivacyModeOn, st.HardPrivacyModeOn),
+			softRecording:  statedValue(reported, csdef.AttrSoftRecordingPrivacyModeEnabled, st.SoftRecordingPrivacyModeEnabled),
+			softLivestream: statedValue(reported, csdef.AttrSoftLivestreamPrivacyModeEnabled, st.SoftLivestreamPrivacyModeEnabled),
+			hard:           statedValue(reported, csdef.AttrHardPrivacyModeOn, st.HardPrivacyModeOn),
 		},
 		maxConcurrentEncoders: ceilingOf(csdef.AttrMaxConcurrentEncoders, float64(st.MaxConcurrentEncoders)),
 		maxEncodedPixelRate:   ceilingOf(csdef.AttrMaxEncodedPixelRate, float64(st.MaxEncodedPixelRate)),
@@ -154,10 +192,7 @@ func toCameraState(st csdef.State, absent []datatype.AttributeID, features csdef
 		}
 		out.microphone = caps
 	}
-	if has(csdef.AttrTwoWayTalkSupport) {
-		v := st.TwoWayTalkSupport
-		out.twoWayTalkSupport = &v
-	}
+	out.twoWayTalkSupport = statedValue(reported, csdef.AttrTwoWayTalkSupport, st.TwoWayTalkSupport)
 	return out
 }
 
@@ -178,7 +213,7 @@ func videoStreamOf(v csdef.VideoStreamStruct) allocatedVideoStream {
 // int ceiling: on a 32-bit build (make build-32bit compiles the module
 // for linux/armv7) an int holds 2^31−1 at most, and a plain conversion
 // of a larger value turns negative — a bit rate floor below zero spun the
-// window search under the endpoint lock (review II, R2-P6-bound-2250).
+// window search under the endpoint lock.
 func intOf(v uint32) int { return saturatedInt(v, math.MaxInt) }
 
 // saturatedInt is v, or ceiling when v is above it; ceiling is at most
@@ -222,7 +257,7 @@ func wireFlag(f overlayFlag) *bool {
 
 // featureTitles are the AVSM feature names in bit order, as matter.js
 // spells them. Mirrors matterjs-server
-// packages/ws-controller/src/camera/wireNames.ts:96-101 at 0bd06f2.
+// packages/ws-controller/src/camera/wireNames.ts:97-101 at 9df552b.
 var featureTitles = []struct {
 	flag  csdef.Feature
 	title string
@@ -241,7 +276,7 @@ var featureTitles = []struct {
 }
 
 // featureName is the title of one feature. Mirrors matterjs-server
-// packages/ws-controller/src/camera/wireNames.ts:114-116 at 0bd06f2.
+// packages/ws-controller/src/camera/wireNames.ts:114-116 at 9df552b.
 func featureName(f csdef.Feature) string {
 	for _, t := range featureTitles {
 		if t.flag == f {
@@ -253,7 +288,7 @@ func featureName(f csdef.Feature) string {
 
 // statedFeatureNames is the titles of the advertised features in bit
 // order, nil while the FeatureMap has not arrived. Mirrors matterjs-server
-// packages/ws-controller/src/camera/devicePolicy.ts:21-23 at 0bd06f2.
+// packages/ws-controller/src/camera/devicePolicy.ts:21-23 at 9df552b.
 func statedFeatureNames(features csdef.Feature) []string {
 	if !featureMapStated(features) {
 		return nil
@@ -267,9 +302,11 @@ func statedFeatureNames(features csdef.Feature) []string {
 	return out
 }
 
-// lacksFeature: an unstated map never lacks a feature, so the request
-// goes to the device and it answers for itself. Mirrors matterjs-server
-// packages/ws-controller/src/camera/devicePolicy.ts:25-28 at 0bd06f2.
+// lacksFeature is true only on the camera's word; before its FeatureMap is
+// read a request goes out and the camera judges it.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/devicePolicy.ts:25-28
+// at 9df552b.
 func lacksFeature(features, feature csdef.Feature) bool {
 	return featureMapStated(features) && features&feature == 0
 }
@@ -279,7 +316,7 @@ func isOn(b *bool) bool { return b != nil && *b }
 // sessionPrivacyModes are the switches that forbid a session of usage, per
 // SolicitOffer (§11.5.6.1.10) and ProvideOffer (§11.5.6.3.12). Mirrors
 // matterjs-server packages/ws-controller/src/camera/devicePolicy.ts:35-49
-// at 0bd06f2.
+// at 9df552b.
 func sessionPrivacyModes(p privacyState, usage csdef.StreamUsageEnum) []PrivacyMode {
 	var modes []PrivacyMode
 	if isOn(p.hard) {
@@ -296,7 +333,7 @@ func sessionPrivacyModes(p privacyState, usage csdef.StreamUsageEnum) []PrivacyM
 
 // snapshotPrivacyModes are the switches that forbid a CaptureSnapshot
 // (§11.2.8.13.3). Mirrors matterjs-server
-// packages/ws-controller/src/camera/devicePolicy.ts:51-57 at 0bd06f2.
+// packages/ws-controller/src/camera/devicePolicy.ts:51-57 at 9df552b.
 func snapshotPrivacyModes(p privacyState) []PrivacyMode {
 	var modes []PrivacyMode
 	if isOn(p.hard) {
@@ -310,8 +347,8 @@ func snapshotPrivacyModes(p privacyState) []PrivacyMode {
 
 // deviceStatusOf is the Matter status a device answered a command with, ok
 // false for any other failure (a timeout, a local error). Mirrors
-// matterjs-server packages/ws-controller/src/camera/deviceStatus.ts:9-15 at
-// 0bd06f2.
+// matterjs-server packages/ws-controller/src/camera/deviceStatus.ts:9-19 at
+// 9df552b.
 func deviceStatusOf(err error) (contract.Status, bool) {
 	var se *interaction.StatusError
 	if errors.As(err, &se) {

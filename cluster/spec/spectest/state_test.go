@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package spectest_test
 
@@ -81,7 +81,7 @@ func TestEqualState(t *testing.T) {
 
 // TestStateHoldsPatch holds a State to every field a Patch sets, a
 // nullable field through its pointer, and reports a field the State
-// leaves at its zero value (review II, R2-C2-test-2701).
+// leaves at its zero value.
 func TestStateHoldsPatch(t *testing.T) {
 	t.Parallel()
 	type state struct {

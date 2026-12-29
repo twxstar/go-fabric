@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagreport_test
 
@@ -28,7 +28,7 @@ func sample() *diagreport.Report {
 	r := &diagreport.Report{
 		Schema: diagreport.SchemaID, Variant: diagreport.Full, Kind: diagreport.KindPairing, ID: "0123456789abcdef",
 		Role: diagreport.RoleController, Start: t0, End: at(30500), Outcome: diagreport.OutcomeFailed,
-		Error:   "commissioner: Failed to connect on any discovered server",
+		Error:   "commissioner: none of the device's addresses completed PASE",
 		Failure: kinds(diagreport.KindPASEUnreachable),
 		Module:  diagreport.Module{Version: "v0.40.0", GoVersion: "go1.25.5", OS: "linux", Arch: "amd64"},
 		Environment: diagreport.Environment{
@@ -110,10 +110,10 @@ func TestReportJSONGolden(t *testing.T) {
 	golden(t, "pairing-public.md", []byte(r.Markdown(diagreport.Public)))
 }
 
-// TestPublicRedaction (concept v14 §D.3): the public variant names no
-// address, network, instance, host, MAC, user-chosen name, rotating id or
-// fabric id; it keeps the address classes, VID/PID and the ecosystem;
-// one identifier hashes to one token wherever it appears; the salt goes.
+// TestPublicRedaction: the public variant names no address, network,
+// instance, host, MAC, user-chosen name, rotating id or fabric id; it
+// keeps the address classes, VID/PID and the ecosystem; one identifier
+// hashes to one token wherever it appears; the salt goes.
 func TestPublicRedaction(t *testing.T) {
 	t.Parallel()
 	r := sample()

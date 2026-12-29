@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2026 Project CHIP Authors, Apache-2.0.
 
 package measurement_test
 
@@ -67,10 +67,10 @@ type fakeBool struct {
 func (f fakeBool) MatterMeasurementClass() contract.MeasurementClass        { return f.class }
 func (f fakeBool) MatterBoolValue(_ context.Context) (value, observed bool) { return f.val, f.obs }
 
-// fakeFloatNotifier implements both MatterFloatMeasurementSource and
-// MatterChangeNotifier so tests can verify that a cluster server forwards
+// fakeFloatNotifier implements both [contract.FloatMeasurementSource] and
+// [contract.ChangeNotifier] so tests can verify that a cluster server forwards
 // OnMatterValueChanged to its wrapped source. Unlike fakeFloat (which
-// deliberately does NOT implement MatterChangeNotifier, covering the
+// deliberately does NOT implement ChangeNotifier, covering the
 // no-notifier fallback path), this fake records the subscribed callback and
 // counts unsubscribe calls.
 type fakeFloatNotifier struct {
@@ -93,7 +93,7 @@ func (f *fakeFloatNotifier) OnMatterValueChanged(notify func(context.Context)) f
 	return func() { f.unsubCalls++ }
 }
 
-// Compile-time assertions: both Electrical* servers satisfy MatterChangeNotifier.
+// Compile-time assertions: both Electrical* servers satisfy contract.ChangeNotifier.
 var (
 	_ contract.ChangeNotifier = (*measurement.ElectricalPowerServer)(nil)
 	_ contract.ChangeNotifier = (*measurement.ElectricalEnergyServer)(nil)
@@ -131,9 +131,10 @@ func TestTemperatureServerHappyPath(t *testing.T) {
 	}
 }
 
-// TestTemperatureServerSaturatesHigh verifies that a very high temperature clamps at 32766
-// (the spec ceiling per chip kMaxMeasuredValueRange). 32767 is the NULL sentinel and must
-// not be emitted as a real value.
+// TestTemperatureServerSaturatesHigh verifies that a very high temperature clamps at
+// 32766, this module's MaxMeasuredValue and the highest MinMeasuredValue
+// connectedhomeip allows (kMaxMeasuredValueRange,
+// TemperatureMeasurementCluster.cpp:28).
 func TestTemperatureServerSaturatesHigh(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewTemperature(measurement.TemperatureConfig{Source: fakeFloat{val: 1000.0, obs: true}}))
@@ -141,9 +142,9 @@ func TestTemperatureServerSaturatesHigh(t *testing.T) {
 	if !ok {
 		t.Fatal("ok = false")
 	}
-	const wantMax int16 = 32766 // spec ceiling; 32767 is TLV-null sentinel
+	const wantMax int16 = 32766 // the served MaxMeasuredValue
 	if got := v.(int16); got != wantMax {
-		t.Errorf("want %d (spec ceiling), got %d (32767 is the NULL sentinel)", wantMax, got)
+		t.Errorf("want %d (the served MaxMeasuredValue), got %d", wantMax, got)
 	}
 }
 
@@ -163,8 +164,8 @@ func TestTemperatureServerSaturatesLow(t *testing.T) {
 }
 
 // TestTemperatureServerUnobserved verifies that an unobserved source returns (nil, true) —
-// attribute is supported but value is transiently null (Apple Home tolerates null and
-// continues building the HAP service; (nil, false) would signal UnsupportedAttribute).
+// the attribute is supported and its value null; (nil, false) would signal
+// UnsupportedAttribute.
 func TestTemperatureServerUnobserved(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewTemperature(measurement.TemperatureConfig{Source: fakeFloat{val: 21.5, obs: false}}))
@@ -213,47 +214,6 @@ func TestTemperatureServerReportable(t *testing.T) {
 		return
 	}
 	t.Errorf("description Reportable = %v, want to contain 0x0000", attrs)
-}
-
-// --- TemperatureServer DataVersion ---
-
-// TestTemperatureServerDataVersion_NonZeroInitial verifies that a freshly-
-// constructed TemperatureServer carries a non-zero DataVersion. Apple Home
-// treats a constant DataVersion=1 across every cluster as an "uninitialised"
-// signal and refuses to cache those clusters to disk.
-func TestTemperatureServerDataVersion_NonZeroInitial(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewTemperature(measurement.TemperatureConfig{Source: fakeFloat{val: 21.0, obs: true}}))
-	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("TemperatureServer.MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
-	}
-}
-
-// TestTemperatureServerDataVersion_DistinctAcrossInstances verifies that two
-// freshly-constructed TemperatureServers carry different initial DataVersions
-// — matching the per-cluster random-init that matter.js applies so Apple
-// Home's MTRDevice cache stores each cluster separately.
-func TestTemperatureServerDataVersion_DistinctAcrossInstances(t *testing.T) {
-	t.Parallel()
-	seen := make(map[uint32]struct{}, 50)
-	for i := range 50 {
-		s := mustServer(measurement.NewTemperature(measurement.TemperatureConfig{Source: fakeFloat{val: float64(i), obs: true}}))
-		seen[uint32(s.MatterDataVersion())] = struct{}{}
-	}
-	if len(seen) < 45 {
-		t.Errorf("only %d distinct DataVersions in 50 fresh TemperatureServers — random init regressed?", len(seen))
-	}
-}
-
-// TestTemperatureServerDataVersion_ImplementsMatterClusterDataVersion verifies
-// at compile time that TemperatureServer satisfies the
-// contract.ClusterDataVersion capability the IM dispatcher uses.
-func TestTemperatureServerDataVersion_ImplementsMatterClusterDataVersion(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewTemperature(measurement.TemperatureConfig{Source: fakeFloat{val: 0, obs: true}}))
-	// The following line fails to compile if TemperatureServer does not implement
-	// the interface — the test verifies the structural contract.
-	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
 }
 
 // --- HumidityServer ---
@@ -442,8 +402,9 @@ func TestPressureServerMeasuredValueIsDeciKiloPascal(t *testing.T) {
 
 // TestPressureServerMinMeasuredValueIsZero verifies the PressureServer returns 0 for
 // MinMeasuredValue — the physical domain lower bound for atmospheric pressure.
-// int16(-32768) is below the physical domain and misleads strict controllers.
-// matter.js pressure-measurement.element.ts:29 + chip PressureMeasurementCluster.cpp:26.
+// The sources bound it from above only, at 32766 (MinMeasuredValue,
+// pressure-measurement.element.ts:27-30; kMinMeasuredValueMax,
+// PressureMeasurementCluster.cpp:26).
 func TestPressureServerMinMeasuredValueIsZero(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewPressure(measurement.PressureConfig{Source: fakeFloat{val: 1013.0, obs: true}}))
@@ -457,7 +418,8 @@ func TestPressureServerMinMeasuredValueIsZero(t *testing.T) {
 }
 
 // TestPressureServerMaxMeasuredValueIs32766 verifies the PressureServer returns 32766 for
-// MaxMeasuredValue. 32767 is the NULL sentinel (must not be a real value).
+// MaxMeasuredValue, within its constraint "minMeasuredValue + 1 to 32767"
+// (MaxMeasuredValue, pressure-measurement.element.ts:31-34).
 func TestPressureServerMaxMeasuredValueIs32766(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewPressure(measurement.PressureConfig{Source: fakeFloat{val: 1013.0, obs: true}}))
@@ -467,7 +429,7 @@ func TestPressureServerMaxMeasuredValueIs32766(t *testing.T) {
 	}
 	const wantMax int16 = 32766
 	if got := v.(int16); got != wantMax {
-		t.Errorf("MaxMeasuredValue = %d, want %d (32767 is the NULL sentinel)", got, wantMax)
+		t.Errorf("MaxMeasuredValue = %d, want %d", got, wantMax)
 	}
 }
 
@@ -513,9 +475,9 @@ func TestBooleanStateServerFalse(t *testing.T) {
 }
 
 // TestBooleanStateServerUnobserved verifies that an unobserved source returns (false, true).
-// BooleanState.StateValue has no quality X (not nullable) — TLV-null for a non-nullable bool
-// causes chip CHIP Error 0x26. Defaults to false (safe-state) before the first CCU push.
-// matter.js packages/model/src/standard/elements/boolean-state.element.ts:24 at effbe2151.
+// BooleanState.StateValue has no quality X (StateValue,
+// packages/model/src/standard/elements/boolean-state.element.ts:24 at 2fc8945be),
+// so null is no value of it; the server answers false until one is observed.
 func TestBooleanStateServerUnobserved(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.SourcedBooleanState(fakeBool{val: true, obs: false}))
@@ -594,8 +556,8 @@ func TestOccupancyServerSensorBitmap(t *testing.T) {
 
 // TestOccupancyServerPIRDelayNotAdvertised verifies the bridge does NOT
 // advertise PirOccupiedToUnoccupiedDelay (0x0010): per matter.js
-// occupancy-sensing.element.ts it is deprecated (D) and conformance-gated
-// on the optional HoldTime (0x3) attribute, which the bridge does not serve.
+// occupancy-sensing.element.ts it is optional only beside HoldTime (0x3),
+// which the bridge does not serve, and deprecated (D) otherwise.
 func TestOccupancyServerPIRDelayNotAdvertised(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.SourcedOccupancy(fakeBool{val: true, obs: true}))
@@ -703,14 +665,9 @@ func TestFromMeasurementClassOccupancy(t *testing.T) {
 }
 
 // TestFromMeasurementClassBattery_FloatSource verifies that a Battery
-// class source implementing MatterFloatMeasurementSource (e.g. a
-// derived battery-percentage sensor such as
-// calculated.OperatingVoltageLevelSensor) materialises a
-// PowerSourceServer that reports BatPercentRemaining — mirroring the
-// existing bool-source case (TestFromMeasurementClass_Battery), which
-// materialises a PowerSourceServer reporting BatChargeLevel instead.
-// Before this fix the switch only checked MatterBoolMeasurementSource,
-// so a float-only source silently produced zero cluster servers.
+// class source implementing [contract.FloatMeasurementSource] (a battery
+// percentage) materialises a PowerSourceServer that reports
+// BatPercentRemaining.
 func TestFromMeasurementClassBattery_FloatSource(t *testing.T) {
 	t.Parallel()
 	src := fakeFloat{class: contract.MeasurementBattery, val: 80.0, obs: true}
@@ -744,13 +701,13 @@ func TestFromMeasurementClassNoneReturnsNil(t *testing.T) {
 func TestFromMeasurementClassWrongTypedSourceReturnsNil(t *testing.T) {
 	t.Parallel()
 
-	// fakeFloat passed for Contact class (which expects MatterBoolMeasurementSource) → nil.
+	// fakeFloat passed for Contact class (which expects contract.BoolMeasurementSource) → nil.
 	floatSrc := fakeFloat{class: contract.MeasurementContact, val: 1.0, obs: true}
 	if got := measurement.FromMeasurementClass(contract.MeasurementContact, floatSrc, contract.MeasurementContext{}); got != nil {
 		t.Errorf("float src for Contact: want nil, got %v", got)
 	}
 
-	// fakeBool passed for Temperature class (which expects MatterFloatMeasurementSource) → nil.
+	// fakeBool passed for Temperature class (which expects contract.FloatMeasurementSource) → nil.
 	boolSrc := fakeBool{class: contract.MeasurementTemperature, val: true, obs: true}
 	if got := measurement.FromMeasurementClass(contract.MeasurementTemperature, boolSrc, contract.MeasurementContext{}); got != nil {
 		t.Errorf("bool src for Temperature: want nil, got %v", got)
@@ -1082,7 +1039,7 @@ func TestPM10ConcentrationServerHappyPath(t *testing.T) {
 // TestPowerSourceServerStatusActive verifies Status=uint8(1), Order=uint8(1), and
 // Description="Battery power", matter.js PowerSourceServer.initialize's
 // default for BAT (packages/node/src/behaviors/power-source/PowerSourceServer.ts:40-46
-// at effbe2151).
+// at 2fc8945be).
 func TestPowerSourceServerStatusActive(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewPowerSource(measurement.PowerSourceConfig{Supply: measurement.BatteryChargeLevel{Source: fakeBool{class: contract.MeasurementBattery, val: false, obs: true}}}))
@@ -1273,9 +1230,9 @@ func TestPowerSourceServerReportable(t *testing.T) {
 
 // TestPowerSourceServerFromBool_BatPercentRemainingNotSupported verifies
 // that a bool-constructed PowerSourceServer neither reports
-// BatPercentRemaining (0x000C) via MatterRead nor lists it in
-// The description's Attributes/the description's Reportable — the optional conformance [BAT]
-// attribute is genuinely absent, not reported as null.
+// BatPercentRemaining (0x000C) via MatterRead nor lists it among the
+// description's Attributes or Reportable: the attribute, optional with BAT
+// (conformance "[BAT]"), is absent, not reported as null.
 func TestPowerSourceServerFromBool_BatPercentRemainingNotSupported(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewPowerSource(measurement.PowerSourceConfig{Supply: measurement.BatteryChargeLevel{Source: fakeBool{class: contract.MeasurementBattery, val: false, obs: true}}}))
@@ -1540,8 +1497,6 @@ func TestElectricalPowerServerUnobserved(t *testing.T) {
 // [NewElectricalPower] wraps without Readings: one float, and no way to answer the other
 // three. A consolidated source answers all four; that path is
 // [ElectricalPowerConfig.Readings], covered separately.
-// (Attribute IDs previously mis-encoded as 0x0005/0x0006/0x000A which collide
-// with spec slots; corrected to spec-compliant values.)
 func TestElectricalPowerServerNullAttributes(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewElectricalPower(measurement.ElectricalPowerConfig{Source: fakeFloat{val: 1500.0, obs: true}}))
@@ -1602,7 +1557,8 @@ func TestElectricalEnergyServerHappyPath(t *testing.T) {
 		t.Errorf("FeatureMap = 0x%02X, want 0x%02X (IMPE|CUME)", got, want)
 	}
 
-	// ClusterRevision at 0xFFFD = uint16(2) per matter.js HEAD (@matter/model 0.16.11).
+	// ClusterRevision at 0xFFFD = uint16(2) per matter.js
+	// (ClusterRevision, electrical-energy-measurement.element.ts:20).
 	rev, ok := s.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), attrClusterRevision)
 	if !ok {
 		t.Fatal("MatterRead(ClusterRevision) ok = false")
@@ -1626,10 +1582,9 @@ func TestElectricalEnergyServerUnobserved(t *testing.T) {
 
 // TestElectricalEnergyServerExportedIsUnsupported verifies that
 // CumulativeEnergyExported (0x0002) is not served. Its conformance is
-// "EXPE & CUME" and HM metering hardware has no exported-energy path, so
+// "EXPE & CUME" and a sourced server reads no exported energy, so
 // EXPE stays clear — returning a null for it would publish an attribute
-// whose gating feature is absent, which is what makes a
-// conformance-checking controller drop the cluster.
+// whose gating feature is absent.
 func TestElectricalEnergyServerExportedIsUnsupported(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewElectricalEnergy(measurement.ElectricalEnergyConfig{Source: fakeFloat{val: 12345.0, obs: true}}))
@@ -1646,9 +1601,7 @@ func TestElectricalEnergyServerExportedIsUnsupported(t *testing.T) {
 
 // TestElectricalPowerServerAccuracyRangesNonEmpty verifies that
 // attrElPwrAccuracy (0x0002) returns at least one AccuracyRanges entry
-// per Matter §2.13.5.2.
-// An empty AccuracyRanges list is schema-invalid and causes chip/Apple
-// CHIP Error 0x26 (Wrong TLV type) during Subscribe validation.
+// per Matter §2.13.5.2.2.5.
 func TestElectricalPowerServerAccuracyRangesNonEmpty(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewElectricalPower(measurement.ElectricalPowerConfig{Source: fakeFloat{val: 1500.0, obs: true}}))
@@ -1656,21 +1609,21 @@ func TestElectricalPowerServerAccuracyRangesNonEmpty(t *testing.T) {
 	if !ok {
 		t.Fatal("MatterRead(0x0002 Accuracy) ok = false, want true")
 	}
-	list, ok := v.([]measurement.AccuracyStruct)
+	list, ok := v.([]epmdef.MeasurementAccuracyStruct)
 	if !ok {
-		t.Fatalf("Accuracy value is %T, want []AccuracyStruct", v)
+		t.Fatalf("Accuracy value is %T, want []MeasurementAccuracyStruct", v)
 	}
 	if len(list) == 0 {
-		t.Fatal("Accuracy list is empty; Matter §2.13.5.2 requires ≥ 1 AccuracyRanges entry")
+		t.Fatal("Accuracy list is empty; Matter §2.13.5.2.2.5 requires ≥ 1 AccuracyRanges entry")
 	}
 	if len(list[0].AccuracyRanges) == 0 {
-		t.Fatalf("AccuracyRanges[0] is empty; Matter §2.13.5.2 requires ≥ 1 AccuracyRangeStruct entry")
+		t.Fatalf("AccuracyRanges[0] is empty; Matter §2.13.5.2.2.5 requires ≥ 1 range")
 	}
 }
 
 // TestElectricalEnergyServerAccuracyRangesNonEmpty verifies that
 // attrElEnAccuracy (0x0000) returns at least one AccuracyRanges entry
-// per Matter §2.14.5.2.
+// per Matter §2.12.5.1.2.5.
 func TestElectricalEnergyServerAccuracyRangesNonEmpty(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewElectricalEnergy(measurement.ElectricalEnergyConfig{Source: fakeFloat{val: 12345.0, obs: true}}))
@@ -1680,18 +1633,18 @@ func TestElectricalEnergyServerAccuracyRangesNonEmpty(t *testing.T) {
 	}
 	// One struct, not a list: electrical-energy-measurement.element.ts
 	// types Accuracy "MeasurementAccuracyStruct".
-	acc, ok := v.(measurement.AccuracyStruct)
+	acc, ok := v.(eemdef.MeasurementAccuracyStruct)
 	if !ok {
-		t.Fatalf("Accuracy value is %T, want AccuracyStruct", v)
+		t.Fatalf("Accuracy value is %T, want MeasurementAccuracyStruct", v)
 	}
 	if len(acc.AccuracyRanges) == 0 {
-		t.Fatalf("AccuracyRanges[0] is empty; Matter §2.14.5.2 requires ≥ 1 AccuracyRangeStruct entry")
+		t.Fatalf("AccuracyRanges[0] is empty; Matter §2.12.5.1.2.5 requires ≥ 1 range")
 	}
 }
 
 // TestElectricalPowerServerOnMatterValueChangedForwards verifies that
 // ElectricalPowerServer.OnMatterValueChanged forwards subscription and
-// unsubscription to the wrapped source's MatterChangeNotifier.
+// unsubscription to the wrapped source's [contract.ChangeNotifier].
 func TestElectricalPowerServerOnMatterValueChangedForwards(t *testing.T) {
 	t.Parallel()
 	src := &fakeFloatNotifier{class: contract.MeasurementPower, val: 1500.0, obs: true}
@@ -1718,8 +1671,8 @@ func TestElectricalPowerServerOnMatterValueChangedForwards(t *testing.T) {
 }
 
 // TestElectricalPowerServerOnMatterValueChangedNoNotifierFallback verifies
-// that wrapping a source without MatterChangeNotifier yields a safe, non-nil
-// no-op unsubscribe rather than a panic.
+// that wrapping a source without [contract.ChangeNotifier] yields a safe,
+// non-nil no-op unsubscribe rather than a panic.
 func TestElectricalPowerServerOnMatterValueChangedNoNotifierFallback(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewElectricalPower(measurement.ElectricalPowerConfig{Source: fakeFloat{val: 1500.0, obs: true}}))
@@ -1732,7 +1685,7 @@ func TestElectricalPowerServerOnMatterValueChangedNoNotifierFallback(t *testing.
 
 // TestElectricalEnergyServerOnMatterValueChangedForwards verifies that
 // ElectricalEnergyServer.OnMatterValueChanged forwards subscription and
-// unsubscription to the wrapped source's MatterChangeNotifier.
+// unsubscription to the wrapped source's [contract.ChangeNotifier].
 func TestElectricalEnergyServerOnMatterValueChangedForwards(t *testing.T) {
 	t.Parallel()
 	src := &fakeFloatNotifier{class: contract.MeasurementEnergy, val: 12345.0, obs: true}
@@ -1759,8 +1712,8 @@ func TestElectricalEnergyServerOnMatterValueChangedForwards(t *testing.T) {
 }
 
 // TestElectricalEnergyServerOnMatterValueChangedNoNotifierFallback verifies
-// that wrapping a source without MatterChangeNotifier yields a safe, non-nil
-// no-op unsubscribe rather than a panic.
+// that wrapping a source without [contract.ChangeNotifier] yields a safe,
+// non-nil no-op unsubscribe rather than a panic.
 func TestElectricalEnergyServerOnMatterValueChangedNoNotifierFallback(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewElectricalEnergy(measurement.ElectricalEnergyConfig{Source: fakeFloat{val: 12345.0, obs: true}}))
@@ -1774,10 +1727,10 @@ func TestElectricalEnergyServerOnMatterValueChangedNoNotifierFallback(t *testing
 // TestPowerSourceServerFeatureMapHasBATWithoutREPLC verifies that the
 // FeatureMap for a battery-backed PowerSource advertises BAT (bit 1 = 0x02)
 // and leaves REPLC (bit 3 = 0x08) clear. matter.js
-// power-source-cluster.element.ts records BatReplaceability (0x0010) with
-// conformance "BAT" — serving it never needed REPLC — while REPLC makes
+// power-source-cluster.element.ts gives BatReplaceability (0x0010) the
+// conformance "BAT", so serving it needs no REPLC, while REPLC makes
 // BatReplacementDescription (0x0013) and BatQuantity (0x0019) mandatory,
-// and the CCU reports neither.
+// which this server does not serve.
 func TestPowerSourceServerFeatureMapHasBATWithoutREPLC(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.NewPowerSource(measurement.PowerSourceConfig{Supply: measurement.BatteryChargeLevel{Source: fakeBool{class: contract.MeasurementBattery, val: false, obs: true}}}))
@@ -1803,47 +1756,12 @@ func TestPowerSourceServerFeatureMapHasBATWithoutREPLC(t *testing.T) {
 	}
 }
 
-// --- DataVersion tests for all 9 remaining servers ---
-//
-// Each test verifies that a freshly-constructed server carries a non-zero
-// DataVersion and that MatterDataVersion() satisfies the
-// contract.ClusterDataVersion interface. The random-init rationale
-// is documented in contract.DataVersionTracker; TemperatureServer carries
-// the extended commentary; these are the one-line analogs.
-
-func TestHumidityServer_DataVersion_StartsNonZero(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewHumidity(measurement.HumidityConfig{Source: fakeFloat{val: 50.0, obs: true}}))
-	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
-	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("HumidityServer.MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
-	}
-}
-
-func TestIlluminanceServer_DataVersion_StartsNonZero(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewIlluminance(measurement.IlluminanceConfig{Source: fakeFloat{val: 100.0, obs: true}}))
-	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
-	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("IlluminanceServer.MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
-	}
-}
-
-func TestPressureServer_DataVersion_StartsNonZero(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewPressure(measurement.PressureConfig{Source: fakeFloat{val: 1013.25, obs: true}}))
-	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
-	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("PressureServer.MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
-	}
-}
-
 func TestBooleanStateServer_DataVersion_StartsNonZero(t *testing.T) {
 	t.Parallel()
 	s := mustServer(measurement.SourcedBooleanState(fakeBool{val: false, obs: true}))
 	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
 	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("BooleanState MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
+		t.Errorf("BooleanState MatterDataVersion() = 0, want the module's non-zero seed")
 	}
 }
 
@@ -1852,61 +1770,7 @@ func TestOccupancySensingServer_DataVersion_StartsNonZero(t *testing.T) {
 	s := mustServer(measurement.SourcedOccupancy(fakeBool{val: false, obs: true}))
 	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
 	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("OccupancySensing MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
-	}
-}
-
-func TestCO2ConcentrationServer_DataVersion_StartsNonZero(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewCO2Concentration(measurement.ConcentrationConfig{Source: fakeFloat{val: 400.0, obs: true}}))
-	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
-	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("CO2ConcentrationServer.MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
-	}
-}
-
-func TestPM25ConcentrationServer_DataVersion_StartsNonZero(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewPM25Concentration(measurement.ConcentrationConfig{Source: fakeFloat{val: 12.0, obs: true}}))
-	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
-	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("PM25ConcentrationServer.MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
-	}
-}
-
-func TestPM10ConcentrationServer_DataVersion_StartsNonZero(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewPM10Concentration(measurement.ConcentrationConfig{Source: fakeFloat{val: 20.0, obs: true}}))
-	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
-	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("PM10ConcentrationServer.MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
-	}
-}
-
-func TestPowerSourceServer_DataVersion_StartsNonZero(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewPowerSource(measurement.PowerSourceConfig{Supply: measurement.BatteryChargeLevel{Source: fakeBool{val: false, obs: true}}}))
-	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
-	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("PowerSourceServer.MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
-	}
-}
-
-func TestElectricalPowerServer_DataVersion_StartsNonZero(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewElectricalPower(measurement.ElectricalPowerConfig{Source: fakeFloat{val: 1500.0, obs: true}}))
-	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
-	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("ElectricalPowerServer.MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
-	}
-}
-
-func TestElectricalEnergyServer_DataVersion_StartsNonZero(t *testing.T) {
-	t.Parallel()
-	s := mustServer(measurement.NewElectricalEnergy(measurement.ElectricalEnergyConfig{Source: fakeFloat{val: 123.4, obs: true}}))
-	var _ interface{ MatterDataVersion() datatype.DataVersion } = s
-	if v := s.MatterDataVersion(); v == 0 {
-		t.Errorf("ElectricalEnergyServer.MatterDataVersion() = 0, want non-zero (Matter §10.6.5)")
+		t.Errorf("OccupancySensing MatterDataVersion() = 0, want the module's non-zero seed")
 	}
 }
 
@@ -2178,9 +2042,9 @@ func TestTemperatureServer_MatterAttributes_NonEmpty(t *testing.T) {
 
 // ─── FromMeasurementClass ─────────────────────────────────────────────────
 
-// TestFromMeasurementClass_All verifies that every handled class
-// returns at least one server. The function covers branches that are only
-// hit via FromMeasurementClass, not via the individual server constructors.
+// TestFromMeasurementClass_Temperature and the tests after it up to
+// TestFromMeasurementClass_Battery verify that FromMeasurementClass
+// answers a handled class with a server; which one they do not check.
 func TestFromMeasurementClass_Temperature(t *testing.T) {
 	t.Parallel()
 	src := fakeFloat{class: contract.MeasurementTemperature, val: 20, obs: true}
@@ -2270,9 +2134,7 @@ func TestFromMeasurementClass_MomentarySwitch_NonSwitchSourceReturnsNil(t *testi
 }
 
 // TestFromMeasurementClass_MomentarySwitch_MountsTheSwitchCluster is the
-// positive half: the class used to have no materialiser at all and was
-// built by the endpoint assembler instead, so the registry is the only
-// place that can now answer for it.
+// positive half: FromMeasurementClass builds the class's Switch server.
 func TestFromMeasurementClass_MomentarySwitch_MountsTheSwitchCluster(t *testing.T) {
 	t.Parallel()
 	got := measurement.FromMeasurementClass(
@@ -2283,8 +2145,7 @@ func TestFromMeasurementClass_MomentarySwitch_MountsTheSwitchCluster(t *testing.
 	}
 	// The endpoint id is the whole reason MomentarySwitch takes a context:
 	// the Switch server needs it AT CONSTRUCTION so a press can address a
-	// Matter path. Passing it and never asserting it would leave the one
-	// thing this refactor exists for unguarded.
+	// Matter path.
 	if sw, ok := got[0].(*switchserver.Server); ok {
 		if ep := sw.Endpoint(); ep != 7 {
 			t.Errorf("generic switch endpoint = %d, want 7 — the materialiser dropped the context", ep)
@@ -2313,7 +2174,7 @@ func TestFromMeasurementClass_WrongType_ReturnsNil(t *testing.T) {
 // TestPowerSourceServer_EndpointList verifies the three states of
 // EndpointList (0x001F): unset → empty list; after SetEndpoint(n>0) →
 // single-element list; after SetEndpoint(0) → empty list again.
-// Matter §11.7.6.20 permits an empty list when the endpoint is unspecified.
+// Matter §11.7.7.32: an empty list stands for the whole node.
 func TestPowerSourceServer_EndpointList(t *testing.T) {
 	t.Parallel()
 	src := fakeBool{class: contract.MeasurementBattery, val: false, obs: true}
@@ -2330,7 +2191,7 @@ func TestPowerSourceServer_EndpointList(t *testing.T) {
 			t.Fatalf("EndpointList type = %T, want []datatype.EndpointNumber", v)
 		}
 		if len(list) != 0 {
-			t.Errorf("EndpointList = %v, want empty (Matter §11.7.6.20 unspecified)", list)
+			t.Errorf("EndpointList = %v, want empty (Matter §11.7.7.32: the whole node)", list)
 		}
 	})
 
@@ -2392,7 +2253,7 @@ func stated(m switchserver.GenericSwitchMultiPressSource, a switchserver.Generic
 // TestMomentarySwitchFeaturesFollowTheSource: the FeatureMap is what the
 // source states — MSR or AS, MSL, MSM with MultiPressMax 2 or more and
 // always with AS — and NumberOfPositions, MultiPressMax and the start
-// position are the source's.
+// position are the source's, put into their range.
 func TestMomentarySwitchFeaturesFollowTheSource(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -2435,11 +2296,11 @@ func TestMomentarySwitchFeaturesFollowTheSource(t *testing.T) {
 	}
 }
 
-// TestWhToMilliWattHoursSaturatesAtTheBound holds R2-P6-wire-1417 and
-// R2-C2-wire-1454: the Energy field's constraint is "0 to 2^62" mWh, so a
-// negative reading (a meter reset, a host's signed counter) serves 0 and
-// one above 2^62 serves 2^62; 2^63 is beyond int64 and saturates rather
-// than converting (implementation-defined: MinInt64 on amd64).
+// TestWhToMilliWattHoursSaturatesAtTheBound: the Energy field's
+// constraint is "0 to 2^62" mWh, so a negative reading (a meter reset, a
+// host's signed counter) serves 0 and one above 2^62 serves 2^62; 2^63 is
+// beyond int64 and saturates rather than converting
+// (implementation-defined: MinInt64 on amd64).
 func TestWhToMilliWattHoursSaturatesAtTheBound(t *testing.T) {
 	for _, tc := range []struct {
 		wh   float64

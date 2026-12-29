@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package dcl
 
@@ -13,11 +13,11 @@ import (
 	"thingfabric.dev/go-fabric/dcl"
 )
 
-// TestDamagedStoreIsReadAsEmpty (review II, R2-P6-store-1910) is the
-// standing guard of the class "a short or damaged store file locks the
-// service out": both loaders of a Store — the trust store's and the
-// vendor service's — read a blob that does not parse as nothing stored,
-// log it, and refetch from the ledger.
+// TestDamagedStoreIsReadAsEmpty is the standing guard of the class "a
+// short or damaged store file locks the service out": both loaders of a
+// Store — the trust store's and the vendor service's — read a blob that
+// does not parse as nothing stored, log it, and refetch from the
+// ledger.
 func TestDamagedStoreIsReadAsEmpty(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -31,7 +31,7 @@ func TestDamagedStoreIsReadAsEmpty(t *testing.T) {
 			t.Fatal(err)
 		}
 		log := &logRecorder{}
-		s, err := OpenCertificateStore(ctx, CertificateOptions{Client: f.client(), Store: dcl.FileStore{Path: path}, Clock: newManualClock(), Logger: slog.New(log)})
+		s, err := OpenCertificateStore(ctx, CertificateOptions{Client: f.client(), Store: dcl.FileStore{Path: path}, CRLStore: &dcl.MemoryCRLStore{}, Clock: newManualClock(), Logger: slog.New(log)})
 		if err != nil {
 			t.Fatalf("trust store over %q: %v", damaged, err)
 		}

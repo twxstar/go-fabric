@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package contract
 
@@ -136,7 +136,7 @@ type ClusterServer interface {
 	// advances no DataVersion and is reported to no subscriber, as matter.js
 	// advances a datasource's version only for a commit that changed a value
 	// (packages/node/src/behavior/state/managed/Datasource.ts:1672-1673 at
-	// db91886c), tells no one of a commit that changed none (postCommit,
+	// 2fc8945be), tells no one of a commit that changed none (postCommit,
 	// :1495-1497), holds an equal value as no change (:1695, oldval ===
 	// newval or isDeepEqual) and notes a property in a commit's change list
 	// only when its value differs (:1692-1700). A list written as the list
@@ -155,9 +155,9 @@ type ClusterServer interface {
 	// when changed is not empty. changed is ignored with a non-nil err: a
 	// refused write has changed nothing.
 	//
-	// A write of a fabric-scoped list — an attribute the schema or the
-	// server's [ClusterDescription.FabricScopes] scope — comes from a request with
-	// an accessing fabric; one without is refused before the server is
+	// An attribute whose list is fabric-scoped, by the schema or by the
+	// server's [ClusterDescription.FabricScopes], is written by a request with
+	// an accessing fabric only; one without is refused before the server is
 	// called. The value the server receives is that fabric's entries
 	// alone, each with its FabricIndex field set to the accessing fabric
 	// by the dispatcher (the Go field named FabricIndex, of type uint8 or
@@ -205,13 +205,14 @@ type ClusterServer interface {
 // A server of the root or the Aggregator that implements it advances its
 // own; a bridged endpoint's servers are versioned by the endpoint always.
 //
-// Mirrors matter.js packages/protocol/src/interaction/InteractionServer.ts
-// startReadInteraction DataVersion stamping on AttributeReportPayload.
+// Mirrors matter.js
+// packages/protocol/src/action/server/AttributeReadResponse.ts:301-308 at
+// 2fc8945be, which reads cluster.version with every value it reports.
 type ClusterDataVersion interface {
 	// MatterDataVersion returns the current per-cluster monotonic counter.
 	// Every value is a version, 0 included: a DataVersionFilter and a
-	// write's DataVersion are compared with it whatever it is (review II,
-	// decision 46). [DataVersionTracker] wraps past 0xFFFFFFFF to 0.
+	// write's DataVersion are compared with it whatever it is.
+	// [DataVersionTracker] wraps past 0xFFFFFFFF to 0.
 	MatterDataVersion() datatype.DataVersion
 }
 
@@ -297,7 +298,7 @@ type MeasurementMaterializer func(src any, mc MeasurementContext) []ClusterServe
 // that need it need it at different moments: GenericSwitch captures it
 // at construction, because its press events address a Matter path, and
 // PowerSource takes it post-construction, because EndpointList
-// (Matter §11.7.6.20) must name the endpoint the power source feeds.
+// (Matter §11.7.7.32) must name the endpoint the power source feeds.
 // Both moments are available to a host kind, because the materialiser
 // owns the construction.
 //
@@ -430,7 +431,7 @@ func MeasurementKindFor(class MeasurementClass) (kind MeasurementKind, ok bool) 
 // unregistered class and for every built-in class: the built-ins'
 // clusters are built by cluster/measurement (FromMeasurementClass),
 // which owns their constructors — this package names no server type, so
-// the boundary stays the standard library's alone (W5-api-12).
+// the boundary stays the standard library's alone.
 func MeasurementMaterializerFor(class MeasurementClass) (m MeasurementMaterializer, ok bool) {
 	kind, found := MeasurementKindFor(class)
 	if !found || kind.Materialize == nil {
@@ -462,9 +463,9 @@ func builtinMeasurementKinds() map[MeasurementClass]MeasurementKind {
 		// instead of the dedicated WaterLeakDetector (0x0043, a
 		// Matter-1.3-introduced detector type; matter.js
 		// packages/model/src/standard/elements/water-leak-detector.element.ts).
-		// Ecosystem ceiling: Amazon Alexa's bridge support predates the
-		// detector device types, and a single endpoint advertising
-		// 0x0043 renders the whole bridged node unresponsive there.
+		// Alexa is reported to stop answering for a whole bridge with one
+		// 0x0043 endpoint (docs/matter-ecosystem-observations.md, Reported: a
+		// third party's report, not reproduced here).
 		// Wire shape mirrors matter.js
 		// packages/model/src/standard/elements/contact-sensor.element.ts
 		// (device type 0x15, mandatory BooleanState 0x45 server).
@@ -807,28 +808,27 @@ type ConcentrationReadingsSource interface {
 //
 // Mirrors matter.js's reactor-style observation of
 // `events.<attr>$Changed` (see matter.js
-// packages/node/src/behaviors/thermostat/ThermostatServer.ts:962-965 at
-// db91886c for the canonical `reactTo(...measuredValue$Changed, handler)` pattern).
-// Without this push path the Subscribe engine emits only empty
-// heartbeats and Apple Home shows bridged sensors as "not responding"
-// shortly after the initial ReportData expires.
+// packages/node/src/behaviors/thermostat/ThermostatServer.ts:954-957 at
+// 2fc8945be for the canonical `reactTo(...measuredValue$Changed, handler)` pattern).
+// Without this push path the Subscribe engine emits only empty heartbeats and a
+// controller keeps the values of the initial ReportData.
 //
 // cb takes the context of the change, first, as matter.js hands every
 // `ChangedObservable` observer (an attribute's $Changed event) the
 // change's context
 // (packages/node/src/behavior/cluster/ClusterEvents.ts:61-64 at
-// db91886c). The source decides it: a change a controller's request made
+// 2fc8945be). The source decides it: a change a controller's request made
 // is reported with that request's context, one the host made with the
 // context of the host's own work. The module strips its cancellation and
 // deadline before it acts on it ([context.WithoutCancel]): a context the
 // host hands in never ends, shortens or defers the module's work for the
-// change (concept v15 §B, invariant I). The bridge advances the version
-// and marks the attributes dirty under it; the report itself goes out
-// under the subscription's own context.
+// change. The bridge advances the version and marks the attributes dirty
+// under it; the report itself goes out under the subscription's own
+// context.
 //
-// Returns an unsubscribe closure; idempotent — calling it more than
-// once is a no-op. The closure is the only safe way to detach the
-// callback; do not retain `cb` references elsewhere.
+// Returns a closure that ends the subscription; further calls of it do
+// nothing. The closure is the only safe way to detach the callback; do not
+// retain `cb` references elsewhere.
 //
 // Locking: the bridge registers and unregisters with none of its locks
 // held, so an implementation may invoke `cb` synchronously from inside
@@ -836,7 +836,9 @@ type ConcentrationReadingsSource interface {
 // unsubscribe closure may wait for a `cb` in flight to return. `cb`
 // itself may take the bridge's locks; do not call it, or wait for it,
 // while holding a lock the bridge's readers of this source need. The
-// same holds for [AttributeChangeNotifier] and [AttributeReportNotifier].
+// bridge calls MatterRead under a lock that `cb` takes too, so MatterRead
+// itself neither calls `cb` nor waits for one. The same holds for
+// [AttributeChangeNotifier] and [AttributeReportNotifier].
 //
 // A host's notifier does not re-wire from inside its registration or its
 // unsubscribe closure (the bridge's Reassemble, AttachSubscriptionManager):
@@ -851,15 +853,14 @@ type ChangeNotifier interface {
 // every change at once, whoever made it, as the matter.js Datasource
 // queues a notification for each committed change
 // (packages/node/src/behavior/state/managed/Datasource.ts:1703-1708 at
-// db91886c; review II, R2-P6-doc-2906):
-// the host's OnChanged is subscribed here. The bridge subscribes to it at
-// reassembly for every bridged endpoint — to [AttributeReportNotifier]
-// instead when the server implements that — and on a fire it advances
-// the endpoint-hosted DataVersion of the server's cluster and marks the
-// named attributes — and only those — dirty for every subscription that
-// covers them. A controller's write is reported by the write path as
-// well; the two mark the same attribute, and a subscription reports it
-// once.
+// 2fc8945be): the host's OnChanged is subscribed here. The bridge
+// subscribes to it at reassembly for every bridged endpoint — to
+// [AttributeReportNotifier] instead when the server implements that — and
+// on a fire it advances the endpoint-hosted DataVersion of the server's
+// cluster and marks the named attributes — and only those — dirty for
+// every subscription that covers them. A controller's write is reported
+// by the write path as well; the two mark the same attribute, and a
+// subscription reports it once.
 //
 // Unlike [ChangeNotifier], which a host's source fires and which marks
 // every reportable attribute of its cluster dirty, this one names the
@@ -869,19 +870,18 @@ type ChangeNotifier interface {
 // Each change carries the attributes that moved and where the change came
 // from ([Change], [Origin]) — the session matter.js hands every change
 // observer with the new and the old value
-// (packages/node/src/behavior/state/managed/Datasource.ts:1488-1491);
+// (packages/node/src/behavior/state/managed/Datasource.ts:1702-1708);
 // a server that cannot tell reports [OriginUnknown]. The ids are the
 // listener's own.
 //
 // cb takes the context of the change, first — matter.js hands every
 // `ChangedObservable` observer (an attribute's $Changed event) the
 // change's context, the session of the transaction that committed it
-// (packages/node/src/behavior/cluster/ClusterEvents.ts:61-64 at db91886c;
+// (packages/node/src/behavior/cluster/ClusterEvents.ts:61-64 at 2fc8945be;
 // state/managed/Datasource.ts:1702-1708 queues it as the notification's
 // last parameter) — and runs after the change is committed, as matter.js
 // emits the changed events post-commit in `emitChanged`
-// (Datasource.ts:1512-1533). Which context
-// (concept v15 §D):
+// (Datasource.ts:1512-1533). Which context:
 //
 //   - a change a controller's write made, and one a command made on a
 //     server that reports under the request's context (the hand-written
@@ -911,7 +911,14 @@ type ChangeNotifier interface {
 // listeners, before any listener runs. Unlike matter.js's, the context
 // is never nil.
 //
-// Returns an unsubscribe closure; calling it more than once is a no-op.
+// From inside cb, do not send a command to the server that tells it: Thermostat,
+// the alarm and mode clusters, DoorLock, ClosureControl, ServiceArea,
+// IcdManagement, Groupcast, LevelControl with transitions and ColorControl tell
+// while they hold the queue the command would wait for, and it never returns;
+// send it from a goroutine of its own. OnOff takes one.
+//
+// Returns a closure that ends the subscription; further calls of it do
+// nothing.
 type AttributeChangeNotifier interface {
 	OnAttributeChange(cb func(ctx context.Context, change Change)) (unsubscribe func())
 }
@@ -930,13 +937,13 @@ type AttributeChangeNotifier interface {
 // [AttributeChangeNotifier.OnAttributeChange], when the change happens, as
 // matter.js advances it at the commit
 // (packages/node/src/behavior/state/managed/Datasource.ts:1672-1673 at
-// db91886c). Mirrors matter.js's OnlineEvent.online — the observable "that
-// emits only those events conveyed between nodes", the event itself
-// normally and its QuietObservable for a server-side quieter element
+// 2fc8945be). Mirrors matter.js's OnlineEvent.online — the observable of what
+// goes to other nodes, the event itself normally and its QuietObservable for a
+// server-side quieter element
 // (packages/node/src/behavior/Events.ts:231-239, :269-300;
-// internal/ClusterDerivation.ts:212-213, :223 at db91886c) — which
+// internal/ClusterDerivation.ts:219-220, :230 at 2fc8945be) — which
 // ServerBehaviorBacking subscribes, as the event's `quiet`, for the report
-// of a quieter property (internal/ServerBehaviorBacking.ts:253-261).
+// of a quieter property (internal/ServerBehaviorBacking.ts:251-259).
 //
 // A type that forwards OnAttributeChange to a server implementing this
 // forwards OnAttributeReport too, or the bridge reports every change of
@@ -947,7 +954,8 @@ type AttributeChangeNotifier interface {
 // report, which a throttle's timer sends, takes the context of the last
 // change it carries, cancel-free.
 //
-// Returns an unsubscribe closure; calling it more than once is a no-op.
+// Returns a closure that ends the subscription; further calls of it do
+// nothing.
 type AttributeReportNotifier interface {
 	OnAttributeReport(cb func(ctx context.Context, change Change)) (unsubscribe func())
 }
@@ -983,14 +991,13 @@ type AttributeReportNotifier interface {
 // A server whose value cannot be compared — an uncomparable type, or a
 // comparable one holding a slice in an interface field — is left out:
 // the bridge cannot tell it from another server, so it never calls its
-// Lifecycle, and the server's work ends only when it ends it (review II,
-// R4-api-4753).
+// Lifecycle, and the server's work ends only when it ends it.
 type Lifecycle interface {
 	MatterStart(ctx context.Context) error
 	MatterClose(ctx context.Context) error
 }
 
-// EventPriority mirrors the Matter §10.6.6.1 priority enum.
+// EventPriority mirrors the Matter §7.14.1.3 priority enum.
 type EventPriority uint8
 
 // EventPriority values.
@@ -1034,7 +1041,7 @@ const (
 //
 // ctx is the context of the work that emits the event — matter.js
 // declares an event observer's last parameter the emitter's ActionContext
-// (packages/node/src/behavior/cluster/ClusterEvents.ts:149 at db91886c),
+// (packages/node/src/behavior/cluster/ClusterEvents.ts:149 at 2fc8945be),
 // and a reactor takes it from the emission's last argument and runs in
 // it (packages/node/src/behavior/internal/Reactors.ts:305,312):
 // a controller request's for an event a write raises or a command raises
@@ -1047,11 +1054,26 @@ const (
 // bridge's hook — so the node's observers — gets the run's values for
 // it. The emitter strips its cancellation and deadline
 // before it records the event ([context.WithoutCancel]): an event is
-// recorded whatever becomes of the request (concept v15 §B, invariant I).
-// The event log and every event observer behind the emitter see it; the
-// report goes out under the subscription's own context.
+// recorded whatever becomes of the request. The event log and every event
+// observer behind the emitter see it; the report goes out under the
+// subscription's own context.
 type EventEmitter interface {
 	MatterEmitEvent(ctx context.Context, endpoint datatype.EndpointNumber, cluster datatype.ClusterID, event datatype.EventID, data any, priority EventPriority)
+}
+
+// FabricEvent is the payload of an event that belongs to one fabric. An event
+// whose access is fabric-sensitive in the model is disclosed to that fabric
+// alone; one whose payload does not implement FabricEvent, or answers 0, has
+// no owner and is disclosed to nobody. Any other event goes to every fabric that
+// may read it, but on a fabric-filtered request to the fabric it answers alone,
+// and when it answers 0 only to a session without a fabric; one whose payload
+// does not implement FabricEvent goes to every reader. The generated payloads
+// implement it; a host that emits a payload type of its own for such an event
+// does too.
+type FabricEvent interface {
+	// EventFabric is the fabric the event belongs to; 0 when its field holds
+	// 0 or null.
+	EventFabric() datatype.FabricIndex
 }
 
 // EventReceiver is implemented by cluster servers that emit
@@ -1069,7 +1091,7 @@ type EventReceiver interface {
 // mappable or unmappable to Matter. The classification is the host's,
 // stored on the source itself (rich model, dumb bridge); this module
 // reads none of it, and how a host acts on it or presents it is the
-// host's (review II, R2-P6-doc-2455).
+// host's.
 type EligibilityState uint8
 
 // EligibilityState values; `(EligibilityState).String()` returns a

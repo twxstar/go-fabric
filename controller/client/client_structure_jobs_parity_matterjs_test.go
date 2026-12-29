@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -17,12 +17,11 @@ import (
 	"thingfabric.dev/go-fabric/transport/message"
 )
 
-// TestBlockingHookDoesNotDelayStatusResponse (W4-ctlim-04): a subscription
-// report's final StatusResponse goes out before the image, the store and
-// the host hooks see the report, so a blocking OnChanged does not hold
-// it. Mirrors matter.js ClientStructure.ts:417-439 ("Serial FIFO for
-// deferred persist/emit so Status.Success is not gated on internal and
-// consumer data processing") and InteractionMessenger.ts:1020-1045.
+// TestBlockingHookDoesNotDelayStatusResponse: a subscription report's final
+// StatusResponse goes out before the image, the store and the host hooks see
+// the report, so a blocking OnChanged does not hold it. Mirrors matter.js
+// mutate (ClientStructure.ts:417-513) and readDataReports
+// (InteractionMessenger.ts:1038-1075) at 2fc8945be.
 func TestBlockingHookDoesNotDelayStatusResponse(t *testing.T) {
 	t.Parallel()
 	var armed atomic.Bool
@@ -53,7 +52,7 @@ func TestBlockingHookDoesNotDelayStatusResponse(t *testing.T) {
 	const id = 0x51
 	sr.subscribe(t, n, sr.imageWithOpCreds("ours"), id)
 	// The first alive starts the label reconciliation before the host's
-	// hook runs (Registry.hooksFor): received, it is the start the
+	// hook runs (Node.queueAlive): received, it is the start the
 	// registry's work is waited for after (see client.WaitRegistry).
 	waitSignal(t, alive, "no SubscriptionAlive after the subscribe")
 	client.WaitRegistry(sr.reg)

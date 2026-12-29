@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction_test
 
 // A port of matter.js packages/protocol/test/action/client/subscription/SustainedSubscriptionTest.ts
-// at 862ad75f: closing a sustained subscription, its active state, its
+// at 2fc8945be: closing a sustained subscription, its active state, its
 // maximum interval and keepalives, and the event number it resubscribes
 // above. matter.js drives SustainedSubscription with injected subscribe and
 // probe functions; the Go port drives the same loop through
@@ -49,9 +49,9 @@ func ssNewRig(t *testing.T) *ssRig {
 
 // ssEarlyLossWait advances past the retry schedule's first interval: a
 // subscription lost before it lasted that interval is replaced after it,
-// where matter.js replaces it at once (review II, R2-P6-fsm-2110).
-// It polls for the armed timer rather than settling a synctest bubble, so
-// it serves the cases that run outside one as well.
+// where matter.js replaces it at once. It polls for the armed timer
+// rather than settling a synctest bubble, so it serves the cases that run
+// outside one as well.
 func ssEarlyLossWait(t *testing.T, r *ssRig) {
 	t.Helper()
 	const step = 15 * time.Second
@@ -132,7 +132,8 @@ func ssEstablish(t *testing.T, s *scripted, id uint32, maxInterval uint16, numbe
 
 var ssAllEvents = []im.ConcreteEventPath{{}}
 
-// TestSustainedSubscriptionClose: SustainedSubscriptionTest.ts:115-131 —
+// TestSustainedSubscriptionClose: "close() resolves done() even when peer
+// never fires request.closed" (SustainedSubscriptionTest.ts:115-130) —
 // Close ends the loop although the peer never reports a closure, the
 // subscription not active and its peer subscription closed.
 func TestSustainedSubscriptionClose(t *testing.T) {
@@ -141,7 +142,7 @@ func TestSustainedSubscriptionClose(t *testing.T) {
 		t.Parallel()
 		r := ssNewRig(t)
 		states := newSSStates()
-		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{Attributes: []im.ConcreteAttributePath{onOff}, Sustain: true, ActiveChanged: states.record})
+		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{Attributes: []im.ConcreteAttributePath{onOff}, Sustain: &interaction.SustainOptions{ActiveChanged: states.record}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -155,21 +156,26 @@ func TestSustainedSubscriptionClose(t *testing.T) {
 		if sub.Active() {
 			t.Fatal("active after Close")
 		}
-		if r.reg.GetPeer(sub.Peer(), 11) != nil || len(r.reg.Active()) != 0 {
+		if interaction.PeerSubscription(r.reg, sub.Peer(), 11) != nil || len(r.reg.Active()) != 0 {
 			t.Fatal("the peer subscription was not closed")
 		}
 	})
 }
 
-// TestSustainedSubscriptionNonICD: the non-ICD describe group
-// (SustainedSubscriptionTest.ts:133-454).
+// TestSustainedSubscriptionNonICD: four cases of the describe "non-ICD
+// behavior" (SustainedSubscriptionTest.ts:132-456): the two closes, the
+// maxInterval and the keepalive forwarding. Its two wakefulness cases are in
+// TestSustainedSubscriptionICD; the retry, the probe and the close during the
+// backoff are TestSustainedSubscription and TestSustainedCloseWhileRetrying.
+// Its cases of an inactive observer that closes or throws and of an active
+// observer that throws are not ported: ActiveChanged is one callback.
 func TestSustainedSubscriptionNonICD(t *testing.T) {
 	t.Parallel()
 	t.Run("never reports active when closed while the subscribe is in flight and then succeeds", func(t *testing.T) {
 		t.Parallel()
 		r := ssNewRig(t)
 		states := newSSStates()
-		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{Attributes: []im.ConcreteAttributePath{onOff}, Sustain: true, ActiveChanged: states.record})
+		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{Attributes: []im.ConcreteAttributePath{onOff}, Sustain: &interaction.SustainOptions{ActiveChanged: states.record}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -184,7 +190,7 @@ func TestSustainedSubscriptionNonICD(t *testing.T) {
 		if got := states.all(); len(got) != 0 || sub.Active() {
 			t.Fatalf("active emissions %v, active %v", got, sub.Active())
 		}
-		if len(r.reg.Active()) != 0 || r.reg.GetPeer(sub.Peer(), 11) != nil {
+		if len(r.reg.Active()) != 0 || interaction.PeerSubscription(r.reg, sub.Peer(), 11) != nil {
 			t.Fatal("a peer subscription stayed open")
 		}
 	})
@@ -195,12 +201,13 @@ func TestSustainedSubscriptionNonICD(t *testing.T) {
 		states := newSSStates()
 		var self atomic.Pointer[interaction.Subscription]
 		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{
-			Attributes: []im.ConcreteAttributePath{onOff}, Sustain: true,
-			ActiveChanged: func(_ context.Context, a bool) {
-				states.record(context.Background(), a)
-				if a {
-					self.Load().Close()
-				}
+			Attributes: []im.ConcreteAttributePath{onOff}, Sustain: &interaction.SustainOptions{
+				ActiveChanged: func(_ context.Context, a bool) {
+					states.record(context.Background(), a)
+					if a {
+						self.Load().Close()
+					}
+				},
 			},
 		})
 		if err != nil {
@@ -218,7 +225,7 @@ func TestSustainedSubscriptionNonICD(t *testing.T) {
 		t.Parallel()
 		r := ssNewRig(t)
 		states := newSSStates()
-		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{Attributes: []im.ConcreteAttributePath{onOff}, Sustain: true, ActiveChanged: states.record})
+		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{Attributes: []im.ConcreteAttributePath{onOff}, Sustain: &interaction.SustainOptions{ActiveChanged: states.record}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -241,7 +248,7 @@ func TestSustainedSubscriptionNonICD(t *testing.T) {
 		states := newSSStates()
 		keepalives := make(chan struct{}, 4)
 		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{
-			Attributes: []im.ConcreteAttributePath{onOff}, Sustain: true, ActiveChanged: states.record,
+			Attributes: []im.ConcreteAttributePath{onOff}, Sustain: &interaction.SustainOptions{ActiveChanged: states.record},
 			Updated:           func(context.Context, *interaction.Report) error { return nil },
 			KeepaliveReceived: func(_ context.Context) { keepalives <- struct{}{} },
 		})
@@ -261,8 +268,11 @@ func TestSustainedSubscriptionNonICD(t *testing.T) {
 	})
 }
 
-// TestSustainedSubscriptionEventNumbers: the event numbers describe group
-// (SustainedSubscriptionTest.ts:1196-1520).
+// TestSustainedSubscriptionEventNumbers: four cases of the describe "event
+// numbers"; TestSustainedSubscriptionMaxEventNumberChanged holds five more.
+// Not ported are "requests events above the bootstrap read's highest event"
+// (SustainedSubscriptionTest.ts:1352-1374) and the cases of a report whose
+// processing fails, but for a failing MaxEventNumberChanged.
 func TestSustainedSubscriptionEventNumbers(t *testing.T) {
 	t.Parallel()
 	consume := func(context.Context, *interaction.Report) error { return nil }
@@ -273,7 +283,7 @@ func TestSustainedSubscriptionEventNumbers(t *testing.T) {
 		states := newSSStates()
 		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{
 			Events: ssAllEvents, EventFilters: []im.EventMinimumNumber{{EventMin: 7}},
-			Sustain: true, ActiveChanged: states.record, Updated: consume,
+			Sustain: &interaction.SustainOptions{ActiveChanged: states.record}, Updated: consume,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -304,7 +314,7 @@ func TestSustainedSubscriptionEventNumbers(t *testing.T) {
 		var seenOK atomic.Bool
 		seen := make(chan struct{}, 1)
 		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{
-			Events: ssAllEvents, Sustain: true, ActiveChanged: states.record,
+			Events: ssAllEvents, Sustain: &interaction.SustainOptions{ActiveChanged: states.record},
 			Updated: func(context.Context, *interaction.Report) error {
 				_, ok := self.Load().MaxEventNumber()
 				seenOK.Store(ok)
@@ -337,7 +347,7 @@ func TestSustainedSubscriptionEventNumbers(t *testing.T) {
 		r := ssNewRig(t)
 		states := newSSStates()
 		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{
-			Events: ssAllEvents, Sustain: true, ActiveChanged: states.record, Updated: consume,
+			Events: ssAllEvents, Sustain: &interaction.SustainOptions{ActiveChanged: states.record}, Updated: consume,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -361,11 +371,13 @@ func TestSustainedSubscriptionEventNumbers(t *testing.T) {
 		r := ssNewRig(t)
 		states := newSSStates()
 		sub, err := r.c.Subscribe(context.Background(), interaction.SubscribeRequest{
-			Events: ssAllEvents, Sustain: true, ActiveChanged: states.record, Updated: consume,
-			RefreshRequest: func(req interaction.SubscribeRequest) interaction.SubscribeRequest {
-				req.EventFilters = []im.EventMinimumNumber{{EventMin: 1}}
-				return req
-			},
+			Events: ssAllEvents, Sustain: &interaction.SustainOptions{
+				ActiveChanged: states.record,
+				RefreshRequest: func(req interaction.SubscribeRequest) interaction.SubscribeRequest {
+					req.EventFilters = []im.EventMinimumNumber{{EventMin: 1}}
+					return req
+				},
+			}, Updated: consume,
 		})
 		if err != nil {
 			t.Fatal(err)

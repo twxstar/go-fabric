@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -317,7 +317,7 @@ func TestGroupMessagingEndToEnd(t *testing.T) {
 			t.Fatal("the write without SuppressResponse cleared IdentifyTime")
 		}
 		// RemoveAllGroups needs Manage; the Group entry grants Operate, so the
-		// administer-command case above left the membership in place.
+		// manage-command case above left the membership in place.
 		if table, _ := gh.groups.GroupTable(context.Background(), gh.fabric); len(table) != 1 || len(table[0].Endpoints) != 2 {
 			t.Fatalf("a group command beyond the Group privilege changed membership: %+v", table)
 		}
@@ -568,24 +568,26 @@ func TestGroupMessageArrivesOverRealMulticast(t *testing.T) {
 // bridge would.
 type lockingMember struct {
 	*fakeMulticastMember
-	b *Bridge
+	b      *Bridge
+	socket func() *groupSocket
 }
 
 func (m lockingMember) LeaveGroup(ip net.IP) error {
-	m.b.groups.probeLock() // taking the lock is the test
+	m.b.groups.probeLock(m.socket()) // taking the lock is the test
 	return m.fakeMulticastMember.LeaveGroup(ip)
 }
 
-// TestStopGroupNetworkingLeavesWithoutTheLock pins G2-13 (ADR 0026 P6):
-// stop takes the joined set under the groups lock and leaves the addresses on
-// the network after releasing it, so a member that takes the lock does not
-// deadlock.
+// TestStopGroupNetworkingLeavesWithoutTheLock (ADR 0026, principle 6): stop takes the
+// joined set under the groups lock and leaves the addresses on the network
+// after releasing it, so a member that takes the lock does not deadlock.
 func TestStopGroupNetworkingLeavesWithoutTheLock(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		gh := newGroupsHarness(t, 1)
 		fake := &fakeMulticastMember{joined: map[string]bool{}}
-		gh.bridge.startGroupNetworking(lockingMember{fake, gh.bridge})
+		var socket *groupSocket
+		gh.bridge.startGroupNetworking(lockingMember{fake, gh.bridge, func() *groupSocket { return socket }})
+		socket = gh.bridge.groups.started()
 		gh.bridge.AttachGroupMessaging(gh.groups)
 		gh.provisionGroup(t, 0x01A1, bytes.Repeat([]byte{0xA1}, 16), 0x0101, "", gh.lampIDs()...)
 		if got := fake.addresses(); len(got) != 1 {
@@ -603,13 +605,13 @@ func TestStopGroupNetworkingLeavesWithoutTheLock(t *testing.T) {
 	})
 }
 
-// TestGroupWriteReachesASubscriber (review II, Fable read 5b-write F2): a
-// group write is reported to subscribers as a unicast write is — the
-// attribute a member endpoint's commit changed is marked for the
-// subscription that covers it, and a non-member's is not. matter.js writes
-// a group path through the same commit as any write and broadcasts its
-// change list (AttributeWriteResponse.ts:82-85, :132-156, :285-303,
-// :333-368 → :443-445; Datasource.ts:1672-1673, :1527 at db91886c).
+// TestGroupWriteReachesASubscriber: a group write is reported to
+// subscribers as a unicast write is — the attribute a member endpoint's
+// commit changed is marked for the subscription that covers it, and a
+// non-member's is not. matter.js writes a group path through the same
+// commit as any write and broadcasts its change list
+// (AttributeWriteResponse.ts:82-85, :132-156, :285-303, :333-368 →
+// :443-445; Datasource.ts:1672-1673, :1527 at 2fc8945be).
 func TestGroupWriteReachesASubscriber(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

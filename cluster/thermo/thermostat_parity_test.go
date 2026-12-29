@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package thermo_test
 
@@ -16,14 +16,12 @@ import (
 	"thingfabric.dev/go-fabric/cluster/thermo"
 )
 
-// TestParity_Thermostat_SystemMode_ControlSequenceConsistency verifies
-// that the SystemMode initial value is compatible with the server's
-// feature-set: a HEAT-only server must start in Heat mode (4), a
-// COOL-only server in Cool mode (3), and a HEAT+COOL+AUTO server in
-// Auto mode (1). This mirrors the conformance rules in matter.js
-// packages/node/src/behaviors/thermostat/ThermostatServer.ts for
-// SystemMode defaults and the corresponding ControlSequenceOfOperation
-// values expected per Matter §4.3.7.24.
+// TestParity_Thermostat_SystemMode_ControlSequenceConsistency verifies the
+// SystemMode a server starts in: Heat (4) with HEAT alone, Cool (3) with COOL
+// alone, Auto (1) with HEAT, COOL and AUTO. The default is this server's
+// (defaultSystemMode); matter.js's model names none, and each value is one
+// SystemModeEnum allows with these features
+// (thermostat-cluster.element.ts:564-574 at 2fc8945be).
 func TestParity_Thermostat_SystemMode_ControlSequenceConsistency(t *testing.T) {
 	t.Parallel()
 
@@ -81,7 +79,7 @@ type statusCoder interface{ MatterStatusCode() contract.Status }
 // TestParityMatterJS_Thermostat_SetpointConstraintError verifies that
 // writing OccupiedHeatingSetpoint / OccupiedCoolingSetpoint outside
 // [min, max] returns ConstraintError (0x87). Mirrors matter.js
-// ThermostatServer.ts:#assertSetpointWithinLimits (lines 879-892).
+// ThermostatServer.ts:#assertSetpointWithinLimits (:1326-1339 at 2fc8945be).
 func TestParityMatterJS_Thermostat_SetpointConstraintError(t *testing.T) {
 	t.Parallel()
 
@@ -137,7 +135,8 @@ func TestParityMatterJS_Thermostat_SetpointConstraintError(t *testing.T) {
 }
 
 // TestParityMatterJS_Thermostat_SetpointWithinLimitsAccepted verifies that
-// valid setpoints are accepted. Mirrors matter.js ThermostatServer.ts:727,890.
+// valid setpoints are accepted. Mirrors matter.js
+// #assertSetpointWithinLimits, ThermostatServer.ts:1326-1339 at 2fc8945be.
 func TestParityMatterJS_Thermostat_SetpointWithinLimitsAccepted(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
@@ -153,7 +152,8 @@ func TestParityMatterJS_Thermostat_SetpointWithinLimitsAccepted(t *testing.T) {
 
 // TestParityMatterJS_Thermostat_SystemModeConstraintError verifies that
 // forbidden SystemMode values return ConstraintError (0x87). Mirrors
-// matter.js ThermostatServer.ts:#assertSystemModeChanging (lines 615-634).
+// matter.js ThermostatServer.ts:#assertSystemModeChanging
+// (:1103-1111 at 2fc8945be).
 func TestParityMatterJS_Thermostat_SystemModeConstraintError(t *testing.T) {
 	t.Parallel()
 
@@ -192,13 +192,13 @@ func TestParityMatterJS_Thermostat_SystemModeConstraintError(t *testing.T) {
 // TestParityMatterJS_Thermostat_SetpointRaiseLowerInvalidCommand verifies
 // that SetpointRaiseLower returns InvalidCommand for Heat mode without the
 // HEAT feature and Cool mode without the COOL feature. Mirrors matter.js
-// ThermostatServer.ts:setpointRaiseLower (lines 158-165).
+// ThermostatServer.ts:setpointRaiseLower (:407-416 at 2fc8945be).
 func TestParityMatterJS_Thermostat_SetpointRaiseLowerInvalidCommand(t *testing.T) {
 	t.Parallel()
 
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
 	// Mode values come from SetpointRaiseLowerModeEnum in matter.js
-	// packages/model/src/standard/elements/thermostat-cluster.element.ts:510-514:
+	// packages/model/src/standard/elements/thermostat-cluster.element.ts:517-522 at 2fc8945be:
 	// Heat 0x0, Cool 0x1, Both 0x2 — the generated constants of
 	// cluster/spec/thermostat pin them.
 	cases := []struct {
@@ -231,12 +231,12 @@ func TestParityMatterJS_Thermostat_SetpointRaiseLowerInvalidCommand(t *testing.T
 
 // TestParityMatterJS_Thermostat_SetpointRaiseLowerAppliesDelta verifies that
 // SetpointRaiseLower adjusts the setpoint by amount*10 units. Mirrors
-// matter.js ThermostatServer.ts:setpointRaiseLower line 169 (amount *= 10).
+// matter.js ThermostatServer.ts:setpointRaiseLower (:418 at 2fc8945be, amount *= 10).
 func TestParityMatterJS_Thermostat_SetpointRaiseLowerAppliesDelta(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
 	srv := newHeatOnly() // initial occupHeat = 2000
-	// mode=Heat (0x0, thermostat-cluster.element.ts:511), amount=5 →
+	// mode=Heat (0x0, thermostat-cluster.element.ts:519 at 2fc8945be), amount=5 →
 	// delta = 5*10 = 50 → new = 2050.
 	fields := tdef.SetpointRaiseLowerRequest{Mode: tdef.SetpointRaiseLowerModeHeat, Amount: 5}
 	if _, err := srv.MatterInvoke(ctx, 0x00, fields); err != nil {
@@ -250,7 +250,7 @@ func TestParityMatterJS_Thermostat_SetpointRaiseLowerAppliesDelta(t *testing.T) 
 
 // TestParityMatterJS_Thermostat_SetpointRaiseLowerClampsToLimits verifies
 // that SetpointRaiseLower clamps to limits rather than exceeding them.
-// Mirrors matter.js ThermostatServer.ts:#clampSetpointToLimits (lines 864-874).
+// Mirrors matter.js ThermostatServer.ts:#clampSetpointToLimits (:1311-1321 at 2fc8945be).
 func TestParityMatterJS_Thermostat_SetpointRaiseLowerClampsToLimits(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
@@ -273,11 +273,13 @@ func TestParityMatterJS_Thermostat_SetpointRaiseLowerClampsToLimits(t *testing.T
 
 // TestParityMatterJS_Thermostat_SetpointRaiseLowerModeEnum pins the mode
 // dispatch against SetpointRaiseLowerModeEnum
-// (thermostat-cluster.element.ts:510-514: Heat 0x0, Cool 0x1, Both 0x2)
-// and matter.js ThermostatServer.ts:202-234 (Both moves both setpoints,
-// Heat only the heating one, Cool only the cooling one). A handler that
-// reads 0 as Both and 1 as Heat answers Success while moving the wrong
-// setpoint, which no status code reveals.
+// (thermostat-cluster.element.ts:517-522: Heat 0x0, Cool 0x1, Both 0x2)
+// and matter.js ThermostatServer.ts:420-489, both at 2fc8945be (with HEAT and
+// COOL, Both moves both setpoints, Heat the heating one and Cool the cooling
+// one; with AUTO, Heat and Cool move the other one too when the deadband
+// would be violated, which no case here does). A
+// handler that reads 0 as Both and 1 as Heat answers Success while moving
+// the wrong setpoint, which no status code reveals.
 func TestParityMatterJS_Thermostat_SetpointRaiseLowerModeEnum(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
@@ -310,8 +312,7 @@ func TestParityMatterJS_Thermostat_SetpointRaiseLowerModeEnum(t *testing.T) {
 }
 
 // TestParityMatterJS_Thermostat_SetpointRaiseLowerAcceptsEveryPayloadShape
-// pins that the typed request (a host decoding the command itself) and
-// the bridge tag map land on the same setpoint.
+// pins that the typed request and a pointer to it land on the same setpoint.
 func TestParityMatterJS_Thermostat_SetpointRaiseLowerAcceptsEveryPayloadShape(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
@@ -339,7 +340,7 @@ func TestParityMatterJS_Thermostat_SetpointRaiseLowerAcceptsEveryPayloadShape(t 
 
 // TestParityMatterJS_Thermostat_SetpointRaiseLowerWithoutModeIsRefused
 // pins that a request without the mandatory Mode field
-// (thermostat-cluster.element.ts:322 conformance "M") is an error, not a
+// (thermostat-cluster.element.ts:343 at 2fc8945be, conformance "M") is an error, not a
 // silent Success that leaves every setpoint where it was.
 func TestParityMatterJS_Thermostat_SetpointRaiseLowerWithoutModeIsRefused(t *testing.T) {
 	t.Parallel()
@@ -353,9 +354,8 @@ func TestParityMatterJS_Thermostat_SetpointRaiseLowerWithoutModeIsRefused(t *tes
 
 // TestParityMatterJS_ThermostatAcceptedCommands pins AcceptedCommandList to
 // SetpointRaiseLower, the cluster's one conformance-M command
-// (thermostat-cluster.element.ts) and the only one the server handles.
-// Found empty by the chip-tool data-model sweep — the server implemented no
-// command lister.
+// (thermostat-cluster.element.ts) and the only one the default configuration
+// serves.
 func TestParityMatterJS_ThermostatAcceptedCommands(t *testing.T) {
 	t.Parallel()
 	srv := mustServer(thermo.NewThermostat(thermo.DefaultThermostatConfig()))

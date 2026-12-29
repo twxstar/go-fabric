@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package logring
 
@@ -440,10 +440,10 @@ func TestObserverStopWinsOverQueuedRecord(t *testing.T) {
 	}
 }
 
-// TestKeptRecordDoesNotAliasCallerData holds R2-P6-api-0227: a value of
-// kind Any is rendered when the record is kept, so a slice the caller
-// changes after the log call does not change the ring's record, and the
-// ring holds no reference into it.
+// TestKeptRecordDoesNotAliasCallerData: a value of kind Any is rendered
+// when the record is kept, so a slice the caller changes after the log
+// call does not change the ring's record, and the ring holds no
+// reference into it.
 func TestKeptRecordDoesNotAliasCallerData(t *testing.T) {
 	t.Parallel()
 	h := New(slog.DiscardHandler, Options{Size: 5})

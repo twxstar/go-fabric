@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2023-2025 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -22,11 +22,11 @@ import (
 	"thingfabric.dev/go-fabric/store"
 )
 
-// TestTimeSyncRefusedStoreKeepsTheValue (review II, R2-P6-store-1207): a
-// store that refuses leaves DefaultNTP and DSTOffset as they were, reports
-// no change and emits no DSTStatus; DefaultNTP answers FAILURE and
-// SetDSTOffset CONSTRAINT_ERROR (chip's statuses,
-// TimeSynchronizationCluster.cpp:1268-1271, :1225-1235 at 6170af84).
+// TestTimeSyncRefusedStoreKeepsTheValue: a store that refuses leaves
+// DefaultNTP and DSTOffset as they were, reports no change and emits no
+// DSTStatus; DefaultNTP answers FAILURE and SetDSTOffset CONSTRAINT_ERROR
+// (chip's statuses, TimeSynchronizationCluster.cpp:1271-1273, :1228-1238
+// at 043d5633).
 func TestTimeSyncRefusedStoreKeepsTheValue(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1})
@@ -62,10 +62,9 @@ func (*readFailingSettings) GetSetting(context.Context, store.SettingKey) (value
 	return "", false, errors.New("the store cannot read")
 }
 
-// TestTimeSyncLoadIsHeldToTheRules (review II, R2-P6-store-1267): stored
-// TimeZone and DSTOffset lists are held to the setters' capacity and
-// rules when they load, and a read error is logged, not taken for "none
-// stored" in silence.
+// TestTimeSyncLoadIsHeldToTheRules: stored TimeZone and DSTOffset lists
+// are held to the setters' capacity and rules when they load, and a read
+// error is logged, not taken for "none stored" in silence.
 func TestTimeSyncLoadIsHeldToTheRules(t *testing.T) {
 	t.Parallel()
 	later := epochUs(tsNow) + uint64(time.Hour/time.Microsecond)
@@ -90,5 +89,31 @@ func TestTimeSyncLoadIsHeldToTheRules(t *testing.T) {
 	tsServer(t, core.TimeSynchronizationConfig{Features: tsdef.FeatureTimeZone, Store: &readFailingSettings{}, Logger: logger})
 	if !strings.Contains(logs.String(), "the store cannot read") {
 		t.Errorf("log %q, want the read error", logs.String())
+	}
+}
+
+// TestTimeSyncRefusedTimeZoneTouchesNothing: a SetTimeZone whose list is
+// malformed changes neither the served list nor the stored one, also when a
+// time zone of the held list has started meanwhile.
+func TestTimeSyncRefusedTimeZoneTouchesNothing(t *testing.T) {
+	t.Parallel()
+	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
+	st := &tsSettings{}
+	srv, _, clk := tsServer(t, core.TimeSynchronizationConfig{Features: tsdef.FeatureTimeZone, Store: st})
+	later := epochUs(tsNow) + uint64(time.Hour/time.Microsecond)
+	if _, err := srv.MatterInvoke(ctx, tsdef.CmdSetTimeZone, tsdef.SetTimeZoneRequest{TimeZone: []tsdef.TimeZoneStruct{{Offset: 3600}, {Offset: 7200, ValidAt: later}}}); err != nil {
+		t.Fatal(err)
+	}
+	stored := st.m["timesync.time_zone"]
+	// The wall clock passes the second zone's start; the timer has not fired.
+	clk.StepWall(2 * time.Hour)
+	if _, err := srv.MatterInvoke(ctx, tsdef.CmdSetTimeZone, tsdef.SetTimeZoneRequest{TimeZone: []tsdef.TimeZoneStruct{{Offset: 0, ValidAt: 1}}}); tsStatus(err) != contract.StatusConstraintError {
+		t.Fatalf("a first zone valid at 1: %v, want CONSTRAINT_ERROR", err)
+	}
+	if tz, _ := srv.MatterRead(ctx, tsdef.AttrTimeZone); len(tz.(spec.List[tsdef.TimeZoneStruct])) != 2 {
+		t.Errorf("TimeZone %v after the refused list, want the two entries", tz)
+	}
+	if got := st.m["timesync.time_zone"]; got != stored {
+		t.Errorf("stored %s after the refused list, want %s", got, stored)
 	}
 }

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Apache-2.0.
 
-// Mirrors chip src/app/tests/TestCommandInteraction.cpp — selected
-// TEST_F cases from the command-invocation interaction model.
+// A port of connectedhomeip src/app/tests/TestCommandInteraction.cpp at 043d5633 —
+// selected TEST_F cases from the command-invocation interaction model.
 //
-// chip tests use a full in-process CommandSender / CommandHandlerImpl
-// pair. We translate the semantic invariants: encode → decode
-// correctness, status-code routing, CommandRef echo, timed-request
-// mismatch, and malformed-message rejection.
+// chip's cases drive a CommandSender and a CommandHandlerImpl in process,
+// or the handler alone. The cases here hold parts of theirs on
+// HandleInvokeRequest and the
+// request decoder: status-code routing, CommandRef echo, the timed flag and
+// malformed-message rejection. Each says where it asserts less or
+// something else.
 
 package im
 
@@ -21,12 +23,13 @@ import (
 )
 
 // TestInvokeParity_HandlerEncodeSimpleCommandData mirrors
-// chip src/app/tests/TestCommandInteraction.cpp:1326
+// chip src/app/tests/TestCommandInteraction.cpp:1450
 // (TestCommandHandlerEncodeSimpleCommandData).
 //
 // Invariant: an InvokeRequest for a command that returns a payload
 // (HasResponse=true) produces an InvokeResponseIB carrying the
-// CommandDataIB branch (not the CommandStatusIB branch).
+// CommandDataIB branch (not the CommandStatusIB branch). chip's case checks
+// only that the handler made a response message.
 func TestInvokeParity_HandlerEncodeSimpleCommandData(t *testing.T) {
 	t.Parallel()
 	type onOffFields struct{ OnOff bool }
@@ -56,12 +59,13 @@ func TestInvokeParity_HandlerEncodeSimpleCommandData(t *testing.T) {
 	}
 }
 
-// TestInvokeParity_HandlerEncodeSimpleStatusCode mirrors
-// chip src/app/tests/TestCommandInteraction.cpp:1403
+// TestInvokeParity_HandlerEncodeSimpleStatusCode mirrors chip
+// src/app/tests/TestCommandInteraction.cpp:1527
 // (TestCommandHandlerEncodeSimpleStatusCode).
 //
 // Invariant: a status-only command (dispatcher returns nil response +
 // Success) produces a CommandStatusIB(Success) — NOT a CommandDataIB.
+// chip's case checks only that the handler made a response message.
 func TestInvokeParity_HandlerEncodeSimpleStatusCode(t *testing.T) {
 	t.Parallel()
 	d := &fakeDispatcher{invokeStat: contract.StatusSuccess} // nil response
@@ -83,14 +87,14 @@ func TestInvokeParity_HandlerEncodeSimpleStatusCode(t *testing.T) {
 	}
 }
 
-// TestInvokeParity_HandlerNotExistCommand mirrors
-// chip src/app/tests/TestCommandInteraction.cpp:1455
-// (TestCommandHandler_WithOnInvokeReceivedNotExistCommand).
-//
-// chip uses endpoint=0xDE, cluster=0xADBE, command=0xEF and expects
-// Status::InvalidAction (command does not exist).
-// Our equivalent: dispatcher returns UnsupportedCommand → response
-// must be CommandStatusIB(UnsupportedCommand).
+// TestInvokeParity_HandlerNotExistCommand: a dispatcher that answers
+// UnsupportedCommand yields CommandStatusIB(UnsupportedCommand), the status
+// matter.js gives a missing command
+// (packages/protocol/src/action/server/CommandInvokeResponse.ts:275-277 at
+// 2fc8945be, `Status.UnsupportedCommand`). The path is the one of chip
+// src/app/tests/TestCommandInteraction.cpp:1579
+// (TestCommandHandler_WithOnInvokeReceivedNotExistCommand); chip's case
+// expects Status::InvalidAction for the whole message and no response.
 func TestInvokeParity_HandlerNotExistCommand(t *testing.T) {
 	t.Parallel()
 	d := &fakeDispatcher{invokeStat: contract.StatusUnsupportedCommand}
@@ -116,24 +120,21 @@ func TestInvokeParity_HandlerNotExistCommand(t *testing.T) {
 	}
 }
 
-// TestInvokeParity_HandlerEmptyDataMsg_TimedMismatch mirrors
-// chip src/app/tests/TestCommandInteraction.cpp:1475
-// (TestCommandHandler_WithOnInvokeReceivedEmptyDataMsg).
+// TestInvokeParity_HandlerEmptyDataMsg_TimedMismatch holds the im part of
+// chip src/app/tests/TestCommandInteraction.cpp:1599
+// (TestCommandHandler_WithOnInvokeReceivedEmptyDataMsg), which loops over
+// all (messageIsTimed, transactionIsTimed) combinations and expects
+// TimedRequestMismatch where they differ, Success where they match.
 //
-// chip loops over all (messageIsTimed, transactionIsTimed) combinations.
-// When they differ → TimedRequestMismatch. When they match → Success.
-//
-// We translate the TimedRequest flag round-trip: an InvokeRequest with
-// TimedRequest=true must survive encode/decode with the flag intact,
-// and a dispatcher that returns NeedsTimedInteraction surfaces the
-// correct status.
+// Here the TimedRequest flag survives the decode, and a dispatcher's
+// NeedsTimedInteraction reaches the response. The comparison of flag and
+// transaction is the bridge's (TestCheckTimedGate_* in bridge).
 func TestInvokeParity_HandlerEmptyDataMsg_TimedMismatch(t *testing.T) {
 	t.Parallel()
 	t.Run("timed_flag_round_trips", func(t *testing.T) {
 		t.Parallel()
-		// Build InvokeRequestMessage TLV manually (InvokeRequest has no
-		// MarshalTLV method — the bridge only receives, never sends Invoke
-		// requests). Wire layout per Matter Core Spec §10.6.7:
+		// The InvokeRequestMessage is written by hand, without an
+		// endpoint in its path. Wire layout per Matter Core Spec §10.7.9:
 		//   Structure {
 		//     [0] bool SuppressResponse = false
 		//     [1] bool TimedRequest     = true
@@ -186,11 +187,10 @@ func TestInvokeParity_HandlerEmptyDataMsg_TimedMismatch(t *testing.T) {
 	})
 }
 
-// TestInvokeParity_CommandSender_InvalidMessage mirrors
-// chip src/app/tests/TestCommandInteraction.cpp:819
-// (TestCommandInvalidMessage1).
-//
-// Invariant: a garbage byte sequence returns ErrInvalidInvokeRequest.
+// TestInvokeParity_CommandSender_InvalidMessage: a garbage byte sequence is
+// refused by the InvokeRequest decoder. It has no chip counterpart in
+// src/app/tests/TestCommandInteraction.cpp: TestCommandInvalidMessage1 (:926)
+// sends a CommandSender a StatusResponse with Busy.
 func TestInvokeParity_CommandSender_InvalidMessage(t *testing.T) {
 	t.Parallel()
 	garbage := []byte{0xDE, 0xAD, 0xBE, 0xEF}
@@ -201,13 +201,12 @@ func TestInvokeParity_CommandSender_InvalidMessage(t *testing.T) {
 	}
 }
 
-// TestInvokeParity_CommandSender_ExtendableCallbackBatchCommandRefEcho mirrors
-// chip src/app/tests/TestCommandInteraction.cpp:1601
-// (TestCommandSender_ExtendableCallbackBuildingBatchCommandSuccess).
-//
-// Invariant: when CommandRef is present in the InvokeRequest entry, the
-// same CommandRef MUST be echoed in the InvokeResponseIB (both
-// CommandData and CommandStatus branches).
+// TestInvokeParity_CommandSender_ExtendableCallbackBatchCommandRefEcho:
+// when CommandRef is present in the InvokeRequest entry, the same
+// CommandRef is echoed in the InvokeResponseIB, on the CommandData and on
+// the CommandStatus branch, as chip's handler writes it
+// (src/app/CommandHandlerImpl.cpp:883-886 `commandData.Ref`,
+// src/app/CommandHandlerImpl.cpp:925-928 `commandStatus.Ref`).
 func TestInvokeParity_CommandSender_ExtendableCallbackBatchCommandRefEcho(t *testing.T) {
 	t.Parallel()
 	const ref1 uint16 = 0x0001
@@ -243,17 +242,13 @@ func TestInvokeParity_CommandSender_ExtendableCallbackBatchCommandRefEcho(t *tes
 	}
 }
 
-// TestInvokeParity_CommandSender_CommandRefAbsent mirrors the implicit
-// invariant from chip src/app/tests/TestCommandInteraction.cpp:1326
-// (TestCommandHandlerEncodeSimpleCommandData) where the CommandSender
-// does NOT set a CommandRef on the outgoing CommandDataIB.
-//
-// Invariant: when HasCommandRef=false on the CommandInvocation, the
-// response entry MUST also have HasCommandRef=false — the bridge must not
-// fabricate a CommandRef that was not present in the request.
+// TestInvokeParity_CommandSender_CommandRefAbsent: without a CommandRef on
+// the CommandInvocation the response entry has none either. chip's handler
+// cases encode their response the same way, with `aRef = NullOptional`
+// (src/app/tests/TestCommandInteraction.cpp:908-922,
+// ValidateCommandHandlerEncodeInvokeResponseMessage).
 func TestInvokeParity_CommandSender_CommandRefAbsent(t *testing.T) {
-	// Mirrors chip src/app/tests/TestCommandInteraction.cpp:1326
-	// (TestCommandHandlerEncodeSimpleCommandData) — no CommandRef path.
+	// The request carries no CommandRef.
 	t.Parallel()
 	d := &fakeDispatcher{invokeStat: contract.StatusSuccess}
 	req := InvokeRequest{
@@ -277,12 +272,11 @@ func TestInvokeParity_CommandSender_CommandRefAbsent(t *testing.T) {
 	}
 }
 
-// TestInvokeParity_CommandHandler_FillsUpResponse mirrors
-// chip src/app/tests/TestCommandInteraction.cpp:1297
-// (TestCommandHandler_CommandHandlerFillsUpResponse).
-//
-// Invariant: multiple command invocations in one request each produce
-// exactly one response entry — the handler does not coalesce or drop.
+// TestInvokeParity_CommandHandler_FillsUpResponse: several commands in one
+// request each produce exactly one response entry. chip's
+// TestCommandHandler_CommandHandlerFillsUpResponse
+// (src/app/tests/TestCommandInteraction.cpp:1421) is another case: one
+// command whose response fills the message.
 func TestInvokeParity_CommandHandler_FillsUpResponse(t *testing.T) {
 	t.Parallel()
 	d := &fakeDispatcher{invokeStat: contract.StatusSuccess}

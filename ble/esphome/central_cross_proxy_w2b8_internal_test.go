@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package esphome
 
@@ -182,9 +182,8 @@ func (r *crossRigW2B8) released() {
 
 // TestConnectForOneAddressIsRefusedAcrossProxies: the central reserves the
 // peripheral's address before it chooses the proxy, so a second Connect for
-// it through another proxy is refused while the first is in progress or up
-// (decision 675, P8-esphome-cross-proxy), and the address is free again
-// once the first failed or closed.
+// it through another proxy is refused while the first is in progress or up,
+// and the address is free again once the first failed or closed.
 func TestConnectForOneAddressIsRefusedAcrossProxies(t *testing.T) {
 	t.Run("in progress, then up, then closed", func(t *testing.T) {
 		r := newCrossRigW2B8(t)

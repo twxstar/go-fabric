@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -34,12 +34,12 @@ func corruptCommissionedAt(t *testing.T, st *client.MemoryStore, id string) {
 // TestPeerAddressOfNodeThatFailedToLoad: Node.PeerAddress answers the
 // stored address of a node that failed to load, as matter.js's
 // ClientNode.peerAddress reads storage when the commissioning state did
-// not load (packages/node/src/node/ClientNode.ts:408-418 at effbe2151),
+// not load (packages/node/src/node/ClientNode.ts:408-418 at 2fc8945be),
 // while the node stays out of the commissioned predicate
-// (lifecycle.isCommissioned, NodeLifecycle.ts:94-96 at effbe2151;
-// Peers.commissioned, Peers.ts:416-419). Go's own case (F-b25ed960-24):
-// matter.js has no test of the getter on a failed node; its by-address
-// lookup is ported in TestPeersLoadFailureByAddressParity.
+// (lifecycle.isCommissioned, NodeLifecycle.ts:94-96 at 2fc8945be;
+// Peers.commissioned, Peers.ts:416-419). Go's own case: matter.js has
+// no test of the getter on a failed node; its by-address lookup is
+// ported in TestPeersLoadFailureByAddressParity.
 func TestPeerAddressOfNodeThatFailedToLoad(t *testing.T) {
 	t.Parallel()
 	sr := newScriptedRegistry(t, func(st *client.MemoryStore) {
@@ -83,7 +83,7 @@ func TestPeerAddressOfNodeThatFailedToLoad(t *testing.T) {
 
 // TestPeerAddressOfNodeThatFailedToLoadWithoutStoredAddress: a failed
 // node whose stored record names no address has none
-// (ClientNode.ts:420 at effbe2151, undefined).
+// (ClientNode.ts:420 at 2fc8945be, undefined).
 func TestPeerAddressOfNodeThatFailedToLoadWithoutStoredAddress(t *testing.T) {
 	t.Parallel()
 	sr := newScriptedRegistry(t, func(st *client.MemoryStore) {

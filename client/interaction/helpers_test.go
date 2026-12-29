@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package interaction_test
 
@@ -102,6 +102,8 @@ type scripted struct {
 	session *exchange.Session
 	peer    *channel.Session
 	counter datatype.MessageCounter
+	// sent is the counter the last message of the peer went out with.
+	sent datatype.MessageCounter
 }
 
 func newScripted(t *testing.T) *scripted {
@@ -175,7 +177,7 @@ func (s *scripted) next(t *testing.T) msg {
 			if err != nil {
 				t.Fatal(err)
 			}
-			plain, _, err := s.peer.Decrypt(&hdr, hdr.NonceSecurityFlags(), b[hl:])
+			plain, _, err := s.peer.Decrypt(&hdr, b[hl:])
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -211,11 +213,12 @@ func (s *scripted) send(t *testing.T, proto message.ProtocolHeader, payload []by
 	t.Helper()
 	s.counter++
 	hdr := message.Header{SessionID: 0x0101, MessageCounter: 0x100 + s.counter}
-	sealed, err := s.peer.Encrypt(&hdr, hdr.SecurityFlags(), append(headerBytes(proto), payload...))
+	sealed, err := s.peer.Encrypt(&hdr, append(headerBytes(proto), payload...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.mgr.HandleMessage(append(headerBytes(hdr), sealed.Ciphertext...), route.FromUDPAddr(peerAddr))
+	s.sent = hdr.MessageCounter
+	s.mgr.HandleMessage(append(headerBytes(hdr), sealed...), route.FromUDPAddr(peerAddr))
 }
 
 // attachRoute attaches ch to mgr and returns its route; a refusal fails

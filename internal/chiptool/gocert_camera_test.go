@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2025 Project CHIP Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 //go:build chiptool
 
@@ -29,16 +29,15 @@ import (
 	"thingfabric.dev/go-fabric/transport/route"
 )
 
-// The camera acceptance of phase 37 (issue 410, brief
-// notes/briefs/phase-37-camera-controller.md §5): chip's camera-app in the
-// harness, one WebRTC session end to end, the SDP over TCP. The Go
-// controller with the camera service (controller/camera) is the DUT — the
+// The camera acceptance (issue 410): chip's camera-app in the harness, one
+// WebRTC session end to end, the SDP over TCP. The Go controller with the
+// camera service (controller/camera) is the DUT — the
 // WebRtcTransportRequestor and the stream manager — and chip-camera-app,
-// built at 6170af84, the TH_SERVER, as matter.js's TC-WEBRTCR cases place
+// built at 043d5633, the TH_SERVER, as matter.js's TC-WEBRTCR cases place
 // them (support/chip-testing/test/cert/tc-webrtcr-support.ts:139-145 at
-// db91886c). It is no matter.js case file: matter.js's WEBRTCR files drive
-// chip's prompt-driven Python scripts, which stay the harness's follow-up
-// (families_table_test.go requestorServed). The family key CAMERA-GO names
+// 2fc8945be). It is no matter.js case file: matter.js's WEBRTCR files drive
+// chip's prompt-driven Python scripts, which gocert_webrtcr_test.go
+// runs. The family key CAMERA-GO names
 // this module's own acceptance; it is no chip case prefix, so
 // TestUnfamiliedPrefixes does not count it, and the status page lists it
 // under the cases run with the Go controller as DUT, in no family.
@@ -48,20 +47,20 @@ import (
 // them (harness_test.go launchHarness): its own KVS inside the container,
 // a free secured port, the leg's discriminator and passcode, and
 // --camera-test-videosrc, the GStreamer test pattern in place of a video
-// device (examples/platform/linux/Options.cpp:498-499 at 6170af84). The
-// app serves Matter over TCP: chip_inet_config_enable_tcp_endpoint
-// defaults to true (src/inet/inet.gni:28 at 6170af84), and the camera's
-// args.gni turns IPv4 off "to force IPv6 usage for TCP connections"
-// (examples/camera-app/linux/args.gni:33-34 at 6170af84); step 1 holds the
+// device (examples/platform/linux/Options.cpp:503-504 at 043d5633). The
+// app serves Matter over TCP: chip_inet_config_enable_tcp_endpoint defaults to
+// true (src/inet/inet.gni:28 at 043d5633), and the camera's args.gni turns
+// IPv4 off for the sake of TCP over IPv6
+// (examples/camera-app/linux/args.gni:34-35 at 043d5633); step 1 holds the
 // app's "TCP server listening" line to that. --camera-deferred-offer is
 // not passed: it is the deferred-offer hint of a SolicitOffer
-// (webrtc-provider-manager.cpp:220 at 6170af84), and the session here
+// (webrtc-provider-manager.cpp:238 at 043d5633), and the session here
 // starts with ProvideOffer.
 
 func init() { registerGoCert(caseCameraGo) }
 
 // cameraGoOrigin is the case's golden source.
-const cameraGoOrigin = "the camera acceptance of issue 410: one WebRTC session against chip-camera-app at 6170af84, the SDP over TCP (gocert_camera_test.go)"
+const cameraGoOrigin = "the camera acceptance of issue 410: one WebRTC session against chip-camera-app at 043d5633, the SDP over TCP (gocert_camera_test.go)"
 
 // The camera-app's commissioning identity, the leg's own.
 const (
@@ -76,11 +75,11 @@ var cameraGoFingerprint = "sha-256 " + strings.TrimSuffix(strings.Repeat("5A:", 
 
 // cameraGoOffer is the offer of the start: matterjs-server's H.264
 // video-only offer (packages/ws-controller/test/WebSocketRequestLoggingTest.ts:23-36
-// at 0bd06f2) with the fields chip-camera-app requires of every SDP —
+// at 9df552b) with the fields chip-camera-app requires of every SDP —
 // a=fingerprint beside the ICE credentials (ValidateSdpFields,
 // examples/camera-app/linux/src/clusters/webrtc-provider/webrtc-provider-manager.cpp:66-104
-// at 6170af84) — and the a=mid, a=setup and a=rtcp-mux lines a WebRTC
-// offer carries for libdatachannel to answer it (:500-513 takes the video section's mid).
+// at 043d5633) — and the a=mid, a=setup and a=rtcp-mux lines a WebRTC
+// offer carries for libdatachannel to answer it (:577-589 takes the video section's mid).
 var cameraGoOffer = strings.Join([]string{
 	"v=0",
 	"o=- 1 1 IN IP4 127.0.0.1",
@@ -134,7 +133,7 @@ type cameraRun struct {
 func caseCameraGo() goCertCase {
 	r := &cameraRun{}
 	return goCertCase{
-		tc: "CAMERA-GO-1.1", role: roleDUT, origin: cameraGoOrigin, noDaemon: true, finalize: r.finalize, failureLog: r.failureLog,
+		tc: "CAMERA-GO-1.1", role: roleDUT, origin: cameraGoOrigin, noDaemon: true, image: true, finalize: r.finalize, failureLog: r.failureLog,
 		steps: []goStep{
 			{n: "1", title: "TH_SERVER chip-camera-app starts on its test video source and serves Matter over TCP", run: r.start},
 			{n: "2", title: "DUT commissions the camera with outgoing TCP and starts the camera service", run: r.commission},
@@ -342,7 +341,7 @@ func (a *cameraApp) waitLog(th *goTH, offset int, d time.Duration, s string) (st
 
 // commission builds the DUT as matterjs-server builds its controller for
 // cameras — TCP on and preferred (packages/ws-controller/src/controller/ControllerNode.ts:113-114
-// at 0bd06f2) — with the camera requestor (Config.Camera) and the
+// at 9df552b) — with the camera requestor (Config.Camera) and the
 // controller's own advertiser (nil: mdns.NewResponder()), which publishes
 // RootNodeID's operational record for a camera that calls back over CASE.
 func (r *cameraRun) commission(th *goTH) error {
@@ -366,7 +365,7 @@ func (r *cameraRun) commission(th *goTH) error {
 	defer cancel()
 	// The default subscription stays on: the service reads the camera from
 	// its reports (it observes the controller's registry).
-	if r.n, err = ctrl.Pair(ctx, code, gocontroller.PairOptions{OnAttestationFailure: attestation.Accept()}); err != nil {
+	if r.n, err = ctrl.Pair(ctx, gocontroller.ByCode(code), gocontroller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}}); err != nil {
 		return fmt.Errorf("the DUT commissions chip-camera-app: %w", err)
 	}
 	if !waitFor(th.ctx, 60*time.Second, func() bool {
@@ -473,7 +472,7 @@ func (r *cameraRun) startFirst(th *goTH) error {
 
 // answerDirection is the direction attribute of the first answer the app
 // logged (OnLocalDescription prints the SDP after "Local Description
-// (answer):", webrtc-provider-manager.cpp:1141-1142 at 6170af84).
+// (answer):", webrtc-provider-manager.cpp:1285-1286 at 043d5633).
 func answerDirection(log string) string {
 	i := strings.Index(log, "Local Description (answer):")
 	if i < 0 {
@@ -544,10 +543,10 @@ func (r *cameraRun) candidates(th *goTH) error {
 	if err != nil {
 		return err
 	}
-	// The camera-app sends its own candidates once it received the
-	// requestor's: "Schedule sending Ice Candidates when remote candidates
-	// are received" (examples/camera-app/linux/src/clusters/webrtc-provider/webrtc-provider-manager.cpp:611-613
-	// at 6170af84).
+	// The camera-app waits for the requestor's candidates before it sends its
+	// own
+	// (examples/camera-app/linux/src/clusters/webrtc-provider/webrtc-provider-manager.cpp:718-720
+	// at 043d5633).
 	candidates, first := 0, ""
 	for candidates == 0 {
 		sig, err := nextSignal(th, r.first, 20*time.Second)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package diag holds the diagnostic shapes both roles serve: the
 // session snapshot ([SessionDiagnostics]), the trace's event ([thingfabric.dev/go-fabric/diagevent.Event])
@@ -82,7 +82,7 @@ type SessionInfo struct {
 	// whose exchange sessions export no any-direction timestamp;
 	// LastPeerActivity when the peer last sent, counted from the
 	// session's creation (the peer is active then: matter.js
-	// NodeSession.ts:130 at effbe2151, chip SecureSession.h:349).
+	// NodeSession.ts:137 at 2fc8945be, chip SecureSession.h:349).
 	LastActivity, LastPeerActivity time.Time
 	// Idle and PeerIdle are AsOf minus LastActivity and LastPeerActivity;
 	// 0 when the timestamp is zero.
@@ -112,10 +112,13 @@ type Occupancy struct {
 	Live int
 	// Reserved counts ids a handshake staked that has not completed.
 	Reserved int
+	// Held counts the ids of the sessions the node opened itself, which
+	// its client stacks keep (Config.Client).
+	Held int
 	// Capacity is the size of the id space; 0 when the role does not
 	// track it (the controller).
 	Capacity int
-	// Free is Capacity minus Live and Reserved, never negative.
+	// Free is Capacity minus Live, Reserved and Held, never negative.
 	Free int
 }
 

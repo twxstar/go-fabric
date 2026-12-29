@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/node/ClientAttestationTest.ts at
-// 862ad75f: device attestation while the controller's registry commissions
+// effbe2151: device attestation while the controller's registry commissions
 // a device — without a trust store, with the device's PAA trusted, trusted
 // as a test root only, or another PAA trusted, under each form of
 // onAttestationFailure (undefined, true, false, a callback that accepts,
@@ -12,10 +12,13 @@
 // the port gives the commissioner an attestation.StaticStore with the
 // roots the case names (fabrictest.ControllerOptions.Attestation, and
 // NoAttestationStore for "no DclCertificateService"): the device's chain
-// ends in the VID-less CSA test PAA as MockServerNode's does, so "correct
-// PAA" is that root (TestCert_PAA_NoVID) and "wrong PAA" the FFF1 one.
-// onAttestationFailure is attestation.Policy
-// (OnFailure for the boolean, Decide for the callback); a matter.js
+// ends in the VID-less CSA test PAA, so "correct PAA" is that root
+// and "wrong PAA" the FFF1 one. The source has the same root in "commissions
+// with default policy" (dclPaaCert, ClientAttestationTest.ts:470).
+// onAttestationFailure is attestation.Policy: its undefined is
+// AcceptUnjudged, not the zero value, which rejects
+// (BD-Matter-AttestationPolicy-ZeroRejects); its booleans are Accept and
+// Reject, its callback is Decide; a matter.js
 // CommissioningError is commissioner.ErrCommissioning, a
 // DeviceAttestationError an *attestation.Error.
 package client_test
@@ -23,7 +26,6 @@ package client_test
 import (
 	"context"
 	"crypto/ecdsa"
-	"encoding/hex"
 	"errors"
 	"regexp"
 	"strings"
@@ -42,19 +44,20 @@ import (
 // attestationStore is a trust store of the given roots with the CSA test
 // CD signer (matter.js's DCL with CertificationDeclaration.testSignerCertificate).
 func attestationStore(acceptTest bool, roots ...[]byte) *attestation.StaticStore {
-	s := &attestation.StaticStore{
-		CDSigners: map[string]*ecdsa.PublicKey{
-			strings.ToUpper(hex.EncodeToString(secattestation.TestCMSSignerSKID)): &secattestation.TestCMSSignerPrivateKey.PublicKey,
-		},
-		AcceptTest: acceptTest,
+	paas := make([]attestation.PAA, len(roots))
+	for i, r := range roots {
+		paas[i].DER = r
 	}
-	for _, r := range roots {
-		s.PAAs = append(s.PAAs, attestation.PAA{DER: r})
+	s, err := attestation.NewStaticStore(paas, map[attestation.KeyID]*ecdsa.PublicKey{
+		attestation.KeyIDOf(secattestation.TestCMSSignerSKID): &secattestation.TestCMSSignerPrivateKey.PublicKey,
+	}, acceptTest)
+	if err != nil {
+		panic(err)
 	}
 	return s
 }
 
-// attestationRun is ClientAttestationTest.ts:172-318 runAttestationTest:
+// attestationRun is ClientAttestationTest.ts:227-382 runAttestationTest:
 // an uncommissioned pair whose controller uses store (nil: no store),
 // the device commissioned through the registry under policy, the findings
 // a Decide saw.
@@ -89,7 +92,7 @@ func runAttestation(t *testing.T, store attestation.PAAStore, policy attestation
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := client.CommissionOptions{}
+	o := client.CommissionOptions{OnAttestationFailure: unjudged}
 	o.Passcode, o.OnAttestationFailure = p.Device.Passcode(), policy
 	if err := site.Run(parityCtx(t), func(ctx context.Context) error {
 		run.err = reg.Commission(ctx, n, o)
@@ -141,21 +144,21 @@ var (
 	reject = func(context.Context, []attestation.Finding) (bool, string, error) { return false, "", nil }
 )
 
-const rejectedByPolicy = `finding\(s\) and was rejected by policy`
+const rejectedByPolicy = `The attestation policy refused the device`
 
 func TestClientAttestationNoTrustStoreParity(t *testing.T) {
 	t.Parallel()
 	t.Run("commissions with default policy (undefined)", func(t *testing.T) {
 		t.Parallel()
-		runAttestation(t, nil, attestation.Policy{}).expectCommissioned(t)
+		runAttestation(t, nil, attestation.Policy{On: attestation.AcceptUnjudged}).expectCommissioned(t)
 	})
 	t.Run("commissions with onAttestationFailure=true", func(t *testing.T) {
 		t.Parallel()
-		runAttestation(t, nil, attestation.Accept()).expectCommissioned(t)
+		runAttestation(t, nil, attestation.Policy{On: attestation.Accept}).expectCommissioned(t)
 	})
 	t.Run("rejects with onAttestationFailure=false", func(t *testing.T) {
 		t.Parallel()
-		runAttestation(t, nil, attestation.Reject()).expectRejected(t, rejectedByPolicy)
+		runAttestation(t, nil, attestation.Policy{On: attestation.Reject}).expectRejected(t, rejectedByPolicy)
 	})
 	t.Run("custom callback receives DclServiceUnavailable warning and other findings", func(t *testing.T) {
 		t.Parallel()
@@ -186,7 +189,7 @@ func TestClientAttestationTrustStoreParity(t *testing.T) {
 
 	t.Run("commissions with default policy", func(t *testing.T) {
 		t.Parallel()
-		runAttestation(t, correct(), attestation.Policy{}).expectCommissioned(t)
+		runAttestation(t, correct(), attestation.Policy{On: attestation.AcceptUnjudged}).expectCommissioned(t)
 	})
 	t.Run("callback receives CertificationTypeTest and other expected findings", func(t *testing.T) {
 		t.Parallel()
@@ -201,16 +204,15 @@ func TestClientAttestationTrustStoreParity(t *testing.T) {
 	})
 	t.Run("rejects with onAttestationFailure=false despite valid chain", func(t *testing.T) {
 		t.Parallel()
-		runAttestation(t, correct(), attestation.Reject()).expectRejected(t, rejectedByPolicy)
+		runAttestation(t, correct(), attestation.Policy{On: attestation.Reject}).expectRejected(t, rejectedByPolicy)
 	})
 	t.Run("emits TrustedAsTestCertificate for the test PAA and the test CD signer, callback rejects", func(t *testing.T) {
 		t.Parallel()
 		r := runAttestation(t, testOnly(), attestation.Policy{Decide: reject})
-		// ClientAttestationTest.ts:558-569 at db91886c: the message names the
-		// error finding (P2-D, #4939, :563); two TrustedAsTestCertificate
-		// findings, both errors (:565-566), one naming the test CD signer
-		// (:567).
-		r.expectRejected(t, `Device attestation rejected by policy: PAA .* is a test/development certificate`)
+		// ClientAttestationTest.ts:558-569 at 2fc8945be: the message names the
+		// error finding (#4939, :563); two TrustedAsTestCertificate findings,
+		// both errors (:565-566), one naming the test CD signer (:567).
+		r.expectRejected(t, `Device attestation rejected by policy: The root .* is one for tests`)
 		var levels []attestation.Level
 		cdSigner := false
 		for _, f := range r.findings {
@@ -218,7 +220,7 @@ func TestClientAttestationTrustStoreParity(t *testing.T) {
 				continue
 			}
 			levels = append(levels, f.Level)
-			cdSigner = cdSigner || strings.Contains(f.Message, "test CD signer")
+			cdSigner = cdSigner || strings.Contains(f.Message, "test signer's signature")
 		}
 		if len(levels) != 2 || levels[0] != attestation.LevelError || levels[1] != attestation.LevelError {
 			t.Fatalf("findings %+v: want two TrustedAsTestCertificate errors, got levels %v", r.findings, levels)
@@ -266,7 +268,7 @@ func reasonError(t *testing.T, r *attestationRun, reason string) *commissioner.C
 	return ce
 }
 
-// customRejection is ClientAttestationTest.ts:621-634 CustomRejection.
+// customRejection is ClientAttestationTest.ts:775-788 CustomRejection.
 type customRejection struct{}
 
 func (customRejection) Error() string { return "custom rejection" }

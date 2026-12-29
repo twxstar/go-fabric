@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package thermo_test
 
@@ -16,7 +16,7 @@ import (
 
 // TestSetIsOneCommit: one host SetAttributes that changes several
 // attributes of a thermo server is one commit — the change listeners hear
-// one Change (F-db91886c-10).
+// one Change.
 func TestSetIsOneCommit(t *testing.T) {
 	t.Parallel()
 	t.Run("Thermostat presets and a setpoint", func(t *testing.T) {

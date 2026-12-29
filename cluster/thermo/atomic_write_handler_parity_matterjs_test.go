@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2024-2026 Project CHIP Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/thermostat/AtomicWriteHandlerTest.ts
 // at 862ad75f: BeginWrite's command-level and per-attribute answers, the
 // timeout, and a write held by another peer — Presets BUSY and, ported at
-// b25ed960 (#4467), Schedules INVALID_IN_STATE.
+// b25ed960 (matter.js #4467), Schedules INVALID_IN_STATE.
 //
 // matter.js invokes on a MockServerNode as peers 1, 2 and 0 of one fabric
 // (invokeAs); the port invokes over the wire from fabrictest pairs: the
@@ -36,7 +36,8 @@ import (
 	"thingfabric.dev/go-fabric/fabrictest"
 )
 
-// The attributes of AtomicWriteHandlerTest.ts:39-45.
+// The attributes of AtomicWriteHandlerTest.ts:46-52 at
+// 2fc8945be.
 const (
 	nonAtomicAttribute       = tdef.AttrOccupiedHeatingSetpoint
 	unsupportedAttribute     = 0xFFF0
@@ -44,9 +45,9 @@ const (
 	nonAtomicManageAttribute = tdef.AttrSystemMode
 )
 
-// createNode is AtomicWriteHandlerTest.ts:176-181, :216-233: the presets
-// thermostat (:158-174, thermostatConfig with five presets) with the
-// controller at privilege.
+// createNode is AtomicWriteHandlerTest.ts:183-188 and createNodeFor (:223-240)
+// at 2fc8945be: the presets thermostat (:165-181, thermostatConfig,
+// NumberOfPresets 5) with the controller at privilege.
 func createNode(t *testing.T, privilege datatype.Privilege) *thermostatPair {
 	t.Helper()
 	p := commissionedThermostat(t, func(*fabrictest.Site) thermo.ThermostatConfig { return thermostatConfig(5, []tdef.PresetStruct{}) })
@@ -83,8 +84,6 @@ func TestParityMatterJS_AtomicWriteHandlerTest(t *testing.T) {
 
 		p.site.Fake().Advance(5001 * time.Millisecond)
 
-		// The state was discarded on timeout, so a fresh BeginWrite succeeds
-		// instead of failing with INVALID_IN_STATE.
 		second, err := p.atomicRequest(ctx, p.pair, beginWrite, presets, timeout)
 		if err != nil {
 			t.Fatal(err)
@@ -168,12 +167,14 @@ func TestParityMatterJS_AtomicWriteHandlerTest(t *testing.T) {
 		})
 	})
 
-	// §7.15.3 mandates INVALID_IN_STATE, but CHIP and TC_TSTAT_4_2 step 15
-	// expect BUSY when another peer holds the atomic write
-	// (AtomicWriteHandlerTest.ts:371-372).
+	// matter.js answers BUSY for Presets alone (answersBusyToOtherPeer,
+	// AtomicWriteHandler.ts:54-56); Schedules answer INVALID_IN_STATE, as in
+	// connectedhomeip (ThermostatSchedules::WriteAttribute,
+	// ThermostatClusterSchedules.cpp:573-575).
 	t.Run("rejects a Schedules write held by a different peer with INVALID_IN_STATE", func(t *testing.T) {
-		// createPresetsAndSchedulesNode (:184-214): the presets thermostat
-		// with one Heat schedule type of two schedules with setpoints.
+		// createPresetsAndSchedulesNode (AtomicWriteHandlerTest.ts:191-221 at 2fc8945be):
+		// the presets thermostat with one Heat schedule type of two schedules
+		// with setpoints.
 		p := commissionedThermostat(t, func(*fabrictest.Site) thermo.ThermostatConfig {
 			cfg := thermostatConfig(5, []tdef.PresetStruct{})
 			cfg.Features |= tdef.FeatureMatterScheduleConfiguration
@@ -198,9 +199,9 @@ func TestParityMatterJS_AtomicWriteHandlerTest(t *testing.T) {
 		}
 	})
 
-	// §7.15.3 mandates INVALID_IN_STATE, but CHIP and TC_TSTAT_4_2 step 15
-	// expect BUSY when another peer holds the atomic write; matter.js
-	// matches CHIP for Presets (AtomicWriteHandlerTest.ts:397-398).
+	// For Presets matter.js answers BUSY (answersBusyToOtherPeer,
+	// AtomicWriteHandler.ts:54-56), as step 15 of connectedhomeip's
+	// TC-TSTAT-4.2 expects (write_presets, TC_TSTAT_4_2.py:606).
 	t.Run("rejects a write to Presets held by a different peer with BUSY", func(t *testing.T) {
 		p := createNode(t, datatype.PrivilegeAdminister)
 		ctx := parityCtx(t)

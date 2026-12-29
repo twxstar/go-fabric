@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -13,11 +13,11 @@ import (
 	"thingfabric.dev/go-fabric/im"
 )
 
-// TestStartDuringDisableIsRefused holds R2-C2-conc-2353: while Disable's
-// Stop is under way the node is disabling, so a Start that runs then —
-// here from the SubscriptionStatusChanged(false) hook Stop calls, on
-// another goroutine — is refused with ErrDisabled instead of starting a
-// node that ends up persisted as disabled but online.
+// TestStartDuringDisableIsRefused: while Disable's Stop is under way the
+// node is disabling, so a Start that runs then — here from the
+// SubscriptionStatusChanged(false) hook Stop calls, on another goroutine
+// — is refused with ErrDisabled instead of starting a node that ends up
+// persisted as disabled but online.
 func TestStartDuringDisableIsRefused(t *testing.T) {
 	t.Parallel()
 	testDuringDisable(t, (*client.Node).Start, client.ErrDisabled)
@@ -28,7 +28,7 @@ func TestStartDuringDisableIsRefused(t *testing.T) {
 // starting it, and the node ends disabled — as matter.js, whose disable
 // flips isDisabled only after the cancel and whose enable returns while
 // isDisabled is false (packages/node/src/node/ClientNode.ts:274-288,
-// :295-302 at db91886c).
+// :295-302 at 2fc8945be).
 func TestEnableDuringDisableIsANoOp(t *testing.T) {
 	t.Parallel()
 	testDuringDisable(t, (*client.Node).Enable, nil)

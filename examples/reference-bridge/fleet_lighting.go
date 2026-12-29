@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -17,14 +17,15 @@ import (
 // extendedColorFeatures are the ColorControl features of the extended
 // colour light: every feature matter.js's ColorControlServer implements,
 // as matter.js's own CHIP test endpoint enables them
-// (support/chip-testing/src/devices/ExtendedColorLightEndpoint.ts:
-// Xy, ColorTemperature, HueSaturation, EnhancedHue, ColorLoop), so the
-// certification cases of every ColorControl feature run against it.
-const extendedColorFeatures = colorcontroldef.FeatureXy | colorcontroldef.FeatureColorTemperature |
-	colorcontroldef.FeatureHueSaturation | colorcontroldef.FeatureEnhancedHue | colorcontroldef.FeatureColorLoop
+// (support/chip-testing/src/devices/ExtendedColorLightEndpoint.ts), so the
+// certification cases of every ColorControl feature run against it. They
+// stand in the order of their bits.
+const extendedColorFeatures = colorcontroldef.FeatureHueSaturation | colorcontroldef.FeatureEnhancedHue |
+	colorcontroldef.FeatureColorLoop | colorcontroldef.FeatureXy | colorcontroldef.FeatureColorTemperature
 
 // lightingLevelMin is MinLevel under the Lighting feature — the only value
-// LT allows (matter.js LevelControlServer.ts:89-90, :205-220).
+// LT allows (matter.js LevelControlServer.ts:90-92, :209-214 at
+// 2fc8945be).
 const lightingLevelMin uint8 = 1
 
 // The light's colour-temperature range: the physical limits and the
@@ -35,6 +36,12 @@ const (
 	lightMaxMireds     uint16 = 500
 	lightInitialMireds uint16 = 370
 )
+
+// lightDefaultMoveRate is the colour-temperature light's DefaultMoveRate, in
+// levels a second. The light alone serves the two optional LevelControl
+// attributes, on the endpoint the TC-LVL cases run against: TC-LVL-2.1 reads both,
+// 2.2 writes them, 3.1 sets OnOffTransitionTime.
+const lightDefaultMoveRate uint8 = 50
 
 // The extended colour light's two primaries, the sRGB red (0.64, 0.33)
 // and green (0.30, 0.60) in the attributes' unit (the coordinate × 65536);
@@ -142,7 +149,13 @@ func (s *dimmer) lightingDeclarations() []device.Declaration {
 		color.Initial.Primary1X, color.Initial.Primary1Y, color.Initial.Primary1Intensity = &rx, &ry, new(spec.ValueOf(ri))
 		color.Initial.Primary2X, color.Initial.Primary2Y = &gx, &gy
 	}
-	return []device.Declaration{levelcontroldef.Declare{LevelSource: s, Transitions: true}, color}
+	level := levelcontroldef.Declare{LevelSource: s, Transitions: true}
+	if !s.lighting.extended {
+		level.Initial = levelcontroldef.Patch{
+			OnOffTransitionTime: new(uint16), DefaultMoveRate: new(spec.ValueOf(lightDefaultMoveRate)),
+		}
+	}
+	return []device.Declaration{level, color}
 }
 
 // ceilingColorWriter is where a real host would push the colour

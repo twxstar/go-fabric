@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package wire holds the codec glue between the Interaction Model and the
 // cluster servers (appcodec.go: the attribute-value and command-fields
@@ -7,5 +7,5 @@
 //
 // The application clusters' request, response, attribute and event types
 // are the generated ones of cluster/spec/<cluster>; their identifiers,
-// enums and payload structs no longer have a second copy here (E8).
+// enums and payload structs no longer have a second copy here.
 package wire

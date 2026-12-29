@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package specserver_test
 
@@ -19,7 +19,7 @@ import (
 // the server holds reaches no Sink, stores nothing and answers unchanged;
 // a write of another value reaches the Sink, then the store, and answers
 // changed. matter.js emits neither `$Changing` for a field whose value
-// equals the held one (Datasource.ts:1615-1616 at db91886c,
+// equals the held one (Datasource.ts:1615-1616 at 2fc8945be,
 // #computePreCommitChange) nor `$Changed` (:1695, #noteIfChanged), and
 // stores only the noted fields (:1663-1667) — a write of the held value
 // reaches no observer.
@@ -71,12 +71,11 @@ func TestSinkHearsNoWriteOfTheHeldValue(t *testing.T) {
 	}
 }
 
-// TestWriteCommitNamesTheChangedAttribute: Server's change naming
-// (contract.ClusterServer.MatterWrite) names the written attribute when its
-// stored value moved and nothing for a write of the held value, the same
-// verdict MatterWrite gives; a refused write names nothing and
-// carries its error. matter.js notes a name in a commit's change list only
-// when its value differs (Datasource.ts:1692-1700 at db91886c).
+// TestWriteCommitNamesTheChangedAttribute: MatterWrite
+// (contract.ClusterServer) names the written attribute when its stored
+// value moved and nothing for a write of the held value; a refused write
+// names nothing and carries its error. matter.js notes a name in a commit's change list only
+// when its value differs (Datasource.ts:1692-1700 at 2fc8945be).
 func TestWriteCommitNamesTheChangedAttribute(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
@@ -112,12 +111,12 @@ func (k *siblingSink) MatterWriteAttribute(_ context.Context, attrID datatype.At
 	return k.srv.Set(context.Background(), hepa.AttrCondition, c+1)
 }
 
-// TestWriteCommitNamesTheSiblingItsSinkMoves (review II, Fable read
-// 5b-write F1): a sibling the Sink sets inside a controller's write is
-// part of the write's commit — named beside the written attribute — and
-// the server's version advances once for the write, not once per Set.
-// matter.js advances a datasource's version once per transaction for every
-// field it noted (Datasource.ts:1672-1673, :1692-1700 at db91886c).
+// TestWriteCommitNamesTheSiblingItsSinkMoves: a sibling the Sink sets
+// inside a controller's write is part of the write's commit — named beside
+// the written attribute — and the server's version advances once for the
+// write, not once per Set. matter.js advances a datasource's version once
+// per transaction for every field it noted (Datasource.ts:1672-1673,
+// :1692-1700 at 2fc8945be).
 func TestWriteCommitNamesTheSiblingItsSinkMoves(t *testing.T) {
 	t.Parallel()
 	sk := &siblingSink{}
@@ -148,10 +147,9 @@ func (k *panickingSiblingSink) MatterWriteAttribute(_ context.Context, attrID da
 	panic("sink fails after it moved a sibling")
 }
 
-// TestWriteCommitSettlesWhenTheSinkPanics (review II, Fable read
-// 5b-write T3): a Sink that sets a sibling and then panics leaves the
-// sibling changed — the version advances once and the change listener
-// is told before the panic goes on.
+// TestWriteCommitSettlesWhenTheSinkPanics: a Sink that sets a sibling
+// and then panics leaves the sibling changed — the version advances
+// once and the change listener is told before the panic goes on.
 func TestWriteCommitSettlesWhenTheSinkPanics(t *testing.T) {
 	t.Parallel()
 	sk := &panickingSiblingSink{}

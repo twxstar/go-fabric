@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -75,7 +75,7 @@ func newRollbackRig(t *testing.T, adopt bool) *rollbackRig {
 	r.gc = gc
 	r.fs = gcRole.Control()
 	// The host's hook runs before the bridge's session closer
-	// (failSafeExpiryHooksLocked): what it defers past the response runs
+	// (trackRollbackLocked): what it defers past the response runs
 	// before a close the closer defers.
 	gcRole.OnExpiry(func(ctx context.Context, _ core.FailSafeExpiry) {
 		if r.afterRollbackHook != nil {
@@ -84,7 +84,7 @@ func newRollbackRig(t *testing.T, adopt bool) *rollbackRig {
 	})
 	mustAttachRoot(t, b, []contract.ClusterServer{gc})
 
-	mgr := operational.NewManager(nil)
+	mgr := operational.NewManager()
 	mgr.SetClock(clk)
 	b.AttachSessionRegistry(mgr)
 	r.mgr = mgr
@@ -98,7 +98,7 @@ func newRollbackRig(t *testing.T, adopt bool) *rollbackRig {
 			return entryDescriptor(e), true
 		}
 		return SessionDescriptor{}, false
-	}, SessionResolvers{}))
+	}))
 
 	secret := []byte("pase-shared-secret")
 	paseStake, err := mgr.AllocateStake()
@@ -106,7 +106,7 @@ func newRollbackRig(t *testing.T, adopt bool) *rollbackRig {
 		t.Fatal(err)
 	}
 	r.paseSession = uint16(paseStake.ID)
-	if _, err := mgr.OpenFromPase(paseStake, bridgeNodeID, peerNodeID+1, datatype.SessionID(r.pasePeerSession), secret, nil); err != nil {
+	if _, err := mgr.OpenFromPase(paseStake, operational.PASESession{LocalNodeID: bridgeNodeID, PeerNodeID: peerNodeID + 1, PeerSessionID: datatype.SessionID(r.pasePeerSession), SharedSecret: secret}); err != nil {
 		t.Fatalf("OpenFromPase: %v", err)
 	}
 	if adopt {
@@ -166,7 +166,7 @@ func (r *rollbackRig) sendOver(t *testing.T, pase bool, payload []byte) error {
 	}
 	return r.b.dispatch(context.Background(), encryptIMFromPeer(t, peer, datatype.SessionID(session), message.ProtocolHeader{
 		Opcode: im.OpcodeInvokeRequest, ExchangeID: r.exchange, Initiator: true, NeedsAck: true,
-	}, payload), r.peerAddr)
+	}, payload), routeOf(r.peerAddr))
 }
 
 // invokeResponsesOn counts the InvokeResponses among got that went out on
@@ -195,13 +195,13 @@ type paseProbe struct {
 // matter.js hands the command's exchange down
 // (packages/node/src/behaviors/general-commissioning/GeneralCommissioningServer.ts:90-95,
 // packages/protocol/src/common/FailsafeTimer.ts:61-65,
-// packages/protocol/src/common/FailsafeContext.ts:283 at db91886c) and
+// packages/protocol/src/common/FailsafeContext.ts:283 at 2fc8945be) and
 // the force close defers only for an exchange of the PASE session itself
 // (packages/protocol/src/session/Session.ts:336-339, :315-317 at
-// db91886c): over CASE the PASE session is closed inside the handler,
+// 2fc8945be): over CASE the PASE session is closed inside the handler,
 // before the response; over the PASE session it closes once the response
-// is out. The bridge deferred the close past the response for every
-// interaction (F-b25ed960-54).
+// is out. A close deferred past the response for every interaction would
+// leave the PASE session open after a response over CASE.
 func TestArmFailSafeZeroClosesThePASESessionByTheExchangeItArrivedOn(t *testing.T) {
 	t.Parallel()
 	// probeAfterResponse arms the rig so that, when the rollback runs, a
@@ -249,11 +249,11 @@ func TestArmFailSafeZeroClosesThePASESessionByTheExchangeItArrivedOn(t *testing.
 			if n := invokeResponsesOn(got, r.casePeerSession); n != 1 {
 				t.Fatalf("InvokeResponses on the CASE session = %d, want the ArmFailSafeResponse: %+v", n, got)
 			}
-			// M1: the PASE session was gone by the time the response was out.
+			// The PASE session was gone by the time the response was out.
 			if p.sessionOpen {
 				t.Errorf("the PASE session %d was still open after the ArmFailSafeResponse went out over CASE; matter.js closes it inside the handler", r.paseSession)
 			}
-			// M2: a request on it in that window is not served.
+			// A request on it in that window is not served.
 			if !errors.Is(p.err, ErrSessionMissing) {
 				t.Errorf("a request on the PASE session after the rollback = %v, want ErrSessionMissing", p.err)
 			}

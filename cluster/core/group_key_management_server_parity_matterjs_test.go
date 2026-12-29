@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/group-key-management/GroupKeyManagementServerTest.ts
-// at 862ad75f: the provisional Groupcast feature and GroupcastAdoption
+// at 2fc8945be: the provisional Groupcast feature and GroupcastAdoption
 // attribute, the key-count limit, and the multicast policy KeySetWrite
 // ignores and KeySetRead reports as PerGroupID.
 //
@@ -24,13 +24,18 @@
 // "drops the policy from key sets stored by earlier versions" —
 // js-runtime-only: matter.js's persisted behavior state of earlier
 // matter.js versions carried the policy; the Go key-set table
-// (store.GroupKeySet) has no policy column and never had one.
+// (store.GroupKeySet) has no policy column. Those GroupKeyMap and
+// FabricGroups sync cases that have a Go form are in
+// group_key_management_sync_parity_matterjs_test.go and
+// group_key_management_parity_matterjs_test.go.
 package core_test
 
 import (
 	"context"
 	"slices"
 	"testing"
+
+	gkmdef "thingfabric.dev/go-fabric/cluster/spec/groupkeymanagement"
 
 	"thingfabric.dev/go-fabric/contract"
 
@@ -43,7 +48,8 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// The test's key material (GroupKeyManagementServerTest.ts:51-58).
+// The test's key material, epochKey0 to epochStartTime2
+// (GroupKeyManagementServerTest.ts:57-62).
 var (
 	gkmEpochKey0 = []byte{0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xdb, 0xdc, 0xdd, 0xde, 0xdf}
 	gkmEpochKey1 = []byte{0xd1, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xdb, 0xdc, 0xdd, 0xde, 0xdf}
@@ -59,9 +65,9 @@ const (
 )
 
 // TestGroupKeyManagementProvisionalGroupcast ports "rejects the provisional
-// Groupcast feature" (GroupKeyManagementServerTest.ts:19-25) and "does not
+// Groupcast feature" (GroupKeyManagementServerTest.ts:21-27) and "does not
 // implement the provisional GroupcastAdoption attribute by default"
-// (:27-31) on the server, as the file comment says.
+// (:29-33) on the server, as the file comment says.
 func TestGroupKeyManagementProvisionalGroupcast(t *testing.T) {
 	t.Parallel()
 	gkm, err := core.NewGroupKeyManagement(core.GroupKeyMgmtConfig{Store: newFakeStore()})
@@ -87,8 +93,8 @@ func TestGroupKeyManagementProvisionalGroupcast(t *testing.T) {
 }
 
 // gkmKeySet is the limit case's key set with three epoch keys.
-func gkmKeySet(id uint16) core.GroupKeySetStruct {
-	return core.GroupKeySetStruct{
+func gkmKeySet(id uint16) keySet {
+	return keySet{
 		GroupKeySetID: id, GroupKeySecurityPolicy: 0,
 		EpochKey0: gkmEpochKey0, EpochStartTime0: gkmEpochStart0,
 		EpochKey1: gkmEpochKey1, EpochStartTime1: gkmEpochStart1,
@@ -97,7 +103,7 @@ func gkmKeySet(id uint16) core.GroupKeySetStruct {
 }
 
 // TestGroupKeyManagementTooManyGroupKeys ports "prevents too many group
-// keys" (GroupKeyManagementServerTest.ts:33-91): with
+// keys" (GroupKeyManagementServerTest.ts:35-93): with
 // maxGroupKeysPerFabric 3, key sets 1 and 2 are written and key set 3 is
 // refused with ResourceExhausted (code 137) — the IPK key set counts as the
 // third (GroupKeyManagementServer.ts keySetWrite).
@@ -125,7 +131,7 @@ func TestGroupKeyManagementTooManyGroupKeys(t *testing.T) {
 }
 
 // gkmWireKeySet is the describe "GroupKeyMulticastPolicy"'s keySet
-// (:94-103) with GroupKeyMulticastPolicy AllNodes, as KeySetWrite carries
+// (GroupKeyManagementServerTest.ts:96-105) with GroupKeyMulticastPolicy AllNodes, as KeySetWrite carries
 // it: TrustFirst, one epoch key, the other epochs null.
 type gkmWireKeySet struct{}
 
@@ -166,12 +172,12 @@ func gkmPair(t *testing.T) *fabrictest.Pair {
 }
 
 // TestGroupKeyManagementMulticastPolicy ports the describe
-// "GroupKeyMulticastPolicy" (GroupKeyManagementServerTest.ts:93-168) but
+// "GroupKeyMulticastPolicy" (GroupKeyManagementServerTest.ts:95-170) but
 // "drops the policy from key sets stored by earlier versions" (see the file
 // comment): KeySetWrite accepts a key set whose policy is AllNodes and
 // stores it without the policy, and KeySetRead reports PerGroupID for it
 // and for the IPK key set 0 (GroupKeyManagementServer.ts
-// withoutMulticastPolicy :64-72, keySetRead).
+// withoutMulticastPolicy :201-206, keySetRead :524-551).
 func TestGroupKeyManagementMulticastPolicy(t *testing.T) {
 	t.Parallel()
 	t.Run("accepts a key set whose multicast policy is not PerGroupID and does not store the policy", func(t *testing.T) {
@@ -208,7 +214,7 @@ func TestGroupKeyManagementMulticastPolicy(t *testing.T) {
 			if !okID || gotID.El.Uint != uint64(id) {
 				t.Errorf("KeySetRead %d: GroupKeySetID %+v", id, gotID.El)
 			}
-			if !okPolicy || policy.El.Uint != uint64(core.GroupKeyMulticastPolicyPerGroupID) {
+			if !okPolicy || policy.El.Uint != uint64(gkmdef.GroupKeyMulticastPolicyPerGroupId) {
 				t.Errorf("KeySetRead %d: GroupKeyMulticastPolicy %+v, %v; want PerGroupID", id, policy.El, okPolicy)
 			}
 		}

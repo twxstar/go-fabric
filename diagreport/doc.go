@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package diagreport is the diagnostic report: one versioned record per
 // operation (schema [SchemaID]), the diagnosis read from it, and its two
@@ -12,7 +12,7 @@
 // capture taken at debug level whatever the host's level, the
 // [Diagnosis], the variants and the size cap. Each kind adds its body
 // ([Report].Pairing for [KindPairing]) and its [Classifier]. This release
-// records one kind, the pairing attempt; concept v14 §H plans the others
+// records one kind, the pairing attempt; the others are planned
 // (reachability, composition, command, ota, camera, startup), each added
 // without a break.
 //
@@ -39,8 +39,8 @@
 // Ahead of matter.js (BD-Matter-DiagnosticReport): matter.js keeps a
 // pairing's step results as a per-step {code, breadcrumb} map only
 // (packages/protocol/src/peer/ControllerCommissioningFlow.ts:180-194 at
-// db91886c) and turns every error StatusReport received during PASE into
-// a NoResponseTimeoutError (ControllerCommissioner.ts:504-510), so "device
+// 2fc8945be) and turns every error StatusReport received during PASE into
+// a NoResponseTimeoutError (ControllerCommissioner.ts:509-515), so "device
 // refused PASE" and "device unreachable" are one error there; this
 // package records the attempt and classifies from the wire signals.
 package diagreport

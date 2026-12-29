@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package controller_test
 
 // A port of matter.js packages/node/test/node/ClientNodeTcpTest.ts at
-// 862ad75f: the TCP roles of controller and device, the transport
+// 2fc8945be: the TCP roles of controller and device, the transport
 // preference, commissioning and default traffic over UDP, the soft TCP
 // preference, the session-parameter gate and the tcp-unsupported flag, on
 // a loopback site (TCP runs over kernel sockets). The gate cases that set
 // a peer's reported parameters by hand are client/peer's
-// (TestPeerTransportGateParity). Beyond matter.js, whose mock TCP does not
-// survive CASE (ClientNodeTcpTest.ts:27-30), a large-message read runs
-// over a real TCP session here.
+// (TestPeerTransportGateParity). Not ported are the five cases on the
+// device's maxMessageSize and on a restart with TCP disabled
+// (ClientNodeTcpTest.ts:111-162, from "accepts and announces the configured
+// TCP maxMessageSize"). Beyond matter.js, whose mock TCP does not survive
+// CASE (ClientNodeTcpTest.ts:32-33), a large-message read runs over a real
+// TCP session here.
 
 import (
 	"context"
@@ -37,7 +40,7 @@ import (
 	"thingfabric.dev/go-fabric/transport/route"
 )
 
-// tcpPair is commissionPair (ClientNodeTcpTest.ts:44-70) on a loopback
+// tcpPair is commissionPair (ClientNodeTcpTest.ts:47-72) on a loopback
 // site: a controller with ctl's TCP roles and preference, a device with
 // TCP in both roles when deviceTCP (matter.js `{ tcp: true }`), an
 // OnOffLight on it, commissioned over UDP.
@@ -84,7 +87,7 @@ func newTCPPairWith(t *testing.T, ctl fabrictest.ControllerOptions, deviceTCP *n
 		_ = site.Run(ctx, tp.c.Close)
 	})
 	tp.run(t, func(ctx context.Context) (err error) {
-		tp.n, err = tp.c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		tp.n, err = tp.c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	ep, ok := dev.EndpointOf("ep1")
@@ -104,7 +107,7 @@ func (tp *tcpPair) run(t *testing.T, fn func(ctx context.Context) error) {
 	}
 }
 
-// peer is protocolPeer (ClientNodeTcpTest.ts:75-80).
+// peer is protocolPeer (ClientNodeTcpTest.ts:77-82).
 func (tp *tcpPair) peer(t *testing.T) *peer.Peer {
 	t.Helper()
 	ps := tp.c.Peers().Peers()
@@ -248,9 +251,9 @@ func TestClientNodeTcpParity(t *testing.T) {
 		t.Run("subscribes and receives updates over UDP when TCP is enabled but not preferred", func(t *testing.T) {
 			t.Parallel()
 			tp := newTCPPair(t, fabrictest.ControllerOptions{TCP: both, TransportPreference: route.TransportUDP}, true)
-			// subscribedPeer (ClientNodeTcpTest.ts:220): the node's default
-			// subscription is up first — it replaces the peer's other
-			// subscriptions when it starts.
+			// subscribedPeer (ClientNodeTcpTest.ts:278 at 2fc8945be): the
+			// node's default subscription is up first — it replaces the peer's
+			// other subscriptions when it starts.
 			wctx, wcancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer wcancel()
 			if err := tp.site.Eventually(wctx, "the default subscription", tp.n.SubscriptionActive); err != nil {
@@ -369,9 +372,10 @@ func TestClientNodeTcpParity(t *testing.T) {
 	})
 }
 
-// TestLargeMessageReadOverTCP: a large-message read (ClientRequest.largeMessage,
-// ClientRequest.ts:62-86) establishes a TCP session and is answered on it —
-// the end-to-end path matter.js's mock cannot run (ClientNodeTcpTest.ts:27-30).
+// TestLargeMessageReadOverTCP: a large-message read (largeMessage,
+// ClientRequest.ts:84-101) establishes a TCP session and is answered on it —
+// the end-to-end path matter.js's mock cannot run (ClientNodeTcpTest.ts:32-33
+// at 2fc8945be).
 func TestLargeMessageReadOverTCP(t *testing.T) {
 	t.Parallel()
 	tp := newTCPPair(t, fabrictest.ControllerOptions{TCP: controller.TCPConfig{Outgoing: true}}, true)
@@ -391,7 +395,8 @@ func TestLargeMessageReadOverTCP(t *testing.T) {
 	if p.NewestSessionOn(route.TransportTCP) == nil {
 		t.Fatal("no TCP session after a large-message read")
 	}
-	// A plain read keeps to UDP (no TCP preference).
+	// A plain read (no TCP preference) still works beside the TCP session;
+	// which transport carried it is not checked.
 	tp.run(t, func(ctx context.Context) error {
 		var req client.ReadRequest
 		req.Attributes = []client.AttributePath{client.AttributeAt(0, basicinfo.ClusterID, basicinfo.AttrNodeLabel)}

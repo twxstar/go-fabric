@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package endpoint
 
@@ -13,11 +13,10 @@ import (
 	"thingfabric.dev/go-fabric/im"
 )
 
-// TestUndecodableValueReachesNoServer (owner decision 161): an
-// im.UndecodableValue reaches no cluster server — a direct Write answers
-// FAILURE on the path; through im the unicast interaction ends with
-// FAILURE, the attribute data before it applied, and a group write ends
-// with FAILURE too.
+// TestUndecodableValueReachesNoServer: an im.UndecodableValue reaches no
+// cluster server — a direct Write answers FAILURE on the path; through
+// im the unicast interaction ends with FAILURE, the attribute data
+// before it applied, and a group write ends with FAILURE too.
 func TestUndecodableValueReachesNoServer(t *testing.T) {
 	t.Parallel()
 	bad := im.AttributeValue{Value: im.UndecodableValue{Err: errors.New("a structure to a scalar")}}

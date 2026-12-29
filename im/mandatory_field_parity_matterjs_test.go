@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020 Project CHIP Authors, Apache-2.0.
 
 package im
 
-// A mandatory IM field that is absent is InvalidAction (review 2026-11
-// W2-wire-04): matter.js packages/types/src/tlv/TlvObject.ts:261 throws
+// A mandatory IM field that is absent is InvalidAction: matter.js
+// packages/types/src/tlv/TlvObject.ts:261 throws
 // ValidationMandatoryFieldMissingError for a TlvField, chip's parsers
 // return CHIP_END_OF_TLV and src/app/ReadHandler.cpp:208-214 answers it
 // InvalidAction.
@@ -63,15 +63,15 @@ func TestMandatoryFieldParity(t *testing.T) {
 // TestMandatoryWriteInvokeFieldParity: the mandatory fields of the Write
 // and Invoke request messages and of their AttributeDataIB and
 // CommandDataIB — TlvWriteRequest.ts:32 writeRequests and
-// TlvInvokeRequest.ts:33 invokeRequests at db91886c;
+// TlvInvokeRequest.ts:33 invokeRequests at 2fc8945be;
 // TlvAttributeData.ts:18 path, :19 data and TlvCommandData.ts:17
-// commandPath at db91886c. Each is a TlvField, so a message without it
+// commandPath at 2fc8945be. Each is a TlvField, so a message without it
 // fails validation with ValidationMandatoryFieldMissingError
-// (packages/types/src/tlv/TlvObject.ts:255-262 at db91886c), answered
+// (packages/types/src/tlv/TlvObject.ts:255-262 at 2fc8945be), answered
 // InvalidAction. SuppressResponse and TimedRequest of both requests are
 // TlvOptionalField (TlvWriteRequest.ts:22, :29, TlvInvokeRequest.ts:23,
-// :30 at db91886c) and may be left out: the request decodes with the flag
-// false (the controls).
+// :30 at 2fc8945be) and may be left out: the request decodes (the
+// controls).
 func TestMandatoryWriteInvokeFieldParity(t *testing.T) {
 	t.Parallel()
 	write := func(b []byte) func() error {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -101,9 +101,9 @@ func dumpReport(t *testing.T, f flags) surface.Report {
 }
 
 // TestDumpSurfaceWithThermostatSchedules: --thermostat-schedules is the
-// demo thermostat's own switch (owner decision 732) — it serves MSCH under
-// the zero-value policies, no decision names a register row and the report
-// lists no extension (owner decision 731).
+// demo thermostat's own switch — it serves MSCH under the zero-value
+// policies, no decision names a register row and the report lists no
+// extension.
 func TestDumpSurfaceWithThermostatSchedules(t *testing.T) {
 	msch := uint32(thermostatdef.FeatureMatterScheduleConfiguration)
 	rep := dumpReport(t, flags{thermostatSchedules: true})

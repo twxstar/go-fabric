@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -21,15 +21,14 @@ import (
 	"thingfabric.dev/go-fabric/store/memstore"
 )
 
-// TestGencomm_ArmThatWaitedForTheRollbackArmsNothingForAnEndedSession pins
-// review II R2-P1-rw-05: the watcher expires the window and runs its
-// rollback; an arm that arrives during that rollback waits for it (core2
-// item 1b) rather than running it itself. When that rollback ends the
-// arming session — every PASE session, closed by onFailSafeRolledBack, or
-// a CASE session of the fabric the window's AddNOC added, which it
-// removes — the arm arms nothing, as an arm over a due window it rolls
-// back itself does (R2-P1-dr-sec-03). The host hook holds the watcher's
-// rollback; synctest.Wait lets the arm run as far as it gets.
+// TestGencomm_ArmThatWaitedForTheRollbackArmsNothingForAnEndedSession: the
+// watcher expires the window and runs its rollback; an arm that arrives
+// during that rollback waits for it (core2 item 1b) rather than running it
+// itself. When that rollback ends the arming session — every PASE session,
+// closed by onFailSafeRolledBack, or a CASE session of the fabric the
+// window's AddNOC added, which it removes — the arm arms nothing, as an
+// arm over a due window it rolls back itself does. The host hook holds the
+// watcher's rollback; synctest.Wait lets the arm run as far as it gets.
 func TestGencomm_ArmThatWaitedForTheRollbackArmsNothingForAnEndedSession(t *testing.T) {
 	t.Parallel()
 	wireArm := func(ctx context.Context, r failSafeRig) error {
@@ -69,7 +68,7 @@ func TestGencomm_ArmThatWaitedForTheRollbackArmsNothingForAnEndedSession(t *test
 				var pasesClosed atomic.Int32
 				r.gc.SetFailSafeSessionCloserForTest(closeNamingNone(func(context.Context) { pasesClosed.Add(1) }))
 				idx := r.armAndAddNOC(ctx, t)
-				defer func() { _ = r.gc.Ctl().ArmFailSafeFor(ctx, 0, 0) }()
+				defer func() { _ = r.gc.Close(ctx) }()
 
 				clk.Advance(61 * time.Second)
 				<-atRollback
@@ -126,7 +125,7 @@ func TestGencomm_ArmThatWaitedForTheRollbackFromASurvivingSessionArms(t *testing
 		if !r.commissioningComplete(ctx, t, idx) {
 			t.Fatal("CommissioningComplete failed")
 		}
-		defer func() { _ = r.gc.Ctl().ArmFailSafeFor(ctx, 0, 0) }()
+		defer func() { _ = r.gc.Close(ctx) }()
 		if resp, err := r.gc.MatterInvoke(ctx, 0x00, gencommdef.ArmFailSafeRequest{ExpiryLengthSeconds: 60}); err != nil || resp.(gencommdef.ArmFailSafeResponse).ErrorCode != gencommdef.CommissioningErrorOk {
 			t.Fatalf("ArmFailSafe over PASE: %+v, %v", resp, err)
 		}

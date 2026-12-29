@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mattercert_test
 
@@ -17,14 +17,13 @@ import (
 // (notes/parity/by_design.md): a NOC or an ICAC outside its validity
 // period verifies, on either bound; the verifier carries no clock at all.
 //
-// matter.js's verification of an operational certificate ends with "notBefore
-// date should be already reached, notAfter is not checked right now": a
-// notBefore in the future is a warning whose throw is commented out, and
-// notAfter is compared with nothing
+// matter.js checks an operational certificate's dates and does nothing about
+// them: a notBefore in the future is a warning, whose throw is commented out,
+// and notAfter is compared with nothing
 // (packages/protocol/src/certificate/kinds/OperationalBase.ts:99-106 at
-// db91886c). TestVerify_Expired, …_ICAC_Expired and
-// TestCheckValidity_NotYetValid hold three of the four cases one by one;
-// this test holds all four against one reference instant.
+// 2fc8945be). TestVerify_Expired, …_ICAC_Expired and
+// TestCheckValidity_NotYetValid hold three of the four cases one by one; this
+// test holds all four against one reference instant.
 func TestCertValidityNotEnforced(t *testing.T) {
 	t.Parallel()
 	// The reference instant: 2026-11-13T00:00:00Z, as Matter-epoch seconds
@@ -96,7 +95,7 @@ func TestCertValidityNotEnforced(t *testing.T) {
 			}
 			pub, err := v.Verify(nocRaw, icacRaw)
 			if err != nil {
-				t.Fatalf("Verify = %v; the chain verifies whatever its validity period says (OperationalBase.ts:99-106 at effbe2151)", err)
+				t.Fatalf("Verify = %v; the chain verifies whatever its validity period says (OperationalBase.ts:99-106 at 2fc8945be)", err)
 			}
 			if !pub.PublicKey.Equal(&nocPriv.PublicKey) {
 				t.Fatal("the extracted key is not the NOC's")

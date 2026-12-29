@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -17,9 +17,8 @@ import (
 	"thingfabric.dev/go-fabric/fabrictest"
 )
 
-// The controller side's reachability report (concept v14 §H row
-// `reachability`): a rolling record per node, cut on demand and on its
-// own when the node goes offline.
+// The controller side's reachability report: a rolling record per node,
+// cut on demand and on its own when the node goes offline.
 
 // diagnoseReach cuts n's report under the site's clock.
 func diagnoseReach(t *testing.T, site *fabrictest.Site, c *controller.Controller, n *client.Node) *diagreport.Report {

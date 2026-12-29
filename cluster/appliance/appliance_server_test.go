@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2023-2026 Project CHIP Authors, Apache-2.0.
 
 package appliance_test
 
@@ -289,14 +289,16 @@ func TestLaundryWasherControls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An index past the list: CONSTRAINT_ERROR (:115-130); past "max 15"
-	// the definition answers the same.
+	// An index past the list: CONSTRAINT_ERROR
+	// (LaundryWasherControlsCluster.cpp:115-130); past "max 15" the
+	// definition answers the same.
 	for _, v := range []uint64{3, 16} {
 		if _, err := srv.MatterWrite(ctx, lwc.AttrSpinSpeedCurrent, v); status(t, err) != contract.StatusConstraintError {
 			t.Errorf("SpinSpeedCurrent %d: %v", v, err)
 		}
 	}
-	// A defined but unsupported rinse count: INVALID_IN_STATE (:132-145).
+	// A defined but unsupported rinse count: INVALID_IN_STATE
+	// (LaundryWasherControlsCluster.cpp:132-145).
 	if _, err := srv.MatterWrite(ctx, lwc.AttrNumberOfRinses, uint64(lwc.NumberOfRinsesMax)); status(t, err) != contract.StatusInvalidInState {
 		t.Errorf("NumberOfRinses Max: %v", err)
 	}
@@ -383,7 +385,8 @@ func TestLaundryDryerControls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Unsupported level: CONSTRAINT_ERROR (:47-53).
+	// Unsupported level: CONSTRAINT_ERROR
+	// (IsSupportedDrynessLevel, LaundryDryerControlsCluster.cpp:50-53).
 	if _, err := srv.MatterWrite(ctx, ldc.AttrSelectedDrynessLevel, uint64(ldc.DrynessLevelMax)); status(t, err) != contract.StatusConstraintError {
 		t.Errorf("Max: %v", err)
 	}
@@ -475,8 +478,8 @@ func TestChangeReporting(t *testing.T) {
 
 // TestMicrowaveHostStatusPassesThrough: a host's contract.StatusError — by
 // value or by pointer — answers its own status from SetCookingParameters
-// and AddMoreTime, not FAILURE (docs/guides/ports.md; review II
-// R2-P0-err-D01, the shape W6-doc-01 gave OnOff and ClosureDimension).
+// and AddMoreTime, not FAILURE (docs/guides/ports.md; as OnOff and
+// ClosureDimension do).
 func TestMicrowaveHostStatusPassesThrough(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
@@ -498,14 +501,14 @@ func TestMicrowaveHostStatusPassesThrough(t *testing.T) {
 }
 
 // TestLaundryWasherControlsCertificationStep holds the answer
-// TC-WASHERCTRL-2.2 step 6 expects (Test_TC_WASHERCTRL_2_2.yaml:86-95 at
-// 6170af84): NumberOfRinses 4, a value NumberOfRinsesEnum does not define,
-// is INVALID_IN_STATE — chip judges it as a rinse count the device does
-// not support (LaundryWasherControlsCluster.cpp:132-145), where the
-// model's enum answered CONSTRAINT_ERROR first (owner decision 69). A value
-// past the enum's width stays CONSTRAINT_ERROR. A supported value other
-// than None is stored and None, unsupported, refused, so the check reads
-// the written value rather than a None it fell back to.
+// connectedhomeip's TC-WASHERCTRL-2.2 expects in step 6
+// (Test_TC_WASHERCTRL_2_2.yaml:86-95 at 043d5633): NumberOfRinses 4, a
+// value NumberOfRinsesEnum does not define, is INVALID_IN_STATE — chip
+// judges it as a rinse count the device does not support
+// (LaundryWasherControlsCluster.cpp:132-145), where a check against the
+// model's enum would answer CONSTRAINT_ERROR. A value past the enum's
+// and None, unsupported, refused, so the check reads the written value
+// rather than a None it fell back to.
 func TestLaundryWasherControlsCertificationStep(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())

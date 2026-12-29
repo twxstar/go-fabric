@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -71,9 +71,9 @@ func resumingSigma1(t *testing.T, secret, rid []byte) []byte {
 // by entry at once, never orphaned without its deadline; a copy of the
 // resuming Sigma1 leaves the wait. matter.js reads the second Sigma1 as
 // another message type in waitForSuccess (SecureChannelMessenger.ts:146-152,
-// rejected at :94-98) and force-closes (CaseServer.ts:204-210 at db91886c); a
+// rejected at :94-98) and force-closes (CaseServer.ts:213-219 at 2fc8945be); a
 // copy is a duplicate there and never read (ExchangeManager.ts:353-359,
-// MessageExchange.ts:514-524). Fable re-read N1.
+// MessageExchange.ts:514-524).
 func TestCASEResumeSecondSigma1FailsTheFirstWait(t *testing.T) {
 	t.Parallel()
 	for name, provided := range map[string]bool{"shared handler": false, "provider": true} {
@@ -90,12 +90,14 @@ func TestCASEResumeSecondSigma1FailsTheFirstWait(t *testing.T) {
 				var next atomic.Uint32
 				next.Store(0x2000)
 				adapter := func() *CaseAdapter {
-					responder := sigma.NewResponder(id, caseTestVerifier{}, 0)
-					responder.SetResumptionStore(&fakeResumptionStore{id: rid, secret: secret})
-					responder.SetSessionIDRenewer(func(datatype.SessionID) (datatype.SessionID, bool) { return datatype.SessionID(next.Add(1)), true })
-					a := NewCaseAdapter(responder)
-					a.SetOnEstablished(func(sigma.Established) error { return nil })
-					a.SetOnEstablishmentCompletion(rec.hook)
+					responder := sigma.ResponderConfig{
+						Identity: id, Verifier: caseTestVerifier{},
+						Resumption:     &fakeResumptionStore{id: rid, secret: secret},
+						RenewSessionID: func(datatype.SessionID) (datatype.SessionID, bool) { return datatype.SessionID(next.Add(1)), true },
+					}
+					a := NewCaseAdapter(CaseConfig{Responder: responder})
+					a.setOnEstablished(func(sigma.Established) error { return nil })
+					a.setOnCompletion(rec.hook)
 					return a
 				}
 				if provided {
@@ -108,9 +110,9 @@ func TestCASEResumeSecondSigma1FailsTheFirstWait(t *testing.T) {
 					t.Fatal(err)
 				}
 				_, counter, _ := p.recv(mrp.SCOpcodeSigma2Resume, "Sigma2_Resume")
-				// A copy of the resuming Sigma1 — its retransmission, or Apple's
-				// over another interface, under the same message counter —
-				// leaves the wait.
+				// A copy of the resuming Sigma1 — its retransmission, or the
+				// same message over another interface, under the same message
+				// counter — leaves the wait.
 				p.counter--
 				if err := p.send(mrp.SCOpcodeSigma1, 0x0400, first, nil); err != nil {
 					t.Fatal(err)

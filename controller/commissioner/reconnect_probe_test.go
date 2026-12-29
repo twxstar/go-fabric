@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package commissioner
 
@@ -352,19 +352,19 @@ func interfacesReportFor(t *testing.T, ifaces []gendiag.NetworkInterface, proven
 		t.Fatal(err)
 	}
 	r := &deviceNetworkReport{}
-	r.addInterfaceList(n, proven)
+	r.addInterfaceList(spec.Received(n, spec.InReport), proven)
 	return r
 }
 
-// TestReconnectProbeBoundsReportedAddresses (review II, R2-P0-bound-E01):
-// the probe takes what one NetworkInterfaces attribute may hold and no
-// more — 8 interfaces of 8 IPv6 and 4 IPv4 addresses, the numbers of the
-// generated definition, which peer.MaxHintedAddresses multiplies out. A
-// device that lists more interfaces (connectedhomeip encodes its whole
-// interface list, GeneralDiagnosticsCluster.cpp:437-446 at 043d5633) has
-// its first 8 usable ones taken (TestReconnectProbeJudgesBeforeItBounds);
-// an interface with more addresses than its lists allow does not decode,
-// and the attribute is left out.
+// TestReconnectProbeBoundsReportedAddresses: the probe takes what one
+// NetworkInterfaces attribute may hold and no more — 8 interfaces of 8
+// IPv6 and 4 IPv4 addresses, the numbers of the generated definition,
+// which peer.MaxHintedAddresses multiplies out. A device that lists more
+// interfaces (connectedhomeip encodes its whole interface list,
+// GeneralDiagnosticsCluster.cpp:437-446 at 043d5633) has its first 8
+// usable ones taken (TestReconnectProbeJudgesBeforeItBounds); an
+// interface with more addresses than its lists allow does not decode, and
+// the attribute is left out.
 func TestReconnectProbeBoundsReportedAddresses(t *testing.T) {
 	t.Parallel()
 	def := gendiag.Definition.Attribute(gendiag.AttrNetworkInterfaces)
@@ -405,31 +405,42 @@ func TestReconnectProbeBoundsReportedAddresses(t *testing.T) {
 		ifaces = append(ifaces, full(i, i != 2))
 	}
 	r := interfacesReport(t, ifaces)
-	if !r.interfacesKnown || len(r.addresses) != peer.MaxHintedAddresses || len(r.routable) != peer.MaxHintedAddresses || r.interfacesOver != 3 {
+	if r.Interfaces == nil || len(r.addresses) != peer.MaxHintedAddresses || len(r.routable()) != peer.MaxHintedAddresses || r.interfacesOver != 3 {
 		t.Fatalf("%d addresses, %d routable, %d interfaces passed over; want %d, %d and 3",
-			len(r.addresses), len(r.routable), r.interfacesOver, peer.MaxHintedAddresses, peer.MaxHintedAddresses)
+			len(r.addresses), len(r.routable()), r.interfacesOver, peer.MaxHintedAddresses, peer.MaxHintedAddresses)
 	}
 	if slices.Contains(r.addresses, netip.MustParseAddr("fd02::1")) || !slices.Contains(r.addresses, netip.MustParseAddr("fd09::1")) ||
 		slices.Contains(r.addresses, netip.MustParseAddr("fd0a::1")) {
 		t.Fatalf("not the first 8 usable interfaces: %v", r.addresses)
 	}
 
-	// One address more than a list allows: the attribute does not decode.
+	// One address more than a list allows, or one of another length: the value
+	// is left out, though it decodes.
 	over := full(1, true)
 	extra := netip.MustParseAddr("fd01::ffff").As16()
 	over.IPv6Addresses = append(over.IPv6Addresses, extra[:])
-	if r := interfacesReport(t, []gendiag.NetworkInterface{over}); r.interfacesKnown || len(r.addresses) != 0 {
+	if r := interfacesReport(t, []gendiag.NetworkInterface{over}); r.Interfaces != nil || len(r.addresses) != 0 {
 		t.Fatalf("an interface with %d IPv6 addresses was taken: %v", len(over.IPv6Addresses), r.addresses)
+	}
+	over = full(1, true)
+	over.IPv4Addresses = append(over.IPv4Addresses, []byte{10, 1, 0, 5})
+	if r := interfacesReport(t, []gendiag.NetworkInterface{full(2, true), over}); r.Interfaces != nil || len(r.addresses) != 0 {
+		t.Fatalf("an interface with %d IPv4 addresses was taken: %v", len(over.IPv4Addresses), r.addresses)
+	}
+	short := full(1, true)
+	short.IPv6Addresses[0] = []byte{10, 1, 0, 5}
+	if r := interfacesReport(t, []gendiag.NetworkInterface{short}); r.Interfaces != nil || len(r.addresses) != 0 {
+		t.Fatalf("four bytes in the list of IPv6 addresses were taken: %v", r.addresses)
 	}
 }
 
-// TestReconnectProbeJudgesBeforeItBounds (review II, R2-P0-rv-C08): the
-// interface bound counts interfaces the connection can use — operational,
-// with an address that is routable and not mesh-local — before any other,
-// so a device that lists more than 8 interfaces (connectedhomeip encodes
-// its platform's whole list, GeneralDiagnosticsCluster.cpp:437-446 at
-// 043d5633), loopback and virtual ones among them, does not lose its
-// routable one to its position in the list.
+// TestReconnectProbeJudgesBeforeItBounds: the interface bound counts
+// interfaces the connection can use — operational, with an address that
+// is routable and not mesh-local — before any other, so a device that
+// lists more than 8 interfaces (connectedhomeip encodes its platform's
+// whole list, GeneralDiagnosticsCluster.cpp:437-446 at 043d5633),
+// loopback and virtual ones among them, does not lose its routable one to
+// its position in the list.
 func TestReconnectProbeJudgesBeforeItBounds(t *testing.T) {
 	t.Parallel()
 	const proven = "fd00::2" // deviceAddr, the commissioning session's
@@ -452,8 +463,8 @@ func TestReconnectProbeJudgesBeforeItBounds(t *testing.T) {
 		}
 		r := interfacesReport(t, ifaces)
 		want := []netip.Addr{netip.MustParseAddr("fd11::5"), netip.MustParseAddr("192.0.2.7")}
-		if !slices.Equal(r.routable, want) || r.interfacesOver != 0 {
-			t.Fatalf("routable %v, %d usable interfaces passed over; want %v and 0", r.routable, r.interfacesOver, want)
+		if !slices.Equal(r.routable(), want) || r.interfacesOver != 0 {
+			t.Fatalf("routable %v, %d usable interfaces passed over; want %v and 0", r.routable(), r.interfacesOver, want)
 		}
 		// The slots the usable interface leaves go to the first others,
 		// for the log: lo's two addresses, six link-local ones, and the
@@ -487,21 +498,21 @@ func TestReconnectProbeJudgesBeforeItBounds(t *testing.T) {
 
 		// Without a proven address: the first 8 usable interfaces.
 		r := interfacesReport(t, ifaces)
-		if len(r.routable) != peer.MaxHintedAddresses || r.interfacesOver != 9 || slices.Contains(r.routable, provenAddr) {
-			t.Fatalf("%d routable, %d passed over; want %d and 9, without %s", len(r.routable), r.interfacesOver, peer.MaxHintedAddresses, proven)
+		if len(r.routable()) != peer.MaxHintedAddresses || r.interfacesOver != 9 || slices.Contains(r.routable(), provenAddr) {
+			t.Fatalf("%d routable, %d passed over; want %d and 9, without %s", len(r.routable()), r.interfacesOver, peer.MaxHintedAddresses, proven)
 		}
 
 		// With it: its interface is one of the 8, it is the first address.
 		r = interfacesReportFor(t, ifaces, provenAddr)
-		if len(r.routable) != 7*12+8 || len(r.routable) > peer.MaxHintedAddresses || r.interfacesOver != 9 {
-			t.Fatalf("%d routable, %d passed over; want %d (7 full interfaces and the session's) and 9", len(r.routable), r.interfacesOver, 7*12+8)
+		if len(r.routable()) != 7*12+8 || len(r.routable()) > peer.MaxHintedAddresses || r.interfacesOver != 9 {
+			t.Fatalf("%d routable, %d passed over; want %d (7 full interfaces and the session's) and 9", len(r.routable()), r.interfacesOver, 7*12+8)
 		}
-		if r.routable[0] != provenAddr {
-			t.Fatalf("the first routable address is %s, want the commissioning session's %s", r.routable[0], proven)
+		if r.routable()[0] != provenAddr {
+			t.Fatalf("the first routable address is %s, want the commissioning session's %s", r.routable()[0], proven)
 		}
-		if !slices.Contains(r.routable, netip.MustParseAddr("fdaa::1")) || !slices.Contains(r.routable, netip.MustParseAddr("fd07::1")) ||
-			slices.Contains(r.routable, netip.MustParseAddr("fd08::1")) {
-			t.Fatalf("not the session's interface and the first 7 others: %v", r.routable)
+		if !slices.Contains(r.routable(), netip.MustParseAddr("fdaa::1")) || !slices.Contains(r.routable(), netip.MustParseAddr("fd07::1")) ||
+			slices.Contains(r.routable(), netip.MustParseAddr("fd08::1")) {
+			t.Fatalf("not the session's interface and the first 7 others: %v", r.routable())
 		}
 
 		// Through a probe: the session's address is the first one handed
@@ -530,14 +541,14 @@ func TestReconnectProbeJudgesBeforeItBounds(t *testing.T) {
 			ifaces = append(ifaces, iface(gendiag.InterfaceTypeEthernet, true, fmt.Sprintf("fe80::%x", i), "::1", "ff02::1", "169.254.0.1"))
 		}
 		r := interfacesReportFor(t, ifaces, provenAddr)
-		if !r.interfacesKnown || len(r.routable) != 0 || r.interfacesOver != 0 {
-			t.Fatalf("routable %v, %d usable interfaces passed over; want none and 0", r.routable, r.interfacesOver)
+		if r.Interfaces == nil || len(r.routable()) != 0 || r.interfacesOver != 0 {
+			t.Fatalf("routable %v, %d usable interfaces passed over; want none and 0", r.routable(), r.interfacesOver)
 		}
 		// What is kept for the log stays inside the bound: 8 interfaces.
 		if len(r.addresses) != 8+3 || len(r.addresses) > peer.MaxHintedAddresses {
 			t.Fatalf("%d addresses kept, want the 11 distinct ones of the first 8 interfaces", len(r.addresses))
 		}
-		if got := r.summary(); got != "the device reports no routable address" {
+		if got := r.String(); got != "the device reports no routable address" {
 			t.Fatalf("summary %q", got)
 		}
 
@@ -556,25 +567,24 @@ func TestReconnectProbeJudgesBeforeItBounds(t *testing.T) {
 	})
 }
 
-// TestReconnectProbeRoutableIsUnicast (review II, R2-P0-bound-E01): what
-// is not a unicast address of another host is not handed to the
-// connection — beside link-local, loopback, unspecified and multicast,
-// the IPv4 limited broadcast with the reserved range around it and IPv4
-// "this network".
+// TestReconnectProbeRoutableIsUnicast: what is not a unicast address of
+// another host is not handed to the connection — beside link-local,
+// loopback, unspecified and multicast, the IPv4 limited broadcast with
+// the reserved range around it and IPv4 "this network".
 func TestReconnectProbeRoutableIsUnicast(t *testing.T) {
 	t.Parallel()
 	r := interfacesReport(t, []gendiag.NetworkInterface{iface(gendiag.InterfaceTypeWiFi, true,
 		"fe80::1", "::1", "::", "ff02::1", "fd11::5",
 		"255.255.255.255", "240.0.0.1", "0.1.2.3", "192.0.2.7")})
 	want := []netip.Addr{netip.MustParseAddr("fd11::5"), netip.MustParseAddr("192.0.2.7")}
-	if !slices.Equal(r.routable, want) {
-		t.Fatalf("routable %v, want %v", r.routable, want)
+	if !slices.Equal(r.routable(), want) {
+		t.Fatalf("routable %v, want %v", r.routable(), want)
 	}
 }
 
-// TestRoutableAddr holds routableAddr's classes one by one (review II,
-// item 5): net/netip's where it has them, RFC 1122 §3.2.1.3 for 0.0.0.0/8
-// and RFC 1112 §4 for 240.0.0.0/4.
+// TestRoutableAddr holds routableAddr's classes one by one: net/netip's
+// where it has them, RFC 1122 §3.2.1.3 for 0.0.0.0/8 and RFC 1112 §4 for
+// 240.0.0.0/4.
 func TestRoutableAddr(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -642,10 +652,9 @@ func TestReconnectProbeFailureNamesReport(t *testing.T) {
 }
 
 // TestReconnectProbeStateIsData (#831): the last probe's state is the
-// step's data beside its summary — the Thread role by its enum name, the
-// channel, and the routable and mesh-local addresses counted — so the
-// diagnosis reads a Leader without a routable address from data, not
-// from the summary's text.
+// step's data — the Thread role, the channel, the routable addresses and the
+// number of the mesh-local ones — so the diagnosis reads a Leader without a
+// routable address from data, not from its words.
 func TestReconnectProbeStateIsData(t *testing.T) {
 	t.Parallel()
 	dev := &probedDevice{states: []probeState{{
@@ -663,12 +672,12 @@ func TestReconnectProbeStateIsData(t *testing.T) {
 		t.Fatalf("step data %+v", ev)
 	}
 	got := ev.Reconnect
-	if got.ThreadRole != "Leader" || got.ThreadChannel == nil || *got.ThreadChannel != 11 || got.Connected == nil || !*got.Connected ||
-		got.RoutableAddresses == nil || *got.RoutableAddresses != 0 || got.MeshLocalAddresses != 2 {
+	if got.ThreadRole == nil || *got.ThreadRole != threaddiag.RoutingRoleLeader || got.ThreadRoleName() != "Leader" || got.ThreadChannel == nil || *got.ThreadChannel != 11 || got.Connected == nil || !*got.Connected ||
+		got.Interfaces == nil || len(got.Interfaces.Routable) != 0 || got.Interfaces.MeshLocal != 2 {
 		t.Fatalf("reconnect state %+v", got)
 	}
-	if !strings.Contains(ev.ReconnectProbe, "Thread role=Leader") || !strings.Contains(ev.ReconnectProbe, "no routable address, 2 mesh-local addresses omitted") {
-		t.Fatalf("summary %q", ev.ReconnectProbe)
+	if words := got.String(); !strings.Contains(words, "Thread role=Leader") || !strings.Contains(words, "no routable address, 2 mesh-local addresses omitted") {
+		t.Fatalf("in words %q", words)
 	}
 }
 

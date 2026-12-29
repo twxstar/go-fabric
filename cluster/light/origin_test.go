@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package light_test
 
@@ -32,10 +32,10 @@ func originColorControl(tb testing.TB) contract.ClusterServer {
 }
 
 // TestColorControlOrigins is the origin audit of the kit's ColorControl
-// server (brief BY-1 §1 and §2): the host's Set, a command and a
-// controller's write of each writable attribute reach the change
-// listeners — the host's OnChanged — at once, with their origin and the
-// attribute that moved (Datasource.ts:1702-1708 at effbe2151).
+// server: the host's Set, a command and a controller's write of each
+// writable attribute reach the change listeners — the host's OnChanged
+// — at once, with their origin and the attribute that moved
+// (Datasource.ts:1702-1708 at 2fc8945be).
 func TestColorControlOrigins(t *testing.T) {
 	t.Parallel()
 	spectest.CheckOrigins(t, originColorControl,
@@ -63,7 +63,7 @@ func TestColorControlOrigins(t *testing.T) {
 // listeners each at once, while the wire (contract.AttributeReportNotifier)
 // reports the first at once and the last after the interval — matter.js's
 // QuietEvent throttles only its `online` view
-// (packages/node/src/behavior/Events.ts:269-296 at effbe2151).
+// (packages/node/src/behavior/Events.ts:269-296 at 2fc8945be).
 func TestColorControlHostSeesEveryChangeTheWireThrottles(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

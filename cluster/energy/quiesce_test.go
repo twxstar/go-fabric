@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package energy_test
 
@@ -22,7 +22,7 @@ import (
 // SetEndpoint of a reassembly that puts the server back arms both again
 // for the time left to their deadlines, as EvseServer re-arms its own.
 // Before, MatterClose left both armed and only the uncalled Close
-// stopped them (review II, R2-P6-conc-1605, N-clumisc-4).
+// stopped them.
 func TestDEMQuiesceStopsItsTimers(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.Unix(1700000000, 0))
@@ -81,8 +81,7 @@ func TestDEMQuiesceStopsItsTimers(t *testing.T) {
 // back (SetEndpoint) derives its clock-driven attributes again at once and
 // on the clock afterwards: a delayed tariff whose StartDate passed while
 // the server was out activates at the remount. Before, the sync stayed
-// stopped until the host's next UpdateTariff (review II, R2-P6-fsm-1607,
-// R2-P1-dr-rest-03 rest).
+// stopped until the host's next UpdateTariff.
 func TestTariffRemountResumesTheTimeSync(t *testing.T) {
 	t.Parallel()
 	const interval = 30 * time.Second
@@ -116,11 +115,11 @@ func TestTariffRemountResumesTheTimeSync(t *testing.T) {
 	}
 }
 
-// TestDEMCommandAfterQuiesceArmsNoTimer (R2-P6-conc-1606 follow-on): a
-// command in flight across MatterClose — here one that arms after it —
-// keeps its deadline but arms no timer; the SetEndpoint of a reassembly
-// arms it for the time left. Before, the PowerAdjustRequest and
-// PauseRequest armed their timers on the quiesced server.
+// TestDEMCommandAfterQuiesceArmsNoTimer: a command in flight across
+// MatterClose — here one that arms after it — keeps its deadline but
+// arms no timer; the SetEndpoint of a reassembly arms it for the time
+// left. Before, the PowerAdjustRequest and PauseRequest armed their
+// timers on the quiesced server.
 func TestDEMCommandAfterQuiesceArmsNoTimer(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.Unix(1700000000, 0))
@@ -160,5 +159,34 @@ func TestDEMCommandAfterQuiesceArmsNoTimer(t *testing.T) {
 	clk.Advance(15 * time.Second)
 	if ids := ev.ids(); len(ids) != 2 || srv.EsaState() != dem.ESAStateOnline {
 		t.Fatalf("after the time left: events %v, ESAState %d", ids, srv.EsaState())
+	}
+}
+
+// TestDEMAFinishedAdjustmentIsNotResumed: an adjustment cancelled while the
+// server is off the topology leaves no timer for the reassembly to arm.
+func TestDEMAFinishedAdjustmentIsNotResumed(t *testing.T) {
+	t.Parallel()
+	clk := clocktest.New(time.Unix(1700000000, 0))
+	srv, err := energy.NewDeviceEnergyManagement(energy.DeviceEnergyConfig{
+		Features: demPFRSet, EsaType: dem.ESATypeEvse, EsaState: dem.ESAStateOnline,
+		AbsMinPower: 1200000, AbsMaxPower: 7600000, Manager: &demHost{}, Clock: clk,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Close)
+	if err := srv.SetPowerAdjustmentCapability(context.Background(), triggerCapability()); err != nil {
+		t.Fatal(err)
+	}
+	if err := demInvoke(srv, dem.CmdPowerAdjustRequest, dem.PowerAdjustRequestRequest{Power: 10000000, Duration: 20, Cause: dem.AdjustmentCauseLocalOptimization}); err != nil {
+		t.Fatal(err)
+	}
+	_ = srv.MatterClose(context.Background())
+	if err := demInvoke(srv, dem.CmdCancelPowerAdjustRequest, dem.CancelPowerAdjustRequestRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	srv.SetEndpoint(3)
+	if n := clk.Pending(); n != 0 {
+		t.Fatalf("%d timers armed for the cancelled adjustment", n)
 	}
 }

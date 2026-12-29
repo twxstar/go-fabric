@@ -1,7 +1,6 @@
 # ADR 0016 — Assembled topologies are validated against their device types, as matter.js validates a server node
 
-- **Status**: Accepted. Note (2026-11-02, review 2026-11 W6-doc-24): since
-  brief CT, `strict` refuses a new violation only where an addition may
+- **Status**: Accepted. Note (2026-11-02): `strict` now refuses a new violation only where an addition may
   have caused it — the added endpoint and its descendants, its ancestors
   and its siblings — as matter.js refuses only at construction
   (`DeviceTypeConformanceService.ts:295`, `:525-619` at `862ad75f`); a new
@@ -10,10 +9,9 @@
   [Host ports](../guides/ports.md) has the current rule, and
   `endpoint/devicetype_validation.go` (`DeviceTypeValidationStrict`) is the
   authority.
-  Note (2026-11-18, review II, R2-P6-doc-3082, -3302, -3316): since
+  Note (2026-11-18): since
   [ADR 0031](./0031-ble-and-wifi-provisioning-on-the-device-side.md)
-  CustomNetworkConfig holds only for a node that does not commission over
-  BLE (`endpoint/devicetype_validation.go`, `assembledNodeConditions`;
+  CustomNetworkConfig holds only without commissioning over BLE (`endpoint/devicetype_validation.go`, `assembledNodeConditions`;
   `Topology.CommissionsOverBLE`), as matter.js derives it
   (`ServerEndpointFacts.ts:135-144` at `db021da0`): a BLE node's RootNode
   requires NetworkCommissioning. Of Ip, Udp and IPv6, a requirement at the
@@ -92,7 +90,7 @@ optional):
 | Server, Client | an application server; a bindable application client in the Descriptor ClientList |
 | Duplicate | a sibling sharing an application device type; Base's TagList requirement is waived for a BridgedNode child of an Aggregator (matter.js `baseWaiversOf`) |
 | conditions a device type asserts (GroupcastListenerCond, Cooler, …) | condition requirements at Root, Self or Descendant whose conformance is mandatory |
-| CustomNetworkConfig | always true: matter.js answers it for a node that does not commission over BLE, and this module has no BLE |
+| CustomNetworkConfig | always true: in matter.js it depends on BLE commissioning, and this module has no BLE |
 | Ethernet, WiFi, Thread | the features of a NetworkCommissioning server in the node scope |
 | everything else (LanguageLocale, Sit, Lit, Active, FabricSynchronization, PhysicalInputs, Ip, Udp, IPv6, …) | what the host states: `Spec.DeviceConditions`, `Config.RootDeviceConditions` (matter.js `deviceConditions`) |
 
@@ -157,7 +155,7 @@ fails when an entry goes stale.
 
 ## Amendment of 2026-12-09 — the event list comes from the server's description
 
-PR D, review K8. The decision reads an endpoint's event list from
+The decision reads an endpoint's event list from
 "`contract.ClusterEventLister`". That capability was removed in `v0.36.0`
 (`CHANGELOG.md` [0.36.0], the server contract): every cluster server
 describes itself in one value, and the validator reads the events from it

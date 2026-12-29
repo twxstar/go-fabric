@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package docscheck holds the guards of the developer documentation that a
 // reader on GitHub, on the published site and in `go doc` relies on: the
@@ -36,7 +36,7 @@ var programMarker = regexp.MustCompile(`^<!-- program: (\S+) -->$`)
 // TestInlinePrograms: every page's `<!-- program: path -->` block equals
 // the file it names, so the program a page shows is the one the tests
 // build. The pages show it inline rather than by a snippet include, which
-// GitHub and `go doc` readers never see (gate 2, G2-3).
+// GitHub and `go doc` readers never see.
 func TestInlinePrograms(t *testing.T) {
 	pages := docPages(t)
 	found := 0
@@ -100,8 +100,8 @@ func TestInlinePrograms(t *testing.T) {
 // citation is a path:line or path:first-last reference.
 var citation = regexp.MustCompile(`(?:^|[^\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:go|md|json|yml|yaml|py|sh|sql)):(\d+)(?:-(\d+))?`)
 
-// TestCitationsResolve: every file:line citation in the published docs
-// (docs/ but its ADRs and history, which record the tree as it was when
+// TestCitationsResolve: every file:line citation in the docs (docs/ but
+// its ADRs, which record the tree as it was when
 // they were written) and in the package documentation of node, device and
 // fabrictest that names a file of this repository resolves to that file
 // and to lines within it. A path that names no file here — a matter.js or
@@ -110,9 +110,8 @@ var citation = regexp.MustCompile(`(?:^|[^\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:go|md
 // name in a Go file, must name a file. A
 // citation pinned to a revision ("wiring.go:93-299 at b4ea1f96^", the
 // tree a provenance comment describes) is read at that revision and not
-// judged here. Regenerate a moved citation from the commit that wrote it
-// (the BY-2 report names the script); this test keeps it from pointing
-// past the file.
+// judged here. Correct a moved citation from the commit that wrote it;
+// this test keeps it from pointing past the file.
 func TestCitationsResolve(t *testing.T) {
 	files := docPages(t)
 	for _, pkg := range []string{"node", "device", "fabrictest"} {
@@ -131,12 +130,11 @@ func TestCitationsResolve(t *testing.T) {
 	for _, f := range files {
 		checked += checkCitations(t, f)
 	}
-	// The published pages cite by symbol since R2-P6-doc-3001
+	// The published pages cite by symbol
 	// (TestPublishedPagesCiteNoLineNumbers); the line citations left are
 	// the Go package documentation's and those of the concept papers still
-	// in docs/. An executed concept leaves the walk when it moves to
-	// docs/history (concepts v7 and v14 in #815 took it below the old floor
-	// of 10, to 8), so the floor only catches a broken pattern or walk.
+	// in docs/. An executed concept leaves the tree, so the floor only
+	// catches a broken pattern or walk.
 	if checked < 3 {
 		t.Fatalf("only %d citations checked; the pattern or the walk is broken", checked)
 	}
@@ -256,8 +254,7 @@ func lineCount(t *testing.T, path string) int {
 	return n
 }
 
-// docPages returns the published pages: docs/**/*.md but the ADRs and the
-// history.
+// docPages returns the pages under docs/: docs/**/*.md but the ADRs.
 func docPages(t *testing.T) []string {
 	t.Helper()
 	var out []string
@@ -267,7 +264,7 @@ func docPages(t *testing.T) []string {
 		}
 		rel, _ := filepath.Rel(repoRoot, p)
 		rel = filepath.ToSlash(rel)
-		if d.IsDir() && (rel == "docs/adr" || rel == "docs/history") {
+		if d.IsDir() && (rel == "docs/adr") {
 			return filepath.SkipDir
 		}
 		if !d.IsDir() && strings.HasSuffix(p, ".md") {

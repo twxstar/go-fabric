@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package chiptool
 
@@ -26,17 +26,10 @@ type pendingRun struct {
 }
 
 // runPendingEvidence are the family cases whose fix is in the tree and whose
-// certification run is pending (status "not ported yet", owner decision
-// 82), case id → the unit test that holds the step's answer. The family run
-// runs them; once one passes there, its row leaves the family's exclude.
-//
-// TC-PAVST-2.3, 2.4, 2.6, 2.11 and TC-WASHERCTRL-2.2, the first rows of
-// this kind, passed in the family run of 2026-11-15 and are cases of the
-// golden file; DLOG/2.1, FAN/3.5.provisional and SC/5.1, the module fixes of
-// the CHIP harness lift to 043d5633 (brief chip-image-lift-043d5633,
-// decisions E1-E3), passed in fixture run 50762851822; TIMESYNCFULL/2.4
-// and FAN/3.5, fixes of fixture run 50838531641, passed in 50879775811,
-// WEBRTCP/2.11 in 50886669957. None is pending now.
+// certification run is pending (status "not ported yet"), case id → the unit
+// test that holds the step's answer. The family run runs them; once one
+// passes there, its row leaves the family's exclude. Empty while none is
+// pending.
 var runPendingEvidence = map[string]pendingRun{}
 
 // runPending is the exclude row of a family case whose fix is in the tree
@@ -56,21 +49,23 @@ type statusTables struct {
 	role     map[string]gap // controllerRoleCases
 	families []family       // chipFamilies
 	pending  map[string]pendingRun
+	awaiting map[string]gap // portsAwaitingRun
 }
 
 func currentStatusTables() statusTables {
-	return statusTables{notRun: matterJSCasesNotRun, role: controllerRoleCases, families: chipFamilies, pending: runPendingEvidence}
+	return statusTables{notRun: matterJSCasesNotRun, role: controllerRoleCases, families: chipFamilies, pending: runPendingEvidence, awaiting: portsAwaitingRun}
 }
 
-// checkNotPortedYet holds the rows of status "not ported yet" (owner
-// decision 82). A row of matterJSCasesNotRun names a matter.js
-// certification case at the snapshot's pin (ts), and that case's TS file,
-// and no registered Go-TH port runs it (ports, nil in a build without the
-// chiptool tag, and the golden file's goCert). A row of a family's exclude
-// is a run-pending one: one case, with runPendingEvidence naming a unit
-// test that exists under root, names the case and is named by the row, and
-// no counts of the case in the last run — a case that passed leaves the
-// status. The status is no controller-role row and no recorded gap.
+// checkNotPortedYet holds the rows of status "not ported yet". A row of
+// matterJSCasesNotRun names a matter.js certification case at the snapshot's pin
+// (ts), and that case's TS file, and no registered Go-TH port runs it (ports, nil in
+// a build without the chiptool tag, and the golden file's goCert) — or, for a row
+// whose port waits for its first run (portsAwaitingRun), a port is registered and
+// the golden file has no entry of it. A row of a family's exclude is a run-pending
+// one: one case, with runPendingEvidence naming a unit test that exists under root,
+// names the case and is named by the row, and no counts of the case in the last run
+// — a case that passed leaves the status. The status is no controller-role row and
+// no recorded gap.
 func checkNotPortedYet(tb testing.TB, g docGolden, ts matterJSCertCases, ports map[string]string, st statusTables, root string) {
 	tb.Helper()
 	files := map[string]string{}
@@ -91,7 +86,14 @@ func checkNotPortedYet(tb testing.TB, g docGolden, ts matterJSCertCases, ports m
 		if !strings.Contains(st.notRun[id].reason, "("+file+":") {
 			tb.Errorf("%s is not ported yet, but its row does not name %s, the case's file at %s", id, file, ts.Commit)
 		}
-		if src, ok := ports[id]; ok {
+		src, ok := ports[id]
+		if _, awaits := st.awaiting[id]; awaits {
+			if ports != nil && !ok {
+				tb.Errorf("%s has a port waiting for its first run, but no Go-TH port of it is registered", id)
+			}
+			ok = false
+		}
+		if ok {
 			tb.Errorf("%s is not ported yet, but the registered Go-TH port %s runs it: the row leaves the status", id, src)
 		} else if gc, ok := g.GoCert[id]; ok {
 			tb.Errorf("%s is not ported yet, but testdata/%s's goCert runs it (%s): the row leaves the status", id, chipCasesGoldenFile, gc.Source)
@@ -211,11 +213,14 @@ func TestNotPortedYetRowsAreHeld(t *testing.T) {
 	if ported == "" {
 		t.Fatal("the golden file's goCert names no matter.js case")
 	}
+	for id := range portsAwaitingRun {
+		ports[id] = "registered"
+	}
 
 	// A run-pending row of PAVST/2.3 with its evidence, set here so the
 	// test does not depend on which rows the family table carries — nor on
-	// the golden file: the case passed its run since (2026-11-15), so its
-	// entry is taken out of the copy the guard reads here.
+	// the golden file: the case has passed its run, so its entry is taken
+	// out of the copy the guard reads here.
 	pendingRow := gap{class: classNotPortedYet, reason: "run pending: TestPushTransportCertificationSteps (cluster/camera)"}
 	g.Cases = maps.Clone(g.Cases)
 	delete(g.Cases, "PAVST/2.3")
@@ -224,6 +229,7 @@ func TestNotPortedYetRowsAreHeld(t *testing.T) {
 		st.notRun = maps.Clone(st.notRun)
 		st.role = maps.Clone(st.role)
 		st.pending = maps.Clone(st.pending)
+		st.awaiting = maps.Clone(st.awaiting)
 		st.pending["PAVST/2.3"] = pendingRun{"cluster/camera", "TestPushTransportCertificationSteps"}
 		st.families = withExclude(t, st.families, "PAVST", "2.3", pendingRow)
 		return st
@@ -248,6 +254,14 @@ func TestNotPortedYetRowsAreHeld(t *testing.T) {
 		{"a case a registered port runs", func(_ *docGolden, st *statusTables) {
 			st.notRun[ported] = portableNow(ports[ported]+":1", "nothing")
 		}, ported + " is not ported yet, but the registered Go-TH port"},
+		{"a port waiting for its first run that is not registered", func(_ *docGolden, st *statusTables) {
+			st.notRun["CHANNEL/5.8"] = awaitsRun("TC-CHANNEL-5.8.test.ts:24", "nothing")
+			st.awaiting["CHANNEL/5.8"] = st.notRun["CHANNEL/5.8"]
+		}, "CHANNEL/5.8 has a port waiting for its first run, but no Go-TH port"},
+		{"a port waiting for its first run that ran", func(_ *docGolden, st *statusTables) {
+			st.notRun[ported] = awaitsRun(ports[ported]+":1", "nothing")
+			st.awaiting[ported] = st.notRun[ported]
+		}, ported + " is not ported yet, but testdata/" + chipCasesGoldenFile + "'s goCert runs it"},
 		{"the TS file of another case", func(_ *docGolden, st *statusTables) {
 			st.notRun["OO/3.2"] = portableNow("TC-WNCV-6.1.test.ts:25", "nothing")
 		}, "OO/3.2 is not ported yet, but its row does not name TC-OO-3.2.test.ts"},

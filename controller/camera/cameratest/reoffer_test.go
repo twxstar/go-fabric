@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package cameratest_test
 
@@ -21,14 +21,13 @@ import (
 	"thingfabric.dev/go-fabric/secure/setup"
 )
 
-// TestPortReOfferKeepsTheSessionsStreams (review II, R2-P6-test-2205,
-// carried cameratest Port.session): a re-offer in the revision-2 form —
-// VideoStreams, no deprecated id, which a re-offer's OfferArgs do not
-// carry — answers with the session's id and the session keeps its
-// streams; the deprecated form still works. The port starts a re-offer
-// from the provider's CurrentSessions entry, as the reference daemon's
-// port does (77bbff6b). Before, the port returned a session naming no
-// stream and the provider answered FAILURE.
+// TestPortReOfferKeepsTheSessionsStreams: a re-offer in the revision-2
+// form — VideoStreams, no deprecated id, which a re-offer's OfferArgs
+// do not carry — answers with the session's id and the session keeps
+// its streams; the deprecated form still works. The port starts a
+// re-offer from the provider's CurrentSessions entry, as the reference
+// daemon's port does (77bbff6b). Before, the port returned a session
+// naming no stream and the provider answered FAILURE.
 func TestPortReOfferKeepsTheSessionsStreams(t *testing.T) {
 	t.Parallel()
 	site := fabrictest.NewSite(t, fabrictest.Options{Loopback: true})
@@ -59,7 +58,7 @@ func TestPortReOfferKeepsTheSessionsStreams(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		n, err = c.Pair(ctx, code, controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		n, err = c.Pair(ctx, controller.ByCode(code), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	ep, _ := dev.EndpointOf("camera")

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -24,12 +24,12 @@ import (
 // TestPairTracing: with [controller.Config].Tracer a Pair is the span
 // matter.controller.pair — the transport the device was found on, the
 // paired node's id — over matter.commissioning, whose children are the
-// commissioning's steps in the order Progress reports them, each named
-// by matter.js's step name with its result; the client stack's spans
+// commissioning's steps in the order Progress reports them, each with the
+// name Progress gives it and its result; the client stack's spans
 // (the PASE handshake, the Interaction Model requests) lie under the
-// step that ran them (concept v16 §E). Every span ends. The reconnect's
-// CASE is not asserted: the peer set's connection process runs it on a
-// context of its own (client/peer), not under step 18.1.
+// step that ran them. Every span ends. The reconnect's CASE is not
+// asserted: the peer set's connection process runs it on a context of
+// its own (client/peer), not under step 18.1.
 func TestPairTracing(t *testing.T) {
 	t.Parallel()
 	rec := tracetest.New(t)
@@ -43,7 +43,7 @@ func TestPairTracing(t *testing.T) {
 	var n *client.Node
 	if err := site.Run(ctx, func(ctx context.Context) error {
 		var err error
-		n, err = c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept(), Progress: l.add})
+		n, err = c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Progress: l.add})
 		return err
 	}); err != nil {
 		t.Fatalf("Pair: %v", err)
@@ -126,7 +126,7 @@ func TestPairTracingFailure(t *testing.T) {
 	defer cancel()
 	var pairErr error
 	_ = site.Run(ctx, func(ctx context.Context) error {
-		_, pairErr = c.Pair(ctx, manualCode(t, dev), controller.PairOptions{})
+		_, pairErr = c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{})
 		return nil
 	})
 	if pairErr == nil {
@@ -147,8 +147,8 @@ func TestPairTracingFailure(t *testing.T) {
 
 // TestPairTracingHostileTracer: a tracer that hands back
 // context.Background or nil in place of the module's context changes
-// nothing — the pairing reports the same steps and succeeds (concept v16
-// T1, T2); without recording, the spans carry no attribute (T5).
+// nothing — the pairing reports the same steps and succeeds; without
+// recording, the spans carry no attribute.
 func TestPairTracingHostileTracer(t *testing.T) {
 	t.Parallel()
 	for name, ret := range map[string]func(context.Context, context.Context) context.Context{
@@ -166,7 +166,7 @@ func TestPairTracingHostileTracer(t *testing.T) {
 			defer cancel()
 			l := &progressLog{}
 			if err := site.Run(ctx, func(ctx context.Context) error {
-				_, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept(), Progress: l.add})
+				_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Progress: l.add})
 				return err
 			}); err != nil {
 				t.Fatalf("Pair: %v", err)
@@ -217,9 +217,9 @@ func TestPairTracingOverBLE(t *testing.T) {
 	if err := site.Run(ctx, func(ctx context.Context) error {
 		// Without the IP search, as TestPairingReportOverBLE: the device
 		// also advertises on IP, and a race would let either transport win.
-		_, err := c.Pair(ctx, manualCode(t, dev), controller.WithoutIPSearch(controller.PairOptions{
+		_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.WithoutIPSearch(controller.PairOptions{
 			BLE: bletest.NewCentral(dev.BLE()), WiFi: &commissioner.WiFiNetwork{SSID: "lab", Credentials: "secret12"},
-			OnAttestationFailure: attestation.Accept(),
+			OnAttestationFailure: attestation.Policy{On: attestation.Accept},
 		}))
 		return err
 	}); err != nil {

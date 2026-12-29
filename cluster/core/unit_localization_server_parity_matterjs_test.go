@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/unit-localization/
-// UnitLocalizationServerTest.ts at effbe2151, by meaning. matter.js sets
+// UnitLocalizationServerTest.ts at 2fc8945be, by meaning. matter.js sets
 // the server's state on the root (rootWith :17-24) and writes as a
 // controller (writeTemperatureUnit :37-49); the Go form is the
 // constructor's configuration and a MatterWrite on the built server, the
@@ -55,9 +55,12 @@ func wantEnum8List[T ~uint8](values ...T) []byte {
 
 // TestUnitLocalizationServerParityMatterJS ports the describe
 // "UnitLocalizationServer" (UnitLocalizationServerTest.ts:51-171) where
-// it has a Go subject. Left: the replacement of a configured or stored
-// unit the list lacks (:88-100, :153-170) and the warning that goes with
-// it (:102-111) — the module refuses a configured contradictory unit
+// it has a Go subject. The defaults ("initializes", :52-59) and the refused write
+// (:61-69) are TestParityMatterJS_UnitLocalization's. Left: the
+// replacement of a configured or stored
+// unit the list lacks (:88-100, :153-170) and the case that a first
+// start warns of no such replacement (:102-111) — the module refuses a
+// configured contradictory unit
 // (BD-Matter-Localization-ConfiguredStartValueRefused).
 func TestUnitLocalizationServerParityMatterJS(t *testing.T) {
 	t.Parallel()
@@ -79,7 +82,7 @@ func TestUnitLocalizationServerParityMatterJS(t *testing.T) {
 		return srv
 	}
 
-	// :71-77.
+	// UnitLocalizationServerTest.ts:71-77.
 	t.Run("accepts a controller write of a unit in SupportedTemperatureUnits", func(t *testing.T) {
 		t.Parallel()
 		srv := build(t, core.UnitLocalizationConfig{})
@@ -91,7 +94,7 @@ func TestUnitLocalizationServerParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :79-86. matter.js names the failed constraint "2 to 3"; the Go
+	// UnitLocalizationServerTest.ts:79-86. matter.js names the failed constraint "2 to 3"; the Go
 	// constructor refuses the list as a value outside its constraint.
 	t.Run("refuses a SupportedTemperatureUnits list with a single entry", func(t *testing.T) {
 		t.Parallel()
@@ -101,8 +104,7 @@ func TestUnitLocalizationServerParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :113-125. Refused with ErrLocalizationConfig before the hybrid start
-	// (decision 289).
+	// UnitLocalizationServerTest.ts:113-125.
 	t.Run("starts with a supported unit when Celsius is not in the configured SupportedTemperatureUnits", func(t *testing.T) {
 		t.Parallel()
 		srv := build(t, core.UnitLocalizationConfig{SupportedTemperatureUnits: []unitdef.TempUnitEnum{unitdef.TempUnitFahrenheit, unitdef.TempUnitKelvin}})
@@ -115,7 +117,7 @@ func TestUnitLocalizationServerParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :127-134.
+	// UnitLocalizationServerTest.ts:127-134.
 	t.Run("keeps Celsius as the default when it is in the configured SupportedTemperatureUnits but not first", func(t *testing.T) {
 		t.Parallel()
 		srv := build(t, core.UnitLocalizationConfig{SupportedTemperatureUnits: []unitdef.TempUnitEnum{unitdef.TempUnitFahrenheit, unitdef.TempUnitCelsius}})
@@ -124,7 +126,7 @@ func TestUnitLocalizationServerParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :136-151.
+	// UnitLocalizationServerTest.ts:136-151.
 	t.Run("keeps a written TemperatureUnit across a restart", func(t *testing.T) {
 		t.Parallel()
 		var stored *unitdef.TempUnitEnum
@@ -146,7 +148,7 @@ func TestUnitLocalizationServerParityMatterJS(t *testing.T) {
 
 	// Go's own: an empty, non-nil list is no configuration, as matter.js's
 	// `!supportedTemperatureUnits?.length` (UnitLocalizationServer.ts:18
-	// at effbe2151).
+	// at 2fc8945be).
 	t.Run("seeds an empty SupportedTemperatureUnits with Celsius and Fahrenheit", func(t *testing.T) {
 		t.Parallel()
 		srv := build(t, core.UnitLocalizationConfig{SupportedTemperatureUnits: []unitdef.TempUnitEnum{}})
@@ -161,7 +163,7 @@ func TestUnitLocalizationServerParityMatterJS(t *testing.T) {
 
 	// Go's own (BD-Matter-Localization-ConfiguredStartValueRefused): a
 	// configured unit the configured list lacks is refused, where
-	// matter.js replaces it (:88-100).
+	// matter.js replaces it (UnitLocalizationServerTest.ts:88-100).
 	t.Run("refuses a configured TemperatureUnit that is not in the configured SupportedTemperatureUnits", func(t *testing.T) {
 		t.Parallel()
 		kelvin := unitdef.TempUnitKelvin

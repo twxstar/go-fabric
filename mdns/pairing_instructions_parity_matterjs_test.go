@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns_test
 
@@ -15,13 +15,14 @@ import (
 // [mdns.CommissionableServiceConfig.Validate] against matter.js
 // #validatePairingInstructions
 // (packages/protocol/src/advertisement/mdns/CommissionableMdnsAdvertisement.ts
-// :106-135 at effbe2151), one case per throw and the accepted shapes
+// :106-134 at 2fc8945be), one case per throw and the accepted shapes
 // between them. The bits are PairingHintBitmap's
-// (packages/protocol/src/advertisement/PairingHintBitmap.ts at effbe2151):
+// (packages/protocol/src/advertisement/PairingHintBitmap.ts at 2fc8945be):
 // powerCycle 0, customInstruction 4, deviceManual 5, pressResetButton 6,
 // pressResetButtonForNumberOfSeconds 8, pressSetupButtonForNumberOfSeconds
-// 15. The throw for a hint object with every flag false (:110-112) has no
-// form in Go, where Hints 0 means "no hint given".
+// 15. The throw for a hint object with every flag false
+// (CommissionableMdnsAdvertisement.ts:110-112) has no form in Go, where Hints 0
+// means "no hint given".
 func TestPairingInstructionsParity(t *testing.T) {
 	t.Parallel()
 	const (
@@ -39,20 +40,20 @@ func TestPairingInstructionsParity(t *testing.T) {
 		instruction string
 		wantErr     string // empty: accepted
 	}{
-		// :131-133 — `else if (pairingInstructions)`: no hint at all.
-		{"instruction without a hint", 0, "5", "pairing instructions provided but no pairing hint set"},
+		// CommissionableMdnsAdvertisement.ts:131-133 — `else if (pairingInstructions)`: no hint at all.
+		{"instruction without a hint", 0, "5", "a pairing instruction without a pairing hint"},
 		{"neither", 0, "", ""},
-		// :118-121 — more than one hint that requires an instruction.
-		{"two hints requiring instructions", customInstruction | pressResetForNSecs, "5", "only one pairing hint requiring instructions can be set, but got 2"},
-		{"two hints requiring instructions, the top bit one of them", pressSetupForNSecs | pressResetForNSecs, "5", "only one pairing hint requiring instructions can be set, but got 2"},
-		// :122-125 — one such hint and no instruction.
-		{"hint requiring instructions without one", powerCycle | pressResetForNSecs, "", "pairing instructions are required when a pairing hint requiring instructions is set"},
-		// :126-129 — an instruction and no hint that requires one.
-		{"instruction without a hint requiring one", noInstructionNeeded, "5", "pairing instructions provided but no pairing hint requiring instructions set"},
+		// CommissionableMdnsAdvertisement.ts:118-121 — more than one hint that requires an instruction.
+		{"two hints requiring instructions", customInstruction | pressResetForNSecs, "5", "at most one pairing hint may need a pairing instruction, 2 do"},
+		{"two hints requiring instructions, the top bit one of them", pressSetupForNSecs | pressResetForNSecs, "5", "at most one pairing hint may need a pairing instruction, 2 do"},
+		// CommissionableMdnsAdvertisement.ts:122-125 — one such hint and no instruction.
+		{"hint requiring instructions without one", powerCycle | pressResetForNSecs, "", "the pairing hint needs a pairing instruction"},
+		// CommissionableMdnsAdvertisement.ts:126-129 — an instruction and no hint that requires one.
+		{"instruction without a hint requiring one", noInstructionNeeded, "5", "a pairing instruction, and no pairing hint needs one"},
 		{"one hint requiring instructions, with it", powerCycle | pressResetForNSecs, "5", ""},
 		{"custom instruction, with it", customInstruction, "Hold the button", ""},
 		{"hints that need no instruction", noInstructionNeeded, "", ""},
-		{"the default hint", mdns.PairingHints(mdns.PairingHintDefault), "", ""},
+		{"the default hint", mdns.PairingHintsDefault, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

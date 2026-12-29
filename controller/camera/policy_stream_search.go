@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
+
+// Structure: parallel to packages/ws-controller/src/camera/videoWindowSearch.ts (matterjs-server) — pin lifts are followed function by function.
 
 package camera
+
+import (
+	"cmp"
+	"slices"
+)
 
 // videoRetryDimension is one ceiling a search lowers.
 type videoRetryDimension uint8
@@ -13,12 +20,12 @@ const (
 	dimResolution
 )
 
-// videoRetrySteps says how many times each ceiling of a videoPlan is
-// halved. frameRateTarget, when hasTarget, is the rate frame rate counts
-// down from (the plan's first rate otherwise): a size step for an
-// unservable window starts it again at the highest rate the smaller size
-// allows. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:11-22 at 0bd06f2.
+// videoRetrySteps counts the halvings of each ceiling. frameRateTarget, if
+// hasTarget, is where halving the frame rate starts, for a smaller size that
+// allows a higher rate than the plan's first window.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:11-22
+// at 9df552b.
 type videoRetrySteps struct {
 	bitRate, frameRate, resolution int
 	frameRateTarget                int
@@ -50,23 +57,33 @@ func (s videoRetrySteps) with(d videoRetryDimension, count int) videoRetrySteps 
 	return s
 }
 
-// maxVideoAsks is the number of windows asked per request, eviction retries
-// included; it bounds how long the endpoint lock is held. A camera refusing
-// everything from a start of at most 8 Mbit/s takes at most 31: 1 + 22 bit
-// rate halvings from 8 Mbit/s to a floor of 1 + 2 frame rate steps + 2 size
-// steps with 2 frame rate steps each. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:24-31 at 0bd06f2.
+// maxVideoAsks bounds a search and so the time the endpoint is locked. A
+// camera without trade-off points that refuses everything from 8 Mbit/s down to
+// 1 is through after 31 asks. Every point size on the way (frameSizeSteps) costs
+// three more, so with many of them the smallest sizes are not reached.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:24-32
+// at 9df552b.
 const maxVideoAsks = 32
 
-// boundedLimits caps the frame rate and frame size steps, so a camera
-// refusing everything fails after a known number of attempts; bit rate is
-// not bounded (bitRateSteps). Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:33-40 at 0bd06f2.
+// frameRateSteps is how often a search halves the frame rate at one size.
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:37-38
+// at 9df552b, FRAME_RATE_STEPS.
+const frameRateSteps = 2
+
+// boundedLimits are the step counts of frame rate and size; with bitRateSteps
+// they make every search finite.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:34-46
+// at 9df552b.
 type boundedLimits struct {
 	frameRate, resolution int
 }
 
-var defaultBoundedLimits = boundedLimits{frameRate: 2, resolution: 2}
+// boundedLimitsOf are the limits of a search over plan.
+func boundedLimitsOf(plan *videoPlan) boundedLimits {
+	return boundedLimits{frameRate: frameRateSteps, resolution: len(frameSizeSteps(plan)) - 1}
+}
 
 // of is the limit of a bounded dimension.
 func (l boundedLimits) of(d videoRetryDimension) int {
@@ -76,15 +93,55 @@ func (l boundedLimits) of(d videoRetryDimension) int {
 	return l.resolution
 }
 
-// bitRateSteps is the bit rate halvings that reach the floor of the frame
-// size resolutionSteps size steps make: the trade-off point for that size.
-// Profiles hide their bit rate ceilings (a tested camera caps at 2 Mbit/s),
-// so no fixed count reaches them. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:42-54 at 0bd06f2.
+// frameSizeSteps are the sizes of a search, from the plan's own down: its
+// halves and quarters by side, and what the camera has as trade-off points in
+// between. matterjs-server saw a camera that takes no range unless it ends at
+// one of its points; from 2560x1440 it is asked for a point of 1920x1080 before
+// 1280x720.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:48-70
+// at 9df552b, frameSizeSteps. It is worked out once for a plan, and from no
+// more point sizes than a search can ask for, the largest ones: a camera's
+// list has no bound in the model.
+func frameSizeSteps(plan *videoPlan) []resolution {
+	if plan.sizeSteps != nil {
+		return plan.sizeSteps
+	}
+	ceiling, floor := plan.envelope.maxResolution, plan.envelope.minResolution
+	once := halveResolution(ceiling, floor)
+	twice := halveResolution(once, floor)
+	steps := []resolution{ceiling}
+	for _, r := range []resolution{once, twice} {
+		if !slices.Contains(steps, r) {
+			steps = append(steps, r)
+		}
+	}
+	seen := make(map[resolution]bool, len(plan.frameSizes))
+	var between []resolution
+	for _, r := range plan.frameSizes {
+		if !seen[r] && !slices.Contains(steps, r) && r.fitsUnder(ceiling) && floor.fitsUnder(r) && r.pixels() < ceiling.pixels() && r.pixels() > twice.pixels() {
+			seen[r] = true
+			between = append(between, r)
+		}
+	}
+	largestFirst := func(a, b resolution) int { return cmp.Compare(b.pixels(), a.pixels()) }
+	slices.SortStableFunc(between, largestFirst)
+	steps = append(steps, between[:min(len(between), maxVideoAsks)]...)
+	slices.SortStableFunc(steps, largestFirst)
+	plan.sizeSteps = steps
+	return steps
+}
+
+// bitRateSteps is how often the bit rate can be halved before it is at the
+// floor for the size (planBitRateFloor). A constant would end the search too
+// early on a camera with a low limit it does not state; one tested has 2
+// Mbit/s.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:72-84
+// at 9df552b.
 func bitRateSteps(plan *videoPlan, resolutionSteps int) int {
 	// A floor below 0 would hold the halving at 0 forever; the camera's
-	// rates are saturated, never negative, so 0 is only the guard (review
-	// II, R2-P6-bound-2250).
+	// rates are saturated, never negative, so 0 is only the guard.
 	floor := max(planBitRateFloor(plan, retryResolution(plan, resolutionSteps)), 0)
 	steps := 0
 	for rate := plan.envelope.maxBitRate; rate > floor; rate = max(floor, rate/2) {
@@ -93,32 +150,39 @@ func bitRateSteps(plan *videoPlan, resolutionSteps int) int {
 	return steps
 }
 
-// retryDimension is a dimension and its traits: unpublishedFloor — no
-// attribute states how low the camera goes, so a lower value can make a
-// servable window unservable (resolution has MinViewport, bit rate the
-// trade-off point); chargesEncoder — lowering it charges the encoder budget
-// less (MaxEncodedPixelRate, §11.2.7.2). Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:56-68 at 0bd06f2.
+// retryDimension is what the search knows of a value it lowers.
+// unpublishedFloor: nothing the camera publishes tells when it is too low.
+// chargesEncoder: lowering it helps against a capacity refusal
+// (MaxEncodedPixelRate, §11.2.7.2).
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:86-98
+// at 9df552b.
 type retryDimension struct {
 	name             videoRetryDimension
 	unpublishedFloor bool
 	chargesEncoder   bool
 }
 
-// retryDimensions is the order an unservable window is narrowed in: the
-// quality given up first comes first. Bit rate first, since no attribute
-// publishes a profile's bit rate ceiling; then frame rate, then frame size:
-// a stream keeps its frame size longest. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:70-80 at 0bd06f2.
+// retryDimensions is the order values are given up in for an unservable
+// window, by what the viewer notices least: bit rate, frame rate, size. The
+// bit rate also is the likeliest cause, as no attribute states a profile's
+// limit.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:100-110
+// at 9df552b.
 var retryDimensions = []retryDimension{
 	{name: dimBitRate, unpublishedFloor: false, chargesEncoder: false},
 	{name: dimFrameRate, unpublishedFloor: true, chargesEncoder: true},
 	{name: dimResolution, unpublishedFloor: false, chargesEncoder: true},
 }
 
-// videoRetryWindow is the plan's window with each ceiling lowered as often
-// as steps says, never below its floor. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:82-96 at 0bd06f2.
+// videoRetryWindow makes the window out of steps, each ceiling stopping at its
+// floor. The offer's limit for the size reached is applied last, so a rate
+// that fits after halving stays: a point size can have fewer pixels than the
+// step before it and still take more blocks.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:112-132
+// at 9df552b.
 func videoRetryWindow(plan *videoPlan, steps videoRetrySteps) videoEnvelope {
 	env := plan.envelope
 	maxResolution := retryResolution(plan, steps.resolution)
@@ -126,9 +190,11 @@ func videoRetryWindow(plan *videoPlan, steps videoRetrySteps) videoEnvelope {
 	if steps.hasTarget {
 		frameRate = steps.frameRateTarget
 	}
+	frameRate = max(plan.frameRateFloor, frameRate)
 	for range steps.frameRate {
 		frameRate = max(plan.frameRateFloor, frameRate/2)
 	}
+	frameRate = max(plan.frameRateFloor, min(frameRate, planFrameRate(plan, maxResolution)))
 	minBitRate := planBitRateFloor(plan, maxResolution)
 	maxBitRate := env.maxBitRate
 	for range steps.bitRate {
@@ -139,23 +205,21 @@ func videoRetryWindow(plan *videoPlan, steps videoRetrySteps) videoEnvelope {
 	return w
 }
 
-// retryResolution is the plan's frame size after steps halvings. Mirrors
-// matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:98-102
-// at 0bd06f2.
+// retryResolution is the plan's frame size after so many steps, the smallest
+// after more than there are. Mirrors matterjs-server
+// packages/ws-controller/src/camera/videoWindowSearch.ts:134-137 at 9df552b.
 func retryResolution(plan *videoPlan, steps int) resolution {
-	r := plan.envelope.maxResolution
-	for range steps {
-		r = halveResolution(r, plan.envelope.minResolution)
-	}
-	return r
+	sizes := frameSizeSteps(plan)
+	return sizes[min(steps, len(sizes)-1)]
 }
 
-// videoRefusal is the camera's answer to a window: unservable
-// (DynamicConstraintError: outside every profile) or capacity
-// (ResourceExhausted). The reference camera app checks profiles first, so a
-// window refused for capacity is servable. Only the camera refuses: the
-// encoder budget predicts, it never refuses. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:104-109 at 0bd06f2.
+// videoRefusal sorts the camera's status by what the search does next. After
+// ResourceExhausted a smaller load can help, and the reference camera app
+// answers it only for a window one of its profiles has. After
+// DynamicConstraintError another window is needed.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:139-144
+// at 9df552b.
 type videoRefusal uint8
 
 // The two refusals.
@@ -174,8 +238,8 @@ type searchStep struct {
 // moveKind is what a search asks of its caller.
 type moveKind uint8
 
-// The three moves: ask the camera for a window; free a stream, then call
-// roomMade, or noRoom when nothing could be freed; give up.
+// moveMakeRoom is to be answered with roomMade or noRoom, moveAsk with a
+// refusal; after a stream the search is dropped.
 const (
 	moveAsk moveKind = iota
 	moveMakeRoom
@@ -183,19 +247,19 @@ const (
 )
 
 // videoSearchMove is the search's next move; window is set for moveAsk.
-// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:116-120
-// at 0bd06f2.
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:151-155
+// at 9df552b.
 type videoSearchMove struct {
 	kind   moveKind
 	window videoEnvelope
 }
 
-// fitted is where the encoder budget moved a wanted window: the steps to
-// ask, whether they fit, whether the budget (not the camera) lowered the
-// frame rate on the way, and the steps after the budget's size steps and
-// before any frame rate step (steps itself when it lowered no rate).
-// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:122-129
-// at 0bd06f2.
+// fitted is fitToBudget's answer. steps is to be asked; fits tells whether the
+// budget carries it. If the rate had to go down, beforeRate is where the
+// search picks up again when the camera shows the budget was wrong.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:157-164
+// at 9df552b.
 type fitted struct {
 	steps             videoRetrySteps
 	fits              bool
@@ -203,11 +267,13 @@ type fitted struct {
 	beforeRate        videoRetrySteps
 }
 
-// fitToBudget is the window to ask instead of wanted when wanted costs more
-// than the free encoder budget: the capacity order, frame size first at the
-// same rate, then frame rate. When nothing fits, the smallest size at the
-// wanted rate, which the camera then decides on. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:131-157 at 0bd06f2.
+// fitToBudget lowers wanted until the free encoder budget should carry it:
+// first the size, at the smallest size the rate. If even that is not enough,
+// the budget is taken to be wrong and the smallest size is asked at the full
+// rate.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:166-192
+// at 9df552b.
 func fitToBudget(plan *videoPlan, wanted videoRetrySteps, limits boundedLimits, fits func(videoEnvelope) bool) fitted {
 	steps := wanted
 	if fits(videoRetryWindow(plan, steps)) {
@@ -236,49 +302,45 @@ type refusedWindow struct {
 	refusal videoRefusal
 }
 
-// videoWindowSearch is the only thing that changes a request window. It
-// walks the windows of a videoPlan, best first; every window lies inside
-// the plan, so inside the caller's bounds and the offer's decode ceiling.
+// videoWindowSearch is the ladder's search for a window the camera accepts, a
+// state machine: the caller carries out its move and reports back. The windows
+// are the videoPlan's, from the best down, so whichever is accepted respects
+// the caller's bounds and what the offer decodes.
 //
-//   - fits is the encoder budget, and it only predicts: a window it rejects
-//     is replaced by the first one in the capacity order that fits
-//     (fitToBudget), which is then asked. Only the camera's answers count as
-//     refusals, so nothing is freed before the camera answers
-//     ResourceExhausted.
-//   - A step never proposes a window the camera refused, compared as the
-//     budget would fit it. An unservable refusal holds for the whole
-//     search; a capacity refusal only until room is made.
-//   - Each window's bit rate floor is the trade-off point for its own frame
-//     size; a size step keeps the bit rate halvings taken.
-//   - Unservable: lower the first dimension in retryDimensions order that
-//     can still step; a frame size step starts frame rate again at the
-//     highest rate the smaller size allows.
-//   - Capacity: lower a dimension that charges the encoder and has a
-//     published floor, keeping the frame rate; without one, ask for room.
-//     Only when no room can be made, lower one with an unpublished floor.
-//   - Unservable right after a frame rate lowered for capacity: the rate
-//     before is restored, and the camera's floor found becomes the frame
-//     rate limit.
-//   - Last rung: while the camera has refused every window as unservable,
-//     the plan's certification window is asked once, when the steps run out
-//     or on the last ask askLimit leaves.
-//   - At most askLimit windows are asked.
+// What makes it more than a loop is that a camera refuses for two reasons and
+// publishes little about either:
 //
-// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:159-418
-// at 0bd06f2. A search is used by one goroutine at a time.
+//   - Unservable (no profile fits) calls for another shape of window. The
+//     search gives up values in the order of retryDimensions, and with a
+//     smaller size the frame rate starts at the top again.
+//   - Capacity (no room) calls for a cheaper window or for an eviction. The
+//     size goes down first; the frame rate only after an eviction failed,
+//     since a rate below the camera's unpublished floor turns the refusal into
+//     unservable. Then the rate before it is the floor.
+//
+// The encoder budget (fits) is only an estimate of the second kind. It saves
+// asks, by fitToBudget, but it never costs anybody a stream: for that the
+// camera has to say so itself.
+//
+// No refused window is asked again, but for one refused for capacity after an
+// eviction. askLimit bounds the whole; the last ask is the certification
+// window's if every refusal was unservable.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:194-454
+// at 9df552b. A search is used by one goroutine at a time.
 type videoWindowSearch struct {
 	plan *videoPlan
 	fits func(videoEnvelope) bool
-	// asked are the steps asked last, wanted the steps the search wanted
-	// before the budget moved them.
+	// asked went to the camera last; wanted is the same before the budget cut
+	// it.
 	asked, wanted videoRetrySteps
 	budgetBefore  *videoRetrySteps
 	limits        boundedLimits
 	lastStep      *searchStep
 	refused       []refusedWindow
 	bestServable  *videoRetrySteps
-	// capacityRefused are the first steps the camera refused for capacity
-	// since room was last made: servable.
+	// capacityRefused is where afterRoom can go back to, nil when no refusal
+	// since the last eviction was for capacity.
 	capacityRefused *videoRetrySteps
 	capacitySeen    bool
 	budgetMoved     bool
@@ -291,25 +353,28 @@ type videoWindowSearch struct {
 
 // newVideoWindowSearch starts a search over plan; askLimit 0 is
 // maxVideoAsks. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:210-216 at 0bd06f2.
+// packages/ws-controller/src/camera/videoWindowSearch.ts:245-252 at 9df552b.
 func newVideoWindowSearch(plan *videoPlan, fits func(videoEnvelope) bool, askLimit int) *videoWindowSearch {
 	if askLimit == 0 {
 		askLimit = maxVideoAsks
 	}
-	s := &videoWindowSearch{plan: plan, fits: fits, askLimit: askLimit, limits: defaultBoundedLimits, askedWindow: plan.envelope}
+	s := &videoWindowSearch{plan: plan, fits: fits, askLimit: askLimit, limits: boundedLimitsOf(plan), askedWindow: plan.envelope}
 	s.move = s.settle(s.propose(videoRetrySteps{}, nil))
 	return s
 }
 
-// asksLeft is the asks the camera can still be given, which is what makes
-// freeing room worth it. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:222-225 at 0bd06f2.
+// asksLeft is asked before a stream is freed: with none left the room could
+// not be used.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:258-261
+// at 9df552b.
 func (s *videoWindowSearch) asksLeft() int { return s.askLimit - s.asks }
 
-// outcome is why the search ended without a stream: capacity once the
-// camera refused any window for capacity, since it can serve that one and
-// only room is missing. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:227-233 at 0bd06f2.
+// outcome sums the refusals of a failed search up in one. Capacity wins,
+// because it can pass.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:263-269
+// at 9df552b.
 func (s *videoWindowSearch) outcome() videoRefusal {
 	if s.capacitySeen {
 		return refusedCapacity
@@ -317,9 +382,11 @@ func (s *videoWindowSearch) outcome() videoRefusal {
 	return refusedUnservable
 }
 
-// budgetNarrowing is the first window's ceilings the budget made the
-// request give up, ok false when it cost nothing. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:235-248 at 0bd06f2.
+// budgetNarrowing is for the client: how much better its stream could be if
+// the camera had the budget. ok is false when nothing was lost.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:271-284
+// at 9df552b.
 func (s *videoWindowSearch) budgetNarrowing(accepted videoEnvelope) (videoBudgetNarrowing, bool) {
 	if !s.budgetMoved {
 		return videoBudgetNarrowing{}, false
@@ -341,15 +408,16 @@ func (s *videoWindowSearch) budgetNarrowing(accepted videoEnvelope) (videoBudget
 	return n, true
 }
 
-// refuse records the camera's answer to the window of the last ask.
-// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:250-253
-// at 0bd06f2.
+// refuse takes in the camera's refusal of the window asked last.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:286-289
+// at 9df552b.
 func (s *videoWindowSearch) refuse(refusal videoRefusal) {
 	s.move = s.settle(s.answered(refusal))
 }
 
 // roomMade continues after a stream was freed. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:255-258 at 0bd06f2.
+// packages/ws-controller/src/camera/videoWindowSearch.ts:291-294 at 9df552b.
 func (s *videoWindowSearch) roomMade() {
 	kept := s.refused[:0:0]
 	for _, r := range s.refused {
@@ -362,7 +430,7 @@ func (s *videoWindowSearch) roomMade() {
 }
 
 // noRoom continues after nothing could be freed. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:260-269 at 0bd06f2.
+// packages/ws-controller/src/camera/videoWindowSearch.ts:296-305 at 9df552b.
 func (s *videoWindowSearch) noRoom() {
 	if s.lastRungAsked {
 		s.move = s.settle(videoSearchMove{kind: moveGiveUp})
@@ -377,9 +445,11 @@ func (s *videoWindowSearch) noRoom() {
 	s.move = s.settle(s.step(dims, refusedCapacity))
 }
 
-// settle passes every move: the ask limit, and the certification window as
-// the last rung while every refusal was unservable. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:271-297 at 0bd06f2.
+// settle runs after each move and may end the search: at askLimit, where the
+// last ask goes to the certification window if no refusal was for capacity.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:307-333
+// at 9df552b.
 func (s *videoWindowSearch) settle(move videoSearchMove) videoSearchMove {
 	cert := s.plan.certificationWindow
 	lastRungOpen := cert != nil && !s.lastRungAsked && !s.capacitySeen && !s.wasRefused(*cert)
@@ -413,9 +483,11 @@ func (s *videoWindowSearch) wasRefused(w videoEnvelope) bool {
 	return false
 }
 
-// afterRoom returns to the best window refused for capacity, through the
-// budget, now with the freed room. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:299-313 at 0bd06f2.
+// afterRoom goes back to the best window the camera could serve, now that a
+// stream was freed.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:335-349
+// at 9df552b.
 func (s *videoWindowSearch) afterRoom() videoSearchMove {
 	if s.lastRungAsked {
 		return videoSearchMove{kind: moveAsk, window: s.askedWindow}
@@ -429,7 +501,7 @@ func (s *videoWindowSearch) afterRoom() videoSearchMove {
 	move := s.propose(best, nil)
 	if move.kind == moveAsk && s.wasRefused(move.window) {
 		stepped := s.after(refusedUnservable)
-		// A stream was freed for this search, so it asks at least once more.
+		// Somebody lost a stream for this search, so it must use the room.
 		if stepped.kind == moveGiveUp && capacityRefused != nil {
 			return s.askAsIs(*capacityRefused)
 		}
@@ -439,7 +511,7 @@ func (s *videoWindowSearch) afterRoom() videoSearchMove {
 }
 
 // answered handles a refusal. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:315-338 at 0bd06f2.
+// packages/ws-controller/src/camera/videoWindowSearch.ts:351-374 at 9df552b.
 func (s *videoWindowSearch) answered(refusal videoRefusal) videoSearchMove {
 	if refusal == refusedCapacity {
 		s.capacitySeen = true
@@ -473,7 +545,7 @@ func (s *videoWindowSearch) answered(refusal videoRefusal) videoSearchMove {
 }
 
 // after steps on from a refusal. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:340-346 at 0bd06f2.
+// packages/ws-controller/src/camera/videoWindowSearch.ts:376-382 at 9df552b.
 func (s *videoWindowSearch) after(refusal videoRefusal) videoSearchMove {
 	if refusal == refusedUnservable {
 		return s.step(retryDimensions, refusal)
@@ -495,12 +567,14 @@ func (s *videoWindowSearch) after(refusal videoRefusal) videoSearchMove {
 	return move
 }
 
-// step steps over windows the camera already refused, so a later step
-// starts from the furthest one. An unservable window steps from what the
-// search wanted, which the budget then fits again; a window refused for
-// capacity steps from what was asked, since it must charge the encoder
-// less, so a size step then keeps the frame rate. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:348-380 at 0bd06f2.
+// step finds the next window worth asking, skipping refused ones. Where it
+// starts depends on the refusal: from the wanted steps after unservable, for
+// the budget to be applied afresh; from the asked ones after capacity, because
+// then the next window must be cheaper than the last, and a smaller size must
+// not be spent on a higher rate.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:384-416
+// at 9df552b.
 func (s *videoWindowSearch) step(dimensions []retryDimension, refusal videoRefusal) videoSearchMove {
 	position := s.asked
 	if refusal == refusedUnservable {
@@ -531,9 +605,10 @@ func (s *videoWindowSearch) step(dimensions []retryDimension, refusal videoRefus
 	return videoSearchMove{kind: moveGiveUp}
 }
 
-// propose asks for wanted, or for the window the budget points to instead.
-// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:382-391
-// at 0bd06f2.
+// propose asks within the budget.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:418-427
+// at 9df552b.
 func (s *videoWindowSearch) propose(wanted videoRetrySteps, last *searchStep) videoSearchMove {
 	f := fitToBudget(s.plan, wanted, s.limits, s.fits)
 	if f.steps != wanted {
@@ -548,30 +623,36 @@ func (s *videoWindowSearch) propose(wanted videoRetrySteps, last *searchStep) vi
 	return videoSearchMove{kind: moveAsk, window: videoRetryWindow(s.plan, f.steps)}
 }
 
-// askAsIs asks for steps whatever the budget predicts: the camera decides.
-// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:393-400
-// at 0bd06f2.
+// askAsIs asks past the budget.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:429-436
+// at 9df552b.
 func (s *videoWindowSearch) askAsIs(steps videoRetrySteps) videoSearchMove {
 	s.wanted, s.asked, s.lastStep, s.budgetBefore = steps, steps, nil, nil
 	return videoSearchMove{kind: moveAsk, window: videoRetryWindow(s.plan, steps)}
 }
 
-// fitted is the steps steps would be asked as. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:402-405 at 0bd06f2.
+// fitted is fitToBudget with this search's plan and budget.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:438-441
+// at 9df552b.
 func (s *videoWindowSearch) fitted(steps videoRetrySteps) videoRetrySteps {
 	return fitToBudget(s.plan, steps, s.limits, s.fits).steps
 }
 
-// isRefused reports whether the camera refused the window steps would be
-// asked as. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:407-411 at 0bd06f2.
+// isRefused tells whether proposing steps would come out at a refused window.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:443-447
+// at 9df552b.
 func (s *videoWindowSearch) isRefused(steps videoRetrySteps) bool {
 	return s.wasRefused(videoRetryWindow(s.plan, s.fitted(steps)))
 }
 
-// refusalOf is the camera's latest answer for the window steps make, 0 when
-// it gave none. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:413-417 at 0bd06f2.
+// refusalOf looks the window of these steps up among the refused ones; 0 is
+// not refused.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:449-453
+// at 9df552b.
 func (s *videoWindowSearch) refusalOf(steps videoRetrySteps) videoRefusal {
 	w := videoRetryWindow(s.plan, steps)
 	var latest videoRefusal
@@ -583,13 +664,14 @@ func (s *videoWindowSearch) refusalOf(steps videoRetrySteps) videoRefusal {
 	return latest
 }
 
-// firstVideoWindow is the first window an allocate would ask that the
-// encoder budget fits carries, ok false when no window fits, so an allocate
-// could only succeed by freeing room or if the camera accepts a window the
-// budget said would not fit. Mirrors matterjs-server
-// packages/ws-controller/src/camera/videoWindowSearch.ts:429-437 at 0bd06f2.
+// firstVideoWindow is the start of a search, computed without one:
+// findReusableVideoStream needs to know how good a new stream would be. ok
+// false says that the free encoder budget carries no window.
+//
+// Mirrors matterjs-server packages/ws-controller/src/camera/videoWindowSearch.ts:465-473
+// at 9df552b.
 func firstVideoWindow(plan *videoPlan, fits func(videoEnvelope) bool) (videoEnvelope, bool) {
-	f := fitToBudget(plan, videoRetrySteps{}, defaultBoundedLimits, fits)
+	f := fitToBudget(plan, videoRetrySteps{}, boundedLimitsOf(plan), fits)
 	if !f.fits {
 		return videoEnvelope{}, false
 	}

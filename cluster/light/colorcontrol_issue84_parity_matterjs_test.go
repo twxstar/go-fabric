@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package light_test
 
@@ -17,10 +17,10 @@ import (
 // ColorWriter once, with both targets — matter.js starts the two
 // transitions inside the command's transaction, so a hook on the
 // committed state sees both at once (moveToColorLogic,
-// ColorControlServer.ts:797-813 at db91886c; Transitions.start
-// transitionImmediately, Transitions.ts:132-148, :238-241). Without a
-// transition engine (the hand-off path) the writer saw the target x with
-// the old y first (#84).
+// ColorControlServer.ts:857-861; Transitions.start and
+// transitionImmediately, Transitions.ts:150-173, :274, :377-380, at
+// 2fc8945be). A writer called once per attribute would see the target x
+// with the old y first (#84).
 func TestIssue84_OneWritePerCommand(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

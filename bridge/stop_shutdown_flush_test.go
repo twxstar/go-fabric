@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -13,24 +13,24 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/im/subscription"
+	"thingfabric.dev/go-fabric/internal/pairsignal"
 	"thingfabric.dev/go-fabric/secure/operational"
 )
 
-// TestStopFlushesTheSubscriptionsBeforeTheSessionsEnd (review II,
-// R2-P2-sess-03): Stop reports what every subscription owes before the
-// sessions end, and the sessions' end closes the subscriptions without
-// terminating them, so they stay persisted for the re-establishment on the
-// next start (ADR 0008). The subscription engine is stopped first, as
-// Node.Stop does. Mirrors matter.js's shutdown at effbe2151:
-// SessionManager.ts:1189-1205 closeAllSessions runs each session's
-// closeSubscriptionsForShutdown (NodeSession.ts:397-400, a flush through the
-// session, closeForShutdown leaving the subscription not terminated,
-// ServerSubscription.ts:792-794) before its initiateForceClose.
+// TestStopFlushesTheSubscriptionsBeforeTheSessionsEnd: Stop reports what
+// every subscription owes before the sessions end, and the sessions' end
+// closes the subscriptions without terminating them, so they stay persisted
+// for the re-establishment on the next start (ADR 0008). The subscription
+// engine is stopped first, as Node.Stop does. Mirrors matter.js's shutdown
+// at 2fc8945be: SessionManager.ts:1197-1213 closeAllSessions runs each
+// session's closeSubscriptionsForShutdown (NodeSession.ts:404-407, a flush
+// through the session, closeForShutdown leaving the subscription not
+// terminated, ServerSubscription.ts:792-794) before its initiateForceClose.
 func TestStopFlushesTheSubscriptionsBeforeTheSessionsEnd(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridge(t)
-		opMgr := operational.NewManager(nil)
+		opMgr := operational.NewManager()
 		b.AttachSessionRegistry(opMgr)
 		mgr := subscription.NewManager(subscription.Config{}, nil)
 		attachSpied(b, mgr)
@@ -49,10 +49,12 @@ func TestStopFlushesTheSubscriptionsBeforeTheSessionsEnd(t *testing.T) {
 			record("session closed")
 			mgr.CloseSession(sessionID)
 		})
-		mgr.SetOnSubscriptionTerminated(func(id uint32, _ datatype.FabricIndex) {
-			mu.Lock()
-			terminated = append(terminated, id)
-			mu.Unlock()
+		b.gate.setPairingSink(func(e pairsignal.Event) {
+			if e.Kind == pairsignal.SubscriptionClosed && e.Cause == "terminated" {
+				mu.Lock()
+				terminated = append(terminated, e.SubscriptionID)
+				mu.Unlock()
+			}
 		})
 
 		fabrics := []uint8{1, 2}
@@ -67,6 +69,7 @@ func TestStopFlushesTheSubscriptionsBeforeTheSessionsEnd(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			b.plantTarget(sub.ID, subTarget{sessionID: sub.CurrentSessionID()})
 			subIDs = append(subIDs, sub.ID)
 		}
 		mgr.OnAttributeChanged(path)

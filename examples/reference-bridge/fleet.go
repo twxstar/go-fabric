@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -107,7 +107,7 @@ func newDemoLight(name string) *demoLight { return &demoLight{name: name} }
 
 // device builds the light: OnOffLight (on-off-light.element.ts: Identify,
 // Groups and ScenesManagement are the assembler's; OnOff with LIGHTING
-// :24-25 is the device layer's default server) with GlobalSceneControl
+// :27-30 is the device layer's default server) with GlobalSceneControl
 // starting true, as the daemon has always served it.
 //
 // FixedLabel rides along: the harness points the certification cases
@@ -199,7 +199,7 @@ const thermometerCelsius = 21.5
 //   - The head travels for [valveTravel]. Open and Close set TargetState
 //     and report CurrentState Transitioning; when the head arrives,
 //     CurrentState reads the new position and TargetState goes back to
-//     null — the specification's "no target is set, the change is done"
+//     null: the valve is where it was sent
 //     (TC-VALCC-3.1 waits for exactly that pair of reports).
 //   - The timer is real. A timed opening stores its deadline and arms a
 //     timer for it; when it fires the valve closes itself and notifies, so
@@ -748,7 +748,7 @@ const (
 // effectiveOptions is the Options bitmap a command runs under: the
 // attribute with the command's OptionsOverride bits where its OptionsMask
 // is set, ExecuteIfOff the one bit the speaker serves (matter.js
-// LevelControlServer.ts:861-863 #optionsAllowExecution at effbe2151).
+// LevelControlServer.ts:861-863 #optionsAllowExecution at 2fc8945be).
 func effectiveOptions(attribute, mask, override uint8) uint8 {
 	return ((attribute &^ mask) | (override & mask)) & uint8(levelcontroldef.OptionsExecuteIfOff)
 }
@@ -923,12 +923,6 @@ func (s *dimmer) MoveToLevel(ctx context.Context, req levelcontroldef.MoveToLeve
 	return nil
 }
 
-// MoveToLevelWithOnOff implements [levelcontroldef.LevelSource].
-func (s *dimmer) MoveToLevelWithOnOff(ctx context.Context, req levelcontroldef.MoveToLevelWithOnOffRequest) error {
-	s.applyLevel(ctx, req.Level, true)
-	return nil
-}
-
 // Move implements [levelcontroldef.LevelSource]. With no travel time the move
 // arrives at the end of its direction inside the command.
 func (s *dimmer) Move(ctx context.Context, req levelcontroldef.MoveRequest) error {
@@ -936,12 +930,6 @@ func (s *dimmer) Move(ctx context.Context, req levelcontroldef.MoveRequest) erro
 		return nil
 	}
 	s.applyLevel(ctx, s.moveTarget(uint8(req.MoveMode)), false)
-	return nil
-}
-
-// MoveWithOnOff implements [levelcontroldef.LevelSource].
-func (s *dimmer) MoveWithOnOff(ctx context.Context, req levelcontroldef.MoveWithOnOffRequest) error {
-	s.applyLevel(ctx, s.moveTarget(uint8(req.MoveMode)), true)
 	return nil
 }
 
@@ -954,15 +942,27 @@ func (s *dimmer) Step(ctx context.Context, req levelcontroldef.StepRequest) erro
 	return nil
 }
 
+// Stop implements [levelcontroldef.LevelSource]. See the type doc: this model
+// never has a move in flight to halt.
+func (s *dimmer) Stop(context.Context, levelcontroldef.StopRequest) error { return nil }
+
+// MoveToLevelWithOnOff implements [levelcontroldef.LevelSource].
+func (s *dimmer) MoveToLevelWithOnOff(ctx context.Context, req levelcontroldef.MoveToLevelWithOnOffRequest) error {
+	s.applyLevel(ctx, req.Level, true)
+	return nil
+}
+
+// MoveWithOnOff implements [levelcontroldef.LevelSource].
+func (s *dimmer) MoveWithOnOff(ctx context.Context, req levelcontroldef.MoveWithOnOffRequest) error {
+	s.applyLevel(ctx, s.moveTarget(uint8(req.MoveMode)), true)
+	return nil
+}
+
 // StepWithOnOff implements [levelcontroldef.LevelSource].
 func (s *dimmer) StepWithOnOff(ctx context.Context, req levelcontroldef.StepWithOnOffRequest) error {
 	s.applyLevel(ctx, s.steppedLevel(levelcontroldef.StepRequest(req)), true)
 	return nil
 }
-
-// Stop implements [levelcontroldef.LevelSource]. See the type doc: this model
-// never has a move in flight to halt.
-func (s *dimmer) Stop(context.Context, levelcontroldef.StopRequest) error { return nil }
 
 // StopWithOnOff implements [levelcontroldef.LevelSource].
 func (s *dimmer) StopWithOnOff(context.Context, levelcontroldef.StopWithOnOffRequest) error {
@@ -983,8 +983,8 @@ func (s *dimmer) reportFromDevice(ctx context.Context, level uint8) {
 // executes applies the ExecuteIfOff gate the plain commands carry. It lives
 // here rather than in the cluster server because the gate reads the OnOff
 // attribute of another cluster on the endpoint, which a single-cluster
-// server cannot see (matter.js LevelControlServer.ts:729-736
-// #optionsAllowExecution). The bitmap arithmetic is the cluster's, so it
+// server cannot see (matter.js LevelControlServer.ts:861-863
+// at 2fc8945be, #optionsAllowExecution). The bitmap arithmetic is the cluster's, so it
 // is the cluster's ([effectiveOptions]).
 func (s *dimmer) executes(ctx context.Context, mask, override uint8) bool {
 	if s.isOn() {
@@ -1149,6 +1149,9 @@ type fleet struct {
 	// jointFabric is the administrator of --jointfabric-sim
 	// (jointfabric.go); nil without.
 	jointFabric *demoJointFabric
+	// fabricSync is the fabric-synchronizing administrator of
+	// --fabric-sync-sim (fabric_sync.go); nil without.
+	fabricSync *demoFabricSync
 
 	// configChange raises the ConfigurationVersion of every bridged device
 	// (the app pipe's SimulateConfigurationVersionChange); wired by main.
@@ -1311,8 +1314,8 @@ func (f *fleet) endpoints(ctx context.Context) ([]node.Endpoint, error) { //noli
 	)
 	add := func(ep node.Endpoint, err error) {
 		// A constructor's nil device arrives as a typed nil (*T)(nil)
-		// inside the interface, which "ep != nil" takes for a device
-		// (R2-P6-err-2617): nilEndpoint looks inside.
+		// inside the interface, which "ep != nil" takes for a device:
+		// nilEndpoint looks inside.
 		if errors.Is(err, surface.ErrWithheld) && !nilEndpoint(ep) {
 			// Withheld by --spec-level: the node records it at Add
 			// (addAll, surface.go).

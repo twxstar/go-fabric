@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -45,12 +45,13 @@ func buildTestPBKDFParamRequestWithMRP(t *testing.T, initRand []byte) []byte {
 // TestPaseAdapter_DecodesInitiatorMRPParams verifies the commissioner's
 // InitiatorSessionParams (PBKDFParamRequest tag 5) is decoded and retained
 // on the adapter for the session opener. Mirrors matter.js
-// PaseServer.ts:155-157.
+// PaseServer.ts:145 (initiatorSessionParams) and PaseServer.ts:160-163
+// (session.timingParameters).
 func TestPaseAdapter_DecodesInitiatorMRPParams(t *testing.T) {
 	t.Parallel()
-	a := NewPaseAdapter(nil)
-	a.SetPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
-	a.randomSource = func() [spake2.PBKDFRandomSize]byte { return [spake2.PBKDFRandomSize]byte{0x11} }
+	a := newPaseAdapterOn(nil)
+	a.setPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
+	a.rand = fixedRandom{0x11}
 
 	initRand := make([]byte, spake2.PBKDFRandomSize)
 	for i := range initRand {
@@ -78,9 +79,9 @@ func TestPaseAdapter_DecodesInitiatorMRPParams(t *testing.T) {
 // leaves PeerSessionParams nil (spec-default fallback).
 func TestPaseAdapter_AbsentMRPParamsNil(t *testing.T) {
 	t.Parallel()
-	a := NewPaseAdapter(nil)
-	a.SetPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
-	a.randomSource = func() [spake2.PBKDFRandomSize]byte { return [spake2.PBKDFRandomSize]byte{0x11} }
+	a := newPaseAdapterOn(nil)
+	a.setPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
+	a.rand = fixedRandom{0x11}
 
 	initRand := make([]byte, spake2.PBKDFRandomSize)
 	for i := range initRand {
@@ -96,16 +97,16 @@ func TestPaseAdapter_AbsentMRPParamsNil(t *testing.T) {
 
 // TestPaseAdapter_EmitsResponderMRPParams verifies the bridge advertises
 // its ResponderSessionParams (PBKDFParamResponse tag 5) when configured.
-// Mirrors matter.js PaseServer.ts:151.
+// Mirrors matter.js PaseServer.ts:158.
 func TestPaseAdapter_EmitsResponderMRPParams(t *testing.T) {
 	t.Parallel()
-	a := NewPaseAdapter(nil)
-	a.SetPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
-	a.randomSource = func() [spake2.PBKDFRandomSize]byte { return [spake2.PBKDFRandomSize]byte{0x11} }
-	a.SetResponderSessionParams(&sessionparams.Parameters{
-		SessionIdleInterval:    500,
-		SessionActiveInterval:  300,
-		SessionActiveThreshold: 4000,
+	a := NewPaseAdapter(PaseConfig{
+		Iterations: 1000, Salt: []byte("SPAKE2P Key Salt"), SessionID: 1,
+		SessionParameters: &sessionparams.Parameters{
+			SessionIdleInterval:    500,
+			SessionActiveInterval:  300,
+			SessionActiveThreshold: 4000,
+		},
 	})
 
 	initRand := make([]byte, spake2.PBKDFRandomSize)
@@ -130,8 +131,9 @@ func TestPaseAdapter_EmitsResponderMRPParams(t *testing.T) {
 
 // TestBridge_SingleActivePASE verifies the single-active-PASE claim:
 // while one exchange holds the slot a different exchange is refused, the
-// same exchange re-claims (retransmit), release frees it, and an expired
-// claim is reclaimable. Mirrors matter.js PaseServer.ts:80-86.
+// same exchange re-claims (retransmit), and release frees it. The expiry
+// of a claim is TestPASEClaimHeldUntilItsTimeoutPasses's. Mirrors matter.js
+// PaseServer.ts:82-88 (a pairing in progress refuses a new exchange).
 func TestBridge_SingleActivePASE(t *testing.T) {
 	t.Parallel()
 	b := &Bridge{}

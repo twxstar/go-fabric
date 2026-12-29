@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Copyright 2013-2017 Nest Labs, Inc, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package controller_test
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,18 +35,20 @@ import (
 // controller's own WebRtcTransportRequestor over the session the
 // controller opened — RootNodeID the camera's PeerNodeID, as matter.js's
 // one-node controller receives it (matterjs-server ControllerNode.ts:147,
-// ControllerCommandHandler.ts:768-771 at 0bd06f2) and as chip's camera-app
-// sends it on the newest live session with the peer
-// (OperationalSessionSetup.cpp:75-96 at 6170af84).
+// ControllerCommandHandler.ts:906-909 at 9df552b). connectedhomeip's
+// camera-app sends it on an existing session as well
+// (AttachToExistingSecureSession, OperationalSessionSetup.cpp:75-94 at
+// 043d5633): of the TCP sessions with the peer, the one last heard from
+// (tcpSession, src/transport/SessionManager.cpp:1413-1417 at 043d5633).
 func TestControllerServesTheCameraRequestor(t *testing.T) {
 	t.Parallel()
 	site := fabrictest.NewSite(t, fabrictest.Options{Loopback: true, Logger: testLogger(t)})
 	port := &testCameraPort{offered: make(chan wpdef.OfferArgs, 1)}
 	cam := newTestCamera(t, port)
 	// The SDP travels over TCP: a large-message command requires it
-	// (ClientInteraction.ts:1259 at db91886c), and a requestor refuses one
+	// (ClientInteraction.ts:1260 at 2fc8945be), and a requestor refuses one
 	// on any other session (InvalidTransportType). matterjs-server runs its
-	// controller with TCP (ControllerNode.ts:113-114 at 0bd06f2). Both take
+	// controller with TCP (ControllerNode.ts:113-114 at 9df552b). Both take
 	// both roles: the controller opens TCP for its ProvideOffer, the camera
 	// for its signals once the controller's session is gone.
 	dev := site.AddDevice(fabrictest.Topology{Bridged: []node.Endpoint{cam}, Configure: func(cfg *node.Config) {
@@ -56,7 +60,9 @@ func TestControllerServesTheCameraRequestor(t *testing.T) {
 	// The host's values reach the requests the controller serves (issue
 	// 814): the requestor's refusal below is logged under them.
 	cfg.HandlerContext = stamped
-	logs := newSurfaceLog(cfg.Logger)
+	// The controller's whole log at debug, for the lines a session leaves.
+	var text lockedBuffer
+	logs := newSurfaceLog(slog.New(slog.NewTextHandler(&text, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	cfg.Logger = slog.New(logs)
 	run := func(fn func(ctx context.Context) error) {
 		t.Helper()
@@ -78,7 +84,7 @@ func TestControllerServesTheCameraRequestor(t *testing.T) {
 
 	var n *client.Node
 	run(func(ctx context.Context) (err error) {
-		n, err = c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		n, err = c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	ep, ok := dev.EndpointOf("camera")
@@ -142,11 +148,11 @@ func TestControllerServesTheCameraRequestor(t *testing.T) {
 		t.Fatalf("the refusal was logged under surfaces %q, want the HandlerContext's %q", got, "matter")
 	}
 
-	// The camera service (wave C) keeps the requestor's table; here the
-	// test registers the session the camera will answer on.
+	// The camera service keeps the requestor's table; here the test
+	// registers the session the camera will answer on.
 	if err := c.CameraRequestor().UpsertSession(context.Background(), wrdef.WebRTCSessionStruct{
 		Id: session, PeerNodeId: cameraNodeID, PeerEndpointId: ep, StreamUsage: wrdef.StreamUsageEnum(usage), FabricIndex: c.Fabric().FabricIndex,
-		VideoStreams: &[]uint16{1}, // a session names a stream ("O.a+", review II R2-P6-par-1304)
+		VideoStreams: &[]uint16{1}, // a session names a stream ("O.a+")
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -163,10 +169,11 @@ func TestControllerServesTheCameraRequestor(t *testing.T) {
 	// controller and its next signal opens CASE over TCP to RootNodeID
 	// from the camera node's client stack (docs/adr/0032): the site
 	// answers the controller's operational record, the controller's CASE
-	// responder takes the session, and the Answer arrives on it — chip's
-	// camera-app fallback (OperationalSessionSetup.cpp:119,:138-142 at
-	// 6170af84). The provider keeps its session table across the restart,
-	// as the test holds the device's servers.
+	// responder takes the session, and the Answer arrives on it.
+	// connectedhomeip looks the peer up too when it has no session to attach
+	// to (LookupPeerAddress, OperationalSessionSetup.cpp:118-125 at 043d5633).
+	// The provider keeps its session table across the restart, as the test
+	// holds the device's servers.
 	run(n.Disable)
 	run(dev.Restart)
 	run(func(ctx context.Context) error { return provider.Answer(ctx, session, "v=0 answer again") })
@@ -193,6 +200,23 @@ func TestControllerServesTheCameraRequestor(t *testing.T) {
 	if sig := awaitSignal(t, signals, "the camera's End did not reach the controller's requestor"); sig.Kind != controller.CameraSignalEnd || sig.Reason != 1 {
 		t.Fatalf("signal %+v", sig)
 	}
+
+	at := fmt.Sprintf(" endpoint=%d webrtc_session_id=%d fabric_index=%d node_id=%d peer_endpoint=%d\n",
+		controller.CameraControllerEndpoint, session, c.Fabric().FabricIndex, uint64(cameraNodeID), ep)
+	log := text.String()
+	for _, want := range []string{
+		"msg=controller.serve.endpoints endpoints=2 camera=true ota=false camera_endpoint=" + fmt.Sprintln(controller.CameraControllerEndpoint),
+		"msg=camera.requestor.session_added" + at, "msg=camera.requestor.session_removed" + at,
+	} {
+		if strings.Count(log, want) != 1 {
+			t.Errorf("%d lines %q, want 1", strings.Count(log, want), want)
+		}
+	}
+	for _, sdp := range []string{"v=0 offer", "v=0 early", "v=0 answer"} {
+		if strings.Contains(log, sdp) {
+			t.Errorf("the SDP %q is in the log", sdp)
+		}
+	}
 }
 
 // newTestCamera is a camera device with one allocated live-view video
@@ -204,16 +228,15 @@ func newTestCamera(t *testing.T, port *testCameraPort) *device.Camera {
 		VideoStreamId: 1, StreamUsage: csdef.StreamUsageLiveView, VideoCodec: csdef.VideoCodecH264,
 		MinFrameRate: 15, MaxFrameRate: 30,
 		MinResolution: csdef.VideoResolutionStruct{Width: 640, Height: 480}, MaxResolution: csdef.VideoResolutionStruct{Width: 1280, Height: 720},
-		MinBitRate: 100_000, MaxBitRate: 2_000_000, KeyFrameInterval: 4000, // no WatermarkEnabled, OSDEnabled: neither WMARK nor OSD (R2-P6-par-1304)
+		MinBitRate: 100_000, MaxBitRate: 2_000_000, KeyFrameInterval: 4000, // no WatermarkEnabled, OSDEnabled: neither WMARK nor OSD
 	}}
 	cam, err := device.NewCamera(context.Background(), device.Options{StableKey: device.StringKey("camera"), Name: "Camera"},
 		csdef.Declare{
 			Features: csdef.FeatureVideo | csdef.FeatureAudio | csdef.FeatureSnapshot,
 			Initial: csdef.Patch{
 				SupportedStreamUsages: &usages, StreamUsagePriorities: &usages, AllocatedVideoStreams: &streams,
-				// The state device.New requires (decision 17), matter.js's
-				// corpus values (StandardDeviceTypeCorpusTest.ts:132-143,
-				// :162, :166 at db91886c).
+				// The state device.New requires, matter.js's corpus values
+				// (StandardDeviceTypeCorpusTest.ts:132-143, :162, :166 at 2fc8945be).
 				MicrophoneCapabilities: &csdef.AudioCapabilitiesStruct{
 					MaxNumberOfChannels: 1, SupportedCodecs: []csdef.AudioCodecEnum{csdef.AudioCodecOpus},
 					SupportedSampleRates: []uint32{48000}, SupportedBitDepths: []uint8{16},
@@ -304,8 +327,8 @@ func testLogger(t *testing.T) *slog.Logger {
 	return slog.New(slog.NewTextHandler(f, &slog.HandlerOptions{Level: slog.LevelDebug}))
 }
 
-// awaitSignal takes the next signal, or fails with why when the test's
-// context ends first.
+// awaitSignal takes the next signal, or fails with why when none comes
+// within 30 seconds.
 func awaitSignal(t *testing.T, signals <-chan controller.CameraSignal, why string) controller.CameraSignal {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)

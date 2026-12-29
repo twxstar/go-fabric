@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -31,13 +31,15 @@ import (
 // TestIntentionallyEnabledFeaturesParityMatterJS ports the
 // INTENTIONALLY_ENABLED table of matter.js
 // packages/node/test/behavior/cluster/ClusterBehaviorFeaturesTest.ts:28-38
-// at db91886c and the walk that holds every published behaviour to it
-// (:310-341): the nine default servers that enable features of their own
+// at 2fc8945be: the nine default servers that enable features of their own
 // enable exactly those (none of the features is mandatory by conformance).
+// matter.js's walk holds every published behaviour to the table
+// (ClusterBehaviorFeaturesTest.ts:310-340); here the nine rows are read, so a
+// server outside the table that enables a feature goes unnoticed.
 // Each row is read off the FeatureMap of the server the node and the
 // device kit build by default — root, a light's Groups and
-// ScenesManagement, a contact sensor's BooleanState, an ICD's ICDManagement
-// (review II, F-db021da0-23, R2-P5-apidev-12).
+// ScenesManagement, a contact sensor's BooleanState, an ICD's
+// ICDManagement.
 func TestIntentionallyEnabledFeaturesParityMatterJS(t *testing.T) {
 	t.Parallel()
 	light, err := device.NewDimmableLight(context.Background(), device.Options{StableKey: endpoint.StringKey("features:light"), Name: "light"})

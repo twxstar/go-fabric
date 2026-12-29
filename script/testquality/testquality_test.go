@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 // Package testquality guards two habits that let a test pass without
-// testing anything (review II, phase 5a, unit tassert, guards G1 and G2).
+// testing anything.
 //
 // # G1: a Test that cannot fail
 //
@@ -34,9 +34,7 @@
 // matter.js or connectedhomeip), or that stands in a live test file, is
 // not judged either, but it is listed ([environmentSkips]). Of the rest, a skip lexically inside a range statement is G2a: a loop over
 // loaded vectors or fixtures that skips an entry it does not know drops
-// that entry unseen (R2-P5-tassert-01, -11). Any other is G2b: a skip on a
-// fixture precondition, which turns a broken fixture into a pass
-// (R2-P5-tassert-03, -10).
+// that entry unseen. Any other is G2b: a skip on a fixture precondition, which turns a broken fixture into a pass.
 //
 // # The numbers
 //
@@ -78,11 +76,10 @@ var cannotFailLeft = map[string]string{}
 // that excuses no Test G1 counts fails, as a stale row of the other lists
 // does.
 var cannotFailAllowed = map[string]string{
-	"cluster/core/binding_test.go:TestBinding_ConcurrentReadWrite":                                                "race-only",
-	"cluster/core/network_commissioning_test.go:TestNetcomm_Concurrent_Race":                                      "race-only",
-	"controller/client/cache_internal_test.go:TestMemoryStoreConcurrent":                                          "race-only",
-	"endpoint/dispatcher_acl_test.go:TestTopologyDispatcher_ImplementsACLChecker":                                 "compile-time interface assertion",
-	"cluster/measurement/measurement_test.go:TestTemperatureServerDataVersion_ImplementsMatterClusterDataVersion": "compile-time interface assertion",
+	"cluster/core/binding_test.go:TestBinding_ConcurrentReadWrite":                "race-only",
+	"cluster/core/network_commissioning_test.go:TestNetcomm_Concurrent_Race":      "race-only",
+	"controller/client/cache_internal_test.go:TestMemoryStoreConcurrent":          "race-only",
+	"endpoint/dispatcher_acl_test.go:TestTopologyDispatcher_ImplementsACLChecker": "compile-time interface assertion",
 }
 
 // skipInRangeLeft are the G2a sites left, as "<file>:<func>" with the
@@ -115,7 +112,7 @@ var preconditionSkipsLeft = map[string]int{}
 // of skips in it, grouped by the environment each skips on. They are not
 // judged; they are listed so that a new one is read, and so that a skip
 // on a fixture precondition does not pass as the environment by its
-// wording (R2-P5 DR5a-ci-06).
+// wording.
 var environmentSkips = map[string]int{
 	// The -short flag, the race detector, a tool not on PATH: a slow or
 	// tool-bound test outside its run.
@@ -125,6 +122,7 @@ var environmentSkips = map[string]int{
 	"script/archcheck/aliases_test.go:skipTypeCheckUnderRace":                1,
 	"script/loggercheck/loggercheck_test.go:skipTypeCheckUnderRace":          1,
 	"script/statuscheck/statuscheck_test.go:skipTypeCheckUnderRace":          1,
+	"script/clustergen/custom_test.go:TestHostGeneratesItsDefinitions":       2,
 	"script/clustergen/compile_test.go:TestEveryClusterGeneratesAndCompiles": 2,
 	"script/docscheck/notices_test.go:TestNoticesListEveryLinkedModule":      1,
 
@@ -139,6 +137,11 @@ var environmentSkips = map[string]int{
 	"controller/commissioner/node_live_test.go:TestCommissionLiveThroughMulticast":                                                          3,
 	"controller/operational_port_parity_matterjs_test.go:TestOperationalPortParityMatterJS":                                                 1,
 	"mdns/hostname_policy_test.go:TestHostNamePolicy":                                                                                       1,
+	"mdns/query_conn_named_test.go:TestNamedQueryConnHoldsToItsInterface":                                                                   3,
+	"mdns/query_conn_named_test.go:TestNamedQueryConnJoinsLater":                                                                            2,
+	"mdns/query_conn_named_test.go:TestOpenQueryConnOnEmptyIsEveryInterface":                                                                1,
+	"mdns/query_conn_named_test.go:everywhere":                                                                                              1,
+	"mdns/query_conn_named_test.go:twoInterfaces":                                                                                           1,
 	"mdns/query_conn_test.go:TestOpenQueryConn":                                                                                             1,
 	"mdns/responder_advertiser_parity_matterjs_test.go:TestMdnsAdvertisementOSHostNameVerdict":                                              1,
 	"mdns/socket_iface_test.go:TestResponderSocketsAnnounceOnThisHost":                                                                      1,
@@ -156,21 +159,24 @@ var environmentSkips = map[string]int{
 	"transport/udp/multicast_test.go:TestJoinAndLeaveGroupOnLiveInterfaces":                                                                 2,
 	"transport/udp/multicast_test.go:TestJoinGroupRejectsNonMulticastAndClosedListeners":                                                    1,
 	"transport/udp/multicast_test.go:TestJoinGroupWithoutInterfaces":                                                                        1,
+	"transport/udp/multicast_test.go:TestSendMulticastOnNamedInterfaces":                                                                    5,
 	"transport/udp/multicast_test.go:TestSendMulticastReachesAJoinedListener":                                                               5,
 	"transport/udp/multicast_test.go:TestSendMulticastRefusals":                                                                             1,
 
 	// A checkout or tool that is not there: matter.js, connectedhomeip,
 	// chip-tool, git, node, and MATTERJS_DIR for the ahead-of register.
-	"conformance/chiptool_smoke_test.go:TestChipToolPairingOnNetworkLong":      1,
-	"internal/chipdm/crosscheck_test.go:chipModel":                             1,
-	"internal/chipdm/levels_test.go:TestChipDataModelLevels":                   1,
-	"internal/chiptool/chipcoverage_test.go:TestChipPythonCasesCovered":        1,
-	"internal/chiptool/controller_test.go:resolveChipTool":                     1,
-	"internal/chiptool/matterjs_test.go:startMatterJSController":               2,
-	"schema/staleness_test.go:TestMatterJSSchemaStalenessAgainstLiveCheckout":  2,
-	"schema/timed_test.go:TestTimedInvokeParity":                               1,
-	"script/aheadcheck/aheadcheck_test.go:TestAheadcheckRegisterHoldsAtThePin": 2,
-	"script/aheadcheck/aheadcheck_test.go:newFixtureRepo":                      1,
+	"controller/attestation/pqcannexhcertificates_parity_matterjs_test.go:TestPqcAnnexHCertificatesParityMatterJS": 1, // the three fail in make pinned-examples-check
+	"secure/mattercert/certificates_pinned_parity_matterjs_test.go:TestCertificatesPinnedSetParityMatterJS":        1,
+	"secure/setup/qr_tlv_pinned_parity_matterjs_test.go:TestQrCodeTlvDataPinnedParityMatterJS":                     1,
+	"internal/chipdm/crosscheck_test.go:chipModel":                                                                 1,
+	"internal/chipdm/levels_test.go:TestChipDataModelLevels":                                                       1,
+	"internal/chiptool/chipcoverage_test.go:TestChipPythonCasesCovered":                                            1,
+	"internal/chiptool/controller_test.go:resolveChipTool":                                                         1,
+	"internal/chiptool/matterjs_test.go:startMatterJSController":                                                   2,
+	"schema/staleness_test.go:TestMatterJSSchemaStalenessAgainstLiveCheckout":                                      2,
+	"schema/timed_test.go:TestTimedInvokeParity":                                                                   1,
+	"script/aheadcheck/aheadcheck_test.go:TestAheadcheckRegisterHoldsAtThePin":                                     2,
+	"script/aheadcheck/aheadcheck_test.go:newFixtureRepo":                                                          1,
 
 	// The CHIP harness: a leg that runs only on request (docker, its image,
 	// the radio), a case the harness classes itself (manual, excluded,
@@ -200,7 +206,7 @@ var environmentSkips = map[string]int{
 	"wifi/wpasupplicant/live_linux_test.go:TestLiveWPASupplicant": 2,
 
 	// The operating system: a test whose subject is the file of the
-	// other GOOS, on a system that has none (P10-test-6903).
+	// other GOOS, on a system that has none.
 	"script/mutate/notbuilt_p10_test.go:TestMutateOtherGOOSFileNotBuiltP10": 1,
 }
 
@@ -210,16 +216,16 @@ const minTests = 5000
 // envSkip matches a skip reason that names the environment: the -short
 // flag, the host's network (multicast, sockets, its interfaces, its
 // name), a tool or checkout that is not there (docker, chip-tool, git,
-// node, a matter.js or connectedhomeip checkout), the race detector, the
+// node, a matter.js, matterjs-server or connectedhomeip checkout), the race detector, the
 // effective user, symlinks, and the case classes of the CHIP harness. The
 // reason is the skip's arguments and the conditions of the if statements
 // around it — what the skip tests — never its file or function name.
 // envVar matches an environment variable: a lookup, a variable this
 // repository names (GOFABRIC_…, MATTERJS_…, CHIP…), or a Go name for one
 // (envX, xEnv); the two are kept apart because only envSkip ignores case.
-// livePath matches the path of a live test file (*_live_test.go,
-// live_*_test.go), whose skips are the host's by construction; it reads
-// the path only (R2-P5 DR5a-ci-06).
+// livePath matches the path of a live test file, by _live or live_ anywhere in
+// it (*_live_test.go, live_*_test.go), whose skips are the host's by
+// construction; it reads the path only.
 //
 // Every site the three match is in [environmentSkips]: the class is exact,
 // like the other two, so a skip that only looks like the environment is
@@ -227,7 +233,7 @@ const minTests = 5000
 var (
 	envSkip = regexp.MustCompile(`(?i)testing short|-short|skipped in|skipped under|load test|goos|advertiser|` +
 		`multicast|ipv6|ipv4|socket|loopback|udp 5353|mdns|dns-sd|network interface|no interface|os host name|cannot run on this host|` +
-		`docker|chip-?tool|chipToolErr|chipOnce|connectedhomeip|harness|matter\.js checkout|checkout not present|behind the checkout|built matter\.js|` +
+		`docker|chip-?tool|chipToolErr|chipOnce|connectedhomeip|harness|matter\.js checkout|matterjs-server checkout|checkout not present|behind the checkout|built matter\.js|` +
 		`on path|not installed|git |node is not|race detector|geteuid|symlink|` +
 		`not applicable|selfSkip|failsAs|classHarness|classNotSupported|manualClass|goCertEnv|border router`)
 	envVar   = regexp.MustCompile(`\bGetenv\b|\bLookupEnv\b|\b(GOFABRIC|MATTERJS|CHIP[A-Z]*)_[A-Z0-9_]+\b|\benv[A-Z]\w*|[a-z]Env\b`)
@@ -734,7 +740,7 @@ func TestTestsCanFail(t *testing.T) {
 	}
 	compare(t, "G1 cannot fail", got, want)
 	// A row that excused nothing is stale: its test was renamed or removed,
-	// or it can fail now on its own (R2-P5 DR5a-ci-15).
+	// or it can fail now on its own.
 	for _, ref := range sortedKeys(boolKeys(cannotFailAllowed)) {
 		if !strings.Contains(ref, ":Test") {
 			t.Errorf("cannotFailAllowed %q is not <file>:<TestName>", ref)

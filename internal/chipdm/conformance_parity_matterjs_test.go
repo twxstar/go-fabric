@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package chipdm
 
 import "testing"
 
-// TestConformanceTextParityMatterJS mirrors
-// packages/model/test/aspects/ConformanceTest.ts:18-100 at db91886c
-// (TEST_DEFINITIONS and TEST_DEFINITIONS2, "parses" and "serializes"):
-// every conformance text matter.js parses, parsed by the module's
-// conformance parser (the one the CHIP data model cross-check reads chip's
-// XML with) and rendered back as matter.js serializes it.
+// TestConformanceTextParityMatterJS mirrors TEST_DEFINITIONS and
+// TEST_DEFINITIONS2, ConformanceTest.ts:20-87 at 2fc8945be, each text with
+// testOne's "parses" and "serializes" (testOne, ConformanceTest.ts:89-100):
+// every text of the two lists, parsed by the module's conformance parser
+// (the one the CHIP data model cross-check reads the snapshot's device-type
+// requirements with) and rendered back as matter.js serializes it.
 func TestConformanceTextParityMatterJS(t *testing.T) {
 	t.Parallel()
 	same := []string{
@@ -49,9 +49,11 @@ func TestConformanceTextParityMatterJS(t *testing.T) {
 }
 
 // TestConformanceInvalidParityMatterJS mirrors
-// packages/model/test/aspects/ConformanceTest.ts:106-155 at db91886c: a
+// packages/model/test/aspects/ConformanceTest.ts:106-155 at 2fc8945be: a
 // text that is not conformance, a range-form choice, mixed choice
-// modifiers and partial optionality are refused.
+// modifiers and partial optionality are refused. matter.js records the
+// error and keeps the "CC" of "[AA] & BB, CC"; the module's parser refuses
+// the whole text.
 func TestConformanceInvalidParityMatterJS(t *testing.T) {
 	t.Parallel()
 	for _, in := range []string{"%", "O.a2-4", "O.a2+4", "O.a-4", "AB.a2+-", "AB.a2-+", "[AA] & BB", "[AA] | BB", "[AA] & BB, CC"} {
@@ -62,7 +64,7 @@ func TestConformanceInvalidParityMatterJS(t *testing.T) {
 }
 
 // TestConformanceRevisionParityMatterJS mirrors
-// packages/model/test/aspects/ConformanceTest.ts:676-698 at db91886c:
+// packages/model/test/aspects/ConformanceTest.ts:676-698 at 2fc8945be:
 // "Rev >= vN" is one revision node, "[Rev >= vN]" an optional group of it,
 // "Rev >= vN, [Rev >= vM]" a list, each serialized with its "v".
 func TestConformanceRevisionParityMatterJS(t *testing.T) {
@@ -76,10 +78,12 @@ func TestConformanceRevisionParityMatterJS(t *testing.T) {
 }
 
 // TestConformancePrecedenceParityMatterJS mirrors
-// packages/model/test/aspects/ConformanceTest.ts:339-398 at db91886c
+// packages/model/test/aspects/ConformanceTest.ts:339-398 at 2fc8945be
 // (describe "operator precedence") and :180-182 ("Z.Foo" a qualified
 // name): == binds tighter than |, a comparison tighter than ==, and a
-// range check is the & of two comparisons.
+// range check is the & of two comparisons. matter.js reports "Z.Foo" as
+// INVALID_OBSOLETE besides (ConformanceTest.ts:174-178); the module's
+// parser accepts it.
 func TestConformancePrecedenceParityMatterJS(t *testing.T) {
 	t.Parallel()
 	shape := func(in string) *Conf {
@@ -107,9 +111,9 @@ func TestConformancePrecedenceParityMatterJS(t *testing.T) {
 }
 
 // TestConformanceSecondOrIsRefused: matter.js reads the first " or " as "|"
-// (Conformance.ts:554 at db91886c) and that one only; the module's parser
+// (Conformance.ts:554 at 2fc8945be) and that one only; the module's parser
 // does the same, and a second "or" is an error instead of a name that makes
-// the text an otherwise list (R2-P6-test-2851, a module rule).
+// the text an otherwise list.
 func TestConformanceSecondOrIsRefused(t *testing.T) {
 	t.Parallel()
 	if c, err := ParseConformance("A or B"); err != nil || c.String() != "A | B" {

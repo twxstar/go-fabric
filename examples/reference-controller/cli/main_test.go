@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package cli
 
@@ -245,9 +245,10 @@ type unicastRedirect struct {
 	tl *tool
 }
 
-func (r *unicastRedirect) SendMulticast(_ net.IP, _ int, payload []byte) error {
+func (r *unicastRedirect) SendMulticast(group net.IP, _ int, payload []byte) error {
 	r.tl.mu.Lock()
 	dst := r.tl.groupDst
+	r.tl.groupAddr = group
 	r.tl.mu.Unlock()
 	return r.l.Send(dst, payload)
 }
@@ -260,6 +261,43 @@ type tool struct {
 
 	mu       sync.Mutex
 	groupDst *net.UDPAddr // where the own node's group datagrams go
+	// groupAddr is the address the last of them was sent to, which the
+	// redirect does not hold against what the member listens on:
+	// memberAddress does.
+	groupAddr net.IP
+}
+
+// memberAddress fails the test unless the last group datagram went to the
+// address the node joined group on, by its own Groupcast Membership.
+func (tl *tool) memberAddress(nid string, fabric datatype.FabricID, group datatype.GroupID, want groupcastdef.MulticastAddrPolicyEnum) {
+	tl.t.Helper()
+	out := tl.run("read", nid, "0/Groupcast/Membership")
+	var line struct {
+		Value []struct {
+			GroupID         datatype.GroupID
+			McastAddrPolicy groupcastdef.MulticastAddrPolicyEnum
+		} `json:"value"`
+	}
+	if err := json.Unmarshal([]byte(strings.SplitN(out, "\n", 2)[0]), &line); err != nil {
+		tl.t.Fatalf("Membership: %v\n%s", err, out)
+	}
+	for _, m := range line.Value {
+		if m.GroupID != group {
+			continue
+		}
+		listens := groups.MulticastAddress(fabric, group)
+		if m.McastAddrPolicy == groupcastdef.MulticastAddrPolicyIanaAddr {
+			listens = groups.IANAGroupcastAddress
+		}
+		tl.mu.Lock()
+		sent := tl.groupAddr
+		tl.mu.Unlock()
+		if m.McastAddrPolicy != want || !sent.Equal(listens) {
+			tl.t.Fatalf("the member of group %d has address policy %d (want %d) and listens on %v; the controller sent to %v", group, m.McastAddrPolicy, want, listens, sent)
+		}
+		return
+	}
+	tl.t.Fatalf("no group %d in the Membership:\n%s", group, out)
 }
 
 // target points the responder's commissionable record and the group
@@ -410,6 +448,12 @@ func TestReferenceController(t *testing.T) {
 		t.Fatalf("group send:\n%s", out)
 	}
 	waitFor(t, "the group Toggle", func() bool { return onOff(h.plug) != before })
+	tl.memberAddress(nid, fabrics[0].FabricID, 257, groupcastdef.MulticastAddrPolicyPerGroup)
+	tl.run("group", "create", "259", "--key", "random", "--nodes", nid, "--endpoints", strconv.Itoa(int(h.plugEP)), "--address", "iana")
+	before = onOff(h.plug)
+	tl.run("group", "send", "259", "OnOff/Toggle")
+	waitFor(t, "the group Toggle on the shared address", func() bool { return onOff(h.plug) != before })
+	tl.memberAddress(nid, fabrics[0].FabricID, 259, groupcastdef.MulticastAddrPolicyIanaAddr)
 
 	// Bind the switch to the plug on the same node — through
 	// Controller.Links(): a same-node link writes the Binding and no grant,
@@ -417,10 +461,10 @@ func TestReferenceController(t *testing.T) {
 	if out := tl.run("bind", nid, strconv.Itoa(int(h.swEP)), "--to", fmt.Sprintf("%s/%d/OnOff", nid, h.plugEP)); !strings.Contains(out, "bound node 17185") {
 		t.Fatalf("bind:\n%s", out)
 	}
-	// R2-P6-store-2603: the group record keeps no copy of the epoch key —
-	// the controller's key set is the one copy. A record of the earlier
-	// shape (with "epochKey") is rewritten without it by the bind, which
-	// reads the key from the key set.
+	// The group record keeps no copy of the epoch key — the controller's
+	// key set is the one copy. A record of the earlier shape (with
+	// "epochKey") is rewritten without it by the bind, which reads the key
+	// from the key set.
 	groupRecordOf := func() string {
 		t.Helper()
 		db, err := store.OpenSQLite(tl.db)
@@ -458,6 +502,25 @@ func TestReferenceController(t *testing.T) {
 	entries := h.sw.Binding().Host().Entries()
 	if len(entries) != 2 || entries[0].Node == nil || *entries[0].Node != harnessNodeID || entries[0].Endpoint == nil || *entries[0].Endpoint != datatype.EndpointNumber(h.plugEP) || entries[1].Group == nil || *entries[1].Group != 257 {
 		t.Fatalf("switch Binding %+v", entries)
+	}
+
+	// The links of the switch, from the node; then the first is removed, and
+	// a node that is not paired is no obstacle to removing what names it.
+	toPlug := fmt.Sprintf("%s/%d/OnOff", nid, h.plugEP)
+	if out := tl.run("links"); !strings.Contains(out, "local ") || !strings.Contains(out, fmt.Sprintf("-> node 17185 endpoint %d OnOff", h.plugEP)) || !strings.Contains(out, "skipped ") {
+		t.Fatalf("links:\n%s", out)
+	}
+	if out := tl.run("unbind", nid, strconv.Itoa(int(h.swEP)), "--to", toPlug); !strings.Contains(out, "removed: binding true, 0 grant(s) on 0 node(s)") {
+		t.Fatalf("unbind:\n%s", out)
+	}
+	if out := tl.run("unbind", nid, strconv.Itoa(int(h.swEP)), "--to", "0x99/1"); !strings.Contains(out, "no such link") || !strings.Contains(out, "node 153 is not paired") {
+		t.Fatalf("unbind of a link onto a node not paired:\n%s", out)
+	}
+	if entries := h.sw.Binding().Host().Entries(); len(entries) != 1 || entries[0].Group == nil {
+		t.Fatalf("switch Binding after unbind %+v, want the group's alone", entries)
+	}
+	if out := tl.run("links", "--cached"); strings.Contains(out, "covered") {
+		t.Fatalf("links --cached:\n%s", out)
 	}
 
 	if out := tl.run("unpair", nid); !strings.Contains(out, "unpaired node 17185") {

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package exchange
 
 // A port of matter.js packages/protocol/test/session/SessionManagerTest.ts
-// at effbe2151, the sessionsRegisteredSince rows (:1219-1240) of describe
+// at 2fc8945be, the sessionsRegisteredSince rows (:1219-1240) of describe
 // "peer loss by registration order": the sessions RebootResubscribeArmer
-// counts as the peer's return (RebootResubscribeArmer.ts:149).
+// counts as the peer's return (RebootResubscribeArmer.ts:159).
 
 import (
 	"errors"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package device_test
 
@@ -32,11 +32,10 @@ type reportSpy struct {
 	calls [][]im.ConcreteAttributePath
 }
 
-func (s *reportSpy) send(_ context.Context, _ *subscription.Subscription, r subscription.Report) subscription.ReportOutcome {
+func (s *reportSpy) send(_ context.Context, _ *subscription.Subscription, r subscription.Report) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls = append(s.calls, r.Paths)
-	return subscription.Sent
 }
 
 func (s *reportSpy) reported() []im.ConcreteAttributePath {
@@ -102,7 +101,8 @@ var _ contract.ChangeNotifier = (*dial)(nil)
 // change, reach a subscriber of a device on a node although the device was
 // built without WithChangeNotifier — the bridge hears every mounted
 // server's notifier (bridge/subscribe.go), as matter.js reports each
-// behavior's change through its own Datasource (Datasource.ts:776-796).
+// behavior's change through its own Datasource (#noteIfChanged,
+// Datasource.ts:1692-1711).
 func TestServerChangesReachASubscriberWithoutWithChangeNotifier(t *testing.T) {
 	t.Parallel()
 	db, err := store.OpenSQLite(filepath.Join(t.TempDir(), "node.db"))

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package energy_test
 
@@ -13,8 +13,8 @@ import (
 
 // TestParityMatterJS_ClusterBehaviorNullableStructDefault ports
 // matter.js packages/node/test/behavior/cluster/ClusterBehaviorTest.ts:323
-// at db91886c, "assigns null to a nullable struct attribute without a
-// stated default" (#5058): a nullable struct attribute without a stated
+// at 2fc8945be, "assigns null to a nullable struct attribute without a
+// stated default" (matter.js #5058): a nullable struct attribute without a stated
 // default starts null, not as a struct of its members' defaults
 // (packages/model/src/logic/SelectDefaultValue.ts:145-152) —
 // CommodityPrice's CurrentPrice, and DeviceEnergyManagement's Forecast

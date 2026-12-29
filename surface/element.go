@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package surface
 
@@ -44,7 +44,7 @@ type Provenance uint8
 
 // Provenances. The zero value is no provenance. The text form keeps
 // the JSON key "origin" of a persisted surface, so a stored surface reads
-// back unchanged (review 2026-11 W5-api-17).
+// back unchanged.
 const (
 	// ProvenanceClusterMandatory: the cluster's own conformance makes the
 	// feature or element mandatory for the selected features.

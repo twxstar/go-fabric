@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2023-2026 Project CHIP Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/service-area/ServiceAreaServerTest.ts
-// at effbe2151: a robotic vacuum cleaner whose ServiceArea starts with or
+// at 2fc8945be: a robotic vacuum cleaner whose ServiceArea starts with or
 // without EstimatedEndTime, without the Maps feature, and with supported
 // areas that pass or break #assertSupportedAreas.
 //
@@ -24,7 +24,7 @@
 //
 // The RvcRunMode and RvcOperationalState options of createNode
 // (ServiceAreaServerTest.ts:27-50) are the device type's other mandatory
-// servers; the device layer builds them with their defaults.
+// servers; the port declares them with the same values.
 package servicearea_test
 
 import (
@@ -45,7 +45,7 @@ import (
 )
 
 // Common Area Namespace tags (packages/node/src/tags/CommonAreaNamespaceTag.ts
-// at effbe2151: Bathroom :31, Bedroom :33, Kitchen :112, LivingRoom :122).
+// at 2fc8945be: Bathroom :31, Bedroom :33, Kitchen :112, LivingRoom :122).
 const (
 	tagBathroom   uint8 = 0x06
 	tagBedroom    uint8 = 0x07
@@ -70,8 +70,8 @@ func createNode(t *testing.T, cfg servicearea.Config) error {
 	rvc, err := devicelayer.NewRoboticVacuumCleaner(context.Background(), devicelayer.Options{StableKey: endpoint.StringKey("rvc:1"), Name: "rvc"},
 		sadef.Declare{HostServer: srv},
 		// createNode's run mode and operational state
-		// (ServiceAreaServerTest.ts:27-49 at effbe2151), which device.New
-		// requires (decision 17).
+		// (ServiceAreaServerTest.ts:27-49 at 2fc8945be), which device.New
+		// requires.
 		rvcrundef.Declare{Initial: rvcrundef.Patch{SupportedModes: &[]rvcrundef.ModeOptionStruct{
 			{Label: "Idle", Mode: 0, ModeTags: []rvcrundef.ModeTagStruct{{Value: rvcrundef.ModeTagIdle}}},
 			{Label: "Cleaning", Mode: 1, ModeTags: []rvcrundef.ModeTagStruct{{Value: rvcrundef.ModeTagCleaning}}},
@@ -132,11 +132,10 @@ func TestParityMatterJS_ServiceAreaServerTest(t *testing.T) {
 		// matter.js's case puts area 2 on map 3, which supportedMaps does
 		// not list, and accepts it: #assertSupportedAreas does not check
 		// map membership (ServiceAreaServer.ts:94-147). This module
-		// follows connectedhomeip there and refuses it ("mapID SHALL be
-		// the ID of an entry from the SupportedMaps attribute",
-		// ServiceAreaCluster.cpp:506-512 at 043d5633; R2-P6-fsm-1593, a
-		// divergence): the case runs with area 2 on map 1, and the
-		// map-3 form is refused.
+		// follows connectedhomeip there and refuses it: a MapID outside
+		// SupportedMaps is refused (Application Cluster §1.17.5.4.2;
+		// ServiceAreaCluster.cpp:506-512 at 043d5633; a divergence): the case
+		// runs with area 2 on map 1, and the map-3 form is refused.
 		areas := func(kitchenMap uint32) []sadef.AreaStruct {
 			return []sadef.AreaStruct{
 				locatedArea(1, 1, "Living", 0, tagLivingRoom),
@@ -157,7 +156,7 @@ func TestParityMatterJS_ServiceAreaServerTest(t *testing.T) {
 	t.Run("rejects with invalid supportedAreas", func(t *testing.T) {
 		// Areas 3 and 4 share map 2 and an equal AreaInfo. (matter.js's
 		// case has area 2 on map 3; on map 1 here, so the refusal is the
-		// equal AreaInfo's, not R2-P6-fsm-1593's map membership.)
+		// equal AreaInfo's, not the map membership.)
 		err := createNode(t, servicearea.Config{
 			Features:      mapsAndSelectWhileRunning,
 			SupportedMaps: twoFloors,
@@ -168,7 +167,7 @@ func TestParityMatterJS_ServiceAreaServerTest(t *testing.T) {
 				locatedArea(4, 2, "Bedroom", 1, tagBedroom),
 			},
 		})
-		if !errors.Is(err, servicearea.ErrInvalidState) || !strings.Contains(err.Error(), "unique AreaInfo") {
+		if !errors.Is(err, servicearea.ErrInvalidState) || !strings.Contains(err.Error(), "same AreaInfo") {
 			t.Fatalf("createNode: %v, want ErrInvalidState for the equal AreaInfo", err)
 		}
 	})

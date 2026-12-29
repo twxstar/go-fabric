@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device
 
@@ -13,11 +13,11 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestBridgedBasicInformationDeclaration (review II, R2-P5-apidev-02,
-// decision 143): New takes a BridgedDeviceBasicInformation declaration's
-// Initial and hands it to the assembler (Spec), copied; everything else the
-// declaration carries, an attribute the assembler owns, and a fact stated
-// twice (Options.Name beside NodeLabel) are refused.
+// TestBridgedBasicInformationDeclaration: New takes a
+// BridgedDeviceBasicInformation declaration's Initial and hands it to the
+// assembler (Spec), copied; everything else the declaration carries, an
+// attribute the assembler owns, and a fact stated twice (Options.Name
+// beside NodeLabel) are refused.
 func TestBridgedBasicInformationDeclaration(t *testing.T) {
 	t.Parallel()
 	serial, label := "SN-1", "Desk"
@@ -54,6 +54,30 @@ func TestBridgedBasicInformationDeclaration(t *testing.T) {
 		_, err := New(context.Background(), OnOffLightType(), tc.opts, tc.decl)
 		if !errors.Is(err, ErrConfiguration) || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want ErrConfiguration naming %q", name, err, tc.want)
+		}
+	}
+}
+
+// TestBridgedUniqueIDDeclaration: New takes a UniqueID the host states and
+// hands a copy to the assembler; an empty one and one over 32 bytes are
+// refused.
+func TestBridgedUniqueIDDeclaration(t *testing.T) {
+	t.Parallel()
+	declare := func(uid *string) (*Device, error) {
+		return New(context.Background(), OnOffLightType(), testOptions("lamp-uid"), bdbidef.Declare{Initial: bdbidef.Patch{UniqueId: uid}})
+	}
+	uid := "the device's own"
+	d, err := declare(&uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid = "changed"
+	if got := d.Spec().BridgedBasicInformation.UniqueId; got == nil || *got != "the device's own" {
+		t.Errorf("Spec UniqueId %v, want the declared one", got)
+	}
+	for _, bad := range []string{"", strings.Repeat("u", 33)} {
+		if _, err := declare(&bad); !errors.Is(err, ErrConfiguration) || !strings.Contains(err.Error(), "UniqueId") {
+			t.Errorf("UniqueID %q: %v, want ErrConfiguration naming it", bad, err)
 		}
 	}
 }

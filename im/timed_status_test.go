@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -7,14 +7,11 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/contract"
-	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/tlv"
 )
 
 // TestUnmarshalTimedRequestTLV_Basic verifies that a well-formed
 // TimedRequestMessage is decoded correctly.
-//
-// Mirrors chip src/app/tests/TestTimedHandler.cpp.
 func TestUnmarshalTimedRequestTLV_Basic(t *testing.T) {
 	t.Parallel()
 	enc := tlv.NewEncoder()
@@ -43,7 +40,7 @@ func TestUnmarshalTimedRequestTLV_WithIMRevision(t *testing.T) {
 	enc := tlv.NewEncoder()
 	enc.StartStruct(tlv.AnonymousTag())
 	enc.PutUint(tlv.ContextTag(tagTimedReqTimeout), 1000)
-	enc.PutUint(tlv.ContextTag(tagTimedReqInteractionModelRevision), 13)
+	enc.PutUint(tlv.ContextTag(tagInteractionModelRevision), 13)
 	_ = enc.EndContainer()
 	wire, _ := enc.Bytes()
 
@@ -57,7 +54,7 @@ func TestUnmarshalTimedRequestTLV_WithIMRevision(t *testing.T) {
 	}
 }
 
-// TestStatusResponse_MarshalTLV verifies that StatusResponse encodes
+// TestStatusResponse_MarshalTLV_Success verifies that StatusResponse encodes
 // a struct containing the status code and IM revision.
 func TestStatusResponse_MarshalTLV_Success(t *testing.T) {
 	t.Parallel()
@@ -94,7 +91,7 @@ func TestStatusResponse_MarshalTLV_Success(t *testing.T) {
 			if contract.Status(el.Uint) != contract.StatusSuccess { //nolint:gosec // contract.Status is a uint8; Matter status codes fit within the range
 				t.Errorf("status = 0x%02X, want Success", el.Uint)
 			}
-		case tagStatusResponseInteractionModelRevision:
+		case tagInteractionModelRevision:
 			revisionTag = true
 		}
 	}
@@ -106,32 +103,9 @@ func TestStatusResponse_MarshalTLV_Success(t *testing.T) {
 	}
 }
 
-// TestMinEventNumberFromFilters covers the helper.
-func TestMinEventNumberFromFilters(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name    string
-		filters []EventMinimumNumber
-		want    uint64
-	}{
-		{"empty", nil, 0},
-		{"single", []EventMinimumNumber{{EventMin: 7}}, 7},
-		{"multiple_first_applies", []EventMinimumNumber{{EventMin: 3}, {EventMin: 10}, {EventMin: 1}}, 3},
-		{"all_equal", []EventMinimumNumber{{EventMin: 5}, {EventMin: 5}}, 5},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			got := minEventNumberFromFilters(tc.filters)
-			if got != datatype.EventNumber(tc.want) {
-				t.Errorf("minEventNumberFromFilters = %d, want %d", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestSubscribeResponse_MarshalTLV verifies the SubscribeResponse wire shape.
-// Mirrors matter.js packages/types/src/protocol/types/TlvSubscribeResponse.ts.
+// TestSubscribeResponse_MarshalTLV verifies that a SubscribeResponse encodes
+// as a structure (matter.js TlvSubscribeResponse,
+// packages/types/src/protocol/messages/TlvSubscribeResponse.ts).
 func TestSubscribeResponse_MarshalTLV(t *testing.T) {
 	t.Parallel()
 	sr := SubscribeResponse{

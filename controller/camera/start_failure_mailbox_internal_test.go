@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera
 
@@ -14,13 +14,13 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestFailedStartReleasesItsSignals (review II, R2-P1-cam-b-01): a start
-// that fails after the camera already signalled its session — the owner
-// stopped it once the offer was answered, and the camera's candidates
-// arrived while the start's EndSession was in flight — drops the queued
-// signals and ends the session's pump at once: nobody ever receives that
-// Session. Before, the mailbox was closed with the signals queued, and the
-// pump stayed parked on a send no one would take until the Service closed.
+// TestFailedStartReleasesItsSignals: a start that fails after the camera
+// already signalled its session — the owner stopped it once the offer was
+// answered, and the camera's candidates arrived while the start's
+// EndSession was in flight — drops the queued signals and ends the
+// session's pump at once: nobody ever receives that Session. Before, the
+// mailbox was closed with the signals queued, and the pump stayed parked
+// on a send no one would take until the Service closed.
 func TestFailedStartReleasesItsSignals(t *testing.T) {
 	t.Parallel()
 	s := sigService()
@@ -32,7 +32,7 @@ func TestFailedStartReleasesItsSignals(t *testing.T) {
 		case callProvideOffer:
 			// The owner stops the start before the answer is learned: track
 			// refuses it, and the start gives the session up.
-			ks, ok := s.m.sessions.byClientKey(datatype.NodeID(tNode), datatype.EndpointNumber(tEndpoint), "conn-1", "k")
+			ks, ok := byClientKey(s.m.sessions, datatype.NodeID(tNode), datatype.EndpointNumber(tEndpoint), "conn-1", "k")
 			if !ok || ks.pending == nil {
 				t.Error("the start is not registered under its key")
 			} else {
@@ -42,7 +42,7 @@ func TestFailedStartReleasesItsSignals(t *testing.T) {
 			// The camera's candidates arrive while EndSession is in flight:
 			// the session is registered, so they are queued for it.
 			s.mu.Lock()
-			if sess := s.sessions[sessionKey{datatype.NodeID(tNode), datatype.EndpointNumber(tEndpoint), 42}]; sess != nil {
+			if sess := s.sessions[sessionKey{target{datatype.NodeID(tNode), datatype.EndpointNumber(tEndpoint)}, 42}]; sess != nil {
 				box = sess.box
 			}
 			s.mu.Unlock()

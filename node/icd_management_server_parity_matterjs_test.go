@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/icd-management/IcdManagementServerTest.ts
-// at 862ad75f: the device's ICD Management server on a node configured with
+// at 2fc8945be: the device's ICD Management server on a node configured with
 // node.Config.ICD — the attribute defaults, the constraint checks, the
 // counter, the MRP pad, subscription persistence, RegisterClient,
 // UnregisterClient and StayActiveRequest over the wire, the Manage-privilege
@@ -127,13 +127,13 @@ func newOperationalRecorder() *operationalRecorder {
 	return &operationalRecorder{Noop: mdns.NewNoop()}
 }
 
-func (r *operationalRecorder) Publish(ctx context.Context, svc mdns.Service) error {
+func (r *operationalRecorder) Publish(ctx context.Context, svc mdns.Service, event mdns.BroadcastEvent) error {
 	if svc.ServiceType == mdns.ServiceTypeOperational {
 		r.mu.Lock()
 		r.published = append(r.published, svc)
 		r.mu.Unlock()
 	}
-	return r.Noop.Publish(ctx, svc)
+	return r.Noop.Publish(ctx, svc, event)
 }
 
 func (r *operationalRecorder) count() int {
@@ -279,8 +279,10 @@ func wantStatus(t *testing.T, err error, want contract.Status) {
 	}
 }
 
-// The configurations of the test (IcdManagementServerTest.ts:696-702,
-// :856-865, :1114-1121, :1214-1220).
+// The configurations of the test: LIT_CONFIG
+// (IcdManagementServerTest.ts:696-702), idleActiveConfig
+// (IcdManagementServerTest.ts:1114-1121) and checkInConfig
+// (IcdManagementServerTest.ts:1214-1220).
 var (
 	uatHint   = &node.ICDUserActiveModeTrigger{Hint: icddef.UserActiveModeTriggerPowerCycle}
 	litConfig = node.ICDConfig{

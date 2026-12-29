@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// Structure: parallel to packages/protocol/src/peer/Peer.ts (matter.js) — pin lifts are followed function by function.
 
 package peer
 
@@ -7,7 +9,6 @@ import (
 	"context"
 	"log/slog"
 	"net"
-	"net/netip"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -23,7 +24,7 @@ import (
 // Peer is a node on one of our fabrics: its descriptor, its sessions, its
 // operational DNS-SD service and the work that keeps a session to it. It
 // is matter.js Peer (packages/protocol/src/peer/Peer.ts:64-690 at
-// db91886c) without the BasicInformation input and the client
+// 2fc8945be) without the BasicInformation input and the client
 // interaction (stages 3 and 4); of its physical properties it takes the
 // medium ([Peer.SetMedium]) its network profile is selected by. It is
 // safe for concurrent use.
@@ -71,6 +72,8 @@ type Peer struct {
 	litOperating atomic.Pointer[func() bool]
 	// mediumOf reports the peer's network medium (SetMedium).
 	mediumOf atomic.Pointer[func() Medium]
+	// pathLimitsOf reports what the peer states of itself (SetPathLimits).
+	pathLimitsOf atomic.Pointer[func() PathLimits]
 	// preferTCP is the TCP transport preference (SetTransportPreference),
 	// guarded by mu.
 	preferTCP bool
@@ -88,7 +91,7 @@ type Peer struct {
 //
 // matter.js holds every new Sigma1 of the connection process the same way
 // (peerBusyUntil, packages/protocol/src/peer/PeerConnection.ts:176,
-// :536-545 at db91886c), but its deadline is a local of one process. Here
+// :536-545 at 2fc8945be), but its deadline is a local of one process. Here
 // it lives on the Peer, across connection processes, until it passes or a
 // session is added (issue 507: a border router's SRV flipping a Thread
 // node's addresses in and out of discovery while the node answered Busy).
@@ -111,12 +114,12 @@ func (p *Peer) holdBusy(d time.Duration) {
 }
 
 // provenAddress reports whether a is the address a session proved to be
-// the node's: its operational address, zone aside. A Busy status report
+// the node's: its operational address. A Busy status report
 // arrives before CASE, unauthenticated, so only one received there is the
 // node's and holds the peer (holdBusy); one from another address — a
-// foreign SRV target's (issue 507, review II, R2-P1-net-05), or another
-// address of the node's own host, whose AAAA record any host on the link
-// can announce (review II, R2-P3-ctl-lan-07) — holds only its attempt.
+// foreign SRV target's (issue 507), or another address of the node's own
+// host, whose AAAA record any host on the link can announce — holds only
+// its attempt.
 func (p *Peer) provenAddress(a discovery.Address) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -124,8 +127,7 @@ func (p *Peer) provenAddress(a discovery.Address) bool {
 	if op == nil {
 		return false
 	}
-	ap := addressOf(op).AddrPort()
-	return netip.AddrPortFrom(ap.Addr().WithZone(""), ap.Port()) == netip.AddrPortFrom(a.IP.WithZone(""), a.Port)
+	return addressOf(op).AddrPort() == a.AddrPort()
 }
 
 // busyRemaining is how long the peer's Busy deadline still holds, zero or
@@ -144,7 +146,7 @@ func (p *Peer) busyRemaining() time.Duration {
 // properties its network profile is selected by — matter.js
 // Peer.physicalProperties, which the client node sets
 // (packages/node/src/behavior/system/network/NetworkClient.ts:71 at
-// db91886c). nil removes it: the peer's medium is unknown.
+// 2fc8945be). nil removes it: the peer's medium is unknown.
 func (p *Peer) SetMedium(fn func() Medium) {
 	if fn == nil {
 		p.mediumOf.Store(nil)
@@ -163,6 +165,29 @@ func (p *Peer) medium() *Medium {
 	return &m
 }
 
+// PathLimits are the numbers of paths a peer says it takes in one request; 0
+// is a number it does not state.
+type PathLimits struct{ Read, Subscribe int }
+
+// SetPathLimits sets the report of what the peer states in its
+// BasicInformation's CapabilityMinima. nil removes it.
+func (p *Peer) SetPathLimits(fn func() PathLimits) {
+	if fn == nil {
+		p.pathLimitsOf.Store(nil)
+		return
+	}
+	p.pathLimitsOf.Store(&fn)
+}
+
+// PathLimits are the numbers of paths the peer states, 0 while unknown
+// (packages/protocol/src/peer/Peer.ts:243-249 at 2fc8945be).
+func (p *Peer) PathLimits() PathLimits {
+	if fn := p.pathLimitsOf.Load(); fn != nil {
+		return (*fn)()
+	}
+	return PathLimits{}
+}
+
 // Networks are the network profiles of the peer's set.
 func (p *Peer) Networks() *NetworkProfiles { return p.set.networks }
 
@@ -170,9 +195,10 @@ func (p *Peer) Networks() *NetworkProfiles { return p.set.networks }
 // (Peer.ts:336-338), NetworkProfiles.forPeer.
 func (p *Peer) Network() *NetworkProfile { return p.set.networks.ForPeer(p) }
 
-// LITMinIdleInterval is the idle interval a LIT ICD peer is assumed to
-// have when no source gives its SII: the 500 ms default is too aggressive
-// for a sleeping LIT ICD. Mirrors matter.js Peer.ts:59 (LIT_MIN_IDLE_INTERVAL).
+// LITMinIdleInterval is the idle interval assumed of a peer that operates as
+// LIT ICD and never named its SII. With the usual default of 500 ms it would
+// be sent the same message many times while it sleeps. The value is
+// matter.js's (packages/protocol/src/peer/Peer.ts:59 at 2fc8945be).
 const LITMinIdleInterval = 5 * time.Second
 
 // SetLongIdleTimeOperating sets the report of the peer's physical property
@@ -186,11 +212,9 @@ func (p *Peer) SetLongIdleTimeOperating(fn func() bool) {
 	p.litOperating.Store(&fn)
 }
 
-// SetICDAwait sets the report of whether the peer is a LIT ICD the
-// controller awaits — its ICD wakefulness's RequiresAwait. While it
-// reports true the address monitor never probes the peer: a sleeping LIT
-// ICD does not answer, and a failed probe would close a healthy session
-// (PeerAddressMonitor.ts:143-148). nil removes it.
+// SetICDAwait sets the report of whether the peer is a LIT ICD the controller
+// awaits — its ICD wakefulness's RequiresAwait. While it reports true the
+// address monitor never probes the peer (adoptICDAddress). nil removes it.
 func (p *Peer) SetICDAwait(fn func() bool) {
 	if fn == nil {
 		p.icdAwait.Store(nil)
@@ -262,7 +286,7 @@ func (p *Peer) goWork(fn func()) bool {
 func (p *Peer) onServiceChanged() {
 	hasTXT := p.service.HasTXTRecord()
 	parsed := p.service.TXTData()
-	discovered := p.service.Addresses()
+	discovered := p.discovered()
 	p.mu.Lock()
 	merged := overlayTXT(cleared(p.desc.DiscoveryData, hasTXT), parsed)
 	if p.desc.DiscoveryData == nil || !sameTXT(*p.desc.DiscoveryData, merged) {
@@ -272,6 +296,7 @@ func (p *Peer) onServiceChanged() {
 	p.learnHostLocked(discovered)
 	p.mu.Unlock()
 	p.scheduleAddressCheck()
+	p.goWork(p.checkUnanswered)
 }
 
 // cleared copies dd with the operational keys dropped when a TXT record
@@ -324,7 +349,7 @@ func overlayTXT(base, over discovery.TXTData) discovery.TXTData {
 }
 
 // sameTXT compares two discovery data sets by value (isDeepEqual,
-// PeerDescriptor.ts:127-134).
+// PeerDescriptor.ts:133-140).
 func sameTXT(a, b discovery.TXTData) bool {
 	return eqPtr(a.VP, b.VP) && eqPtr(a.DN, b.DN) && eqPtr(a.RI, b.RI) && eqPtr(a.PI, b.PI) &&
 		eqPtr(a.DT, b.DT) && eqPtr(a.PH, b.PH) && eqPtr(a.SII, b.SII) && eqPtr(a.SAI, b.SAI) &&
@@ -376,13 +401,13 @@ func (p *Peer) mergeKnown(d Descriptor) {
 
 // changedLocked records a descriptor change: one save runs for every
 // burst of changes made before it takes its copy — matter.js's #isSaving
-// guard (packages/protocol/src/peer/Peer.ts:99-106 at db91886c: a change
-// while #isSaving is set starts no save) around #save (:576-580: it clears
+// guard (packages/protocol/src/peer/Peer.ts:99-106 at 2fc8945be: a change
+// while #isSaving is set starts no save) around #save (:566-570: it clears
 // #isSaving, then awaits #updated.emit). A change made after the copy is
 // saved again by the same worker, not by a second one. This module's
 // reasoning, not a matter.js statement: two goroutines could reach the
-// store in either order and the older copy overwrite the newer (review II
-// phase 7 backlog, TestSaveKeepsTheNewestDescriptor).
+// store in either order and the older copy overwrite the newer
+// (TestSaveKeepsTheNewestDescriptor).
 func (p *Peer) changedLocked() {
 	if p.closed {
 		return
@@ -436,33 +461,32 @@ func (p *Peer) save() (again bool) {
 // one an Adopt of the same address hands it meanwhile, from another
 // goroutine or from a peer-added observer itself. matter.js orders the
 // two by construction: PeerSet.added (packages/protocol/src/peer/PeerSet.ts:131-133
-// at db91886c) is emitted inside BasicSet.add
-// (`#added`, packages/general/src/util/Set.ts:140), which runs before the adopting
-// call adds its session (PeerSet.ts:121-124).
+// at 2fc8945be) is emitted inside BasicSet.add (`#added`,
+// packages/general/src/util/Set.ts:140), which runs before the adopting call
+// adds its session (PeerSet.ts:121-124).
 func (p *Peer) addSession(s *exchange.Session) {
-	// The discovered addresses are read before the lock: the read waits
-	// for the discovery loop, and the peer's lock held across it would
-	// hold every session read behind a busy loop (review II,
-	// R2-P6-conc-2112).
-	discovered := p.service.Addresses()
-	p.mu.Lock()
+	// The discovered addresses are read before the lock: the read takes
+	// the discovery cache's lock, and no session read waits behind it.
+	discovered := p.discovered()
+	at := p.lockAt(s)
 	if p.closed || slices.Contains(p.sessions, s) {
 		p.mu.Unlock()
 		return
 	}
 	p.sessions = append(p.sessions, s)
 	p.busyUntil = time.Time{}
-	p.followAddressLocked(s, discovered)
+	p.followAddressLocked(s, at, discovered)
 	// A later move of the session — a migration, or a new exchange the
 	// node opened from another address — carries the operational address
 	// with it: matter.js Peer.ts:161-163 observes
 	// MessageChannel.networkAddressChanged, which the socket swap of
-	// ExchangeManager.ts:478-480 at db91886c emits (W4-ctlnet-02;
-	// R2-P6-doc-2906).
-	stopFollow := s.OnRouteChanged(func(route.Route) { p.followAddress(s) })
+	// ExchangeManager.ts:478-480 at 2fc8945be emits.
+	stopRoute := s.OnRouteChanged(func(route.Route) { p.followAddress(s) })
+	stopRetrans := s.OnRetransmission(func() { p.goWork(p.checkUnanswered) })
+	stopFollow := func() { stopRoute(); stopRetrans() }
 	// Only a known medium pads the session's exchanges: the unknown
 	// fallback would inflate every exchange of a peer never characterised
-	// (Peer.ts:182-186).
+	// (Peer.ts:183-186).
 	s.SetPeerMargins(func() *exchange.Margins {
 		if p.medium() == nil {
 			return nil
@@ -489,7 +513,7 @@ func (p *Peer) addSession(s *exchange.Session) {
 }
 
 // pendingSession is a session added before its peer was announced, with
-// the end of its address follow.
+// the end of what the peer observes of it.
 type pendingSession struct {
 	s          *exchange.Session
 	stopFollow func()
@@ -537,6 +561,21 @@ func (p *Peer) sessionAnnounced(s *exchange.Session, stopFollow func()) {
 	}
 }
 
+// lockAt takes the peer's lock and returns the address s is at then
+// ([located]), nil for a route without one. The address is located before
+// the lock is taken, and again when the session moved meanwhile.
+func (p *Peer) lockAt(s *exchange.Session) *net.UDPAddr {
+	for {
+		r := s.Route()
+		at := located(r.UDPAddr())
+		p.mu.Lock()
+		if s.Route() == r {
+			return at
+		}
+		p.mu.Unlock()
+	}
+}
+
 // followAddressLocked makes the session's address the operational address
 // (Peer.ts:142-144, :161-163).
 //
@@ -545,12 +584,14 @@ func (p *Peer) sessionAnnounced(s *exchange.Session, stopFollow func()) {
 //
 // With the address it learns the proven host, ahead of matter.js
 // (learnHostLocked). matter.js follows the address only, at the same two
-// sites (Peer.ts:142-144 and :161-163 at db91886c).
+// sites (Peer.ts:142-144 and :161-163 at 2fc8945be).
 //
 // addrs are the service's discovered addresses, read by the caller before
 // it took the lock (addSession).
-func (p *Peer) followAddressLocked(s *exchange.Session, addrs []discovery.Address) {
-	a := s.Route().UDPAddr()
+//
+// at is the session's address, from lockAt.
+func (p *Peer) followAddressLocked(s *exchange.Session, at *net.UDPAddr, addrs []discovery.Address) {
+	a := at
 	if a == nil {
 		return
 	}
@@ -596,10 +637,10 @@ func (p *Peer) learnHost(discovered []discovery.Address) {
 // followAddress makes the session's address, after a migration, the
 // operational address (Peer.ts:161-163, MessageChannel.networkAddressChanged).
 func (p *Peer) followAddress(s *exchange.Session) {
-	discovered := p.service.Addresses()
-	p.mu.Lock()
+	discovered := p.discovered()
+	at := p.lockAt(s)
 	defer p.mu.Unlock()
-	p.followAddressLocked(s, discovered)
+	p.followAddressLocked(s, at, discovered)
 }
 
 // removeSession drops a closing session; the set's disconnected observers
@@ -668,13 +709,13 @@ func (p *Peer) HasSession() bool { return p.NewestSession() != nil }
 // holds it, and find NewestSession nil or another session. matter.js has
 // the same order: it processes messages on an establishing session and
 // adopts it into the peer at its establishment
-// (packages/protocol/src/session/NodeSession.ts:214-225,
-// packages/protocol/src/session/SessionManager.ts:376-381,
-// packages/protocol/src/peer/PeerSet.ts:104 at db91886c).
+// (packages/protocol/src/session/NodeSession.ts:221-232,
+// packages/protocol/src/session/SessionManager.ts:384-389,
+// packages/protocol/src/peer/PeerSet.ts:104 at 2fc8945be).
 func (p *Peer) NewestSession() *exchange.Session { return p.newestOn(nil) }
 
 // NewestSessionOn is [Peer.NewestSession] among the sessions over t —
-// Peer.newestSession(type) (Peer.ts:572-592 at db91886c).
+// Peer.newestSession(type) (Peer.ts:572-592 at 2fc8945be).
 func (p *Peer) NewestSessionOn(t route.Transport) *exchange.Session { return p.newestOn(&t) }
 
 // SessionFor is the newest session over the first transport
@@ -716,13 +757,13 @@ func (p *Peer) newestOn(t *route.Transport) *exchange.Session {
 	// The order is the monotonic reading of the last message heard
 	// (exchange.Session.ActiveMonotonic), so a wall-clock step between
 	// two sessions' traffic does not reverse it — matter.js keeps
-	// activeTimestamp on Time.nowUs (Session.ts:142-152 at db91886c).
+	// activeTimestamp on Time.nowUs (Session.ts:142-152 at 2fc8945be).
 	var found *exchange.Session
 	var at time.Duration
 	for _, s := range p.Sessions() {
 		// A closing session — closed, lost, or wound down at counter
 		// rollover until its exchanges end — is not chosen (Peer.ts:577-580
-		// at db91886c); the Closing watcher (addSession) removes it soon
+		// at 2fc8945be); the Closing watcher (addSession) removes it soon
 		// after.
 		if s.IsClosing() {
 			continue
@@ -781,8 +822,8 @@ func (p *Peer) SessionParameters() sessionparams.Parameters {
 // unreachable (we removed our fabric from it, say), without the
 // CloseSession of a graceful close. Without a cause the sessions stay.
 // Mirrors matter.js Peer.disconnect (Peer.ts:495-518), whose
-// initiateForceClose marks each session lost (NodeSession.ts:450-452 at
-// db91886c; R2-P6-doc-2906).
+// initiateForceClose marks each session lost (NodeSession.ts:457-459 at
+// 2fc8945be).
 func (p *Peer) Disconnect(ctx context.Context, cause error) {
 	p.stopConnecting(ctx)
 	if cause != nil {
@@ -815,10 +856,9 @@ func (p *Peer) Close(ctx context.Context) {
 	// A CASE session an attempt established after the sweep above (its
 	// handshake returned as the context ended) is owned by nobody — the
 	// closed peer declined to adopt it — so the sweep runs again once the
-	// workers are done (W4-ctlnet-05). matter.js Peer.close has the same
-	// order (Peer.ts:537-556: initiateClose at :547-549 before awaiting
-	// the workers at :551); its single thread narrows the window that Go's
-	// goroutines widen.
+	// workers are done. The second sweep is this module's own: matter.js
+	// Peer.close calls initiateClose() on the peer's sessions once
+	// (Peer.ts:547-549 at 2fc8945be) and then awaits `#workers` (:551).
 	for _, s := range mgr.SessionsFor(p.address) {
 		mgr.CloseSession(ctx, s)
 	}
@@ -851,7 +891,7 @@ func (p *Peer) Delete(ctx context.Context) {
 
 // sameUDPAddr reports whether a and b are the same address, nil equal to
 // nil — matter.js compares an operational address deeply before it
-// replaces it (PeerDescriptor.ts:114-121).
+// replaces it (PeerDescriptor.ts:120-127).
 func sameUDPAddr(a, b *net.UDPAddr) bool {
 	if a == nil || b == nil {
 		return a == b

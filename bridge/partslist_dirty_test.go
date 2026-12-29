@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -16,11 +16,11 @@ import (
 	"thingfabric.dev/go-fabric/internal/subscriptionseam"
 )
 
-// TestReassembleMarksEveryChangedPartsList (review II, R2-P1-req2-13):
-// after a reassembly Descriptor.PartsList is reported on the root, on the
-// Aggregator wherever it sits — it is a role, not endpoint 1 — and on
-// every endpoint whose parts changed; an endpoint whose parts did not
-// change is not marked.
+// TestReassembleMarksEveryChangedPartsList: after a reassembly
+// Descriptor.PartsList is reported on the root, on the Aggregator
+// wherever it sits — it is a role, not endpoint 1 — and on every endpoint
+// whose parts changed; an endpoint whose parts did not change is not
+// marked.
 func TestReassembleMarksEveryChangedPartsList(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

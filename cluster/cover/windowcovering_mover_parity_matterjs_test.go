@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package cover_test
 
@@ -88,8 +88,8 @@ func readU16(t *testing.T, srv *cover.WindowCoveringServer, attrID datatype.Attr
 
 // TestMoverGetsOneGoToPerCommand: each moving command is one GoTo with the
 // target the server inferred — UpOrOpen 0, DownOrClose 10000,
-// GoToLiftPercentage the value (matter.js WindowCoveringServer.ts:518-530,
-// :542-554, :576-584 at db91886c) — the target attribute holds it, and the
+// GoToLiftPercentage the value (matter.js WindowCoveringServer.ts:518-536,
+// :542-554, :576-584 at 2fc8945be) — the target attribute holds it, and the
 // server does not move the lift itself (handleMovement is the host's,
 // :328, :338).
 func TestMoverGetsOneGoToPerCommand(t *testing.T) {
@@ -127,7 +127,7 @@ func TestMoverGetsOneGoToPerCommand(t *testing.T) {
 
 // TestMoverStopSetsTargetToCurrent: StopMotion calls Stop, and the target
 // follows the current position (matter.js handleStopMovement,
-// WindowCoveringServer.ts:491-493 at db91886c).
+// WindowCoveringServer.ts:491-493 at 2fc8945be).
 func TestMoverStopSetsTargetToCurrent(t *testing.T) {
 	t.Parallel()
 	m := &recordingMover{}

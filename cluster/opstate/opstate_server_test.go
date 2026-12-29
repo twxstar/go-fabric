@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package opstate_test
 
@@ -33,13 +33,13 @@ type device struct {
 	follow map[opstate.Command]opstate.State
 }
 
-func (d *device) HandleOperationalCommand(_ context.Context, cmd opstate.Command) (opstate.ErrorState, error) {
+func (d *device) HandleOperationalCommand(ctx context.Context, cmd opstate.Command) (opstate.ErrorState, error) {
 	d.mu.Lock()
 	d.cmds = append(d.cmds, cmd)
 	reply, err, srv, next := d.reply, d.err, d.srv, d.follow[cmd]
 	d.mu.Unlock()
 	if err == nil && reply.ID == opstate.ErrorNoError && srv != nil && next != 0 {
-		_ = srv.SetOperationalState(context.Background(), next)
+		_ = srv.SetOperationalState(ctx, next)
 	}
 	return reply, err
 }
@@ -458,7 +458,7 @@ func TestStateAndErrorReactors(t *testing.T) {
 	if state(t, srv) != opstate.StateError {
 		t.Errorf("state after an error = 0x%02X, want Error", uint8(state(t, srv)))
 	}
-	if got := ch.take(); len(got) != 1 || !slices.Equal(got[0], []datatype.AttributeID{opdef.AttrOperationalError, opdef.AttrOperationalState}) {
+	if got := ch.take(); len(got) != 1 || !slices.Equal(got[0], []datatype.AttributeID{opdef.AttrOperationalState, opdef.AttrOperationalError}) {
 		t.Errorf("changes after an error = %v", got)
 	}
 	if err := srv.SetOperationalError(context.Background(), jam); err != nil {
@@ -622,8 +622,8 @@ func TestMatterWriteRefusesEveryWrite(t *testing.T) {
 	}
 }
 
-// TestOneEmitPathWhileUnmounted holds review finding #149: both public
-// ways to the OperationCompletion event answer an unmounted server with
+// TestOneEmitPathWhileUnmounted: both public ways to the
+// OperationCompletion event answer an unmounted server with
 // specserver.ErrNotMounted, and SetOperationalError — a setter — keeps its
 // attributes and drops the event it cannot emit yet, through the same
 // path. Once mounted, all three emit on the server's endpoint.

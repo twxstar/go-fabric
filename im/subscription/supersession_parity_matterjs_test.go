@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package subscription
 
 // Ports by meaning of matter.js
-// packages/node/test/node/ServerSubscriptionTest.ts at effbe2151, the
-// subscription-side rows of the session supersession cases (:1490-1882):
+// packages/node/test/node/ServerSubscriptionTest.ts at 2fc8945be, the
+// subscription-side rows of the session supersession cases (:1490-1917):
 // the move onto a superseding session ([Manager.MoveSession]) and the
 // resend at once of a report that failed on the session the subscription
 // left. The failure count a move resets is the bridge's
@@ -38,7 +38,7 @@ type sentReport struct {
 	at      time.Time
 }
 
-// recordingSender records every report and lets fail decide, per report,
+// recordingSender records every report and lets onRep decide, per report,
 // how its sending ends: it may move the subscription and owe the data
 // again, as the bridge's sender does for a failed report.
 type recordingSender struct {
@@ -48,7 +48,7 @@ type recordingSender struct {
 	onRep func(sub *Subscription, r Report, index int)
 }
 
-func (s *recordingSender) send(_ context.Context, sub *Subscription, r Report) ReportOutcome {
+func (s *recordingSender) send(_ context.Context, sub *Subscription, r Report) {
 	s.mu.Lock()
 	index := len(s.sent)
 	s.sent = append(s.sent, sentReport{session: uint16(sub.CurrentSessionID()), report: r, at: s.clk.Now()})
@@ -57,7 +57,6 @@ func (s *recordingSender) send(_ context.Context, sub *Subscription, r Report) R
 	if on != nil {
 		on(sub, r, index)
 	}
-	return Sent
 }
 
 func (s *recordingSender) reports() []sentReport {
@@ -88,9 +87,8 @@ func subscribeOn(t *testing.T, m *Manager, sessionID datatype.SessionID, priming
 	return sub
 }
 
-// owedAgainUncounted is what the bridge's sender does with a report that
-// failed on a session the subscription has left: the data is owed again,
-// no failed update counted.
+// owedAgainUncounted plays the bridge's sender for a report whose session was
+// replaced under it.
 func owedAgainUncounted(sub *Subscription, r Report) {
 	if len(r.Events) > 0 {
 		sub.RequeueAbortedEvents(r.Events[0].Number)
@@ -106,7 +104,7 @@ func TestServerSubscriptionSupersession(t *testing.T) {
 		t.Parallel()
 		m, rs, _ := newSupersessionManager(t)
 		var changed []uint16
-		m.SetOnSessionSubscriptionsChanged(func(id datatype.SessionID) { changed = append(changed, uint16(id)) })
+		m.OnSessionSubscriptionsChanged(func(id datatype.SessionID) { changed = append(changed, uint16(id)) })
 		sub := subscribeOn(t, m, 1, false)
 		changed = nil
 
@@ -168,7 +166,7 @@ func TestServerSubscriptionSupersession(t *testing.T) {
 		t.Parallel()
 		m, _, _ := newSupersessionManager(t)
 		var changed []uint16
-		m.SetOnSessionSubscriptionsChanged(func(id datatype.SessionID) { changed = append(changed, uint16(id)) })
+		m.OnSessionSubscriptionsChanged(func(id datatype.SessionID) { changed = append(changed, uint16(id)) })
 		sub := subscribeOn(t, m, 1, false)
 		if err := m.Close(sub.ID); err != nil {
 			t.Fatal(err)
@@ -186,8 +184,7 @@ func TestServerSubscriptionSupersession(t *testing.T) {
 		t.Parallel()
 		m, rs, clk := newSupersessionManager(t)
 		sub := subscribeOn(t, m, 1, false)
-		// The subscriber sets up a new session while each of the first
-		// three sends is under way, and each of them fails.
+		// Three sends in a row lose their session to a new one, and fail.
 		rs.onRep = func(sub *Subscription, r Report, index int) {
 			if index >= 3 {
 				return
@@ -217,16 +214,17 @@ func TestServerSubscriptionSupersession(t *testing.T) {
 		if sub.CurrentSessionID() != 4 || sub.IsClosed() {
 			t.Fatalf("subscription on %d, closed %v; want on session 4, open", sub.CurrentSessionID(), sub.IsClosed())
 		}
-		if n := sub.failedUpdateCount(); n != 0 {
+		if n := sub.failedRequeueCount(); n != 0 {
 			t.Fatalf("%d failed updates counted; want none", n)
 		}
 	})
 
 	t.Run("resends a keep-alive at once on its new session when it failed on the session it left", func(t *testing.T) {
 		t.Parallel()
-		// Not a matter.js row: the keep-alive half of :569-577
-		// (#keepAliveOwed ||= !onlyWithData) — a keep-alive that failed on
-		// the session the subscription left goes out again, empty.
+		// Not a matter.js row: the keep-alive half of
+		// ServerSubscription.ts:569-577 (#keepAliveOwed ||= !onlyWithData) — a
+		// keep-alive that failed on the session the subscription left goes out
+		// again, empty.
 		m, rs, _ := newSupersessionManager(t)
 		sub := subscribeOn(t, m, 1, false)
 		rs.onRep = func(sub *Subscription, r Report, index int) {
@@ -239,6 +237,73 @@ func TestServerSubscriptionSupersession(t *testing.T) {
 		got := rs.reports()
 		if len(got) != 2 || !got[0].report.KeepAlive || !got[1].report.KeepAlive || got[1].session != 2 {
 			t.Fatalf("reports = %+v; want the keep-alive and its resend on session 2", got)
+		}
+	})
+
+	t.Run("sends a keep-alive that failed on the session it left at once although a deferral holds the data", func(t *testing.T) {
+		t.Parallel()
+		// Not a matter.js row, and not its behaviour: it holds the two together
+		// (BD-Matter-DelayReportData-OwedKeepAlive).
+		for name, tc := range map[string]struct {
+			changed bool
+			delay   time.Duration
+			held    func(sendInterval time.Duration) time.Duration
+		}{
+			"with data":                   {true, 5 * time.Second, func(time.Duration) time.Duration { return 5 * time.Second }},
+			"empty":                       {false, 5 * time.Second, nil},
+			"longer than the interval":    {true, time.Hour, func(d time.Duration) time.Duration { return d - deferSendSlack }},
+			"empty, longer than interval": {false, time.Hour, nil},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				m, rs, clk := newSupersessionManager(t)
+				sub := subscribeOn(t, m, 1, false)
+				heard := []time.Time{clk.Now()} // when the peer got a report
+				rs.onRep = func(sub *Subscription, r Report, index int) {
+					if index > 0 {
+						heard = append(heard, clk.Now())
+						return
+					}
+					sub.DeferReports(clk.Now(), tc.delay)
+					m.MoveSession(1, 2)
+					owedAgainUncounted(sub, r)
+				}
+				clk.Advance(sub.SendInterval())
+				if tc.changed {
+					m.OnAttributeChanged(supersessionPath)
+				}
+				m.tick(ctx, clk.Now()).Wait()
+				got := rs.reports()
+				if len(got) != 2 || got[1].session != 2 || !got[1].report.KeepAlive || len(got[1].report.Paths) != 0 {
+					t.Fatalf("reports = %+v; want the failed one and at once an empty keep-alive on session 2", got)
+				}
+				if tc.changed {
+					held := tc.held(sub.SendInterval())
+					clk.Advance(held - time.Millisecond)
+					m.tick(ctx, clk.Now()).Wait()
+					if got := rs.reports(); len(got) != 2 {
+						t.Fatalf("%d reports before the deferral ended, want 2", len(got))
+					}
+					clk.Advance(time.Millisecond)
+					m.tick(ctx, clk.Now()).Wait()
+					if got := rs.reports(); len(got) != 3 || !slices.Equal(got[2].report.Paths, []im.ConcreteAttributePath{supersessionPath}) {
+						t.Fatalf("reports = %+v; want the data once the deferral ended", got)
+					}
+				}
+				clk.Advance(sub.SendInterval())
+				m.tick(ctx, clk.Now()).Wait()
+				// The peer ends the subscription after MaxInterval, 60 s here,
+				// and one round trip.
+				limit := time.Duration(sub.MaxIntervalCeiling) * time.Second
+				for i := 1; i < len(heard); i++ {
+					if gap := heard[i].Sub(heard[i-1]); gap > limit {
+						t.Errorf("the peer heard nothing for %v, its limit is %v", gap, limit)
+					}
+				}
+				if len(heard) < 3 {
+					t.Errorf("the peer got %d reports, want the keep-alive and the next", len(heard)-1)
+				}
+			})
 		}
 	})
 
@@ -280,7 +345,7 @@ func TestServerSubscriptionSupersession(t *testing.T) {
 				owedAgainUncounted(sub, r)
 			}
 		}
-		number := log.AppendRecord(im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 0, Cluster: 0x28, EventID: 0, Payload: uint8(1)}).Number
+		number := appended(log, im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 0, Cluster: 0x28, EventID: 0, Payload: uint8(1)}).Number
 		m.OnEventFired(EventFiring{Path: im.ConcreteEventPath{Cluster: 0x28, HasEndpoint: true, HasCluster: true, HasEvent: true}, Number: number, Priority: im.EventPriorityInfo})
 		m.OnAttributeChanged(supersessionPath)
 		m.tick(ctx, supersessionT0.Add(time.Second)).Wait()
@@ -321,7 +386,7 @@ func TestServerSubscriptionSupersession(t *testing.T) {
 				sub.RequeueAttributes(r.Paths)
 			}
 		}
-		number := log.AppendRecord(im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 0, Cluster: 0x28, EventID: 0, Payload: uint8(1)}).Number
+		number := appended(log, im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 0, Cluster: 0x28, EventID: 0, Payload: uint8(1)}).Number
 		m.OnEventFired(EventFiring{Path: im.ConcreteEventPath{Cluster: 0x28, HasEndpoint: true, HasCluster: true, HasEvent: true}, Number: number, Priority: im.EventPriorityInfo})
 		m.OnAttributeChanged(supersessionPath)
 		m.tick(ctx, supersessionT0.Add(time.Second)).Wait()

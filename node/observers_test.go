@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -248,8 +248,8 @@ func TestObserverOnWindowTransition(t *testing.T) {
 }
 
 // ObserveAsync queues every hook on the node's callback goroutine, in
-// event order (W5-api-04, ADR 0025 principle 8): a hook that blocks holds
-// up neither the window transition nor the next event's dispatch.
+// event order (ADR 0025 principle 8): a hook that blocks holds up neither
+// the window transition nor the next event's dispatch.
 func TestObserveAsyncQueuesInOrder(t *testing.T) {
 	t.Parallel()
 	n := newNode(t, minimalConfig(openDB(t, filepath.Join(t.TempDir(), "n.db"))))
@@ -284,12 +284,12 @@ func TestObserveAsyncQueuesInOrder(t *testing.T) {
 	}
 }
 
-// TestObserversContext: every observer gets a context first (concept v15
-// §D). The hooks of a controller's request (AddNOC, CommissioningComplete)
-// get the request's context without its cancellation, the hooks no request
-// caused (a session the table opened, a window transition) the node's run
-// values — both carry the HandlerContext hook's values — and a hook queued
-// by ObserveAsync gets the event's context entered, the host's values kept.
+// TestObserversContext: every observer gets a context first. The hooks of a
+// controller's request (AddNOC, CommissioningComplete) get the request's
+// context without its cancellation, the hooks no request caused (a session
+// the table opened, a window transition) the node's run values — both carry
+// the HandlerContext hook's values — and a hook queued by ObserveAsync gets
+// the event's context entered, the host's values kept.
 func TestObserversContext(t *testing.T) {
 	t.Parallel()
 	cfg := minimalConfig(openDB(t, filepath.Join(t.TempDir(), "node.db")))
@@ -305,11 +305,17 @@ func TestObserversContext(t *testing.T) {
 			got[event] = ctx
 		}
 	}
+	// The session opens after the Success that lets the commissioner go on.
+	var openedOnce sync.Once
+	opened := make(chan struct{})
 	cfg.Observers = node.Observers{
 		OnFabricAdded:           func(ctx context.Context, _ node.FabricInfo) { record("fabric_added", ctx) },
 		OnCommissioningComplete: func(ctx context.Context, _ datatype.FabricIndex) { record("commissioning_complete", ctx) },
-		OnSessionOpened:         func(ctx context.Context, _ node.SessionInfo) { record("session_opened", ctx) },
-		OnWindowTransition:      func(ctx context.Context, _ node.WindowSnapshot) { record("window_transition", ctx) },
+		OnSessionOpened: func(ctx context.Context, _ node.SessionInfo) {
+			record("session_opened", ctx)
+			openedOnce.Do(func() { close(opened) })
+		},
+		OnWindowTransition: func(ctx context.Context, _ node.WindowSnapshot) { record("window_transition", ctx) },
 	}
 	n := newNode(t, cfg)
 	queued := make(chan context.Context, 1)
@@ -325,6 +331,13 @@ func TestObserversContext(t *testing.T) {
 	c := bridgetest.Dial(t, n.Bridge().LocalAddr(), commissionerOptions())
 	if _, err := c.Commission(t.Context()); err != nil {
 		t.Fatalf("Commission: %v", err)
+	}
+	waitCtx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	select {
+	case <-opened:
+	case <-waitCtx.Done():
+		t.Error("no session opened")
 	}
 	// Stop returns once every queued call ran.
 	if err := n.Stop(t.Context()); err != nil {

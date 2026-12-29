@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -15,11 +15,13 @@ import (
 	"thingfabric.dev/go-fabric/endpoint/memstore"
 )
 
-// TestIncreaseConfigurationVersionRaisesTheDeviceAndTheNode pins matter.js
-// BridgedDeviceBasicInformationServer.increaseConfigurationVersion: every
-// bridged endpoint of the device gets the next version, and so — once — does
-// the node's BasicInformation, because a bridged node's configuration change
-// is the bridge's. TC-BRBINFO-3.2 drives it through the CHIP app pipe
+// TestIncreaseConfigurationVersionRaisesTheDeviceAndTheNode: every bridged
+// endpoint of the device gets the next version, and so — once — does the
+// node's BasicInformation, because a bridged node's configuration change
+// is the bridge's. matter.js's increaseConfigurationVersion raises the one
+// bridged endpoint and then the node's
+// (BridgedDeviceBasicInformationServer.ts:61-91 at 2fc8945be).
+// connectedhomeip's TC-BRBINFO-3.2 drives it through the app pipe
 // (SimulateConfigurationVersionChange).
 func TestIncreaseConfigurationVersionRaisesTheDeviceAndTheNode(t *testing.T) {
 	t.Parallel()
@@ -100,7 +102,7 @@ func TestIncreaseNodeConfigurationVersionWithRaisesTheNodeOnce(t *testing.T) {
 // BridgedDeviceBasicInformationServer.increaseConfigurationVersion on a
 // device whose ConfigurationVersion is not enabled: an error, checked before
 // anything — the device or the node — is raised
-// (BridgedDeviceBasicInformationServer.ts:65-70 at effbe2151). A change that
+// (BridgedDeviceBasicInformationServer.ts:65-70 at 2fc8945be). A change that
 // fails raises the node not at all.
 func TestIncreaseConfigurationVersionRefusesNotEnabled(t *testing.T) {
 	t.Parallel()

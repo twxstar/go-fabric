@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package esphome_test
 
@@ -15,8 +15,8 @@ import (
 
 // TestNewCentralEndsWithItsContext: a proxy that accepts and never
 // answers holds the first dial for ConnectTimeout; a ctx cancelled
-// meanwhile ends NewCentral at once with ctx's error (review #24, the
-// form of wpasupplicant.New). An ended ctx fails it before any dial.
+// meanwhile ends NewCentral at once with ctx's error. An ended ctx
+// fails it before any dial.
 func TestNewCentralEndsWithItsContext(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

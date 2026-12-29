@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package node
 
@@ -18,12 +18,12 @@ import (
 	"thingfabric.dev/go-fabric/secure/spake2"
 )
 
-// TestPASESessionWhoseFailSafeArmIsRefusedIsClosed is R2-P3-pase-03 at the
-// node's wiring: a PASE session whose fail-safe arm is refused — here the
-// rollback of a due fail-safe the arm settled, which ends every PASE
-// session — does not stay open without a fail-safe: the handshake fails
-// and the session is closed (connectedhomeip
-// src/app/server/CommissioningWindowManager.cpp:240-242 at 6170af84).
+// TestPASESessionWhoseFailSafeArmIsRefusedIsClosed, at the node's wiring:
+// a PASE session whose fail-safe arm is refused — here the rollback of a
+// due fail-safe the arm settled, which ends every PASE session — does not
+// stay open without a fail-safe: the handshake fails and the session is
+// closed (connectedhomeip
+// src/app/server/CommissioningWindowManager.cpp:279-281 at 043d5633).
 func TestPASESessionWhoseFailSafeArmIsRefusedIsClosed(t *testing.T) {
 	t.Parallel()
 	const (
@@ -54,7 +54,7 @@ func TestPASESessionWhoseFailSafeArmIsRefusedIsClosed(t *testing.T) {
 	}
 	clk.StepWall(2 * time.Second) // the fail-safe is due; its watcher has not run
 
-	sessions = operational.NewManager(testStore(t))
+	sessions = operational.NewManager()
 	vc, err := spake2.NewVerifierContext(passcode, salt, iterations)
 	if err != nil {
 		t.Fatal(err)

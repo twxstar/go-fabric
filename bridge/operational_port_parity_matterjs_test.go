@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -10,7 +10,7 @@ import (
 )
 
 // TestOperationalPortParityMatterJS ports the commissionable-node cases of
-// matter.js packages/node/test/node/ServerNodeTest.ts:326-376 at effbe2151
+// matter.js packages/node/test/node/ServerNodeTest.ts:326-377 at 2fc8945be
 // ("operational port"): a node without an explicit port is on the standard
 // Matter port 5540 (STANDARD_MATTER_PORT), an explicit one is honoured.
 // The port is the configured one before the socket binds

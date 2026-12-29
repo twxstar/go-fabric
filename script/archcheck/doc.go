@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package archcheck holds the module's layering as a test.
 //
@@ -46,18 +46,17 @@
 // a from-pattern matches depends on through non-test imports, whatever their
 // layers — directly, "forbidden import: from -> to (reason)", or through a
 // chain of other packages, "forbidden import: from -> to via a -> b (reason)"
-// with the shortest chain (review II, R4-test-4801, decision 601: a seam
-// between the two does not hide the dependency). A rule's "except" list names
-// the packages a from-pattern matches that it still does not hold, each exact
-// and with its own reason; an exception whose package no longer depends on
-// what the rule forbids is reported as "stale forbidden exception". The first
-// rule holds ADR 0020 decision 1: bridge, node, device and endpoint and every
-// package below them do not depend on controller/... (review II, R3-api-3780,
-// decisions 556, 583), with one exception, the test support bridge/bridgetest;
-// TestADR0020SiblingRuleIsInTheRules fails when the rule is taken out of the
-// file, narrowed, or given another exception. A forbidden import is fixed by
-// moving the code both sides need to a role-neutral package, as the ledger
-// client moved from controller/dcl to dcl.
+// with the shortest chain (a seam between the two does not hide the
+// dependency). A rule's "except" list names the packages a from-pattern
+// matches that it still does not hold, each exact and with its own reason; an
+// exception whose package no longer depends on what the rule forbids is
+// reported as "stale forbidden exception". The first rule holds ADR 0020
+// decision 1: bridge, node, device and endpoint and every package below them
+// do not depend on controller/..., with one exception, the test support
+// bridge/bridgetest; TestADR0020SiblingRuleIsInTheRules fails when the rule is
+// taken out of the file, narrowed, or given another exception. A forbidden
+// import is fixed by moving the code both sides need to a role-neutral
+// package, as the ledger client moved from controller/dcl to dcl.
 //
 // # Only rules
 //
@@ -75,25 +74,25 @@
 //
 // ADR 0025 principle 3 — every type in a facade signature belongs to the
 // facade — is two tests over the "aliases" and "facade_signatures" entries
-// of layers.json (wave v0.36.0, C7). [TestAliasesOnlyInFacadePackages] reads
-// every non-test file of the repository, nested modules and every build tag
-// included, and fails on an exported type alias whose right-hand side names
-// another package's type outside the packages "allowed" lists (node,
-// controller, device, controller/client: owner decision C-O3), "alias
-// outside the facade: pkg.Name = target (file:line)". Such an alias is a
-// second name for a type; outside a role's facade a type has one, the
-// declaring package's. [TestFacadeSignaturesNameNoLowerType] type-checks the
-// "packages" (node, controller) and fails on every exported function,
-// method, field, variable or constant whose type names a type that is not
-// the package's own, the standard library's or of a "vocabulary" package,
-// "facade signature names a lower type: pkg.Where names lower.Type". The fix
-// is an alias in the facade package, documented with the type it names, and
-// the signature spelled with it; the alias is how the facade owns the type.
-// Fields and methods another package declares (an embedded interface's
-// methods, the fields of a lower struct a facade type is defined over) are
-// that package's signatures and are not judged, as an alias's target is
-// not. Both entries take an "except" list, each item exact and with a
-// reason, and report an exception that no longer matches as stale.
+// of layers.json. [TestAliasesOnlyInFacadePackages] reads every non-test
+// file of the repository, nested modules and every build tag included, and
+// fails on an exported type alias whose right-hand side names another
+// package's type outside the packages "allowed" lists (node, controller,
+// device, controller/client), "alias outside the facade: pkg.Name = target
+// (file:line)". Such an alias is a second name for a type; outside a role's
+// facade a type has one, the declaring package's.
+// [TestFacadeSignaturesNameNoLowerType] type-checks the "packages" (node,
+// controller) and fails on every exported function, method, field, variable
+// or constant whose type names a type that is not the package's own, the
+// standard library's or of a "vocabulary" package, "facade signature names a
+// lower type: pkg.Where names lower.Type". The fix is an alias in the facade
+// package, documented with the type it names, and the signature spelled with
+// it; the alias is how the facade owns the type. Fields and methods another
+// package declares (an embedded interface's methods, the fields of a lower
+// struct a facade type is defined over) are that package's signatures and
+// are not judged, as an alias's target is not. Both entries take an "except"
+// list, each item exact and with a reason, and report an exception that no
+// longer matches as stale.
 //
 // # Value re-exports
 //
@@ -109,6 +108,21 @@
 // at every caller. A value of the standard library (time.Second) is a
 // value, not a second name, and is not judged; the "except" list names
 // the re-exports that stay, each with its reason, and reports a stale one.
+//
+// # Vendors' ids
+//
+// The "vendor_ids" entry is ADR 0026 principle 13: knowledge about a vendor's
+// products is the host's. [TestNoVendorsProducts] reads the non-test files of
+// every package, nested modules included, under every load configuration, and
+// fails on a constant of a datatype identifier type whose vendor prefix is a
+// vendor's (a cluster, attribute, command or event id), and on a constant
+// datatype.VendorID, or one a vendor id is compared with, outside the packages
+// "except" lists. The prefix of an element's id counts as a vendor's id where
+// it is compared: after a shift by 16, under a mask or from spec.VendorPrefix.
+// The standard's ids and the vendor ids for tests (0xFFF1 to 0xFFF4) name no
+// vendor. It reads types, so an id that was put into a variable or a table of
+// a plain type, or a product known by its name, is not found; the review is
+// for those.
 //
 // # Changing the rules
 //

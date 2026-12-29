@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2026 Project CHIP Authors, Apache-2.0.
 
 package device
 
@@ -76,9 +76,8 @@ func (k keptZones) LastZoneID() (uint16, bool) { return k.last, true }
 // TestZonesThroughTheFacadeContinueAfterThePortsLastID: a camera built
 // through the device facade, restarted with its zones 0 and 1 and a port
 // that reports 2 as the last ID it was handed (zone 2 was removed), gives
-// the next zone 3 — matter.js "does not reuse the ID of a removed zone
-// after a restart" (ZoneManagementServerTest.ts:272-292 at effbe2151);
-// before owner decision O-7 the facade passed no last ID and the zone got 2.
+// the next zone 3 — ZoneManagementServerTest.ts:272-292 at 2fc8945be, on ids
+// after a restart. Without the port's last ID the zone would get 2.
 func TestZonesThroughTheFacadeContinueAfterThePortsLastID(t *testing.T) {
 	square := func(offset uint16) zmdef.TwoDCartesianZoneStruct {
 		return zmdef.TwoDCartesianZoneStruct{Name: "zone", Use: zmdef.ZoneUsePrivacy, Vertices: []zmdef.TwoDCartesianVertexStruct{
@@ -110,10 +109,7 @@ func TestZonesThroughTheFacadeContinueAfterThePortsLastID(t *testing.T) {
 	}
 }
 
-// cameraCases are the camera servers of TestSelfHeldDefaults
-// (defaults_camera.go): the requestor without a port, Chime and
-// CameraAvSettingsUserLevelManagement on theirs; CameraAvStreamManagement
-// and ZoneManagement on theirs (brief 26-A2).
+// fakeProvider is a ProviderPort that accepts every call.
 type fakeProvider struct{}
 
 func (fakeProvider) SolicitOffer(context.Context, wpdef.OfferArgs) (wpdef.WebRTCSessionStruct, bool, error) {
@@ -136,7 +132,7 @@ func (fakePush) AllocatePushTransport(context.Context, uint16, datatype.FabricIn
 	return nil
 }
 func (fakePush) DeallocatePushTransport(context.Context, uint16) error { return nil }
-func (fakePush) ModifyPushTransport(context.Context, uint16, padef.TransportOptionsStruct) error {
+func (fakePush) ModifyPushTransport(context.Context, uint16, padef.TransportOptionsStruct, padef.TLSCredentials) error {
 	return nil
 }
 
@@ -153,6 +149,9 @@ func (fakePush) ValidateBandwidthLimit(context.Context, padef.StreamUsageEnum, *
 }
 func (fakePush) CMAFSessionNumber(context.Context, uint16) (uint64, bool) { return 0, false }
 
+// cameraCases are the camera servers of TestSelfHeldDefaults
+// (defaults_camera.go): the requestor without a port, the others each on
+// its declared port.
 func cameraCases() []struct {
 	cluster datatype.ClusterID
 	build   func() (*Device, error)
@@ -219,12 +218,11 @@ func (boundProvider) ProvideOffer(_ context.Context, a wpdef.OfferArgs) (wpdef.W
 	}, nil
 }
 
-// TestProviderSessionBoundsThroughTheFacade (issue #590, decision 619):
-// wpdef.Declare's MaxSessions and MaxSessionsPerFabric reach the kit's
+// TestProviderSessionBoundsThroughTheFacade (issue #590): wpdef.Declare's
+// MaxSessions and MaxSessionsPerFabric reach the kit's
 // WebRtcTransportProvider — a device declared with a bound of one refuses
 // the second ProvideOffer with RESOURCE_EXHAUSTED — and a negative bound
-// is refused when the device is built. Before the fields, the facade
-// built every provider unbounded.
+// is refused when the device is built.
 func TestProviderSessionBoundsThroughTheFacade(t *testing.T) {
 	t.Parallel()
 	usages := []csdef.StreamUsageEnum{csdef.StreamUsageLiveView}
@@ -279,11 +277,10 @@ func TestProviderSessionBoundsThroughTheFacade(t *testing.T) {
 			t.Fatalf("%+v: %v, want ErrNegativeMaxSessions", decl, err)
 		}
 	}
-	// Issue #634 (decisions 702, 711, 712): EvictIdle and
-	// EvictAcrossFabrics reach the kit, and the kit reads the device's
-	// clock — with a bound of one, the second ProvideOffer is refused
-	// until the first session has been idle EvictIdle on that clock, and
-	// then evicts it.
+	// Issue #634: EvictIdle and EvictAcrossFabrics reach the kit, and the
+	// kit reads the device's clock — with a bound of one, the second
+	// ProvideOffer is refused until the first session has been idle
+	// EvictIdle on that clock, and then evicts it.
 	d, err := newWith(CameraType(), testOptions("evicting"), streams(), wpdef.Declare{
 		ProviderPort: boundProvider{}, MaxSessions: 1, EvictIdle: time.Minute, EvictAcrossFabrics: true,
 	})

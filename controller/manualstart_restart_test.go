@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package controller_test
 
@@ -23,10 +23,9 @@ import (
 // sequence Config.ManualStart documents, and matter.js's autoConnect: false
 // followed by connect() (packages/matter.js/src/CommissioningController.ts:878-880,
 // 726-739).
-// Before the fix the registry was built with AutoStart off under
-// ManualStart, so its Start started no node and the node never connected.
-// Every test before it paired after the start, and a pairing starts its
-// node by itself.
+// A registry built with AutoStart off would start no node in its Start. Only
+// a node stored before the start shows it: a pairing starts its node by
+// itself.
 func TestManualStartRegistryStartConnectsStoredNodes(t *testing.T) {
 	t.Parallel()
 	site := fabrictest.NewSite(t, fabrictest.Options{Loopback: true, Logger: testLogger(t)})
@@ -48,7 +47,7 @@ func TestManualStartRegistryStartConnectsStoredNodes(t *testing.T) {
 	run(func(ctx context.Context) (err error) { c, err = controller.New(ctx, cfg); return err })
 	var addr client.PeerAddress
 	run(func(ctx context.Context) error {
-		n, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		n, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		if err != nil {
 			return err
 		}

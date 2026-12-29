@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package levelcontrol_test
 
@@ -36,9 +36,9 @@ func (h *cancelAwareHost) OnMatterValueChanged(cb func(context.Context)) func() 
 }
 
 // TestCancelledHostNotificationKeepsCurrentLevel: a host notification is a
-// host call (concept v15 invariant I) — its cancellation does not reach
-// the server's read of CurrentLevel, so a notification under a cancelled
-// ctx does not store CurrentLevel as unknown (review #811 HIGH-1).
+// host call — its cancellation does not reach the server's read of
+// CurrentLevel, so a notification under a cancelled ctx does not store
+// CurrentLevel as unknown.
 func TestCancelledHostNotificationKeepsCurrentLevel(t *testing.T) {
 	t.Parallel()
 	host := &cancelAwareHost{fakeHost: observedHost()}
@@ -69,7 +69,7 @@ func TestCancelledHostNotificationKeepsCurrentLevel(t *testing.T) {
 // TestCancelledDeviceNotificationPaysTheOwedOff: the device's notification
 // is a host call too — a NativeSource that owes a switch-off pays it when
 // the device reports the minimum under a cancelled ctx, not only at the
-// ramp's deadline (review #811 HIGH-1, Fable's second site).
+// ramp's deadline.
 func TestCancelledDeviceNotificationPaysTheOwedOff(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -82,7 +82,7 @@ func TestCancelledDeviceNotificationPaysTheOwedOff(t *testing.T) {
 			lvldef.MoveToLevelWithOnOffRequest{Level: 1, TransitionTime: nullable(u16(100))}); err != nil {
 			t.Fatal(err)
 		}
-		wantLog(t, d, "ramp 1 10s true")
+		wantLog(t, d, "ramp 1 10s false")
 		sleep(time.Second)
 		d.mu.Lock()
 		d.level, d.known = 1, true // the device got there early

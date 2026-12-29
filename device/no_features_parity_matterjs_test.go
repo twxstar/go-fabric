@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package device_test
 
@@ -18,12 +18,11 @@ import (
 // TestDeclareSelectsNoFeatureParityMatterJS ports "drops all features
 // when invoked with no features" (matter.js
 // packages/node/test/behavior/cluster/ClusterBehaviorFeaturesTest.ts:101-107
-// at db91886c).
+// at 2fc8945be).
 //
 // In Go: a typed Declare with NoFeatures selects none, also for
 // BooleanState, whose default selection enables ChangeEvent; NoFeatures
-// beside a non-zero Features is refused at New (R2-P5-apidev-04,
-// N4-dec2b-2).
+// beside a non-zero Features is refused at New.
 func TestDeclareSelectsNoFeatureParityMatterJS(t *testing.T) {
 	t.Parallel()
 	opts := func(key string) device.Options { return device.Options{StableKey: device.StringKey(key), Name: key} }

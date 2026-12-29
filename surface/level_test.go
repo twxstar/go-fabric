@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package surface_test
 
@@ -201,8 +201,8 @@ func TestLevelPolicyFeatureSet(t *testing.T) {
 	const id = 0xFFF1_FC01
 	if spec.Lookup(id) == nil { // a second run (-count) keeps the first's: Register panics on a duplicate
 		spec.Register(&spec.Cluster{ID: id, Name: "Synthetic", Features: []spec.Feature{
-			{Name: "A", Bit: 0, Conformance: spec.Conformance{Op: schema.ConfMandatory}},
-			{Name: "B", Bit: 1, Conformance: spec.Conformance{Op: schema.ConfOptional}},
+			{Name: "A", Bit: 0, Conformance: schema.Conformance{Op: schema.ConfMandatory}},
+			{Name: "B", Bit: 1, Conformance: schema.Conformance{Op: schema.ConfOptional}},
 		}})
 	}
 	b := surface.Element{Endpoint: "s", Cluster: id, Kind: surface.KindFeature, ID: 0x2, Provenance: surface.ProvenanceHostDeclared, Levels: recent}
@@ -275,9 +275,8 @@ func TestReportLevelJSON(t *testing.T) {
 // request at 1.4–1.4.2 and a response (AddThermostatSuggestionResponse)
 // from 1.6.0 (parity/levels, measured). An endpoint that generates the
 // response gets a server-internal decision at 1.4: the response is
-// absent there. With the merged table of before owner decision 227 the
-// id read as present at 1.4 and the response went undecided
-// (R2-P6-par-2713).
+// absent there. With a merged table the id read as present at 1.4 and the
+// response went undecided.
 func TestServerInternalKeysACommandByDirection(t *testing.T) {
 	t.Parallel()
 	const thermostat, cmd2 = 0x0201, 0x02

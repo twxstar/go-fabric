@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package modebase_test
 
@@ -15,7 +15,7 @@ import (
 
 // TestParityMatterJS_DishwasherModeServer ports matter.js
 // packages/node/test/behaviors/dishwasher-mode/DishwasherModeServerTest.ts
-// at effbe2151 (84d3dffd4), "starts with the first supported mode when the
+// at 2fc8945be, "starts with the first supported mode when the
 // stored CurrentMode is no longer supported". matter.js restarts the node on
 // the same storage with other SupportedModes; the module stores no mode,
 // so the stored value is the CurrentMode the host read from the first

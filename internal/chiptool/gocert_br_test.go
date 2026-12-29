@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021 Project CHIP Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -31,10 +31,11 @@ import (
 // (examples/reference-bridge/bridge_sim.go, after matter.js's
 // support/chip-testing/src/BridgeTestInstance.ts). The DUT is commissioned
 // with its default subscription, as matter.js's cert controller commissions
-// with its sustained wildcard subscription (InProcessControllerAdapter.ts:
-// 3131-3168), and every "the DUT took in" claim reads the controller's own
+// with its sustained wildcard subscription (autoSubscribe, settlePeer,
+// InProcessControllerAdapter.ts:3127-3149), and
+// every "the DUT took in" claim reads the controller's own
 // image of the node — client.Node.Endpoints and Cluster.Value, matter.js's
-// clientEndpoints and clientAttribute (:1799-1834) — taken before any read,
+// clientEndpoints and clientAttribute (:1796-1831) — taken before any read,
 // because a read feeds that image too (TC-BR-4.test.ts:214-220).
 //
 // matter.js names the TH's endpoints by chip's bridge-app numbers
@@ -57,21 +58,21 @@ func init() {
 
 // TC-BR-4.test.ts constants.
 const (
-	// brNoticeWait is how long the DUT is given to take in a change the TH
-	// made, on its subscription alone (NOTICE_WAIT_MS, :110).
+	// brNoticeWait is long enough for a report on the DUT's subscription, the
+	// way it learns of a change (NOTICE_WAIT_MS, TC-BR-4.test.ts:110).
 	brNoticeWait = 20 * time.Second
-	// brPoll is the poll of the DUT's image while it waits (POLL_MS, :111).
+	// brPoll is the poll of the DUT's image while it waits (POLL_MS, TC-BR-4.test.ts:111).
 	brPoll = 100 * time.Millisecond
 	// brLogTimeout is LOG_TIMEOUT (tc-support.ts:65).
 	brLogTimeout = 15 * time.Second
-	// brOneDegree is one warming (ONE_DEGREE, :102).
+	// brOneDegree is one warming (ONE_DEGREE, TC-BR-4.test.ts:102).
 	brOneDegree = 100
-	// brRenamed is the name renameBridgedLights gives the first light
-	// (RENAMED_LABEL, :99).
+	// brRenamed is the first light's name after the renaming
+	// (RENAMED_LABEL, TC-BR-4.test.ts:99).
 	brRenamed = "Light 1b"
 )
 
-// The device types the plan's endpoint list names (:57-61).
+// The device types of the plan's endpoints (TC-BR-4.test.ts:57-61).
 const (
 	brOnOffLight        = 0x0100
 	brTemperatureSensor = 0x0302
@@ -81,8 +82,9 @@ const (
 
 // The simulated devices' NodeLabels (BridgeTestInstance.ts:152-172):
 // LIGHTS are "Light 1" and the four action lights (TC-BR-4.test.ts:74), the
-// sensors with a name of their own the two the aggregator holds (:75, :84),
-// and the composed device (:76).
+// sensors with a name of their own the two the aggregator holds (TC-BR-4.test.ts:75,
+// TC-BR-4.test.ts:84), and the composed device (TC-BR-4.test.ts:76), named
+// "Composed Device" at BridgeTestInstance.ts:336.
 var (
 	brLightLabels  = []string{"Light 1", "Action Light 1", "Action Light 2", "Action Light 3", "Action Light 4"}
 	brSensorLabels = []string{"TempSensor 1", "TempSensor 2"}
@@ -97,24 +99,24 @@ type brRun struct {
 	n    *client.Node
 
 	aggregator datatype.EndpointNumber
-	// lights are LIGHTS (:74), lights[0] LIGHT_1 (:93).
+	// lights are LIGHTS (TC-BR-4.test.ts:74), lights[0] LIGHT_1 (:93).
 	lights []datatype.EndpointNumber
-	// sensors are TEMPERATURE_SENSORS (:75): the two named ones, then the
+	// sensors are TEMPERATURE_SENSORS (TC-BR-4.test.ts:75): the two named ones, then the
 	// composed device's parts (COMPOSED_SENSORS, :77).
 	sensors         []datatype.EndpointNumber
 	composed        datatype.EndpointNumber
 	composedSensors []datatype.EndpointNumber
-	// named are NAMED_DEVICES (:84-86): every endpoint carrying
-	// BridgedDeviceBasicInformation.
+	// named are NAMED_DEVICES (TC-BR-4.test.ts:84-86): every endpoint
+	// a bridge names.
 	named []datatype.EndpointNumber
-	// added is the light step 3c added (ADDED_LIGHT_ENDPOINT, :96).
+	// added is the light step 3c added (ADDED_LIGHT_ENDPOINT, TC-BR-4.test.ts:96).
 	added datatype.EndpointNumber
 }
 
 func (r *brRun) light1() datatype.EndpointNumber { return r.lights[0] }
 
 // commission is step 1a's `dut.commission({passcode, discriminator})`
-// (:254) with the TH's QR code and the DUT's default subscription up.
+// (TC-BR-4.test.ts:254) with the TH's QR code and the DUT's default subscription up.
 func (r *brRun) commission(th *goTH) error {
 	var err error
 	if r.ctrl, err = th.controller("dut"); err != nil {
@@ -197,7 +199,7 @@ func (r *brRun) discover(th *goTH) error {
 // --- the DUT's image (clientEndpoints / clientAttribute) --------------------
 
 // heldEndpoints are the endpoint numbers the DUT holds for the TH
-// (clientEndpoints, InProcessControllerAdapter.ts:1799-1818).
+// (clientEndpoints, InProcessControllerAdapter.ts:1796-1815).
 func heldEndpoints(n *client.Node) []datatype.EndpointNumber {
 	eps := n.Endpoints()
 	out := make([]datatype.EndpointNumber, 0, len(eps))
@@ -208,7 +210,7 @@ func heldEndpoints(n *client.Node) []datatype.EndpointNumber {
 }
 
 // held is the DUT's own value of an attribute (clientAttribute,
-// :1791-1805): false where it holds no such endpoint or value.
+// InProcessControllerAdapter.ts:1817-1831): false where it holds no such endpoint or value.
 func held(n *client.Node, ep datatype.EndpointNumber, cluster datatype.ClusterID, attr datatype.AttributeID) (spec.Node, bool) {
 	e := n.Endpoint(ep)
 	if e == nil {
@@ -218,14 +220,14 @@ func held(n *client.Node, ep datatype.EndpointNumber, cluster datatype.ClusterID
 }
 
 // heldDeviceTypes are the device types of the DUT's DeviceTypeList for ep
-// (clientEndpoints' deviceTypes, :1777, :1781-1783).
+// (clientEndpoints' deviceTypes, InProcessControllerAdapter.ts:1796-1815).
 func heldDeviceTypes(n *client.Node, ep datatype.EndpointNumber) []uint64 {
 	v, _ := held(n, ep, descriptor.ClusterID, descriptor.AttrDeviceTypeList)
 	return deviceTypesOf(v)
 }
 
-// heldParts is the DUT's PartsList for ep (clientEndpoints' parts, :1778,
-// :1784).
+// heldParts is the DUT's PartsList for ep (clientEndpoints' parts,
+// InProcessControllerAdapter.ts:1796-1815).
 func heldParts(n *client.Node, ep datatype.EndpointNumber) []uint64 {
 	v, _ := held(n, ep, descriptor.ClusterID, descriptor.AttrPartsList)
 	return partsOf(v)
@@ -251,7 +253,7 @@ func hexTypes(ids []uint64) string {
 	return "[" + strings.Join(parts, " ") + "]"
 }
 
-// partsOf is partsOf (:161-163).
+// partsOf is partsOf (TC-BR-4.test.ts:161-163).
 func partsOf(v spec.Node) []uint64 {
 	out := make([]uint64, 0, len(v.Children))
 	for _, e := range v.Children {
@@ -260,7 +262,7 @@ func partsOf(v spec.Node) []uint64 {
 	return out
 }
 
-// heldBefore is heldBefore (:221-232): the DUT's values for attr on each
+// heldBefore is heldBefore (TC-BR-4.test.ts:221-232): the DUT's values for attr on each
 // endpoint, taken before anything reads it.
 func heldBefore(n *client.Node, eps []datatype.EndpointNumber, cluster datatype.ClusterID, attr datatype.AttributeID) map[uint16]*spec.Node {
 	out := map[uint16]*spec.Node{}
@@ -274,7 +276,7 @@ func heldBefore(n *client.Node, eps []datatype.EndpointNumber, cluster datatype.
 	return out
 }
 
-// until is until (:120-131): pred polled every POLL_MS until it holds or
+// until is until (TC-BR-4.test.ts:120-131): pred polled every POLL_MS until it holds or
 // NOTICE_WAIT_MS pass; no read is sent meanwhile.
 func until(th *goTH, pred func() bool) bool {
 	deadline := time.Now().Add(brNoticeWait)
@@ -298,7 +300,7 @@ func until(th *goTH, pred func() bool) bool {
 // brRead is one wildcard read's answer.
 type brRead struct{ r *client.Report }
 
-// readEveryEndpoint is readEveryEndpoint (:173-194): one read of
+// readEveryEndpoint is readEveryEndpoint (TC-BR-4.test.ts:173-194): one read of
 // cluster/attribute with a wildcard endpoint, and the TH's log of the
 // AttributePathIB it received (expectAttributePathIB, tc-support.ts:996),
 // the daemon's matter.rx.im.read_path at debug level.
@@ -323,12 +325,12 @@ func (r *brRun) readEveryEndpoint(th *goTH, what string, cluster datatype.Cluste
 	return brRead{rep}, nil
 }
 
-// valueAt is valueAt (:134-138).
+// valueAt is valueAt (TC-BR-4.test.ts:134-138).
 func (b brRead) valueAt(ep datatype.EndpointNumber, cluster datatype.ClusterID, attr datatype.AttributeID) (spec.Node, bool) {
 	return b.r.Value(ep, cluster, attr)
 }
 
-// answering is endpointsAnswering (:141-146).
+// answering is endpointsAnswering (TC-BR-4.test.ts:141-146).
 func (b brRead) answering(cluster datatype.ClusterID, attr datatype.AttributeID) []datatype.EndpointNumber {
 	var out []datatype.EndpointNumber
 	for i := range b.r.Attributes {
@@ -366,7 +368,7 @@ func describeHeld(h *spec.Node) string {
 	return describeNode(*h)
 }
 
-// stateChecks is lightStateChecks / temperatureChecks (:937-1020): the
+// stateChecks is lightStateChecks / temperatureChecks (TC-BR-4.test.ts:937-1020): the
 // DUT's values for eps taken before a wildcard read of cluster/attr, every
 // endpoint answered, and the DUT already holding what the TH reports.
 func (r *brRun) stateChecks(th *goTH, what string, eps []datatype.EndpointNumber, cluster datatype.ClusterID, attr datatype.AttributeID) error {
@@ -423,7 +425,7 @@ func caseBR4() goCertCase {
 	return goCertCase{
 		tc: "TC-BR-4", line: 234, role: roleDUT, pics: []string{"MCORE.BRIDGECLIENT"},
 		daemonArgs: []string{"--bridge-sim"},
-		// commissioned.decommissionAll (:927-929).
+		// commissioned.decommissionAll (TC-BR-4.test.ts:927-929).
 		finalize: func(th *goTH) {
 			if r.n != nil {
 				_ = r.ctrl.Registry().Decommission(th.ctx, r.n)
@@ -461,7 +463,7 @@ func caseBR4() goCertCase {
 }
 
 // step1a: DeviceTypeList and PartsList read from every endpoint the plan
-// names, the composed device's PartsList naming its sensors (:260-324).
+// names, the composed device's PartsList naming its sensors (TC-BR-4.test.ts:260-324).
 func (r *brRun) step1a(th *goTH) error {
 	types, err := r.readEveryEndpoint(th, "DeviceTypeList", descriptor.ClusterID, descriptor.AttrDeviceTypeList)
 	if err != nil {
@@ -493,7 +495,7 @@ func (r *brRun) step1a(th *goTH) error {
 
 // step1b: the DUT's image holds the lights and sensors with their device
 // types, the composed device as a power source, endpoint 1 as the
-// aggregator (:335-376).
+// aggregator (TC-BR-4.test.ts:335-376).
 func (r *brRun) step1b(th *goTH) error {
 	var wrong []string
 	check := func(eps []datatype.EndpointNumber, dt uint64) {
@@ -517,7 +519,7 @@ func (r *brRun) step1b(th *goTH) error {
 
 // step1e: the TH toggles; the DUT's own OnOff of LIGHT_1 reaches the
 // toggled value on its subscription alone, then the state checks
-// (:445-478).
+// (TC-BR-4.test.ts:445-479).
 func (r *brRun) step1e(th *goTH) error {
 	before, ok := held(r.n, r.light1(), onoff.ClusterID, onoff.AttrOnOff)
 	if !ok || (before.El.Type != tlv.TypeBoolFalse && before.El.Type != tlv.TypeBoolTrue) {
@@ -543,7 +545,7 @@ func (r *brRun) step1e(th *goTH) error {
 }
 
 // step1g: the TH warms all four sensors; every held MeasuredValue reaches
-// one degree more, then the state checks (:500-555).
+// one degree more, then the state checks (TC-BR-4.test.ts:500-556).
 func (r *brRun) step1g(th *goTH) error {
 	before := heldBefore(r.n, r.sensors, temperaturemeasurement.ClusterID, temperaturemeasurement.AttrMeasuredValue)
 	expected := map[uint16]int64{}
@@ -584,7 +586,7 @@ func (r *brRun) step1g(th *goTH) error {
 }
 
 // step1h: the DUT's own BatChargeLevel of the composed device equals the
-// TH's answer (:566-597).
+// TH's answer (TC-BR-4.test.ts:566-598).
 func (r *brRun) step1h(th *goTH) error {
 	h, ok := held(r.n, r.composed, powersource.ClusterID, powersource.AttrBatChargeLevel)
 	var before *spec.Node
@@ -609,7 +611,7 @@ func (r *brRun) step1h(th *goTH) error {
 }
 
 // step2a: the DUT switches LIGHT_1 off, then on; the TH logs the On
-// command (expectCommandInvoke) and the light reads on (:607-684).
+// command (expectCommandInvoke) and the light reads on (TC-BR-4.test.ts:607-685).
 func (r *brRun) step2a(th *goTH) error {
 	ep := r.light1()
 	if _, err := th.invoke(r.n, cmdPath(ep, onoff.ClusterID, onoff.CmdOff), emptyFields, false, client.InvokeOptions{}); err != nil {
@@ -642,7 +644,7 @@ func (r *brRun) step2a(th *goTH) error {
 }
 
 // step3a: the TH renames the lights; the DUT's own NodeLabel of LIGHT_1
-// reaches "Light 1b" (:695-712).
+// reaches "Light 1b" (TC-BR-4.test.ts:695-713).
 func (r *brRun) step3a(th *goTH) error {
 	start := time.Now()
 	if err := backchannel(th, "renameBridgedLights"); err != nil {
@@ -661,7 +663,7 @@ func (r *brRun) step3a(th *goTH) error {
 }
 
 // step3b: the TH reports "Light 1b" and the DUT already held it
-// (:725-745).
+// (TC-BR-4.test.ts:725-746).
 func (r *brRun) step3b(th *goTH) error {
 	h, ok := held(r.n, r.light1(), bridgeddevicebasicinformation.ClusterID, bridgeddevicebasicinformation.AttrNodeLabel)
 	var before *spec.Node
@@ -683,8 +685,8 @@ func (r *brRun) step3b(th *goTH) error {
 // step3c: the TH adds the second light; a new endpoint appears in the
 // DUT's image on its subscription alone; the root and the aggregator name
 // it, it answers its own PartsList, its DeviceTypeList holds an On/Off
-// Light (:755-821). A reassembly reports the PartsList of the root and the
-// aggregator and every attribute of the added endpoint
+// Light (TC-BR-4.test.ts:755-822). A reassembly reports the PartsList of the
+// root and the aggregator and every attribute of the added endpoint
 // (bridge/bridge.go Reassemble, announceAddedEndpoints).
 func (r *brRun) step3c(th *goTH) error {
 	known := heldEndpoints(r.n)
@@ -736,7 +738,7 @@ func (r *brRun) step3c(th *goTH) error {
 }
 
 // step3d: the DUT's image holds the added endpoint as an On/Off Light
-// (:834-848).
+// (TC-BR-4.test.ts:834-849).
 func (r *brRun) step3d(th *goTH) error {
 	if r.added == 0 {
 		return errors.New("step 3c found no added endpoint")
@@ -755,9 +757,9 @@ func (r *brRun) step3d(th *goTH) error {
 // step3e: the TH removes LIGHT_1; it leaves the DUT's image on the
 // subscription alone — neither the root's parts list nor the aggregator's
 // names it any more, so it left the node and the image erases it
-// (ClientStructure.ts:1533-1566 at effbe2151; controller/client
+// (ClientStructure.ts:1533-1566 at 2fc8945be; controller/client
 // structure.go eraseEndpointsOffTheNode) —, and the root and the
-// aggregator no longer name it (TC-BR-4.test.ts:858-897).
+// aggregator no longer name it (TC-BR-4.test.ts:858-898).
 func (r *brRun) step3e(th *goTH) error {
 	start := time.Now()
 	if err := backchannel(th, "removeBridgedLight"); err != nil {
@@ -782,7 +784,7 @@ func (r *brRun) step3e(th *goTH) error {
 	return nil
 }
 
-// step3f: the DUT's image no longer names the removed device (:909-920).
+// step3f: the DUT's image no longer names the removed device (TC-BR-4.test.ts:909-921).
 func (r *brRun) step3f(th *goTH) error {
 	eps := heldEndpoints(r.n)
 	if slices.Contains(eps, r.light1()) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package valve_test
 
@@ -14,10 +14,10 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestReadHoldsHostValuesToTheAttribute (R2-C2-wire-1553): a host level
-// above 100 reads 100, a DefaultOpenLevel outside 1..100 reads the nearer
-// bound, and a ValveState outside the enum reads the last defined one the
-// host reported (null before any).
+// TestReadHoldsHostValuesToTheAttribute: a host level above 100 reads
+// 100, a DefaultOpenLevel outside 1..100 reads the nearer bound, and a
+// ValveState outside the enum reads the last defined one the host
+// reported (null before any).
 func TestReadHoldsHostValuesToTheAttribute(t *testing.T) {
 	t.Parallel()
 	h := newLevelHost()

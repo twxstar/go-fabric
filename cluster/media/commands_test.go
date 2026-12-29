@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package media_test
 
@@ -70,8 +70,9 @@ func (s *sleeper) Sleep(context.Context) error {
 	return s.err
 }
 
-// TestLowPowerSleep: Sleep calls the port — matter.js LowPowerServer.ts:
-// 16-18 emits enterLowPowerMode — and answers its error as the status.
+// TestLowPowerSleep: Sleep calls the port — matter.js emits
+// enterLowPowerMode there (sleep, LowPowerServer.ts:16-18) — and answers
+// its error as the status.
 func TestLowPowerSleep(t *testing.T) {
 	t.Parallel()
 	port := &sleeper{}

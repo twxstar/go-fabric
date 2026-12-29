@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -29,7 +29,7 @@ var _ TimedCommandProvider = (*timedProviderDispatcher)(nil)
 // TestHandleInvokeRequest_TimedFromProvider: the IM's timed gate asks the
 // dispatcher's [TimedCommandProvider] (the resolved server's model) instead
 // of the schema table — matter.js reads `limits.timed` from the command's
-// model, CommandInvokeResponse.ts:292-295. OnOff.On (0x0006/0x01) is not
+// model, CommandInvokeResponse.ts:298-301. OnOff.On (0x0006/0x01) is not
 // timed in the schema; a provider that says it is wins, and a timed
 // interaction passes the same command through to the server.
 func TestHandleInvokeRequest_TimedFromProvider(t *testing.T) {

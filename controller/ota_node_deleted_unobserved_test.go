@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -15,10 +15,10 @@ import (
 	"thingfabric.dev/go-fabric/fabrictest"
 )
 
-// TestOTAForgetsADeletedNodeItNeverObserved holds R2-C2-fsm-2302: a node
-// restored from the store and never started — no hook saw it with an
-// address — is still forgotten by the update manager when the registry
-// deletes it — the manager's NodeDeleted runs for its address (logged
+// TestOTAForgetsADeletedNodeItNeverObserved: a node restored from the
+// store and never started — no hook saw it with an address — is still
+// forgotten by the update manager when the registry deletes it — the
+// manager's NodeDeleted runs for its address (logged
 // ota.manager.node_deleted), not only the next check's presence purge —
 // and the consent the host gave for its address goes.
 func TestOTAForgetsADeletedNodeItNeverObserved(t *testing.T) {
@@ -40,7 +40,7 @@ func TestOTAForgetsADeletedNodeItNeverObserved(t *testing.T) {
 	var first *controller.Controller
 	run(func(ctx context.Context) (err error) { first, err = controller.New(ctx, cfg); return err })
 	run(func(ctx context.Context) error {
-		_, err := first.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		_, err := first.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	run(first.Close)
@@ -49,7 +49,7 @@ func TestOTAForgetsADeletedNodeItNeverObserved(t *testing.T) {
 	again.DB = cfg.DB
 	again.ManualStart = true
 	logs := &otaRig{site: site}
-	again.Logger = slog.New(&logCapture{next: slog.DiscardHandler, r: logs})
+	again.Logger = slog.New(newLogCapture(slog.DiscardHandler, logs))
 	var c *controller.Controller
 	run(func(ctx context.Context) (err error) { c, err = controller.New(ctx, again); return err })
 	t.Cleanup(func() { run(c.Close) })

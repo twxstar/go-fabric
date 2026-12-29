@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 //go:build linux
 
@@ -22,7 +22,7 @@ import (
 // bounded by the devices BlueZ holds — a device object BlueZ removed
 // (InterfacesRemoved) leaves no entry in discovered, addresses or
 // devices, so its advertisement is not reported to a later discovery
-// callback (review II, R2-P3-ble-04).
+// callback.
 func TestCentral_ForgetsRemovedDevices(t *testing.T) {
 	b := newFakeBus()
 	c := startCentral(t, b)

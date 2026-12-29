@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package updates
 
@@ -11,7 +11,7 @@ import (
 
 // TestAnnouncementsCloseCancelsItsLifetime: the announcements' writes run
 // under a lifetime close cancels before it waits for them, so a write in
-// flight ends instead of keeping close waiting (review #153).
+// flight ends instead of keeping close waiting.
 func TestAnnouncementsCloseCancelsItsLifetime(t *testing.T) {
 	t.Parallel()
 	m := &Manager{}

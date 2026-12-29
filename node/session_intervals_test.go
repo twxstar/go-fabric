@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -15,7 +15,7 @@ import (
 
 // Config.Sessions reaches what the node reports (Node.SessionParameters),
 // and an active threshold the session parameters cannot carry fails New
-// (matter.js SessionManager.ts:63-69).
+// (matter.js SessionManager.ts:71-77).
 func TestNodeReportsConfiguredSessionIntervals(t *testing.T) {
 	t.Parallel()
 	cfg := minimalConfig(openDB(t, filepath.Join(t.TempDir(), "n.db")))

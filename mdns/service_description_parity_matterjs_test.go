@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns_test
 
 // A port of matter.js packages/protocol/test/advertisement/ServiceDescriptionTest.ts at
-// 862ad75f: ICD operating mode and session intervals on an operational
+// 2fc8945be: ICD operating mode and session intervals on an operational
 // service description.
 
 import (
@@ -21,12 +21,12 @@ func serviceDescriptionTXT(svc mdns.Service) map[string]string {
 	return out
 }
 
-// TestServiceDescriptionOperational covers ServiceDescriptionTest.ts:11-33.
+// TestServiceDescriptionOperational covers ServiceDescriptionTest.ts:11-34.
 // matter.js checks the fields of the ServiceDescription.Operational
 // object; Go has no description object between the configuration and the
 // record. The port checks instead that BuildOperationalService carries the
 // same values into the operational record's TXT keys, as matter.js writes
-// them (MdnsAdvertisement.ts:183-209).
+// them (#txtValues, MdnsAdvertisement.ts:187-222).
 func TestServiceDescriptionOperational(t *testing.T) {
 	t.Parallel()
 	const lit, sit uint8 = 1, 0 // IcdManagement.OperatingMode

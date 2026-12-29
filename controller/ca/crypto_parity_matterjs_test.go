@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package ca_test
 
@@ -11,7 +11,7 @@ import (
 )
 
 // TestCompressedFabricIDHkdfParityMatterJS mirrors
-// packages/general/test/crypto/StandardCryptoTest.ts:92-100 at effbe2151
+// packages/general/test/crypto/StandardCryptoTest.ts:97-105 at 2fc8945be
 // ("performs correct HKDF computation"): HKDF-SHA256 over a root public
 // key without its 0x04 prefix, salt the fabric id 1 as eight big-endian
 // bytes, info "CompressedFabric", eight bytes — the compressed fabric id.

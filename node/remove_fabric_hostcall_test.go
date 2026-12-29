@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -14,18 +14,24 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/internal/sessionturn"
+	"thingfabric.dev/go-fabric/node"
 )
 
 // TestHostRemoveFabricTakesNoShareInARequest: Node.RemoveFabric is a host
-// call (concept v15 K1) — a ctx a host got from a request's observer,
-// carrying that request's invoking session, after-response hook and
-// session turn, does not spare the session, defer the fabric's session
-// close to that response or release the turn (review #811 Fable M1).
+// call — a ctx a host got from a request's observer, carrying that
+// request's invoking session, after-response hook and session turn, does
+// not spare the session, defer the fabric's session close to that
+// response or release the turn.
 func TestHostRemoveFabricTakesNoShareInARequest(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	n := newNode(t, minimalConfig(openDB(t, filepath.Join(t.TempDir(), "node.db"))))
+	cfg := minimalConfig(openDB(t, filepath.Join(t.TempDir(), "node.db")))
+	// The node lists a CASE session once it is established, after the Success
+	// that lets the commissioner go on, so the test waits for the node's word.
+	opened := make(chan node.SessionInfo, 8)
+	cfg.Observers.OnSessionOpened = func(_ context.Context, s node.SessionInfo) { opened <- s }
+	n := newNode(t, cfg)
 	if err := n.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -35,13 +41,15 @@ func TestHostRemoveFabricTakesNoShareInARequest(t *testing.T) {
 	}
 	fi := c.FabricIndex()
 	var sid datatype.SessionID
-	for _, s := range n.Sessions().Sessions() {
-		if s.FabricIndex == fi && !s.IsPASE {
-			sid = s.SessionID
+	for sid == 0 {
+		select {
+		case s := <-opened:
+			if s.FabricIndex == fi && !s.PASE {
+				sid = s.ID
+			}
+		case <-ctx.Done():
+			t.Fatal("no CASE session on the commissioned fabric")
 		}
-	}
-	if sid == 0 {
-		t.Fatal("no CASE session on the commissioned fabric")
 	}
 
 	after := &im.AfterResponse{}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -86,7 +86,7 @@ func (l *bdxPeerLog) next(t *testing.T) bdx.Message {
 // the following sender on the same exchange — ReceiveAccept, a Block per
 // BlockQuery, the last as BlockEof — the way matter.js's ExchangeManager
 // hands a new exchange to BdxProtocol.onNewExchange
-// (ExchangeManager.ts:456-489 at db91886c, BdxProtocol.ts:110-173).
+// (ExchangeManager.ts:456-489, BdxProtocol.ts:166-270 at 2fc8945be).
 func TestBDXResponder_RoutesReceiveInit(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -97,6 +97,8 @@ func TestBDXResponder_RoutesReceiveInit(t *testing.T) {
 			bdx.ScopeConfig{PreferredDriverModes: []bdx.DriverMode{bdx.ReceiverDrive}})
 
 		const exchangeID = 0x4242
+		served := make(chan bdx.Peer, 1)
+		defer responder.OnSessionStarted(func(_ context.Context, s *bdx.ServerSession, _ string) { served <- s.Peer() })()
 		init, err := bdx.Init{
 			TransferControl: bdx.TransferControl{ReceiverDrive: true},
 			MaxBlockSize:    1024,
@@ -109,6 +111,9 @@ func TestBDXResponder_RoutesReceiveInit(t *testing.T) {
 		m := log.next(t)
 		if bdx.MessageType(m.Opcode) != bdx.MessageReceiveAccept {
 			t.Fatalf("first answer %s, want ReceiveAccept", bdx.MessageType(m.Opcode))
+		}
+		if p := <-served; p.ExchangeID != exchangeID || p.SessionID == 0 || p.NodeID != datatype.NodeID(resumeCtrlNode) || p.FabricIndex != resumeFabricIndex {
+			t.Fatalf("the transfer's peer %+v, want the exchange it runs on", p)
 		}
 		accept, err := bdx.DecodeReceiveAccept(m.Payload)
 		if err != nil || !accept.TransferControl.ReceiverDrive || accept.MaxBlockSize != 1024 {
@@ -142,7 +147,7 @@ func TestBDXResponder_RoutesReceiveInit(t *testing.T) {
 
 // TestBDXResponder_RefusedWithoutResponder: without an attached responder a
 // BDX exchange a peer opens is not answered — the bridge takes it as a
-// protocol it has no handler for (matter.js ExchangeManager.ts:441-455:
+// protocol it has no handler for (matter.js ExchangeManager.ts:490-510:
 // acknowledged when it asks for it, then dropped).
 func TestBDXResponder_RefusedWithoutResponder(t *testing.T) {
 	t.Parallel()
@@ -169,7 +174,7 @@ func TestBDXResponder_RefusedWithoutResponder(t *testing.T) {
 
 // TestBDXResponder_UnknownScope: a ReceiveInit naming a scope the peer is
 // not enabled for is answered with a FileDesignatorUnknown StatusReport
-// (BdxProtocol.ts:132-137, :159-164).
+// (BdxProtocol.ts:186-199, :255-262 at 2fc8945be).
 func TestBDXResponder_UnknownScope(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

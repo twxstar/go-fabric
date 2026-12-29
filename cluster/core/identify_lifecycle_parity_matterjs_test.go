@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/identify/IdentifyServerTest.ts
-// at effbe2151: the close, reset and startup cases of describe "IdentifyServer
+// at 2fc8945be: the close, reset and startup cases of describe "IdentifyServer
 // countdown" and "IdentifyServer startup", and the effectTriggered
 // observation of describe "triggerEffect".
 //
@@ -16,7 +16,9 @@
 // identifying at close without waiting for a transaction that holds the
 // lock" is TestIdentify_CloseDoesNotWaitForTheHostsHandler's first subtest:
 // a request's host call in flight stands for the transaction holding the
-// lock, Close returns without it, and the stop follows.
+// lock, Close returns without it, and the stop follows. "stops identifying
+// at close when the start has not finished its commit" is
+// TestParityMatterJS_IdentifyServerCloseBeforeTheStartCommits.
 package core_test
 
 import (

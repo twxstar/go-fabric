@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package opstate_test
 
@@ -16,8 +16,7 @@ import (
 
 // TestSetIsOneCommit: one host SetAttributes that changes several of
 // OperationalState, OperationalError, PhaseList, CurrentPhase and
-// CountdownTime is one commit — the change listeners hear one Change
-// (F-db91886c-10).
+// CountdownTime is one commit — the change listeners hear one Change.
 func TestSetIsOneCommit(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

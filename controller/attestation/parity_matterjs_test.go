@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package attestation_test
 
@@ -11,8 +11,8 @@ import (
 
 // TestParityChecks: the DeviceAttestationCheck values of matter.js
 // packages/protocol/src/certificate/DeviceAttestationValidator.ts:32-107 at
-// db91886c, in declaration order, without the deprecated
-// CdSignerVerificationSkipped (:95-96), which matter.js no longer emits.
+// 2fc8945be, in declaration order, without the deprecated CdSignerVerificationSkipped (:95-96), which
+// matter.js no longer emits.
 func TestParityChecks(t *testing.T) {
 	t.Parallel()
 	got := []attestation.Check{
@@ -22,7 +22,7 @@ func TestParityChecks(t *testing.T) {
 		attestation.CertificateRevoked, attestation.FirmwareInfoMismatch, attestation.CertificationTypeProvisional,
 		attestation.CertificationTypeTest, attestation.CertificateIDNotVerified, attestation.CertificateUnparseable,
 		attestation.DacFormatInvalid, attestation.PaiFormatInvalid,
-		attestation.AttestationElementsUnparseable, attestation.CertificationDeclarationUnparseable,
+		attestation.AttestationElementsUnparseable, attestation.AttestationElementsTooLong, attestation.CertificationDeclarationUnparseable,
 		attestation.CertificationDeclarationFormatInvalid, attestation.CdSignerUnknown,
 		attestation.OfficialCdSignedByTestSigner, attestation.PaaTrustStoreTimeMismatch,
 		attestation.DclServiceUnavailable, attestation.TrustedAsTestCertificate, attestation.ValidationError,
@@ -33,7 +33,7 @@ func TestParityChecks(t *testing.T) {
 		"CertificationDeclarationFieldMismatch", "CertificateRevoked", "FirmwareInfoMismatch",
 		"CertificationTypeProvisional", "CertificationTypeTest", "CertificateIdNotVerified",
 		"CertificateUnparseable", "DacFormatInvalid", "PaiFormatInvalid",
-		"AttestationElementsUnparseable", "CertificationDeclarationUnparseable",
+		"AttestationElementsUnparseable", "AttestationElementsTooLong", "CertificationDeclarationUnparseable",
 		"CertificationDeclarationFormatInvalid", "CdSignerUnknown", "OfficialCdSignedByTestSigner",
 		"PaaTrustStoreTimeMismatch", "DclServiceUnavailable",
 		"TrustedAsTestCertificate", "ValidationError",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package cover_test
 
@@ -20,8 +20,8 @@ import (
 
 // TestServerMatchesTheGeneratedDefinition holds the server against matter.js
 // window-covering-cluster.element.ts (spectest.CheckServer) for each
-// FeatureMap it serves — LF | PA_LF (also when the host leaves it zero),
-// TL | PA_TL and both.
+// position-aware FeatureMap it serves — LF | PA_LF (also when the host
+// leaves it zero), TL | PA_TL and both.
 func TestServerMatchesTheGeneratedDefinition(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ cfg, want wcdef.Feature }{
@@ -41,7 +41,7 @@ func TestServerMatchesTheGeneratedDefinition(t *testing.T) {
 // TestFeatureMapIsDerivedFromWhatTheServerServes pins the FeatureMaps the
 // server serves — every combination of Lift and Tilt, each with or
 // without its position-aware feature, as matter.js's WindowCoveringServer
-// branches per feature (WindowCoveringServer.ts:123-141 at db91886c) —
+// branches per feature (configStatus, WindowCoveringServer.ts:123-143 at 2fc8945be) —
 // and the refusal of the rest with ErrFeatures: AbsolutePosition, a position-aware
 // feature without its axis, no axis.
 func TestFeatureMapIsDerivedFromWhatTheServerServes(t *testing.T) {
@@ -74,12 +74,12 @@ func TestFeatureMapIsDerivedFromWhatTheServerServes(t *testing.T) {
 }
 
 // TestLiftWithoutPositionAwareness: a Lift-only covering (FeatureMap 0x1)
-// serves no position attribute and no GoToLiftPercentage, leaves
+// serves no position attribute, accepts GoToLiftPercentage, leaves
 // LiftPositionAware out of ConfigStatus, and moves by direction —
 // UpOrOpen Opening, DownOrClose Closing, StopMotion Stopped — as matter.js's
 // WindowCoveringServer does without position awareness
-// (WindowCoveringServer.ts:123-127, :420-446, :487-504, :518-560 at
-// db91886c).
+// (WindowCoveringServer.ts:123-127, :384-464, :487-504, :518-560 at
+// 2fc8945be).
 func TestLiftWithoutPositionAwareness(t *testing.T) {
 	t.Parallel()
 	srv, err := cover.New(cover.Config{Features: wcdef.FeatureLift})
@@ -93,7 +93,7 @@ func TestLiftWithoutPositionAwareness(t *testing.T) {
 	}
 	// GoToLiftPercentage is served without position awareness, as
 	// matter.js's server implements it for every axis
-	// (WindowCoveringServer.ts:576-596; W3-club1-04).
+	// (goToLiftPercentage, WindowCoveringServer.ts:576-592).
 	if !slices.Contains(srv.MatterDescribe().AcceptedCommands, wcdef.CmdGoToLiftPercentage) {
 		t.Error("GoToLiftPercentage not accepted")
 	}
@@ -122,7 +122,7 @@ func TestLiftWithoutPositionAwareness(t *testing.T) {
 		}
 	}
 	// GoToLiftPercentage 0 is UpOrOpen, any other value DownOrClose
-	// (WindowCoveringServer.ts:586-590 at db91886c; W3-club1-04).
+	// (WindowCoveringServer.ts:586-590 at 2fc8945be).
 	for _, c := range []struct {
 		pct  uint16
 		want uint8
@@ -140,7 +140,7 @@ func TestLiftWithoutPositionAwareness(t *testing.T) {
 }
 
 // TestGoToLiftPercentageTakesTheGeneratedRequest pins the shape the bridge
-// now hands over, and that a read-only attribute's write is
+// hands over, and that a read-only attribute's write is
 // UNSUPPORTED_WRITE (matter.js AttributeWriteResponse), an unserved one's
 // UNSUPPORTED_ATTRIBUTE.
 func TestGoToLiftPercentageTakesTheGeneratedRequest(t *testing.T) {

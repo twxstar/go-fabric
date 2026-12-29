@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -15,11 +15,12 @@ import (
 	"thingfabric.dev/go-fabric/transport/message"
 )
 
-// TestSendInitiatedReport_FreshExchange locks the F4 fix: ongoing attribute
-// reports must travel on a fresh bridge-initiated exchange, not the
-// commissioner's Subscribe exchange. Mirrors matter.js
-// packages/node/src/node/server/ServerSubscription.ts:764 and
-// packages/protocol/src/protocol/ExchangeManager.ts:130-139.
+// TestSendInitiatedReport_FreshExchange: an ongoing attribute report
+// travels on a fresh bridge-initiated exchange, not on the commissioner's
+// Subscribe exchange. Mirrors matter.js at 2fc8945be: every update opens
+// an exchange (initiateExchange, ServerSubscription.ts:938), whose id is
+// the next one of the node's counter (initiateExchangeForSession,
+// ExchangeManager.ts:169-180).
 //
 // Invariants verified:
 //   - proto.ExchangeID != target.exchangeID (fresh, not the Subscribe exchange)
@@ -74,17 +75,10 @@ func TestSendInitiatedReport_FreshExchange(t *testing.T) {
 			}
 			return nil, false
 		})
-		b.outboundReliable = newOutboundReliableTracker(nil, nil)
+		b.outboundReliable = newTestTracker(nil, nil)
 
 		const peerExchangeID datatype.ExchangeID = 7
-		target := subTarget{
-			src:                 peerAddr,
-			hasPeerSourceNodeID: true,
-			peerSourceNodeID:    peerNodeID,
-			exchangeID:          peerExchangeID,
-			sessionID:           sessionID,
-			peerInitiator:       true,
-		}
+		target := reportSend{subTarget: subTarget{src: routeOf(peerAddr), hasPeerSourceNodeID: true, peerSourceNodeID: peerNodeID, sessionID: sessionID}, exchangeID: peerExchangeID}
 
 		report := im.ReportData{
 			HasSubscription: true,
@@ -130,7 +124,7 @@ func TestSendInitiatedReport_FreshExchange(t *testing.T) {
 		}
 
 		body := got[hdrLen:]
-		plain, _, err := peerSess.Decrypt(&hdr, securityFlagsByte(&hdr), body)
+		plain, _, err := peerSess.Decrypt(&hdr, body)
 		if err != nil {
 			t.Fatalf("peer.Decrypt: %v", err)
 		}
@@ -158,9 +152,10 @@ func TestSendInitiatedReport_FreshExchange(t *testing.T) {
 }
 
 // TestSendInitiatedReport_MonotonicallyIncreasing verifies that successive
-// calls produce strictly increasing exchange IDs, matching
-// matter.js packages/protocol/src/protocol/ExchangeManager.ts:130-139
-// which atomically increments and masks to 15 bits.
+// calls take successive exchange ids, as matter.js's counter does
+// (getIncrementedCounter, ExchangeManager.ts:810-816 at 2fc8945be). The
+// counter runs through all 16 bits; this bridge's starts at 0, unseeded, so
+// the first two ids are small.
 func TestSendInitiatedReport_MonotonicallyIncreasing(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -199,14 +194,9 @@ func TestSendInitiatedReport_MonotonicallyIncreasing(t *testing.T) {
 			}
 			return nil, false
 		})
-		b.outboundReliable = newOutboundReliableTracker(nil, nil)
+		b.outboundReliable = newTestTracker(nil, nil)
 
-		target := subTarget{
-			src:           peerAddr,
-			exchangeID:    42,
-			sessionID:     sessionID,
-			peerInitiator: true,
-		}
+		target := reportSend{subTarget: subTarget{src: routeOf(peerAddr), sessionID: sessionID}, exchangeID: 42}
 
 		payload := im.ReportData{HasSubscription: true, SubscriptionID: 1}
 

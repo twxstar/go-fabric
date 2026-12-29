@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package thermo_test
 
@@ -187,7 +187,7 @@ func readSetpoint(t *testing.T, srv *thermo.ThermostatServer, attrID datatype.At
 // TestSetpointRaiseLower_Both_NoClamp verifies the no-clamp path: when
 // both setpoints are mid-range and the delta keeps them within limits,
 // both shift by exactly amount*10. Mirrors matter.js
-// ThermostatServer.ts:202-220.
+// ThermostatServer.ts:421-438 at 2fc8945be.
 func TestSetpointRaiseLower_Both_NoClamp(t *testing.T) {
 	t.Parallel()
 	// HEAT+COOL+AUTO, minHeat=700 maxHeat=3000, minCool=1600 maxCool=3200
@@ -326,12 +326,11 @@ func TestThermostatServer_Write_OccupiedHeatingSetpoint(t *testing.T) {
 	}
 }
 
-// TestMatterWriteAcceptsDecoderWidths locks the fix for the live
-// "matter.tx.im.write_status … cluster=513 attribute=28 status=Failure"
-// bug: the bridge's TLV attribute decoder surfaces a written enum8/int16
-// as uint64/int64, so MatterWrite must accept those widths and narrow —
-// a strict value.(uint8)/value.(int16) rejected the decoded value and
-// failed the whole Write.
+// TestMatterWriteAcceptsDecoderWidths holds MatterWrite to the widths the
+// bridge's TLV attribute decoder hands it (bridge/attribute_value_reader.go):
+// a written enum8 arrives as uint64, a written int16 as int64, and
+// MatterWrite narrows both. A strict value.(uint8) or value.(int16) would
+// refuse the decoded value and fail the Write.
 func TestMatterWriteAcceptsDecoderWidths(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
@@ -352,10 +351,9 @@ func TestMatterWriteAcceptsDecoderWidths(t *testing.T) {
 	}
 }
 
-// TestHostSettersReturnTheirRefusal holds review finding #9: every
-// Thermostat host setter answers an input it cannot serve with an error
-// that errors.Is finds through the chain, instead of a log line, and
-// changes nothing.
+// TestHostSettersReturnTheirRefusal: every Thermostat host setter
+// answers an input it cannot serve with an error that errors.Is finds
+// through the chain, instead of a log line, and changes nothing.
 func TestHostSettersReturnTheirRefusal(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())

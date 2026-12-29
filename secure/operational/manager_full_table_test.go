@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package operational
 
@@ -13,11 +13,11 @@ import (
 // TestAllocateIDAtAFullTableTakesTheOldestPlaceholderWithoutAWalk: at a full
 // id space an allocation reclaims the oldest staked id
 // (BD-Matter-CASE-IDExhaustionEvictsPlaceholdersOnly) from a queue, without
-// walking the 65534-entry table under the manager's write lock (review II,
-// R2-P3-lan-dev-02: two walks per allocation, about 0.5 ms each, measured).
+// walking the 65535-entry table under the manager's write lock (two walks
+// per allocation, about 0.5 ms each, measured).
 func TestAllocateIDAtAFullTableTakesTheOldestPlaceholderWithoutAWalk(t *testing.T) {
 	t.Parallel()
-	m := NewManager(newMinimalFakeStore())
+	m := NewManager()
 	order := make([]uint16, 0, SessionIDSpace)
 	var first Stake
 	for i := range SessionIDSpace {
@@ -49,9 +49,9 @@ func TestAllocateIDAtAFullTableTakesTheOldestPlaceholderWithoutAWalk(t *testing.
 	}
 	elapsed := time.Since(start)
 	t.Logf("%d allocations at a full table: %v", len(order), elapsed)
-	// Two walks of the table per allocation took about 0.5 ms each
-	// (R2-P3-lan-dev-02), some 30 s for these; the queue takes a few
-	// microseconds each. The bound leaves a wide margin for a loaded machine.
+	// Two walks of the table per allocation took about 0.5 ms each, some 30 s
+	// for these; the queue takes a few microseconds each. The bound leaves a
+	// wide margin for a loaded machine.
 	if elapsed > 5*time.Second {
 		t.Fatalf("%d allocations at a full table took %v", len(order), elapsed)
 	}
@@ -59,10 +59,10 @@ func TestAllocateIDAtAFullTableTakesTheOldestPlaceholderWithoutAWalk(t *testing.
 
 // TestReleaseStakeFreesOnlyItsOwnStake: a stake whose id an allocation at a
 // full table gave to another handshake releases nothing, and the stake
-// that holds the id now releases it (review II, R2-P3-dr-dev-07).
+// that holds the id now releases it.
 func TestReleaseStakeFreesOnlyItsOwnStake(t *testing.T) {
 	t.Parallel()
-	m := NewManager(newMinimalFakeStore())
+	m := NewManager()
 	first, err := m.AllocateStake()
 	if err != nil {
 		t.Fatalf("AllocateStake: %v", err)

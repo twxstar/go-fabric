@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package thermo
 
@@ -47,13 +47,13 @@ func (p *revertRefusingPorts) CommitSchedules(context.Context, []tdef.ScheduleSt
 	return errors.New("the device refuses")
 }
 
-// TestRevertedPresetsReachTheStoreAfterAFailedRestore (R3-store-3253
-// class, decision 570): a refused Schedules commit reverts the committed
-// Presets; when the PresetStore refuses that restore, memory reads the
-// previous presets while the store keeps the committed ones. The pair is
-// marked behind, so the next save of it — here a direct setpoint change
-// that ends nothing — brings the store back to memory. Before the fix the
-// store kept the presets the controller was told were discarded.
+// TestRevertedPresetsReachTheStoreAfterAFailedRestore: a refused
+// Schedules commit reverts the committed Presets; when the PresetStore
+// refuses that restore, memory reads the previous presets while the store
+// keeps the committed ones. The pair is marked behind, so the next save
+// of it — here a direct setpoint change that ends nothing — brings the
+// store back to memory. Before the fix the store kept the presets the
+// controller was told were discarded.
 func TestRevertedPresetsReachTheStoreAfterAFailedRestore(t *testing.T) {
 	ports := &revertRefusingPorts{}
 	s := presetsAndSchedulesServer(t, func(c *ThermostatConfig) { c.PresetStore, c.SchedulePort = ports, ports })
@@ -62,10 +62,10 @@ func TestRevertedPresetsReachTheStoreAfterAFailedRestore(t *testing.T) {
 	ports.armed = true
 	ports.mu.Unlock()
 	both := []datatype.AttributeID{tdef.AttrPresets, tdef.AttrSchedules}
-	atomicAs(t, s, atomicBeginWrite, both)
+	atomicAs(t, s, tdef.AtomicRequestTypeBeginWrite, both)
 	stage(t, s, tdef.AttrPresets, append(s.Presets(), newUnoccupiedPreset()))
 	stage(t, s, tdef.AttrSchedules, []tdef.ScheduleStruct{scheduleAt(360)})
-	atomicAs(t, s, atomicCommitWrite, both)
+	atomicAs(t, s, tdef.AtomicRequestTypeCommitWrite, both)
 	if got := s.Presets(); len(got) != len(before) {
 		t.Fatalf("presets %d after the refused commit, want the %d before it", len(got), len(before))
 	}

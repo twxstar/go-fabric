@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -13,10 +13,10 @@ import (
 	"thingfabric.dev/go-fabric/store/memstore"
 )
 
-// TestGroupKeyMappingRemovalClearsTheMarkA1 (R5-par-5005): Groupcast's
-// removal of a fabric's last GroupKeyMap row clears the fabric's mark, so
-// the fabric's later removal reports no GroupKeyMap shrinking and moves no
-// DataVersion for it.
+// TestGroupKeyMappingRemovalClearsTheMarkA1: Groupcast's removal of a
+// fabric's last GroupKeyMap row clears the fabric's mark, so the fabric's
+// later removal reports no GroupKeyMap shrinking and moves no DataVersion
+// for it.
 func TestGroupKeyMappingRemovalClearsTheMarkA1(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

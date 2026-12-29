@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package contract
 
@@ -13,7 +13,7 @@ import (
 
 // DataVersionTracker is a per-cluster monotonic counter satisfying the
 // [ClusterDataVersion] contract. Every attribute write that changed a
-// value SHOULD call [DataVersionTracker.Bump] so subscribers see a fresh
+// value should call [DataVersionTracker.Bump] so subscribers see a fresh
 // version number in their cached state; a write that changed nothing
 // leaves it, and the server's [ClusterServer.MatterWrite] answers it
 // with an empty changed.
@@ -31,22 +31,19 @@ import (
 //
 // Mirrors matter.js's per-cluster datasource version
 // (packages/node/src/behavior/state/managed/Datasource.ts:763,
-// `entropy.randomUint32`, advanced at :856-865, at db91886c). The
+// `entropy.randomUint32`, advanced at :856-865, at 2fc8945be). The
 // initial value is a uniformly random uint32, 0 included, chosen at first
-// access — matter.js samples observed in the field carry values like
-// 3408898508 / 3191265986 / 2061169561 (per-cluster initial randoms).
-// Apple Home's MTRDevice
-// cache appears to treat a uniform DataVersion=1 across every cluster
-// as an "uninitialised" signal and refuses to persist those clusters
-// to its on-disk cache (surface symptom: `Storing cluster information
-// count: 3` despite 207 attribute reports landing live). Random init
-// makes each (endpoint, cluster) carry a distinct DataVersion before
-// the first mutation, which is what Apple looks for.
+// access.
+// Random init makes each (endpoint, cluster) carry a distinct DataVersion
+// before the first mutation. That Apple Home takes a uniform DataVersion=1 for
+// uninitialised is assumed: the public Matter.framework stores a cluster
+// whatever its version
+// (src/darwin/Framework/CHIP/MTRDevice_Concrete.mm:2145-2194 at 043d5633).
 //
 // 0 is a version like any other: neither the generator nor the wrap
 // skips it, as matter.js's entropy.randomUint32
 // (packages/general/src/util/Entropy.ts:26-28) and advanceVersion
-// (Datasource.ts:862-864) do not, at db91886c (owner decision 146).
+// (Datasource.ts:862-864) do not, at 2fc8945be.
 //
 // Usage:
 //
@@ -65,11 +62,10 @@ import (
 type DataVersionTracker struct {
 	// v packs the version (the low 32 bits) and whether one is installed
 	// ([installedVersion]): 0 is an ordinary version, not the "none
-	// installed yet" state (owner decision 146, review II,
-	// F-db021da0-17). matter.js's datasource version starts at a random
+	// installed yet" state. matter.js's datasource version starts at a random
 	// uint32 and wraps to 0, and is compared by `!== undefined`, never by
 	// truthiness (packages/node/src/behavior/state/managed/Datasource.ts:763,
-	// :856-865 at db91886c; AttributeWriteResponse.ts:261-264,
+	// :856-865 at 2fc8945be; AttributeWriteResponse.ts:261-264,
 	// AttributeReadResponse.ts:276-281).
 	v atomic.Uint64
 }
@@ -79,17 +75,14 @@ const installedVersion = uint64(1) << 32
 
 // initialDataVersion returns a uniformly-random uint32, the first
 // DataVersion of every tracker — 0 included, as matter.js's
-// entropy.randomUint32 (Datasource.ts:763 at db91886c). Unexported (review 2026-11
-// W5-api-12): a host that replaced it changed every server's first
-// DataVersion process-wide.
+// entropy.randomUint32 (Datasource.ts:763 at 2fc8945be). Unexported: a host that
+// replaced it changed every server's first DataVersion process-wide.
 func initialDataVersion() datatype.DataVersion {
 	var b [4]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		// crypto/rand failure on this platform is fatal — the daemon
-		// cannot ship Subscribe-Initial with a deterministic-looking
-		// DataVersion fallback (Apple-cache regression). Panic
-		// surfaces the configuration problem at start-up rather than
-		// silently degrading.
+		// crypto/rand failure on this platform is fatal — the daemon does not
+		// fall back to a deterministic DataVersion. Panic surfaces the
+		// configuration problem at start-up rather than silently degrading.
 		panic("contract: crypto/rand.Read failed: " + err.Error())
 	}
 	return datatype.DataVersion(binary.BigEndian.Uint32(b[:]))
@@ -115,7 +108,7 @@ func (d *DataVersionTracker) Current() datatype.DataVersion {
 // Wrap-around past 0xFFFFFFFF to 0 is intentional and fine — the IM
 // filter comparison uses == so any increment signals "cluster changed",
 // and 0 is a version like any other (matter.js advanceVersion wraps to
-// 0, Datasource.ts:856-865 at db91886c; owner decision 146).
+// 0, Datasource.ts:856-865 at 2fc8945be).
 func (d *DataVersionTracker) Bump() datatype.DataVersion {
 	// Ensure the random initial value is installed before incrementing.
 	_ = d.Current()

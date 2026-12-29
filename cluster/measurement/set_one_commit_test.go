@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package measurement_test
 
@@ -12,7 +12,7 @@ import (
 	"thingfabric.dev/go-fabric/internal/paritytest"
 )
 
-// TestHeldBooleanStateSetAttributesIsOneCommit: one host set of one attribute is one commit (F-db91886c-10).
+// TestHeldBooleanStateSetAttributesIsOneCommit: one host set of one attribute is one commit.
 func TestHeldBooleanStateSetAttributesIsOneCommit(t *testing.T) {
 	t.Parallel()
 	srv, err := measurement.NewHeldBooleanState(measurement.HeldBooleanStateConfig{Features: bsdef.FeatureChangeEvent})

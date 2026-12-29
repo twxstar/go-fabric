@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package thermo_test
 
@@ -37,9 +37,9 @@ func TestSetAttributesRefusedLimitStoresNoPreset(t *testing.T) {
 	}
 }
 
-// TestSetAttributesJudgesASetpointAgainstTheCallsLimit (R2-P6-err-1561):
-// a lower user limit and a setpoint inside it, given in one call, are
-// accepted as they are in two calls.
+// TestSetAttributesJudgesASetpointAgainstTheCallsLimit: a lower user
+// limit and a setpoint inside it, given in one call, are accepted as
+// they are in two calls.
 func TestSetAttributesJudgesASetpointAgainstTheCallsLimit(t *testing.T) {
 	t.Parallel()
 	cfg := thermostatConfig(5, nil)
@@ -67,9 +67,9 @@ func TestSetAttributesJudgesASetpointAgainstTheCallsLimit(t *testing.T) {
 	}
 }
 
-// TestPresetsAndSchedulesAreCopiedDeep (decision 142): a list handed in
-// or read out shares no field with the one the server holds; the copies
-// are the generated Clone.
+// TestPresetsAndSchedulesAreCopiedDeep: a list handed in or read out
+// shares no field with the one the server holds; the copies are the
+// generated Clone.
 func TestPresetsAndSchedulesAreCopiedDeep(t *testing.T) {
 	t.Parallel()
 	in := []tdef.PresetStruct{setpointPreset(1, 2000, 2600)}

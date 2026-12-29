@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -13,10 +13,11 @@ import (
 // counter and the device-initiated exchange ids start at a random value,
 // as both references start them (matter.js
 // packages/protocol/src/protocol/MessageCounter.ts:60
-// `(crypto.randomUint32 >>> 4) + 1`, ExchangeManager.ts:794-808;
+// `(crypto.randomUint32 >>> 4) + 1`, and the ExchangeCounter constructor,
+// ExchangeManager.ts:803-808;
 // connectedhomeip src/messaging/ExchangeMgr.cpp:67
 // `mNextExchangeId = chip::Crypto::GetRandU16()`), not at 1 after every
-// process start. Eight bridges all starting at 1 by chance is a 2^-112
+// process start. Eight seeded bridges all starting at 1 is a 2^-128
 // event for the exchange ids and less for the counter.
 func TestUnsecuredCounterAndExchangeIDStartRandom(t *testing.T) {
 	t.Parallel()
@@ -46,7 +47,7 @@ func TestUnsecuredCounterAndExchangeIDStartRandom(t *testing.T) {
 // TestOutboundExchangeIDUsesTheFull16Bits — a device-initiated exchange
 // id runs through the whole 16-bit space and wraps past 0xFFFF to 0, as
 // matter.js ExchangeCounter.getIncrementedCounter does
-// (packages/protocol/src/protocol/ExchangeManager.ts:801-807).
+// (packages/protocol/src/protocol/ExchangeManager.ts:810-816).
 func TestOutboundExchangeIDUsesTheFull16Bits(t *testing.T) {
 	t.Parallel()
 	b := newUnstartedBridge(t)

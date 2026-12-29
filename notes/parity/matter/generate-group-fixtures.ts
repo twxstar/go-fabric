@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
 // Generates group-messaging fixtures for go-fabric's parity tests from the
 // matter.js checkout's own code.
 //
@@ -290,6 +293,8 @@ async function cryptoFixtures() {
     const nodejs = mod("nodejs");
     const crypto = new nodejs.NodeJsCrypto();
 
+    // The compressed fabric id is that of connectedhomeip's
+    // src/crypto/tests/TestChipCryptoPAL.cpp:2644 at 043d5633.
     const inputs = [
         {
             label: "kitchen_privacy",

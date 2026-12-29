@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -33,13 +33,12 @@ func (s *listFailingStore) ListFabrics(ctx context.Context) ([]mstore.FabricReco
 	return s.restartStore.ListFabrics(ctx)
 }
 
-// TestOpcreds_RefusedAddNOCMarkerNeverRemovesACommittedFabric pins
-// R2-P1-dr-sec-01 on the fabric row (owner decision 36): an AddNOC for a
-// committed fabric's (FabricID, root) pair whose fabric list cannot be
-// read is refused before it writes anything (R2-P2-comm-10). Whatever a
-// crash at any write leaves, the next start keeps the committed fabric
-// and finds no row left pending: a start rolls back pending rows only,
-// never a fabric by its pair.
+// TestOpcreds_RefusedAddNOCMarkerNeverRemovesACommittedFabric, on the
+// fabric row: an AddNOC for a committed fabric's (FabricID, root) pair
+// whose fabric list cannot be read is refused before it writes anything.
+// Whatever a crash at any write leaves, the next start keeps the
+// committed fabric and finds no row left pending: a start rolls back
+// pending rows only, never a fabric by its pair.
 func TestOpcreds_RefusedAddNOCMarkerNeverRemovesACommittedFabric(t *testing.T) {
 	t.Parallel()
 	for name, open := range restartStores {
@@ -86,7 +85,7 @@ func testRefusedAddNOCKeepsCommitted(t *testing.T, inner restartStore, crashAfte
 	st.fail.Store(true)
 	resp, err := oc.MatterInvoke(ctx, 0x06, opcredsdef.AddNocRequest{NocValue: noc, IpkValue: make([]byte, 16), CaseAdminSubject: 0xABCD, AdminVendorId: 0x1234})
 	st.fail.Store(false)
-	if nr, _ := resp.(core.NOCResponse); err == nil && nr.StatusCode == opcredsdef.NodeOperationalCertStatusOk {
+	if nr, _ := nocAnswerOf(resp); err == nil && nr.StatusCode == opcredsdef.NodeOperationalCertStatusOk {
 		t.Fatalf("AddNOC of a committed fabric's pair answered OK")
 	}
 	restartOpcreds(t, inner)
@@ -130,12 +129,11 @@ func (s *nodeIDFailingStore) UpdateFabricCredentials(ctx context.Context, fabric
 	return s.restartStore.UpdateFabricCredentials(ctx, fabricIndex, c)
 }
 
-// TestOpcreds_RestartAfterFailedUpdateNOCAndAddNOC_RevertsBoth pins
-// R2-P1-dr-sec-04 on the fabric row (owner decision 36): an UpdateNOC
-// whose one write fails writes nothing and does not count as the
-// fail-safe's NOC command, so an AddNOC in the same fail-safe is admitted.
-// A node that goes down then keeps the updated fabric's credentials and
-// removes the added fabric, whose row is pending.
+// TestOpcreds_RestartAfterFailedUpdateNOCAndAddNOC_RevertsBoth, on the
+// fabric row: an UpdateNOC whose one write fails writes nothing and does
+// not count as the fail-safe's NOC command, so an AddNOC in the same
+// fail-safe is admitted. A node that goes down then keeps the updated
+// fabric's credentials and removes the added fabric, whose row is pending.
 func TestOpcreds_RestartAfterFailedUpdateNOCAndAddNOC_RevertsBoth(t *testing.T) {
 	t.Parallel()
 	for name, open := range restartStores {
@@ -156,14 +154,14 @@ func TestOpcreds_RestartAfterFailedUpdateNOCAndAddNOC_RevertsBoth(t *testing.T) 
 			st.fail.Store(true)
 			resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw})
 			st.fail.Store(false)
-			if nr, _ := resp.(core.NOCResponse); err != nil || nr.StatusCode != opcredsdef.NodeOperationalCertStatusInvalidNoc {
+			if nr, _ := nocAnswerOf(resp); err != nil || nr.StatusCode != opcredsdef.NodeOperationalCertStatusInvalidNoc {
 				t.Fatalf("UpdateNOC with a failing node id write: %+v, %v; want InvalidNOC", resp, err)
 			}
 			if after, _ := inner.GetIdentity(ctx, idx); !bytes.Equal(after.NOC, before.NOC) {
 				t.Fatal("the failed UpdateNOC changed the identity")
 			}
 			resp, err = oc.MatterInvoke(fabCtx, 0x06, prepareAddNOC(fabCtx, t, oc))
-			if nr, _ := resp.(core.NOCResponse); err != nil || nr.StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+			if nr, _ := nocAnswerOf(resp); err != nil || nr.StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 				t.Fatalf("AddNOC after the failed UpdateNOC: %+v, %v; want OK", resp, err)
 			}
 			if fabrics, _ := inner.ListFabrics(ctx); len(fabrics) != 2 {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package client_test
 
@@ -20,18 +20,18 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// TestUpdateFabricScopedList (review #105): the typed read-modify-write
-// of a fabric-scoped list reads the fabric's ACL in its generated type,
-// writes the list update returns — the entries without their FabricIndex,
-// which the device fills in from the accessing fabric — and leaves the
-// list as it is when update fails or the read reports no list.
+// TestUpdateFabricScopedList: the typed read-modify-write of a
+// fabric-scoped list reads the fabric's ACL in its generated type, writes
+// the list update returns — the entries without their FabricIndex, which
+// the device fills in from the accessing fabric — and leaves the list as
+// it is when update fails or the read reports no list.
 func TestUpdateFabricScopedList(t *testing.T) {
 	t.Parallel()
 	site := fabrictest.NewSite(t, fabrictest.Options{})
 	pair := site.UncommissionedPair(fabrictest.PairOptions{})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	n, err := pair.Controller.CommissionNode(ctx, pair.Device, client.CommissionOptions{})
+	n, err := pair.Controller.CommissionNode(ctx, pair.Device, client.CommissionOptions{OnAttestationFailure: unjudged})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,9 +120,9 @@ func TestUpdateFabricScopedList(t *testing.T) {
 
 var errStop = errors.New("stop")
 
-// TestUpdateFabricScopedListIsConditional (review C-G3 N3): the write
-// carries the DataVersion the read reported, so a change another write
-// made in between is refused with DATA_VERSION_MISMATCH rather than
+// TestUpdateFabricScopedListIsConditional: the write carries the
+// DataVersion the read reported, so a change another write made in
+// between is refused with DATA_VERSION_MISMATCH rather than
 // overwritten; a Binding list goes in chunks and is replaced whole; a
 // path that names no attribute, and a read of a scalar, write nothing.
 func TestUpdateFabricScopedListIsConditional(t *testing.T) {
@@ -135,7 +135,7 @@ func TestUpdateFabricScopedListIsConditional(t *testing.T) {
 	pair := site.UncommissionedPair(fabrictest.PairOptions{Device: fabrictest.Topology{Bridged: []node.Endpoint{sw}}})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	n, err := pair.Controller.CommissionNode(ctx, pair.Device, client.CommissionOptions{})
+	n, err := pair.Controller.CommissionNode(ctx, pair.Device, client.CommissionOptions{OnAttestationFailure: unjudged})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package binding
 
@@ -351,7 +351,7 @@ func (h *harness) listen() (stop func()) {
 	})
 }
 
-// flush waits until the worker ran everything queued so far, twice, so
+// flush waits until the worker ran everything queued so far, three times, so
 // work the first round queued runs too.
 func (h *harness) flush() {
 	for range 3 {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -201,12 +201,13 @@ func (h *hookLog) wait(t *testing.T, want client.ConnectionState) {
 }
 
 // TestDefaultSubscription: a newly commissioned node reads first
-// (NetworkClient.ts:137-143) and then subscribes, sustained, with the
-// versions the read brought as filters and the event minimum
-// (:149-156, ClientNodeInteraction.ts:128); a re-subscription after the
+// (`isNewlyCommissioned`, NetworkClient.ts:147-153) and then subscribes,
+// sustained, with the versions the read brought as filters and the event
+// minimum (`eventFilters`, NetworkClient.ts:174; `withKnownVersions`,
+// ClientNodeInteraction.ts:136); a re-subscription after the
 // loss carries the refreshed filters and the event minimum past the
-// highest event seen (ClientNodeInteraction.ts:148-155). The next node on
-// the store bootstraps with a read carrying them (SustainedSubscription.ts:187-204).
+// highest event seen (ClientNodeInteraction.ts:162-168). The next node on
+// the store bootstraps with a read carrying them (SustainedSubscription.ts:209-223).
 func TestDefaultSubscription(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -253,11 +254,11 @@ func TestDefaultSubscription(t *testing.T) {
 		if v, _ := sn.node.Endpoint(1).Cluster(onoff.ClusterID).Decoded(onoff.AttrOnOff); v != true {
 			t.Fatal("the priming report was not applied")
 		}
-		// The report's hooks run on the node's job queue, off its exchange
-		// (W4-ctlim-04): the event arrives after the image changed, and
-		// SubscriptionAlive after the report's own hooks, the event among
-		// them (client_alive_order_parity_matterjs_test.go; matter.js
-		// NetworkClient.ts:179-190 at effbe2151 emits subscriptionAlive once
+		// The report's hooks run on the node's job queue, off its exchange: the
+		// event arrives after the image changed, and SubscriptionAlive after
+		// the report's own hooks, the event among them
+		// (client_alive_order_parity_matterjs_test.go; matter.js
+		// NetworkClient.ts:179-190 at 2fc8945be emits subscriptionAlive once
 		// the whole update is read) — the wait is for both (issue 467).
 		waitUntil(t, "the priming report's event and the alive hook", func() bool {
 			hl.mu.Lock()
@@ -273,7 +274,7 @@ func TestDefaultSubscription(t *testing.T) {
 		if len(events) != 1 || events[0].(basicinfo.StartUpEvent).SoftwareVersion != 3 || seeded != 1 || alive == 0 || !slices.Equal(status, []bool{true}) {
 			t.Fatalf("events %v seeded %d alive %d status %v", events, seeded, alive, status)
 		}
-		// The delivered event is in the node's history (G-C2, issue #388).
+		// The delivered event is in the node's history (issue #388).
 		if h := sn.node.EventHistory(0, 0); len(h) != 1 || h[0].Number != 7 || h[0].Decoded.(basicinfo.StartUpEvent).SoftwareVersion != 3 {
 			t.Fatalf("event history %+v, want StartUp 7", h)
 		}
@@ -283,7 +284,7 @@ func TestDefaultSubscription(t *testing.T) {
 
 		// The underlying subscription is lost: the replacement is refreshed.
 		// It lasted less than the retry schedule's first interval, so the
-		// replacement waits it (review II, R2-P6-fsm-2110).
+		// replacement waits it.
 		sn.reg.CloseForPeer(sn.reg.Active()[0].Peer())
 		hl.wait(t, client.Reconnecting)
 		again := sn.nextAdvancing(t)
@@ -300,7 +301,7 @@ func TestDefaultSubscription(t *testing.T) {
 		// The refreshed request keeps the default subscription's own event
 		// filter; the sustained subscription raises it past the event it
 		// delivered on the wire (ar above) — ClientNodeInteraction.ts:162-168,
-		// SustainedSubscription.ts:379-384 (W4-ctlim-05).
+		// SustainedSubscription.ts:379-384.
 		if len(seen) != 2 || len(seen[1].EventFilters) != 1 || seen[1].EventFilters[0].EventMin != 1 {
 			t.Fatalf("observed requests %d", len(seen))
 		}
@@ -330,8 +331,9 @@ func TestDefaultSubscription(t *testing.T) {
 }
 
 // TestIncludeKnownVersions: a read carries the cached versions unless
-// IncludeKnownVersions (ClientNodeInteraction.ts:103-108), and not when
-// its fabric filter differs from the default subscription's.
+// IncludeKnownVersions (ClientNodeInteraction.ts:92-94), and not when
+// its fabric filter differs from the cache's (`cacheFabricFiltered`,
+// ClientStructure.ts:302).
 func TestIncludeKnownVersions(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -378,7 +380,7 @@ func TestIncludeKnownVersions(t *testing.T) {
 	})
 }
 
-// TestConnectionStateTable is NetworkClient.ts:223-235.
+// TestConnectionStateTable is NetworkClient.ts:382-395.
 func TestConnectionStateTable(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -403,7 +405,7 @@ func TestConnectionStateTable(t *testing.T) {
 }
 
 // TestWriteAndInvokeForward: Write and Invoke go to the peer
-// (ClientNodeInteraction.ts:175-186, :197-210); the image is not touched.
+// (ClientNodeInteraction.ts:188-199, :212-225); the image is not touched.
 func TestWriteAndInvokeForward(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -444,11 +446,11 @@ func TestWriteAndInvokeForward(t *testing.T) {
 	})
 }
 
-// TestSustainedHostSubscriptionKeepsEventFilters (W4-ctlim-05): a host's
-// sustained subscription re-subscribes with its own event filters until it
-// delivered an event itself; the node-wide event cursor does not replace
-// them. Mirrors matter.js ClientNodeInteraction.ts:162-168 (refresh touches
-// the version filters only) and SustainedSubscription.ts:379-384.
+// TestSustainedHostSubscriptionKeepsEventFilters: a host's sustained
+// subscription re-subscribes with its own event filters until it delivered
+// an event itself; the node-wide event cursor does not replace them.
+// Mirrors matter.js ClientNodeInteraction.ts:162-168 (refresh touches the
+// version filters only) and SustainedSubscription.ts:379-384.
 func TestSustainedHostSubscriptionKeepsEventFilters(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -469,7 +471,7 @@ func TestSustainedHostSubscriptionKeepsEventFilters(t *testing.T) {
 		done := make(chan result, 1)
 		go func() {
 			s, err := sn.node.Subscribe(ctx, interaction.SubscribeRequest{
-				Events: []im.ConcreteEventPath{{}}, EventFilters: []im.EventMinimumNumber{{EventMin: 0}}, Sustain: true,
+				Events: []im.ConcreteEventPath{{}}, EventFilters: []im.EventMinimumNumber{{EventMin: 0}}, Sustain: &interaction.SustainOptions{},
 			})
 			done <- result{s, err}
 		}()
@@ -502,7 +504,7 @@ func (s *scripted) within(t *testing.T, d time.Duration) (msg, bool) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			plain, _, err := s.peer.Decrypt(&hdr, hdr.NonceSecurityFlags(), b[hl:])
+			plain, _, err := s.peer.Decrypt(&hdr, b[hl:])
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -535,11 +537,9 @@ func (s *scripted) quiet(t *testing.T, d time.Duration) {
 // that deadline started run until the bubble blocks. A fixed step is not
 // safe: Advance also fires the timers that work arms while Advance still
 // runs, so a minute's step over the sustained subscription's 15 s retry
-// wait fired the replacement's MRP retransmissions and its exchange
-// timeout (15.039 s) inside the same call whenever the sustain goroutine
-// armed them before Advance returned — the replacement failed before the
-// test's reply reached it (TestDefaultSubscription's "no transition to
-// Connected"; 3 of 400 under -race with the minute's step, phase 7).
+// wait can fire the replacement's MRP retransmissions and its exchange
+// timeout inside the same call, and the replacement fails before the
+// test's reply reaches it.
 func (s *scripted) nextAdvancing(t *testing.T) msg {
 	t.Helper()
 	for range 600 {
@@ -552,11 +552,11 @@ func (s *scripted) nextAdvancing(t *testing.T) msg {
 	return msg{}
 }
 
-// TestStopDuringInitialReadEstablishesNothing (W4-ctlim-09): a Stop while
-// a newly commissioned node's initial read runs leaves the node without a
-// default subscription — the sync re-checks the node after the read, and
-// a subscription that completes after the Stop closes. Mirrors matter.js
-// NetworkClient.ts:113-131 and :207-221 (isCurrent after subscribe).
+// TestStopDuringInitialReadEstablishesNothing: a Stop while a newly
+// commissioned node's initial read runs leaves the node without a default
+// subscription — the sync re-checks the node after the read, and a
+// subscription that completes after the Stop closes, as matter.js's does
+// (`isCurrent` after subscribe, NetworkClient.ts:219-223).
 func TestStopDuringInitialReadEstablishesNothing(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

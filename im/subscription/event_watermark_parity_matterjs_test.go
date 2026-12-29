@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package subscription
 
 // The events a subscription owes are a watermark, not a queue: matter.js
-// packages/node/src/node/server/ServerSubscription.ts:391-394
-// (#handleAddedEvents keeps #outstandingEventsMinNumber) and :541-555
-// (#sendUpdate reads the occurrences from the log at send time).
-// Review 2026-11 W2-conc-02, W2-conc-03.
+// packages/node/src/node/server/ServerSubscription.ts:393-397 at 2fc8945be
+// (#handleAddedEvents keeps #outstandingEventsMinNumber); #sendUpdate takes
+// that number (eventsMinNumber, ServerSubscription.ts:546-547) and the report
+// reads the occurrences from the log from there on (eventFilters,
+// ServerSubscription.ts:912-917).
 
 import (
 	"testing"
@@ -21,7 +22,7 @@ func TestEventWatermarkParity(t *testing.T) {
 	t.Parallel()
 	path := im.ConcreteEventPath{HasEndpoint: true, HasCluster: true, HasEvent: true, Endpoint: 1, Cluster: 0x003B, Event: 0x01}
 	// The subscriber asks for its events urgently, so each asks for a
-	// report (ServerSubscription.ts:396-409).
+	// report (ServerSubscription.ts:399-411).
 	urgentPath := path
 	urgentPath.IsUrgent = true
 	subscribe := func(t *testing.T, floor uint16) (*Manager, *im.EventLog, *Subscription) {
@@ -40,7 +41,7 @@ func TestEventWatermarkParity(t *testing.T) {
 		return m, log, sub
 	}
 	emit := func(m *Manager, log *im.EventLog, payload any) datatype.EventNumber {
-		n := log.AppendRecord(im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 1, Cluster: 0x003B, EventID: 0x01, Payload: payload}).Number
+		n := appended(log, im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 1, Cluster: 0x003B, EventID: 0x01, Payload: payload}).Number
 		m.OnEventFired(EventFiring{Path: path, Number: n, Priority: im.EventPriorityInfo})
 		return n
 	}
@@ -74,8 +75,8 @@ func TestEventWatermarkParity(t *testing.T) {
 	t.Run("a firing that lost the race to a later one is reported, in number order, with the log's timestamp", func(t *testing.T) {
 		t.Parallel()
 		m, log, sub := subscribe(t, 0)
-		n1 := log.AppendRecord(im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 1, Cluster: 0x003B, EventID: 0x01, EpochMS: 1_000}).Number
-		n2 := log.AppendRecord(im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 1, Cluster: 0x003B, EventID: 0x01, EpochMS: 2_000}).Number
+		n1 := appended(log, im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 1, Cluster: 0x003B, EventID: 0x01, EpochMS: 1_000}).Number
+		n2 := appended(log, im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 1, Cluster: 0x003B, EventID: 0x01, EpochMS: 2_000}).Number
 		m.OnEventFired(EventFiring{Path: path, Number: n2, Priority: im.EventPriorityInfo})
 		m.OnEventFired(EventFiring{Path: path, Number: n1, Priority: im.EventPriorityInfo})
 		work, _ := sub.drainDue(time.Now(), log, false)

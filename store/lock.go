@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package store
 
@@ -26,7 +26,7 @@ import (
 // refusal's message and the startup report only, never read to decide.
 //
 // matter.js's storage lock is a pid file (packages/nodejs/src/fs/lock-utils.ts
-// at effbe2151): a lock file created exclusively (:108-111, "wx" at :110)
+// at 2fc8945be): a lock file created exclusively (:108-111, "wx" at :110)
 // and a pid file holding "pid token" (:15-16, :80-106), a live other
 // holder refused with its pid (:138-140), staleness judged from the pid
 // file (:148-170) and a stale lock taken again once (:117-135). Here the
@@ -57,9 +57,9 @@ type LockError struct {
 
 func (e *LockError) Error() string {
 	if e.PID == 0 {
-		return fmt.Sprintf("store: %q is locked by another process", e.Path)
+		return fmt.Sprintf("store: %q is in use by another instance", e.Path)
 	}
-	return fmt.Sprintf("store: %q is locked by another process (pid %d)", e.Path, e.PID)
+	return fmt.Sprintf("store: %q is in use by another instance (pid %d)", e.Path, e.PID)
 }
 
 // Is reports target == [ErrLocked].

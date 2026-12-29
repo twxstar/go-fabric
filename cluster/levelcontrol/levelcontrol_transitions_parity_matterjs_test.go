@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2026 Project CHIP Authors, Apache-2.0.
 
 package levelcontrol_test
 
@@ -24,7 +24,8 @@ import (
 
 // device is a host whose lamp cannot ramp: it applies every level at once
 // and notifies, and it owns the On/Off state the engine couples to. Turning
-// it on applies OnLevel, as an On/Off cluster's switch-on does.
+// it on applies OnLevel, as matter.js's LevelControl does on a switch-on
+// (handleOnOffChange).
 type device struct {
 	mu       sync.Mutex
 	level    uint8
@@ -291,11 +292,11 @@ func TestMoveToLevelTransitionReadsPartWay(t *testing.T) {
 // and a command adds no report of its own; the bridge advances the
 // endpoint's DataVersion once per report. Mirrors matter.js
 // packages/node/src/behavior/state/managed/Datasource.ts:1672-1673 at
-// db91886c (every commit that changed a value advances the version; a
+// 2fc8945be (every commit that changed a value advances the version; a
 // step writes currentLevel in a commit of its own); the quiet emit's
-// advanceVersionFor (ServerBehaviorBacking.ts:263-264) advances only for a
+// advanceVersionFor (ServerBehaviorBacking.ts:261-262) advances only for a
 // dynamic property (Datasource.ts:845-854), which currentLevel is not and
-// remainingTime is (LevelControlServer.ts:806-822, served from
+// remainingTime is (LevelControlServer.ts:932-948, served from
 // Val.properties).
 func TestEveryLevelChangeIsReportedOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -333,10 +334,10 @@ func TestEveryLevelChangeIsReportedOnce(t *testing.T) {
 // at the start of a transition that has not moved CurrentLevel yet, and at
 // the Stop that cancels it — is one change report each, for which the
 // bridge advances the endpoint's DataVersion once. Mirrors matter.js
-// packages/node/src/behavior/internal/ServerBehaviorBacking.ts:263-266 at
-// db91886c (the quiet observer of a "Q" attribute runs advanceVersionFor
+// packages/node/src/behavior/internal/ServerBehaviorBacking.ts:261-264 at
+// 2fc8945be (the quiet observer of a "Q" attribute runs advanceVersionFor
 // before it broadcasts), Datasource.ts:845-854 (advanceVersionFor advances
-// for a dynamic property) and LevelControlServer.ts:806-822 (remainingTime
+// for a dynamic property) and LevelControlServer.ts:932-948 (remainingTime
 // is served from Val.properties, a dynamic property).
 func TestRemainingTimeIsReportedOnItsOwn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -372,14 +373,14 @@ func TestRemainingTimeIsReportedOnItsOwn(t *testing.T) {
 	})
 }
 
-// TestImmediateMoveEndsTheRunningTransition (R2-P6-fsm-1402): a
-// MoveToLevel with no transition time that replaces a running transition
-// ends it as a cancel does — RemainingTime reported 0 — as connectedhomeip
-// stops the running transition before any new one and sets RemainingTime
-// to 0, reportable when the stopped transition was 1 s or longer
-// (LevelControlCluster.cpp:351, :731-735, :701-706 at 6170af84; 60 s here);
-// matter.js's replace reports nothing (Transitions.ts:124, :263-284 at
-// db91886c).
+// TestImmediateMoveEndsTheRunningTransition: a MoveToLevel with no
+// transition time that replaces a running transition ends it as a cancel
+// does — RemainingTime reported 0 — as connectedhomeip stops the running
+// transition before any new one and sets RemainingTime to 0, reportable
+// when the stopped transition was 1 s or longer
+// (LevelControlCluster.cpp:351, :731-735, :701-706 at 043d5633; 60 s here);
+// matter.js reports it too, where no gradual transition follows the one
+// replaced (Transitions.ts:159-173, :190-221 at 2fc8945be).
 func TestImmediateMoveEndsTheRunningTransition(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := newDevice(10, true)
@@ -404,11 +405,11 @@ func TestImmediateMoveEndsTheRunningTransition(t *testing.T) {
 	})
 }
 
-// TestMoveAndStop is TC-LVL-4.1 / TC-LVL-6.1 (Test_TC_LVL_4_1.yaml,
-// Test_TC_LVL_6_1.yaml): Move up at 5/s from 50 reads ~100 after 10 s; a
-// Stop after 5 s leaves it at 64-86 and RemainingTime at 0; Rate 0 is
-// INVALID_COMMAND and moves nothing (matter.js #assertRateValue); a null
-// Rate with no DefaultMoveRate moves at once.
+// TestMoveAndStop takes from TC-LVL-4.1 (Test_TC_LVL_4_1.yaml) the Move up at
+// 5/s from 50 and from TC-LVL-6.1 (Test_TC_LVL_6_1.yaml) the Stop after 5 s,
+// which leaves the level at 64-86; RemainingTime is then 0, which the case
+// does not read; Rate 0 is INVALID_COMMAND and moves nothing (matter.js
+// #assertRateValue); a null Rate with no DefaultMoveRate moves at once.
 func TestMoveAndStop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := newDevice(50, true)
@@ -488,12 +489,12 @@ func TestStepTransition(t *testing.T) {
 	})
 }
 
-// TestQuieterReportsOfATransition is TC-LVL-2.3 (src/python_testing/
-// TC_LVL_2_3.py): a 10 s MoveToLevelWithOnOff from the minimum reports
-// CurrentLevel at most twelve times, rising, ending on the maximum; two
-// MoveToLevel commands 5 s apart report RemainingTime three times — ~100,
-// ~150, 0. CurrentLevel and RemainingTime carry the "Q" quality (matter.js
-// QuietEvent, Transitions #updateRemainingTime).
+// TestQuieterReportsOfATransition is connectedhomeip's TC_LVL_2_3.py: a
+// 10 s MoveToLevelWithOnOff from the minimum reports CurrentLevel at most
+// twelve times, rising, ending on the maximum; two MoveToLevel commands
+// 5 s apart report RemainingTime three times — ~100, ~150, 0. CurrentLevel
+// and RemainingTime carry the "Q" quality (matter.js QuietEvent,
+// Transitions #updateRemainingTime).
 func TestQuieterReportsOfATransition(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := newDevice(1, false)
@@ -536,7 +537,7 @@ func TestQuieterReportsOfATransition(t *testing.T) {
 // packages/node/test/behaviors/level-control/OnOffCouplingTest.ts: a
 // "with On/Off" move down that reaches the minimum, or a step down that
 // overshoots it, switches the device off; a move down while off stays
-// off; a move up while off switches on at once. LevelControlServerTest.ts
+// off; a move up while off switches on. LevelControlServerTest.ts
 // "transitions to off with correct events": a 4 s MoveToLevelWithOnOff
 // to the minimum turns off only once the level is there.
 func TestOnOffCoupling(t *testing.T) {
@@ -588,9 +589,10 @@ func TestOnOffCoupling(t *testing.T) {
 }
 
 // TestOnLevelOnSwitchOn: a MoveToLevelWithOnOff that switches the device
-// on moves from OnLevel, which the host applies with the switch-on
-// (matter.js #turnOnForLevel → handleOnOffChange), and derives its rate
-// from there.
+// on derives its rate from the level the host has after the switch-on.
+// The lamp of this test applies OnLevel in its own SetOnOff; the server
+// does not, as matter.js applies no OnLevel to the switch a level command
+// makes (#reactToOnOffChange, LevelControlServer.ts:279-285 at 2fc8945be).
 func TestOnLevelOnSwitchOn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := newDevice(1, false)
@@ -658,13 +660,15 @@ func TestExecuteIfOff(t *testing.T) {
 	})
 }
 
-// TestColorTemperatureCoupling ports matter.js
+// TestColorTemperatureCoupling ports cases of matter.js
 // packages/node/test/behaviors/level-control/ColorTemperatureCouplingTest.ts
 // against this module's ColorControl server (physical range 153-370, whose
 // CoupleColorTempToLevelMinMireds is the physical minimum): the minimum
 // level maps to 370 mireds, 128 to 370 - floor((370-153) * 128 / 254) =
-// 261; without the option nothing couples; every step of a managed
-// transition couples.
+// 261; without the option nothing couples; a managed transition couples while
+// it runs and at its end. The cases of the reports, of several commands in
+// one transaction and of a transaction that holds the colour temperature are
+// not ported here.
 func TestColorTemperatureCoupling(t *testing.T) {
 	newCT := func() *light.ColorControlServer {
 		return mustServer(light.New(light.Config{MinMireds: 153, MaxMireds: 370, InitialMireds: 300}))
@@ -737,10 +741,11 @@ func TestColorTemperatureCoupling(t *testing.T) {
 	})
 }
 
-// TestLightingSurface pins what Config.Lighting adds: FeatureMap OO|LT,
-// MinLevel 1, RemainingTime, StartUpCurrentLevel ("RW VM", stored and
-// reported, never applied), the CoupleColorTempToLevel option, OnLevel
-// constrained to MinLevel..MaxLevel (level-control.element.ts).
+// TestLightingSurface pins what the Lighting feature adds over a host's
+// port: FeatureMap OO|LT, MinLevel 1, RemainingTime, StartUpCurrentLevel
+// ("RW VM", stored and reported, applied by the host alone), the
+// CoupleColorTempToLevel option, OnLevel constrained to MinLevel..MaxLevel
+// (level-control.element.ts).
 func TestLightingSurface(t *testing.T) {
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
 	d := newDevice(50, true)
@@ -826,7 +831,7 @@ func TestHostChangeIsReported(t *testing.T) {
 // TestQuiesceAndRefusal: MatterClose stops a transition where it is,
 // silently; a host that refuses a step ends the transition; a null
 // CurrentLevel cannot be stepped from (Status.Failure, matter.js
-// currentLevel getter).
+// #assertCurrentLevelKnown).
 func TestQuiesceAndRefusal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := newDevice(1, true)
@@ -869,10 +874,10 @@ func TestQuiesceAndRefusal(t *testing.T) {
 
 // TestStepMoveAndStartup ports matter.js
 // packages/node/test/behaviors/level-control/LevelControlServerTest.ts
-// describe "LevelControl step, move and startup" (at effbe2151, #5097) by
+// describe "LevelControl step, move and startup" (at 2fc8945be, #5097) by
 // meaning: StepSize 0 answers INVALID_COMMAND and a null CurrentLevel
 // answers Move, MoveWithOnOff, Step and StepWithOnOff with FAILURE, both
-// before Options (#assertStepSize :350-354, #assertCurrentLevelKnown
+// before Options (#assertStepSize LevelControlServer.ts:350-354, #assertCurrentLevelKnown
 // :363-370); a MoveToLevel with a transition time at a null level sets the
 // level at once (transition :622-625); CurrentLevel is limited to
 // MinLevel..MaxLevel at start-up, a null one stays null

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
 import (
 	"context"
 	"testing"
+
+	opcredsdef "thingfabric.dev/go-fabric/cluster/spec/operationalcredentials"
 
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
@@ -15,11 +17,13 @@ import (
 )
 
 // TestFabricFilteredFabricsRead — when the request has
-// FabricFiltered=true and fabricIndex=2, MatterReadFiltered(Fabrics)
+// FabricFiltered=true and fabricIndex=2, MatterRead(Fabrics)
 // returns only the fabric with FabricIndex==2.
-// Mirrors matter.js OperationalCredentialsBehavior.fabrics getter —
-// packages/node/src/behaviors/operational-credentials/
-// OperationalCredentialsServer.ts.
+// Mirrors matter.js at 2fc8945be: the server keeps every fabric in its state
+// (packages/node/src/behaviors/operational-credentials/
+// OperationalCredentialsServer.ts:531-539) and a fabric-filtered read sees
+// the accessing fabric's entries
+// (packages/node/src/behavior/state/managed/values/ListManager.ts:616-628).
 func TestFabricFilteredFabricsRead(t *testing.T) {
 	t.Parallel()
 
@@ -57,9 +61,9 @@ func TestFabricFilteredFabricsRead(t *testing.T) {
 		ctx2 := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx2, FabricFiltered: true})
 		v, ok := oc.MatterRead(ctx2, 0x0001 /* opcredsAttrFabrics */)
 		if !ok {
-			t.Fatal("MatterReadFiltered(Fabrics): ok=false")
+			t.Fatal("MatterRead(Fabrics): ok=false")
 		}
-		fabrics, ok := v.([]core.FabricDescriptorStruct)
+		fabrics, ok := v.([]opcredsdef.FabricDescriptorStruct)
 		if !ok {
 			t.Fatalf("expected []FabricDescriptorStruct, got %T", v)
 		}
@@ -79,9 +83,9 @@ func TestFabricFilteredFabricsRead(t *testing.T) {
 		ctx2 := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx1})
 		v, ok := oc.MatterRead(ctx2, 0x0001 /* opcredsAttrFabrics */)
 		if !ok {
-			t.Fatal("MatterReadFiltered(Fabrics) unfiltered: ok=false")
+			t.Fatal("MatterRead(Fabrics) unfiltered: ok=false")
 		}
-		fabrics, ok := v.([]core.FabricDescriptorStruct)
+		fabrics, ok := v.([]opcredsdef.FabricDescriptorStruct)
 		if !ok {
 			t.Fatalf("expected []FabricDescriptorStruct, got %T", v)
 		}
@@ -99,9 +103,9 @@ func TestFabricFilteredFabricsRead(t *testing.T) {
 		ctx2 := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, FabricFiltered: true})
 		v, ok := oc.MatterRead(ctx2, 0x0001 /* opcredsAttrFabrics */)
 		if !ok {
-			t.Fatal("MatterReadFiltered(Fabrics) pase: ok=false")
+			t.Fatal("MatterRead(Fabrics) pase: ok=false")
 		}
-		fabrics, ok := v.([]core.FabricDescriptorStruct)
+		fabrics, ok := v.([]opcredsdef.FabricDescriptorStruct)
 		if !ok {
 			t.Fatalf("expected []FabricDescriptorStruct, got %T", v)
 		}
@@ -118,9 +122,9 @@ func TestFabricFilteredFabricsRead(t *testing.T) {
 		ctx2 := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE})
 		v, ok := oc.MatterRead(ctx2, 0x0001 /* opcredsAttrFabrics */)
 		if !ok {
-			t.Fatal("MatterReadFiltered(Fabrics) pase unfiltered: ok=false")
+			t.Fatal("MatterRead(Fabrics) pase unfiltered: ok=false")
 		}
-		fabrics, ok := v.([]core.FabricDescriptorStruct)
+		fabrics, ok := v.([]opcredsdef.FabricDescriptorStruct)
 		if !ok {
 			t.Fatalf("expected []FabricDescriptorStruct, got %T", v)
 		}
@@ -132,11 +136,11 @@ func TestFabricFilteredFabricsRead(t *testing.T) {
 	t.Run("non_fabric_attr_forwards_to_matterread", func(t *testing.T) {
 		t.Parallel()
 		// SupportedFabrics (0x0002) is not fabric-scoped; it must still
-		// be readable via MatterReadFiltered.
+		// be readable via MatterRead.
 		ctx2 := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx1, FabricFiltered: true})
 		v, ok := oc.MatterRead(ctx2, 0x0002 /* opcredsAttrSupportedFabrics */)
 		if !ok {
-			t.Fatal("MatterReadFiltered(SupportedFabrics): ok=false")
+			t.Fatal("MatterRead(SupportedFabrics): ok=false")
 		}
 		sf, ok := v.(uint8)
 		if !ok {

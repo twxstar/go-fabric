@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package opstate_test
 
@@ -103,8 +103,8 @@ func TestParityMatterJS_OvenCavitySnapshot(t *testing.T) {
 	}
 }
 
-// TestOvenCavityPhaseList: #assertPhaseList admits only "pre-heating",
-// "pre-heated" and "cooling down", at initialization
+// TestOvenCavityPhaseList: #assertPhaseList refuses a phase name the oven
+// cavity does not define, at initialization
 // (OvenCavityOperationalStateServer.ts:24, :35-46).
 func TestOvenCavityPhaseList(t *testing.T) {
 	t.Parallel()
@@ -126,7 +126,7 @@ func TestOvenCavityPhaseList(t *testing.T) {
 }
 
 // TestOvenCavityCommands: Pause and Resume are refused at construction;
-// Start and Stop run through the base checks and the error reactors hold.
+// Start runs through the base checks and the error reactors hold.
 func TestOvenCavityCommands(t *testing.T) {
 	t.Parallel()
 	if _, err := opstate.NewOvenCavityOperationalState(opstate.Config{Handler: &device{}, Commands: []datatype.CommandID{opdef.CmdPause, opdef.CmdResume}, States: washerStates}); !errors.Is(err, opstate.ErrCommandNotAllowed) {

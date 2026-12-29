@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagreport
 
@@ -9,13 +9,12 @@ import (
 )
 
 // reachabilityClassifier reads [KindReachability] reports, both roles,
-// into the codes of notes/reads/2026-12-14-fact-reachability-report.md
-// §3 with the names of §7.7. A report whose peer is reachable has no
-// diagnosis unless its record explains an incident the peer recovered
-// from (a restart, a moved address, a lost session); a verdict that rests
-// on a correlation is [Diagnosis].Likely, and where the signal cannot
-// tell causes apart the evidence says so — the five ambiguities of §3.2
-// are written into it, never guessed away.
+// into the codes of code_reachability.go. A report whose peer is
+// reachable has no diagnosis unless its record explains an incident the
+// peer recovered from (a restart, a moved address, a lost session); a
+// verdict that rests on a correlation is [Diagnosis].Likely, and where
+// the signal cannot tell causes apart the evidence says so — the
+// ambiguities listed below are written into it, never guessed away.
 type reachabilityClassifier struct{}
 
 func (reachabilityClassifier) Kind() Kind { return KindReachability }
@@ -48,7 +47,7 @@ func (reachabilityClassifier) Classify(r *Report) Diagnosis {
 }
 
 // The ambiguities a reachability report states rather than resolves
-// (fact note §3.2, "Cannot be told apart").
+// ("Cannot be told apart").
 const (
 	ambiguityControllerSilent = "From this device, a controller that is off, one that waits out its own backoff (an hour or more) and one that cannot reach this device without even resolving it look the same."
 	ambiguitySessionLost      = "From the controller, a device that dropped the session and one that restarted without its StartUp event reaching the controller look the same."
@@ -127,22 +126,26 @@ func hostNoIPv6(r *Report) bool {
 	return r.Environment.Error == "" && len(r.Environment.Interfaces) > 0 && !r.Environment.IPv6
 }
 
-// The probe names the recorders run (fact note §4).
+// The probe names the recorders run.
 const (
 	// ProbeAddressChange is the reason of an address monitor run started
 	// because the session's address left DNS-SD (client/peer
 	// ReasonAddressChange).
 	ProbeAddressChange = "address-change"
-	ProbeOwnRecord     = "own-dns-sd-record"
-	ProbeResolve       = "operational-resolve"
-	ProbeLiveness      = "liveness"
-	ProbeRoute         = "route"
-	ProbeIPv6          = "ipv6-addresses"
-	ProbeClock         = "clock"
-	ProbeQueries       = "dns-sd-queries"
+	// ProbeUnacknowledged is the reason of a run started because a message
+	// waited for its acknowledgement while DNS-SD named other addresses than
+	// the session's (client/peer ReasonUnacknowledged).
+	ProbeUnacknowledged = "unacknowledged"
+	ProbeOwnRecord      = "own-dns-sd-record"
+	ProbeResolve        = "operational-resolve"
+	ProbeLiveness       = "liveness"
+	ProbeRoute          = "route"
+	ProbeIPv6           = "ipv6-addresses"
+	ProbeClock          = "clock"
+	ProbeQueries        = "dns-sd-queries"
 )
 
-// classifyNodeReach is the device side's verdict on one fabric (§3.1).
+// classifyNodeReach is the device side's verdict on one fabric.
 func classifyNodeReach(r *Report, b *Reachability, note func(string, ...any), likely *bool) Code {
 	es := events(b.Events)
 	fab := b.FabricIndex
@@ -325,8 +328,8 @@ func closeAt(es events, fab uint8, end *ReachEvent) *ReachEvent {
 // no interface, an address change no announcement followed, its own
 // record not resolvable.
 func nodeDNSSD(r *Report, es events, note func(string, ...any)) Code {
-	if a := es.last(ReachDNSSDAnnounce, 0, time.Time{}); a != nil && (a.Reach == "failed" || a.Reach == "none") {
-		reached := es.count(ReachDNSSDAnnounce, 0, a.At.Add(-time.Second), func(e *ReachEvent) bool { return e.Reach == "all" || e.Reach == "some" })
+	if a := es.last(ReachDNSSDAnnounce, 0, time.Time{}); a != nil && (a.Reach == SendFailed || a.Reach == SendUntried) {
+		reached := es.count(ReachDNSSDAnnounce, 0, a.At.Add(-time.Second), func(e *ReachEvent) bool { return e.Reach.Left() })
 		if reached == 0 {
 			note("This device's last announcement at %s reached no interface (%s on %s).", at(a.At), a.Reach, nonEmpty(a.Interface, "every interface"))
 			return CodeMDNSSendFailed
@@ -335,7 +338,7 @@ func nodeDNSSD(r *Report, es events, note func(string, ...any)) Code {
 	// Only a gained address is judged: after a loss the publication carries
 	// goodbyes, and announces again only while the interface is still
 	// listed, so a missing announcement proves nothing there.
-	if c := es.last(ReachAddressChange, 0, time.Time{}); c != nil && c.Reason == ChangeGained && r.End.Sub(c.At) > 5*time.Second {
+	if c := es.last(ReachAddressChange, 0, time.Time{}); c != nil && AddressChange(c.Reason) == ChangeGained && r.End.Sub(c.At) > 5*time.Second {
 		followed := es.count(ReachDNSSDAnnounce, 0, c.At, func(e *ReachEvent) bool { return c.Interface == "" || e.Interface == c.Interface })
 		if followed == 0 {
 			note("This host's interface %s gained an address at %s and no announcement followed there.", nonEmpty(c.Interface, "(every interface)"), at(c.At))
@@ -386,7 +389,7 @@ func nodeSilence(b *Reachability, es events, fab uint8, end *ReachEvent, since t
 	return CodeControllerSilent
 }
 
-// classifyControllerReach is the controller's verdict on one node (§3.2).
+// classifyControllerReach is the controller's verdict on one node.
 func classifyControllerReach(r *Report, b *Reachability, note func(string, ...any)) Code {
 	es := events(b.Events)
 	if b.Reachable {
@@ -453,7 +456,7 @@ func controllerRecovered(es events, note func(string, ...any)) Code {
 		note("The node sent %d StartUp event(s) after the session was lost or on a live subscription; the last connection followed a restart.", starts)
 		return CodePeerRestarted
 	}
-	if p := es.last(ReachProbe, 0, time.Time{}); p != nil && p.OK && p.Reason == ProbeAddressChange {
+	if p := es.last(ReachProbe, 0, time.Time{}); p != nil && p.OK && (p.Reason == ProbeAddressChange || p.Reason == ProbeUnacknowledged) {
 		note("At %s the session's address left DNS-SD, the probe of an alternate address %s answered and the session moved there.", at(p.At), p.Peer)
 		return CodePeerAddressChanged
 	}

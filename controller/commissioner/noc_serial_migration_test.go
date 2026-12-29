@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package commissioner
 
@@ -24,7 +24,7 @@ import (
 
 // storeLegacyNOC replaces the NOC of the fabric mem holds by the same NOC
 // with the TLV serial 80, signed by the root over the TBS with serial
-// 00 80 — what go-fabric's CA issued for id 128 before the fix — and
+// 00 80 — what go-fabric's CA issued for id 128 before v0.34.0 — and
 // returns it.
 func storeLegacyNOC(t *testing.T, mem *ca.MemoryStore) []byte {
 	t.Helper()
@@ -141,7 +141,7 @@ func TestStoredNOCWithNonCanonicalSerialIsReplaced(t *testing.T) {
 			t.Fatalf("DefaultFabric: %v", err)
 		}
 		assertCanonicalNOC(t, authority, mem, f, legacy, nocKey(t, legacy))
-		if s := faNOCSubject(t, f); s.MatterFabricID != testFabricID || s.MatterNodeID != controllerNodeID || len(s.CASEAuthTags) != 1 || s.CASEAuthTags[0] != 0x00010001 {
+		if s := faNOCSubject(t, f); s.FabricID() != testFabricID || s.NodeID() != controllerNodeID || len(s.CASEAuthTags()) != 1 || s.CASEAuthTags()[0] != 0x00010001 {
 			t.Fatalf("NOC subject %+v", s)
 		}
 	})

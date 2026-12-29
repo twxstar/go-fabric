@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package operational
 
 // A port of matter.js packages/protocol/test/session/SessionManagerTest.ts
-// :1128-1240 at db91886c, describe "peer loss by registration order", on the
+// :1128-1240 at 2fc8945be, describe "peer loss by registration order", on the
 // device side's session table. matter.js's handlePeerShutdown(peer, keep)
 // and sessionsRegisteredSince(session) have no device-side subject (the
 // device never shuts a peer down by a session it keeps); their cases run by
 // meaning on ClosePeerLostBefore with the kept session's registration
 // position as the cutoff, the cutoff handlePeerShutdown derives
-// (SessionManager.ts:733-734). The controller's port is
+// (SessionManager.ts:741-742). The controller's port is
 // client/exchange:TestSessionManagerPeerLossByRegistrationOrder.
 //
-// :1208, "keeps the sessions created at or after a deprecated timestamp
+// SessionManagerTest.ts:1208, "keeps the sessions created at or after a deprecated timestamp
 // given to peer shutdown", is not ported: the module does not offer
 // matter.js's deprecated asOf form
-// (packages/protocol/src/peer/PeerLossContext.ts:42-48 at db91886c;
-// matter.js still implements it, SessionManager.ts:832-834). See
+// (packages/protocol/src/peer/PeerLossContext.ts:42-48 at 2fc8945be;
+// matter.js still implements it, SessionManager.ts:840-842). See
 // notes/parity/by_design.md.
 
 import (
@@ -133,7 +133,7 @@ func TestSessionManagerPeerLossByRegistrationOrder(t *testing.T) {
 		t.Parallel()
 		// A session that never registered gives no cutoff; the caller's
 		// fallback is the registration count now, as handlePeerShutdown's
-		// (SessionManager.ts:733-734): every registered session goes. A
+		// (SessionManager.ts:741-742): every registered session goes. A
 		// placeholder the allocator staked is the device side's session
 		// that never registered, and the sweep passes it by.
 		m, _ := newEstablishingManager(t)
@@ -155,8 +155,9 @@ func TestSessionManagerPeerLossByRegistrationOrder(t *testing.T) {
 }
 
 // TestRegistrationAtEveryKeyedInsert pins the registration point: each of
-// the four keyed inserts (OpenFromSigma, OpenFromPase and the two through
-// installEntryLocked) takes the next position, a placeholder does not.
+// the four keyed inserts (a CASE and a PASE session under a stake, a CASE
+// and a PASE session under a bare id, all through installEntryLocked)
+// takes the next position, a placeholder does not.
 func TestRegistrationAtEveryKeyedInsert(t *testing.T) {
 	t.Parallel()
 	m, _ := newEstablishingManager(t)
@@ -175,7 +176,7 @@ func TestRegistrationAtEveryKeyedInsert(t *testing.T) {
 		t.Fatal(err)
 	}
 	sigmaID := sessionManagerOpen(t, m, 0x0300, registrationPeer, 0x0300, false)
-	paseID, err := m.openFromPase(0x0400, nil, 0, 0, 0x11, []byte{2}, nil)
+	paseID, err := openBarePASE(m, 0x0400, PASESession{PeerSessionID: 0x11, SharedSecret: []byte{2}})
 	if err != nil {
 		t.Fatal(err)
 	}

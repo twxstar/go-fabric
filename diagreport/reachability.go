@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagreport
 
@@ -12,8 +12,7 @@ import "time"
 // of it; on the controller ([RoleController]) the peer is one
 // commissioned node. Every field is an observation of the recording side:
 // what the other side decided is not visible to it, and the diagnosis
-// says so rather than guess (notes/reads/2026-12-14-fact-reachability-report.md
-// §3, the five ambiguities).
+// says so rather than guess.
 type Reachability struct {
 	// Trigger is why the report was cut: [TriggerOnDemand],
 	// [TriggerOffline] or [TriggerFabricRemoved].
@@ -49,8 +48,8 @@ type Reachability struct {
 	ICD *ReachICD `json:"icd,omitempty"`
 	// QueriesObservable reports, on the device side, that this node's own
 	// DNS-SD responder answers and so sees the queries for its records; a
-	// host advertiser in front of it hides them (fact note §7.5), and the
-	// report then says "not observable" rather than "no queries".
+	// host advertiser in front of it hides them, and the report then says
+	// "not observable" rather than "no queries".
 	QueriesObservable bool `json:"queries_observable,omitempty"`
 	// Addresses are, on the controller, the node's operational addresses
 	// the controller knows; on the device side the addresses this node
@@ -79,8 +78,8 @@ const (
 
 // ReachICD is the controller's view of an intermittently connected peer.
 type ReachICD struct {
-	// LIT reports a Long Idle Time ICD: it is never probed (fact note §4,
-	// matter.js PeerAddressMonitor.ts:143-146).
+	// LIT reports a Long Idle Time ICD: it is never probed (matter.js
+	// PeerAddressMonitor.ts:143-146 at 2fc8945be).
 	LIT bool `json:"lit"`
 	// Registered reports that the controller holds a Check-In
 	// registration with the peer: without one no wake signal comes.
@@ -113,7 +112,7 @@ type ReachSubscription struct {
 	// LastReport is when a report of it was last acknowledged (device
 	// side) or received (controller); zero for none yet. With a 60-minute
 	// interval "nothing observed yet" is the honest verdict for up to an
-	// hour (fact note §3.1).
+	// hour.
 	LastReport time.Time `json:"last_report,omitzero"`
 	Ended      time.Time `json:"ended,omitzero"`
 	// EndReason is why it ended: one of the [EndReportUnacknowledged] …
@@ -124,17 +123,42 @@ type ReachSubscription struct {
 	Failures int `json:"failures,omitempty"`
 }
 
-// The directions of a [ReachAddressChange].
+// AddressChange is the direction of a [ReachAddressChange] event, its Reason.
+type AddressChange string
+
+// The directions.
 const (
-	ChangeGained = "gained"
-	ChangeLost   = "lost"
+	// ChangeGained: the interface holds an address its last announcement
+	// did not carry.
+	ChangeGained AddressChange = "gained"
+	// ChangeLost: it only lost addresses.
+	ChangeLost AddressChange = "lost"
 )
 
-// The end reasons of a subscription (fact note §1.1).
+// SendReach is how far a DNS-SD send reached on an interface: the reach the
+// responder states (mdns.Reach), in a report's vocabulary.
+type SendReach string
+
+// The reaches of a send.
+const (
+	// SendReachedAll: it left on every address family it was sent on.
+	SendReachedAll SendReach = "all"
+	// SendReachedSome: it left on some of them.
+	SendReachedSome SendReach = "some"
+	// SendFailed: every family it was tried on refused it.
+	SendFailed SendReach = "failed"
+	// SendUntried: the interface has no address of a family in use.
+	SendUntried SendReach = "none"
+)
+
+// Left reports whether the send left on any address family.
+func (r SendReach) Left() bool { return r == SendReachedAll || r == SendReachedSome }
+
+// The end reasons of a subscription.
 const (
 	// EndPeerCancel: the subscriber replaced it (a new Subscribe with
 	// KeepSubscriptions false, on any of its sessions or on the same
-	// one; matter.js InteractionServer.ts:652-664 at db91886c).
+	// one; matter.js InteractionServer.ts:657-669 at 2fc8945be).
 	EndPeerCancel = "peer-cancel"
 	// EndPeerRefused: the subscriber answered a report with an error
 	// status (InvalidSubscription, Failure).
@@ -170,7 +194,7 @@ type ReachEvent struct {
 	// can be named for (a Sigma1 before its destination is matched).
 	FabricIndex uint8 `json:"fabric_index,omitempty"`
 	// AccessingFabric is the fabric a command came over: for a
-	// RemoveFabric the remover (fact note §2.1).
+	// RemoveFabric the remover.
 	AccessingFabric uint8  `json:"accessing_fabric,omitempty"`
 	Session         uint16 `json:"session,omitempty"`
 	Subscription    uint32 `json:"subscription,omitempty"`
@@ -189,9 +213,9 @@ type ReachEvent struct {
 	// Status is a Secure Channel StatusReport sent or received.
 	Status *StatusReport `json:"status,omitempty"`
 	// Interface is a network interface's name; Reach a DNS-SD send's
-	// reach on it ("all", "some", "failed", "none", fact note §7.4).
-	Interface string `json:"interface,omitempty"`
-	Reach     string `json:"reach,omitempty"`
+	// reach on it.
+	Interface string    `json:"interface,omitempty"`
+	Reach     SendReach `json:"reach,omitempty"`
 	// Instance is a DNS-SD instance or query name; the public variant
 	// hashes it as a whole.
 	Instance string `json:"instance,omitempty"`
@@ -217,7 +241,7 @@ const (
 	// it).
 	ReachSessionClosed = "session-closed"
 	// ReachPeerLost: an exchange this side opened went unanswered and the
-	// peer's sessions were given up (MRP give-up, fact note §1.4).
+	// peer's sessions were given up (MRP give-up).
 	ReachPeerLost = "peer-lost"
 	// ReachSubscriptionEstablished and ReachSubscriptionEnded: a
 	// subscription began ("reestablished" for a former subscription the
@@ -276,8 +300,8 @@ const (
 	// ReachContact: an operational contact attempt on Peer.
 	ReachContact = "contact-attempt"
 	// ReachProbe: a run of the controller's address monitor (Reason
-	// [ProbeAddressChange] or "session-suspect", Peer the address that
-	// answered, OK whether one did).
+	// [ProbeAddressChange], [ProbeUnacknowledged] or "session-suspect", Peer
+	// the address that answered, OK whether one did).
 	ReachProbe = "probe"
 	// ReachRecordAppeared and ReachRecordDisappeared: the node's
 	// operational record entered or left the DNS-SD cache.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package chipdm
 
@@ -194,8 +194,8 @@ func snapshotCluster(sc *snapCluster) (*Cluster, error) {
 			e.Direction = cmd.Direction
 		}
 		if e.Direction == "" {
-			// matter.js CommandModel: a command without a direction is a
-			// response by its name.
+			// matter.js CommandModel.ts:64-75 at 2fc8945be: a command
+			// without a direction is a response by its name.
 			e.Direction = "request"
 			if strings.HasSuffix(cmd.Name, "Response") {
 				e.Direction = "response"
@@ -433,7 +433,7 @@ func snapshotBaseDeviceType(sd *snapDeviceType) (*DeviceType, error) {
 // the element on that side, in order. A requirement the raw layer inherits
 // from a base device type without restating it has none — matter.js's
 // validation reads only a device type's own requirements
-// (DeviceTypeModel.requirements).
+// (DeviceTypeModel.ts:48-50 at 2fc8945be, requirements).
 func effectiveRequirements(sd *snapDeviceType, element string, id uint32) []*snapDTRequirement {
 	if sd.Effective == nil {
 		return nil
@@ -450,9 +450,9 @@ func effectiveRequirements(sd *snapDeviceType, element string, id uint32) []*sna
 // withElements carries a cluster requirement's quality and its feature,
 // attribute, command and event requirements over from the effective layer;
 // for a device type requirement (a composed device type's contained type),
-// the cluster requirements it states, each with its own (R2-P6-test-2850).
-// A nested requirement of another element is an error: dropped, it would
-// be neither compared nor counted.
+// the cluster requirements it states, each with its own. A nested
+// requirement of another element is an error: dropped, it would be neither
+// compared nor counted.
 func withElements(req *Requirement, eff *snapDTRequirement) error {
 	if eff.Quality != nil {
 		req.Quality = []string{}

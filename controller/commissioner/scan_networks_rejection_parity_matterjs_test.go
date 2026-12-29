@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package commissioner
 
 // A port of matter.js packages/node/test/node/ScanNetworksRejectionCommissioningTest.ts
-// at effbe2151, the Thread case: a device that refuses ScanNetworks with a
-// status (RejectingThreadServer, :125-143, StatusResponse.FailureError) does
+// at 2fc8945be, the Thread case: a device that refuses ScanNetworks with a
+// status (RejectingThreadServer, :124-143, StatusResponse.FailureError) does
 // not end the Thread step — the flow adds the network after the refused
 // scan. The Wi-Fi counterpart is TestNetworkWiFiScanRejectedThenAddFails;
 // the device is the scripted netDevice of network_test.go, the dataset

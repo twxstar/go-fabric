@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package sensing_test
 
@@ -16,9 +16,9 @@ import (
 // the host's occupied report run at once. Whichever goes first, the sensor
 // ends occupied — the host's report is the latest word. The timer's check
 // that it is still current and its store of unoccupied are one step, so an
-// occupied report cannot land between them and be overwritten (review II,
-// R2-P1-clu-03). The race is a narrow window, so the case runs many times;
-// before the fix about one run in a hundred ended unoccupied.
+// occupied report cannot land between them and be overwritten. The race is
+// a narrow window, so the case runs many times; before the fix about one
+// run in a hundred ended unoccupied.
 func TestOccupancyHostReportBeatsAFiringHoldTimer(t *testing.T) {
 	t.Parallel()
 	const runs = 2000

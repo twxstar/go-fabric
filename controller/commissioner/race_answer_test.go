@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package commissioner
 
@@ -16,6 +16,7 @@ import (
 
 	"thingfabric.dev/go-fabric/client/discovery"
 	"thingfabric.dev/go-fabric/client/exchange"
+	"thingfabric.dev/go-fabric/client/peer"
 	"thingfabric.dev/go-fabric/clock/clocktest"
 	"thingfabric.dev/go-fabric/controller/ca"
 	"thingfabric.dev/go-fabric/secure/spake2"
@@ -112,7 +113,7 @@ func (f feedTransport) FindContinuously(ctx context.Context, _ discovery.Identif
 // as a race attempt marks the attempt answered once the device's
 // PBKDFParamResponse has arrived — over a commissioning channel and over
 // the device's addresses — so candidates found later, however many, never
-// end it for their place (review II, owner decision 55).
+// end it for their place.
 func TestCommissionTellsTheRaceItsDeviceAnswered(t *testing.T) {
 	t.Parallel()
 	for _, overChannel := range []bool{true, false} {
@@ -143,7 +144,7 @@ func commissionAsAnsweredAttempt(t *testing.T, overChannel bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &Commissioner{ctx: Context{Exchanges: mgr, Clock: newFakeClock()}, log: discard()}
+	c := &Commissioner{cfg: Context{Exchanges: mgr, Peers: &peer.Set{}, Clock: newFakeClock()}, log: discard()}
 	opts := Options{Fabric: fabric, Passcode: 20202021, Timeout: time.Hour}
 	if overChannel {
 		opts.Channel = dev

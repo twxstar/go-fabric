@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device
 
@@ -46,36 +46,32 @@ import (
 )
 
 // The kit's servers of the appliance, closure, energy, pump and valve
-// clusters on the ports their declarations carry (brief BU-b): a cluster
-// whose server needs a port keeps the generated server without one; one
-// that needs none (the dryer's controls, the tariff, the energy
-// preference, MicrowaveOvenMode) is the kit's once the declaration's
-// Initial holds what it needs. Each takes its configuration — the
-// attributes its Config names — from the declaration's Initial
-// ([take], configfill_gen.go); a server whose state is its port's (the pump, the
-// valve, ModeSelect, SmokeCoAlarm) takes no initial value beyond it.
+// clusters on the ports their declarations carry: a cluster whose server needs a
+// port keeps the generated server without one; one that needs none (the dryer's
+// controls, the tariff, the energy preference, MicrowaveOvenMode) is the kit's
+// once the declaration's Initial holds what it needs. Each takes its
+// configuration — the attributes its Config names — from the declaration's
+// Initial ([take], configfill_gen.go); a server whose state is its port's (the
+// pump, the valve, ModeSelect, SmokeCoAlarm) takes no initial value beyond it.
 
-func init() {
-	for id, f := range map[datatype.ClusterID]serverFactory{
-		pumpdef.ClusterID:  newPumpServer,
-		valvedef.ClusterID: newValveServer,
-		msdef.ClusterID:    newModeSelectServer,
-		sadef.ClusterID:    newServiceAreaServer,
-		ccldef.ClusterID:   newClosureControlServer,
-		cddef.ClusterID:    newClosureDimensionServer,
-		tcdef.ClusterID:    newTemperatureControlServer,
-		mwocdef.ClusterID:  newMicrowaveControlServer,
-		mwomdef.ClusterID:  newMicrowaveModeServer,
-		whmgdef.ClusterID:  newWaterHeaterServer,
-		demdef.ClusterID:   newDeviceEnergyManagementServer,
-		ldcdef.ClusterID:   newDryerControlsServer,
-		smokedef.ClusterID: newSmokeCoAlarmServer,
-		ctdef.ClusterID:    newCommodityTariffServer,
-		epdef.ClusterID:    newEnergyPreferenceServer,
-		bsdef.ClusterID:    newBooleanStateServer,
-	} {
-		selfHeldDefaults[id] = f
-	}
+// declaredDefaults are the servers over a declared host port or value ([selfHeldDefaults]).
+var declaredDefaults = map[datatype.ClusterID]serverFactory{
+	pumpdef.ClusterID:  newPumpServer,
+	valvedef.ClusterID: newValveServer,
+	msdef.ClusterID:    newModeSelectServer,
+	sadef.ClusterID:    newServiceAreaServer,
+	ccldef.ClusterID:   newClosureControlServer,
+	cddef.ClusterID:    newClosureDimensionServer,
+	tcdef.ClusterID:    newTemperatureControlServer,
+	mwocdef.ClusterID:  newMicrowaveControlServer,
+	mwomdef.ClusterID:  newMicrowaveModeServer,
+	whmgdef.ClusterID:  newWaterHeaterServer,
+	demdef.ClusterID:   newDeviceEnergyManagementServer,
+	ldcdef.ClusterID:   newDryerControlsServer,
+	smokedef.ClusterID: newSmokeCoAlarmServer,
+	ctdef.ClusterID:    newCommodityTariffServer,
+	epdef.ClusterID:    newEnergyPreferenceServer,
+	bsdef.ClusterID:    newBooleanStateServer,
 }
 
 // tariffSyncInterval is the kit's CommodityTariff time sync: chip's
@@ -339,7 +335,7 @@ func newCommodityTariffServer(b defaultBuild) (contract.ClusterServer, error) {
 		return nil, notServed(err)
 	}
 	if n, ok := d.TimeSource.(contract.ChangeNotifier); ok && b.bind != nil {
-		// Not for a refused or a removed device (R2-P6-store-2515).
+		// Not for a refused or a removed device.
 		logger := b.logger
 		b.bind(func() func() {
 			return n.OnMatterValueChanged(func(ctx context.Context) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2024-2025 Project CHIP Authors, Apache-2.0.
 
 package closure_test
 
@@ -59,7 +59,7 @@ func latch(v bool) *spec.Nullable[bool] { return &spec.Nullable[bool]{Value: v} 
 // (examples/closure-app/closure-common/src/ClosureDimensionEndpoint.cpp
 // Init, linux/ClosureManager.cpp SetClosurePanelInitialState): PS, LT,
 // UT, LM, SP, RO; Resolution 1 %, StepValue 10 %; fully closed, latched,
-// speed Auto; the target fields null.
+// speed Auto; the target position and latch null, its speed Auto.
 func chipPanel(p *panel) closure.DimensionConfig {
 	auto := cd.ThreeLevelAutoAuto
 	return closure.DimensionConfig{
@@ -152,7 +152,7 @@ func speedOf(v uint8) *cd.ThreeLevelAutoEnum { s := cd.ThreeLevelAutoEnum(v); re
 
 func ptr[T any](v T) *T { return &v }
 
-// TestDimensionReads answers every attribute of chip's panel.
+// TestDimensionReads reads the attributes of chip's panel.
 func TestDimensionReads(t *testing.T) {
 	t.Parallel()
 	srv := newDimension(t, chipPanel(&panel{}))
@@ -267,7 +267,7 @@ func TestSetTarget(t *testing.T) {
 	p.failWith = nil
 
 	// Rounding to the grid can leave 100 %: TargetState refuses it, and
-	// chip answers FAILURE (:557).
+	// chip answers FAILURE (ClosureDimensionCluster.cpp:564).
 	coarse := newDimension(t, closure.DimensionConfig{
 		Features: cd.FeaturePositioning | cd.FeatureRotation, Handler: &panel{},
 		Resolution: 6000, StepValue: 6000, CurrentState: &cd.DimensionStateStruct{Position: pos(0)},
@@ -361,7 +361,7 @@ func TestStep(t *testing.T) {
 		t.Errorf("increase into LimitRange: %d", got)
 	}
 
-	// A target off the Resolution grid is FAILURE (chip :659).
+	// A target off the Resolution grid is FAILURE (chip ClosureDimensionCluster.cpp:666).
 	odd := chipPanel(&panel{})
 	odd.StepValue = 150
 	odd.CurrentState = &cd.DimensionStateStruct{Position: pos(5000), Latch: latch(false)}
@@ -382,7 +382,7 @@ func TestStep(t *testing.T) {
 	}
 }
 
-// TestCurrentStateReporting follows chip's rules (:210-324): the first
+// TestCurrentStateReporting follows chip's rules (ClosureDimensionCluster.cpp:217-331): the first
 // change, a change of nullness, reaching the target, and a Latch or Speed
 // change report at once; any other Position change at most every 5 s.
 func TestCurrentStateReporting(t *testing.T) {
@@ -394,7 +394,7 @@ func TestCurrentStateReporting(t *testing.T) {
 	var mu sync.Mutex
 	var reports, changes int
 	// The wire's reports, and the change listeners, which see a held-back
-	// change too: it advances the data version (R2-P6-wire-1583).
+	// change too: it advances the data version.
 	srv.OnAttributeReport(func(_ context.Context, change contract.Change) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -504,8 +504,7 @@ func TestDimensionSetters(t *testing.T) {
 
 // TestHandlerStatusPassesThrough: a handler's contract.StatusError
 // answers its own status for SetTarget and Step, not FAILURE
-// (docs/guides/device.md, ports.md; review W6-doc-01, as v0.15.6 did for
-// the other kit servers).
+// (docs/getting-started/device.md, docs/guides/ports.md).
 func TestHandlerStatusPassesThrough(t *testing.T) {
 	t.Parallel()
 	p := &panel{failWith: contract.StatusError{Status: contract.StatusBusy, Message: "motor busy"}}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package camera_test
 
@@ -83,7 +83,7 @@ func TestServiceOnTheFabric(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		n, err = c.Pair(ctx, code, controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		n, err = c.Pair(ctx, controller.ByCode(code), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	ep, ok := dev.EndpointOf("camera")
@@ -121,9 +121,11 @@ func TestServiceOnTheFabric(t *testing.T) {
 	eventually("the sweep's EndSession", func() bool { return endedWith(port, leftover, 12) })
 
 	// A start with an offer allocates or reuses, as RootNodeID. The camera
-	// answers as soon as its response is out, on the same session, as
-	// chip's camera app does: the requestor holds the session by then
-	// (issue 464).
+	// answers as soon as its response is out, on the same session: the
+	// requestor holds the session by then (issue 464).
+	// connectedhomeip's camera app schedules its Answer too
+	// (examples/camera-app/linux/src/clusters/webrtc-provider/webrtc-provider-manager.cpp:966-985,
+	// ScheduleAnswerSend, at 043d5633).
 	port.AnswerAfterResponse("v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=sendrecv\r\n")
 	var first *camera.Session
 	run(func(ctx context.Context) (err error) {
@@ -273,8 +275,8 @@ func TestServiceOnTheFabric(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		// Review C #161: a release names its owner; another owner's
-		// release leaves the session alone.
+		// A release names its owner; another owner's release leaves the session
+		// alone.
 		if err := svc.Release(ctx, camera.OwnerOf("stranger")); err != nil {
 			return err
 		}
@@ -297,8 +299,8 @@ func TestServiceOnTheFabric(t *testing.T) {
 		if _, ended := port.Ended(raw.ID); ended {
 			return errors.New("the release of no owner ended an ownerless session")
 		}
-		// Nor is it a key's scope (WC-161d): StopByKey of the zero Owner
-		// finds nothing, and a start with a Key but no Owner is refused.
+		// Nor is it a key's scope: StopByKey of the zero Owner finds nothing,
+		// and a start with a Key but no Owner is refused.
 		if ended, err := svc.StopByKey(ctx, n, ep, camera.SessionRef{Key: "keyed"}); err != nil || ended {
 			return fmt.Errorf("StopByKey of the zero Owner = %v, %w; want false, nil", ended, err)
 		}

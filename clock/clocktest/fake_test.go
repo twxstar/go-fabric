@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package clocktest_test
 
@@ -330,6 +330,21 @@ func TestResolveAfterStepWall(t *testing.T) {
 	}
 }
 
+// TestNextAfterStepWall: Next names the deadline as Now will read it, so its
+// distance from Now is what an Advance to it takes, after a step of the wall
+// clock too.
+func TestNextAfterStepWall(t *testing.T) {
+	t.Parallel()
+	f := clocktest.New(epoch)
+	f.StepWall(time.Hour)
+	timer := f.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	f.StepWall(-time.Minute)
+	if at, ok := f.Next(); !ok || at.Sub(f.Now()) != 5*time.Second {
+		t.Fatalf("Next = %v, %v at %v; want 5 s ahead", at, ok, f.Now())
+	}
+}
+
 func TestResolveReturnsWaitsErrorAndHonoursContext(t *testing.T) {
 	t.Parallel()
 	f := clocktest.New(epoch)
@@ -416,4 +431,30 @@ func TestNextWithNothingArmed(t *testing.T) {
 	if at, ok := f.Next(); ok || !at.IsZero() {
 		t.Fatalf("Next = %v %v on a fake with nothing armed, want zero false", at, ok)
 	}
+}
+
+// TestUnread: a fired timer or ticker counts until its time is received, or
+// it is stopped or reset.
+func TestUnread(t *testing.T) {
+	t.Parallel()
+	clk := clocktest.New(time.Unix(0, 0))
+	timer, ticker := clk.NewTimer(time.Second), clk.NewTicker(time.Second)
+	clk.AfterFunc(time.Second, func() {})
+	want := func(step string, n int) {
+		t.Helper()
+		if got := clk.Unread(); got != n {
+			t.Errorf("%s: %d unread, want %d", step, got, n)
+		}
+	}
+	want("armed", 0)
+	clk.Advance(2 * time.Second)
+	want("fired", 2)
+	<-timer.C()
+	want("the timer read", 1)
+	ticker.Reset(time.Second)
+	want("the ticker reset", 0)
+	clk.Advance(time.Second)
+	want("the ticker fired again", 1)
+	ticker.Stop()
+	want("the ticker stopped", 0)
 }

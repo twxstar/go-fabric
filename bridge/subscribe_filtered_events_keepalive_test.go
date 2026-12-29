@@ -1,27 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2023 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
 // A report whose events are all filtered for the subscriber — the access
 // check, or a fabric-sensitive event of another fabric — goes out empty
 // and counts as the subscription's report, as an attribute report whose
-// changes are all filtered does: one rule (owner decision 169, which
-// replaced decision 145; review II, F-db021da0-8). Before decision 145's
-// rule, the pass went to the event reporter, which sent nothing, and
-// counted as the subscription's last report, so the keep-alive of the send
-// interval never left (R2-P0-rv-A03); after decision 145 it sent nothing
-// and did not count.
+// changes are all filtered does: one rule. The keep-alive follows a send
+// interval after it.
 //
-// matter.js at db91886c sends a DataReport in that pass, an empty one:
+// matter.js at 2fc8945be sends a DataReport in that pass, an empty one:
 // #sendUpdateMessage takes the data branch whenever an attribute filter or
 // an event number is outstanding
 // (packages/node/src/node/server/ServerSubscription.ts:947, :959-974),
 // with `suppressEmptyReport: onlyWithData` — false on every pass but a
 // flush's and a follow-up's without a keep-alive owed (:524, :624, :777) —
 // and the messenger sends the report unless that flag is set and the
-// report is empty (packages/protocol/src/interaction/InteractionMessenger.ts:795-797).
-// connectedhomeip at 6170af84 sends the empty ReportData for a dirtied
+// report is empty (packages/protocol/src/interaction/InteractionMessenger.ts:808-810).
+// connectedhomeip at 043d5633 sends the empty ReportData for a dirtied
 // subscription whose pass encodes nothing and restarts the min and the max
 // interval (src/app/reporting/Engine.cpp:818-853, src/app/ReadHandler.cpp:352-362,
 // src/app/reporting/ReportScheduler.h:141-147).
@@ -61,12 +57,10 @@ func TestReportWhoseEventsAreAllFilteredGoesOutEmpty(t *testing.T) {
 			src:                 peerAddr,
 			hasPeerSourceNodeID: true,
 			peerSourceNodeID:    0xBBBB5555,
-			exchangeID:          31,
 			sessionID:           sessionID,
-			peerInitiator:       true,
 			subject:             contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, NodeID: 0xBBBB5555},
 		}
-		b.reports.targetMap().Store(sub.ID, target)
+		b.plantTarget(sub.ID, target)
 		t0 = time.Now()
 		sub.TouchLastReport(t0)
 		b.EmitEvent(context.Background(), 1, switchCluster, initialPress, uint8(1), contract.EventPriority(im.EventPriorityInfo))

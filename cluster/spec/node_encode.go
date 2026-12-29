@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spec
 
@@ -11,7 +11,7 @@ import (
 )
 
 // EncodeTLV writes the node tree at tag, integers at their minimal width
-// (as matter.js encodes every integer, TlvNumber.ts:247-297 at effbe2151).
+// (as matter.js encodes every integer, TlvNumber.ts:247-297 at 2fc8945be).
 // It makes a decoded value [Encodable] again.
 func (n Node) EncodeTLV(enc *tlv.Encoder, tag tlv.Tag) { writeNode(enc, tag, n) }
 
@@ -62,16 +62,12 @@ func writeNode(enc *tlv.Encoder, tag tlv.Tag, n Node) {
 // ListElements encodes v and reports whether it is a list (a TLV array),
 // with its elements — the value side of matter.js's
 // `Array.isArray(value) && tlv instanceof ArraySchema`
-// (packages/protocol/src/action/request/Write.ts:167-168 at effbe2151), which
-// decides whether a write is list-chunked.
+// (packages/protocol/src/action/request/Write.ts:174-175 at 2fc8945be), which
+// decides whether a write is list-chunked. A value [EncodeWritten] refuses is
+// refused here, so a write that is formulated from it is refused before
+// anything of it is sent.
 func ListElements(v Encodable) (elements []Node, isList bool, err error) {
-	enc := tlv.NewEncoder()
-	v.EncodeTLV(enc, tlv.AnonymousTag())
-	b, err := enc.Bytes()
-	if err != nil {
-		return nil, false, fmt.Errorf("spec: encode value: %w: %w", im.ErrUnencodableValue, err)
-	}
-	n, err := ReadElement(tlv.NewDecoder(b))
+	n, err := onlyElement(v)
 	if err != nil {
 		return nil, false, fmt.Errorf("spec: encode value: %w: %w", im.ErrUnencodableValue, err)
 	}

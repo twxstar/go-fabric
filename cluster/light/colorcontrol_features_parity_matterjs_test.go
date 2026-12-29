@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package light_test
 
@@ -63,11 +63,13 @@ func TestParityMatterJS_ColorControlEveryFeatureSelection(t *testing.T) {
 	}
 }
 
-// TestParityMatterJS_ExtendedColorLightFeatures pins what matter.js's
-// ExtendedColorLight enables (devices/extended-color-light.ts:
+// TestParityMatterJS_ExtendedColorLightFeatures pins the bits of the five
+// features against the snapshot, and that a server with the features of
+// matter.js's ExtendedColorLight (devices/extended-color-light.ts:
 // ColorControlServer.with("Xy", "ColorTemperature") with remainingTime
-// mandatory) against the snapshot's element requirements, and that a
-// server with those features meets them.
+// mandatory) serves CurrentX, CurrentY, ColorTemperatureMireds and
+// RemainingTime and accepts MoveToColor, MoveColor, StepColor, StopMoveStep
+// and MoveToColorTemperature.
 func TestParityMatterJS_ExtendedColorLightFeatures(t *testing.T) {
 	t.Parallel()
 	js := paritytest.ClusterSnapshot(t, ccdef.ClusterID)

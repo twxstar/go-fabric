@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package measurement_test
 
@@ -47,8 +47,8 @@ func (s *cancelAwareContact) notify(ctx context.Context) {
 }
 
 // TestCancelledHostNotificationKeepsStateValue: a host notification is a
-// host call (concept v15 invariant I) — its cancellation does not reach
-// the held BooleanState's read of the source (review #811 HIGH-1).
+// host call — its cancellation does not reach the held BooleanState's
+// read of the source.
 func TestCancelledHostNotificationKeepsStateValue(t *testing.T) {
 	t.Parallel()
 	s := &cancelAwareContact{}

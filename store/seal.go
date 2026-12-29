@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package store
 
@@ -274,7 +274,7 @@ func (s *Store) openColumn(stored []byte, sealed bool, table, column string, key
 		// a sealed empty value — the empty operational key of a host's
 		// keystore — as nil, and a caller that seals it again (Reseal, an
 		// update's prior key, its rollback) would write NULL into a NOT NULL
-		// column (review W2 B1, N1).
+		// column.
 		plain = []byte{}
 	}
 	return plain, nil
@@ -298,8 +298,7 @@ func clearRowUnderSealer(table string) error {
 // controller/ca (persist.go), node (node.go) and this package (doorlock.go,
 // icd_cipher.go) — which TestModuleSecretSettingsAreDeclared holds.
 // The list does not grow: a key that becomes a secret later ships with an
-// upgrade step of its own (TestSecretsAddedAfterV11ShipAnUpgradeStep,
-// decision 157).
+// upgrade step of its own (TestSecretsAddedAfterV11ShipAnUpgradeStep).
 var legacySecretSettings = map[string]bool{
 	SettingDoorLockCredentialKey.Name():          true,
 	SettingICDKey.Name():                         true,
@@ -384,7 +383,7 @@ func (s *Store) openSealedSetting(name, stored string) (string, error) {
 // opened.
 func (s *Store) readSetting(ctx context.Context, q sqlExecQuerier, key SettingKey) (value string, ok bool, err error) {
 	var sealed bool
-	err = q.QueryRowContext(ctx, `SELECT value, sealed FROM matter_settings WHERE key = ?`, key.Name()).Scan(&value, &sealed)
+	err = s.settingRow(ctx, q, key).Scan(&value, &sealed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -395,6 +394,26 @@ func (s *Store) readSetting(ctx context.Context, q sqlExecQuerier, key SettingKe
 		return "", false, err
 	}
 	return value, true, nil
+}
+
+// settingRow is key's row read on q, on the database by the prepared
+// statement.
+func (s *Store) settingRow(ctx context.Context, q sqlExecQuerier, key SettingKey) *sql.Row {
+	const query = `SELECT value, sealed FROM matter_settings WHERE key = ?`
+	if db, ok := q.(*sql.DB); ok && db == s.db {
+		stmt := s.readSettingStmt.Load()
+		// A read beside the one that prepares it does without, so it waits
+		// for nothing but its own context; a failure is the read's own below.
+		if stmt == nil && s.preparing.CompareAndSwap(false, true) {
+			stmt, _ = db.PrepareContext(ctx, query)
+			s.readSettingStmt.Store(stmt)
+			s.preparing.Store(stmt != nil)
+		}
+		if stmt != nil {
+			return stmt.QueryRowContext(ctx, key.Name())
+		}
+	}
+	return q.QueryRowContext(ctx, query, key.Name())
 }
 
 // sealForm is how a table keeps its secret columns.
@@ -431,7 +450,7 @@ type secretColumns struct {
 // ICD keys before the settings, because a clear ICD row's key may be sealed
 // under SettingICDKey, which is still a clear setting then. A secret
 // added here ships with an upgrade step
-// (TestSecretsAddedAfterV11ShipAnUpgradeStep, decision 157).
+// (TestSecretsAddedAfterV11ShipAnUpgradeStep).
 var secretTables = []secretColumns{
 	{identityTable, []string{"fabric_index"}, []string{"private_key", "ipk", "prior_private_key"}, sealBlob},
 	{"matter_group_keys", []string{"fabric_index", "group_key_set_id"}, groupEpochKeyColumns[:], sealBlob},
@@ -447,11 +466,10 @@ var secretTables = []secretColumns{
 const metadataKeySealScrubOwed = "store.seal_scrub_owed"
 
 // settingSealCanary is the reserved matter_settings row that marks a
-// sealed database, the seal canary (decision 130): one known value sealed under the
-// sealer, with the aad of a setting of this key. The first [NewSealed]
-// writes it, NewSealed opens it first, [Reseal] moves it last, [Store.Erase]
-// drops it with every other row. The Settings methods do not write or
-// delete it.
+// sealed database, the seal canary: one known value sealed under the sealer, with
+// the aad of a setting of this key. The first [NewSealed] writes it, NewSealed
+// opens it first, [Reseal] moves it last, [Store.Erase] drops it with every other
+// row. The Settings methods do not write or delete it.
 const settingSealCanary = "store.seal_canary"
 
 // sealCanaryPlain is the canary's value before sealing.
@@ -595,7 +613,7 @@ func (s *Store) sealClearRows(ctx context.Context) error {
 	}
 	if err := Scrub(ctx, s.db); err != nil {
 		// Owed, and visible through ScrubOwed: the rows are sealed, and a
-		// full disk or a reader must not keep the node down (decision 132).
+		// full disk or a reader must not keep the node down.
 		return nil //nolint:nilerr // the owed scrub is a state, not a failure
 	}
 	_, _ = s.db.ExecContext(ctx, `DELETE FROM matter_metadata WHERE key = ?`, metadataKeySealScrubOwed)
@@ -722,7 +740,7 @@ func (s *Store) ScrubOwed(ctx context.Context) (bool, error) {
 // The one transaction is atomic only with a journal: under
 // journal_mode=OFF SQLite cannot roll it back, and a Reseal that fails
 // part-way can leave the file half-moved. journal_mode=OFF is not
-// supported (review II, R2-P6-doc-3007).
+// supported.
 func Reseal(ctx context.Context, db *sql.DB, old, next Sealer) error {
 	if old == nil || next == nil {
 		return errors.New("store: Reseal: nil Sealer")

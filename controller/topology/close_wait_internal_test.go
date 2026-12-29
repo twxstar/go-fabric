@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package topology
 
@@ -11,8 +11,7 @@ import (
 )
 
 // TestServiceCloseWaitsForTheObserver: Close returns only after an
-// observer being called has returned, and nothing is told after it
-// (review #154).
+// observer being called has returned, and nothing is told after it.
 func TestServiceCloseWaitsForTheObserver(t *testing.T) {
 	h := newHarness(t, Config{}, router(1, 1024))
 	entered, release := make(chan struct{}), make(chan struct{})

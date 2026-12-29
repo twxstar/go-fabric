@@ -34,6 +34,7 @@ They go before or after the command.
 | `--attestation accept\|reject\|ask` | `ask` on a terminal, `reject` otherwise | What an attestation finding does to a pairing. |
 | `--log-level debug\|info\|warn\|error` | `warn` | The log, as `slog` text on stderr. |
 | `--listen <addr>` | `[::]:0` | The controller's UDP socket. |
+| `--interface <name>` | every interface | Holds the controller to a network interface of the host (`eth0`, `en0`); repeatable. It asks over DNS-SD and sends group messages on the named interfaces alone, and dials no link-local address of another. A name the host does not have is an error. |
 | `--node-listen <addr>` | `[::]:0` | Deprecated: accepted, without effect since v0.18.0, which retired the controller's second node — the group sender and the OTA provider use the controller's socket (`--listen`). The flag will be removed. |
 | `--timeout <duration>` | `60s` | How long a command waits for the network (a bare number is seconds). |
 | `--ca-key file:<path>` | unset | The CA root key in a passphrase-encrypted key file instead of the database; the passphrase comes from `GOFABRIC_KEY_PASSPHRASE`. A missing file is created: with the root key the database holds (which then leaves the database), or a new key for a new database. Every later run needs the flag. |
@@ -144,11 +145,17 @@ its error on stderr.
   reference-controller events 0x4321 0/BasicInformation/StartUp
   ```
 
-- `group create <id> --key <hex|random> --nodes <n,n…> --endpoints <e,e…> [--keyset N]`
+- `group create <id> --key <hex|random> --nodes <n,n…> --endpoints <e,e…> [--keyset N] [--address auto|group|iana]`
   — writes the key set (GroupKeyManagement KeySetWrite) on each node and
   joins the group on its endpoints with Groupcast JoinGroup and the
-  auxiliary ACL entry; the controller keeps the key set in its own
-  database, as the sender. The key set id defaults to the group id. A node whose
+  auxiliary ACL entry; the controller keeps the key set and the address in its
+  own database, as the sender. The key set id defaults to the group id.
+  Each member is told the address the controller sends to. By default
+  (`--address auto`) that is the group's own, unless a member serves Groupcast
+  without the PerGroupAddr feature: it listens on the address all such groups
+  share only (FF05::FA, Groupcast's IanaAddr policy), and the group is put
+  there. `group` and `iana` name one of the two; an address a member cannot
+  listen on is refused before any node is written to. A node whose
   root ServerList lacks Groupcast (before Matter 1.5) is provisioned the
   pre-1.5 way instead: GroupKeyMap entry, Groups AddGroup on each endpoint
   and a Group ACL entry granting the group Operate on them.
@@ -172,6 +179,22 @@ its error on stderr.
 
   ```sh
   reference-controller bind 0x4322 1 --to 0x4321/1/OnOff
+  ```
+
+- `unbind <node> <ep> --to <node>/<ep>[/<Cluster>]` — removes the Binding
+  entry and the grant on the target that nothing needs any more. The target
+  may be a node that is not paired any more: its Binding entry goes alone.
+
+  ```sh
+  reference-controller unbind 0x4322 1 --to 0x4321/1/OnOff
+  ```
+
+- `links [--cached]` — lists the Binding entries of every paired node, each
+  with whether its target grants it, and the grants nothing needs. `--cached`
+  lists what the controller has stored, without a word to the nodes.
+
+  ```sh
+  reference-controller links
   ```
 
 - `ota serve --image <file> [--version N] [--vendor N] [--product N] [--announce <node>] [--once] [--yes]`
@@ -221,10 +244,11 @@ module never pulls its D-Bus dependency; its `cmd/reference-controller` is
 this command line with `cli.Options.Central` set to `bluez.NewCentral`. It
 speaks BlueZ over the D-Bus system bus, without cgo, on Linux only.
 
-- **Rights.** BlueZ answers callers its D-Bus policy admits: root and, on
-  most distributions, members of the `bluetooth` group
-  (`sudo usermod -aG bluetooth $USER`, then log in again); elsewhere a
-  polkit rule or a D-Bus policy file for `org.bluez`. Without the right
+- **Rights.** The system bus's policy decides who may call BlueZ. The one
+  BlueZ installs admits every local user; where a distribution narrows it to
+  a group such as `bluetooth`, join that (`sudo usermod -aG bluetooth $USER`,
+  then log in again) or add a D-Bus policy file for `org.bluez`. Without the
+  right
   `pair --ble` fails with `org.freedesktop.DBus.Error.AccessDenied` in the
   message; an adapter that is off fails with `org.bluez.Error.NotReady`
   (`bluetoothctl power on`).
@@ -276,8 +300,8 @@ one controller node. `group` and `ota` therefore open the controller with
 its OTA push (`controller.Config.OTA`): the provider sits at
 `controller.OTAProviderEndpoint` of the controller's own endpoint tree, the
 controller advertises its operational record on DNS-SD while the command
-runs, and `group send` goes through `Controller.Groups()`. `pair`, `read`,
-`write`, `invoke`, `subscribe`, `events`, `bind` and `unpair` open the
+runs, and `group send` is `Controller.Groups().Invoke`. `pair`, `read`,
+`write`, `invoke`, `subscribe`, `events`, `bind`, `unbind`, `links` and `unpair` open the
 controller without the OTA push.
 
 Until v0.18.0 the tool ran a second node for both, commissioned into its
@@ -298,7 +322,8 @@ One SQLite file holds:
 | `matter_settings` `controller.group.<id>` | Each group `group create` made (key set id, members, endpoints). The epoch key is not here: it is in the controller's key set (`matter_group_keys`). A record an earlier version wrote with an `epochKey` is rewritten without it by the next `bind --group` of that group. |
 | `matter_settings` `controller.self`, `controller.ownnode` | Only in a database from before v0.18.0: the record of the second node the tool ran then (passcode, discriminator, salt, node id). The first `group` or `ota` command removes it. |
 | `matter_client_values`, `matter_client_versions` | The client registry: every paired node's record and cached image (`controller/client/sqlstore`). |
-| `matter_group_keys`, `matter_group_key_map` | The key sets of the groups the controller sends to (`Controller.SetGroupKey`). |
+| `matter_group_keys`, `matter_group_key_map` | The key sets of the groups the controller sends to (`Controller.Groups().Set`). |
+| `matter_groupcast_groups` | The groups of them that are on the shared address, `--address iana`. |
 | `matter_resumption` | One CASE resumption record per node the tool had a session with: that session's shared secret, so a later run resumes instead of running full CASE (`controller.New`'s store). |
 | the other `matter_*` tables | In a database from before v0.18.0: the store of the second node the tool ran then (its fabric, keys, ACL). The migration removes that node's record and the registry's node, not these rows. |
 
@@ -328,5 +353,8 @@ CD signer and the revocation points by their subject key identifiers. The
 ledger learns which manufacturers' devices the controller commissions; no
 device identity, passcode or fabric key is sent. The store is kept in the
 database between runs. GitHub's development certificates are not fetched.
+The revocation lists it used are kept beside the database, in
+`<db>.crls/`: a later `pair` does not take an older list for a newer one, nor
+lose a revocation while a list cannot be downloaded.
 The other commands never contact the ledger: `ota serve`'s image store has
 none, so it offers the given image only.

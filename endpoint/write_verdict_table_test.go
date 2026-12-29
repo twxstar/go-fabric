@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package endpoint
 
@@ -77,9 +77,9 @@ type verdictCase struct {
 	value any
 }
 
-// verdictCases are the hand-written writable kit servers (review II,
-// R2-P4-fr-ver-02), and specserver.Server, whose verdict every generated server
-// and every server that delegates to one takes.
+// verdictCases are the hand-written writable kit servers, and
+// specserver.Server, whose verdict every generated server and every server that
+// delegates to one takes.
 func verdictCases() []verdictCase {
 	must := func(t *testing.T, srv contract.ClusterServer, err error) contract.ClusterServer {
 		t.Helper()
@@ -107,7 +107,7 @@ func verdictCases() []verdictCase {
 		{"core.OTASoftwareUpdateRequestor", true, func(t *testing.T) contract.ClusterServer {
 			t.Helper()
 			s, err := mattercore.NewOTASoftwareUpdateRequestor(mattercore.OTARequestorConfig{
-				NodeInformation: func() mattercore.OtaNodeInformation { return mattercore.OtaNodeInformation{VendorID: 0xFFF1} },
+				NodeInformation: func() mattercore.OTANodeInformation { return mattercore.OTANodeInformation{VendorID: 0xFFF1} },
 				DownloadDir:     t.TempDir(),
 				Logger:          slog.New(slog.DiscardHandler),
 			})
@@ -123,7 +123,7 @@ func verdictCases() []verdictCase {
 		}, basicdef.AttrNodeLabel, "lamp"},
 		{"core.GeneralCommissioning", true, func(t *testing.T) contract.ClusterServer {
 			t.Helper()
-			s, err := mattercore.NewGeneralCommissioning(mattercore.GeneralCommissioningConfig{FailSafeContext: &failsafetest.Role{}})
+			s, err := mattercore.NewGeneralCommissioning(mattercore.GeneralCommissioningConfig{BasicInformation: failsafetest.BasicInformation(t), FailSafeContext: &failsafetest.Role{}})
 			return must(t, s, err)
 		}, gcdef.AttrBreadcrumb, uint64(7)},
 		{"core.NetworkCommissioning", true, func(*testing.T) contract.ClusterServer {
@@ -148,7 +148,7 @@ func verdictCases() []verdictCase {
 			spec.List[bindingdef.TargetStruct]{{Node: new(datatype.NodeID(0x1234)), Endpoint: new(datatype.EndpointNumber(1)), Cluster: new(datatype.ClusterID(6))}},
 		},
 		// boolcfg.Server re-publishes the field after an accepted
-		// CurrentSensitivityLevel write (R3-conc-3203): its own verdict.
+		// CurrentSensitivityLevel write: its own verdict.
 		{"boolcfg.Server", false, func(t *testing.T) contract.ClusterServer {
 			t.Helper()
 			s, err := boolcfg.New(boolcfg.Config{Features: boolcfgdef.FeatureSensitivityLevel, SupportedSensitivityLevels: 3})
@@ -241,9 +241,9 @@ func verdictCases() []verdictCase {
 // answers a write of a value it does not hold as changed, advancing the
 // served DataVersion once, and the same write again as unchanged, leaving
 // it. matter.js advances a datasource's version only for a commit that
-// changed a value (packages/node/src/behavior/state/managed/
-// Datasource.ts:1672-1673 at db91886c) and holds an equal value as no
-// change (:1692-1697, #noteIfChanged). A server that answered unchanged for
+// changed a value (advanceVersion, Datasource.ts:1672-1673 at 2fc8945be)
+// and holds an equal value as no change
+// (#noteIfChanged, Datasource.ts:1692-1697). A server that answered unchanged for
 // every write would leave its cluster's version where it is for good and
 // report none of its writes; this table is what fails then.
 func TestKitWriteVerdictParity(t *testing.T) {
@@ -297,8 +297,7 @@ const (
 	exemptDelegates = "delegates to its generated specserver.Server"
 	// exemptRefuses: every return of the body names no changed attribute
 	// (`return nil, …`) — the server stores no write (it refuses every
-	// attribute, or accepts only the value it holds; review II fr-ver
-	// coverage (e)).
+	// attribute, or accepts only the value it holds).
 	exemptRefuses = "stores no write"
 )
 
@@ -337,18 +336,7 @@ var verdictExempt = map[string]string{
 	"filter.Server":                       exemptDelegates,
 	"jointfabric.Administrator":           exemptDelegates,
 	"jointfabric.Datastore":               exemptDelegates,
-	"measurement.AirQualityServer":        exemptRefuses,
-	"measurement.ElectricalEnergyServer":  exemptRefuses,
-	"measurement.ElectricalPowerServer":   exemptRefuses,
-	"measurement.FlowServer":              exemptRefuses,
-	"measurement.HumidityServer":          exemptRefuses,
-	"measurement.IlluminanceServer":       exemptRefuses,
-	"measurement.PowerSourceServer":       exemptRefuses,
-	"measurement.PowerTopologyServer":     exemptRefuses,
-	"measurement.PressureServer":          exemptRefuses,
-	"measurement.SoilMeasurementServer":   exemptRefuses,
-	"measurement.TemperatureServer":       exemptRefuses,
-	"measurement.concentrationServer":     exemptRefuses,
+	"measurement.readOnly":                exemptRefuses,
 	"modebase.Server":                     exemptRefuses,
 	"modeselect.Server":                   exemptRefuses,
 	"netinfra.WiFiManagementServer":       exemptDelegates,
@@ -433,7 +421,7 @@ func TestEveryWriteVerdictIsInTheTable(t *testing.T) {
 			t.Errorf("%s is a verdict case and declares no MatterWrite", typ)
 		}
 	}
-	if len(declared) < 80 {
+	if len(declared) < 70 {
 		t.Fatalf("found %d types declaring MatterWrite under cluster/, expected the kit's servers", len(declared))
 	}
 }
@@ -491,6 +479,7 @@ func typeKey(srv any) string {
 
 // memACL is a fabric's ACL held in memory.
 type memACL struct {
+	noACLExtensions
 	mu   sync.Mutex
 	acls map[uint8][]store.ACLEntry
 }
@@ -511,10 +500,23 @@ func (m *memACL) ReplaceACL(_ context.Context, f datatype.FabricIndex, e []store
 	return nil
 }
 
+// ListFabrics satisfies core.ACLStoreFacade.
+func (*memACL) ListFabrics(context.Context) ([]store.FabricRecord, error) {
+	return []store.FabricRecord{{FabricIndex: 1}}, nil
+}
+
 // memGroupKeys holds a GroupKeyMap in memory; it keeps no key sets.
 type memGroupKeys struct {
 	mu   sync.Mutex
 	maps []store.GroupKeyMapping
+}
+
+func (*memGroupKeys) ListFabrics(context.Context) ([]store.FabricRecord, error) {
+	return []store.FabricRecord{{FabricIndex: 1}}, nil
+}
+
+func (*memGroupKeys) ListGroupTable(context.Context, datatype.FabricIndex) ([]store.GroupTableEntry, error) {
+	return nil, nil
 }
 
 func (m *memGroupKeys) UpsertGroupKeySet(context.Context, store.GroupKeySet) error { return nil }

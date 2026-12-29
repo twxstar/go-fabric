@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2021-2026 Project CHIP Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -20,18 +20,17 @@ import (
 	"time"
 )
 
-// The BLE-Wi-Fi leg (milestone 7, wave 28c): the CSA's controller commissions
-// examples/ble-wifi-light over Bluetooth LE onto Wi-Fi, under
-// connectedhomeip's own BlueZ mock (bluezoo) and wpa_supplicant mock, in a
-// privileged container of the harness image. The orchestration is
-// testdata/blewifi_driver.py, which imports chip's matter.testing.linux
-// classes from the image unchanged, as chip's runner sets them up for
-// --commissioning-method ble-wifi (scripts/tests/chiptest/linux.py:99-116
-// at 6170af84). The commissioner is the image's chip-tool-ble, the control
-// the image's all-clusters-app-ble under the same mocks — what chip's own
-// suite runs (test_definition.py:523-525, :571) — so a red leg is ours
-// or the environment's by inspection: the control red too is the
-// environment.
+// The BLE-Wi-Fi leg: the CSA's controller commissions examples/ble-wifi-light
+// over Bluetooth LE onto Wi-Fi, under connectedhomeip's own BlueZ mock
+// (bluezoo) and wpa_supplicant mock, in a privileged container of the harness
+// image. The orchestration is testdata/blewifi_driver.py, which imports
+// chip's matter.testing.linux classes from the image unchanged, as chip's
+// runner sets them up for --commissioning-method ble-wifi
+// (scripts/tests/chiptest/linux.py:99-116 at 043d5633). The commissioner is
+// the image's chip-tool-ble, the control the image's all-clusters-app-ble
+// under the same mocks — what chip's own suite runs
+// (test_definition.py:546-549, :591-595) — so a red leg is ours or the
+// environment's by inspection: the control red too is the environment.
 //
 // GOFABRIC_CHIP_BLEWIFI=1 runs it and lets it skip, naming why, without
 // Docker or on an image without the -ble binaries or bluezoo;
@@ -88,7 +87,7 @@ func TestChipToolBLEWiFi(t *testing.T) {
 	if out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--entrypoint", "sh", image, "-c", probe).CombinedOutput(); err != nil { //nolint:gosec // fixed argv
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == bleWiFiProbeMissing {
-			skip("the harness image %s has no /bin/chip-tool-ble, /bin/all-clusters-app-ble or bluezoo (built since wave 28c)", image)
+			skip("the harness image %s has no /bin/chip-tool-ble, /bin/all-clusters-app-ble or bluezoo", image)
 		}
 		t.Fatalf("probing %s: %v\n%s", image, err, out)
 	}
@@ -171,14 +170,13 @@ func TestChipToolBLEWiFi(t *testing.T) {
 	// network connected, Success as the last status, and the light switched.
 	//
 	// connected false relaxes the Networks check to the NetworkID for the
-	// control: chip's app reads the current network's ssid property as a
-	// quoted string and drops its first and last byte
-	// (src/platform/Linux/WpaSupplicantClient.cpp:416-421 at 6170af84), and
-	// chip's mock serves it unquoted
-	// (matter/testing/linux/wifi.py:335, :706-707), so the app compares
-	// "atterA" with "MatterAP" and reports Connected FALSE
-	// (NetworkCommissioningWiFiDriver.cpp:301-308) — chip's app under chip's
-	// mock, not the leg.
+	// control: chip's app takes the current network's ssid property for a
+	// quoted string, drops its first and last byte
+	// (src/platform/Linux/WpaSupplicantClient.cpp:415-424 at 043d5633) and
+	// reports Connected TRUE when the rest is the configured SSID
+	// (src/platform/Linux/NetworkCommissioningWiFiDriver.cpp:313-322). What
+	// it reports so depends on how chip's mock serves the ssid — quoted at
+	// 043d5633 (matter/testing/linux/wifi.py:865-867) —, not on the leg.
 	proof := func(t *testing.T, dir string, exits map[string]int, connected bool) {
 		t.Helper()
 		// exit is a step's exit code; a step absent from results.json —
@@ -238,7 +236,7 @@ func TestChipToolBLEWiFi(t *testing.T) {
 			t.Error("the example's log names the Wi-Fi passphrase")
 		}
 		// The node leaves the radio once CommissioningComplete committed
-		// its fail-safe (wave 28a): the stop comes after the command.
+		// its fail-safe: the stop comes after the command.
 		complete := strings.Index(log, "command_name=CommissioningComplete")
 		stopped := strings.LastIndex(log, "matter.ble.stopped")
 		switch {

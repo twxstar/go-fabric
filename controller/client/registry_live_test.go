@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package client_test
 
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"net"
 	"net/netip"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,6 +43,7 @@ import (
 	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/store"
+	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/route"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
@@ -117,7 +120,7 @@ func newLiveRegistryHarness(t *testing.T) *liveRegistry {
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = l.Serve(serveCtx, func(buf []byte, src *net.UDPAddr) { lr.mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
+		_ = l.ServeOrdered(serveCtx, message.SessionOrderKey, func(buf []byte, src *net.UDPAddr, _ func()) { lr.mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
 	}()
 	conn := &fakeMDNS{out: make(chan mdns.QueryResponse, 64)}
 	names := discovery.NewNames(conn, discardLog())
@@ -130,7 +133,7 @@ func newLiveRegistryHarness(t *testing.T) *liveRegistry {
 		t.Fatal(err)
 	}
 	resumption := &handshake.MemoryResumptionStore{}
-	lr.set, err = peer.NewSet(peer.Context{Exchanges: lr.mgr, Names: names, Fabrics: lr.fabric.Lookup, Resumption: resumption, Logger: discardLog()})
+	lr.set, err = peer.NewSet(peer.Context{Exchanges: lr.mgr, Names: names, Fabrics: lr.fabric.Lookup, Resumption: resumption, Logger: discardLog(), Interfaces: []string{"held0"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +299,7 @@ func TestLiveRegistry(t *testing.T) {
 		t.Fatalf("found %s %+v", n.ID(), rec)
 	}
 	if err := r.Commission(ctx, n, client.CommissionOptions{Options: commissioner.Options{
-		Passcode: testPasscode, NodeID: liveNode, OnAttestationFailure: attestation.Accept(),
+		Passcode: testPasscode, NodeID: liveNode, OnAttestationFailure: attestation.Policy{On: attestation.Accept},
 	}}); err != nil {
 		t.Fatalf("Commission: %v", err)
 	}
@@ -313,6 +316,17 @@ func TestLiveRegistry(t *testing.T) {
 		t.Fatalf("stored %v", got)
 	}
 	t.Logf("record: fabric index on peer %d, addresses %v", rec.FabricIndexOnPeer, rec.Addresses)
+	// A record's link-local address on another interface than the controller is
+	// held to (peer.Context.Interfaces) is not pinged; the device's own is.
+	foreign := netip.MustParseAddrPort("[fe80::9%other0]:5540")
+	restore := client.WithRecordAddress(n, foreign)
+	if _, err := n.PingAddress(ctx, foreign); !errors.Is(err, client.ErrConfig) || !strings.Contains(err.Error(), "not held to") {
+		t.Errorf("ping of %s: %v, want ErrConfig for its interface", foreign, err)
+	}
+	restore()
+	if _, err := n.PingAddress(ctx, nodeAddr); err != nil {
+		t.Errorf("ping of the device's address: %v", err)
+	}
 
 	// 2. The fabric label: the commissioner set "live"; after the first
 	// SubscriptionAlive there is nothing to reconcile. Renamed, and the node
@@ -325,7 +339,9 @@ func TestLiveRegistry(t *testing.T) {
 	if err := n.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	lr.fabric.Label = "renamed"
+	if err := lr.fabric.SetLabel(ctx, "renamed"); err != nil {
+		t.Fatal(err)
+	}
 	alive := lr.hooks.count(&lr.hooks.alive)
 	if err := n.Start(ctx); err != nil {
 		t.Fatal(err)

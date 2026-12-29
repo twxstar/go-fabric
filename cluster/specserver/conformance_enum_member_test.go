@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package specserver_test
 
@@ -19,10 +19,8 @@ import (
 // that compares an enum sibling with a member name to the member the name
 // means, matched as matter.js matches it (the camelized name, so
 // "TwoDCARTZone" is the member "TwoDcartZone" and "CMAF" the member
-// "Cmaf"). Before, the member was matched by its exact name, the name did
-// not resolve, and a correct value was refused or a correct
-// AllocatePushTransport logged as a misfit (Fable read of phase 6a, unit
-// spec, class 2 and 3 of R2-P6-par-1304).
+// "Cmaf"). A match by the exact name would leave the name unresolved and
+// refuse a correct value.
 func TestConformanceNamesAnEnumMemberAsMatterJS(t *testing.T) {
 	t.Parallel()
 	zones, err := specserver.NewElements(zm.Definition, specserver.Selection{Features: uint32(zm.FeatureTwoDimensionalCartesianZone)})
@@ -44,7 +42,7 @@ func TestConformanceNamesAnEnumMemberAsMatterJS(t *testing.T) {
 		ID: 0xFFF1FC0C, Name: "ContainerProbe", Revision: 1,
 		Attributes: []spec.Attribute{{
 			ID: 0, Name: "Options", Type: spec.Type{Name: "ContainerOptionsStruct", Kind: spec.KindStruct, Struct: pushav.ContainerOptionsStructDef},
-			Conformance: spec.Conformance{Text: "M", Op: schema.ConfMandatory}, Access: rw,
+			Conformance: schema.Conformance{Text: "M", Op: schema.ConfMandatory}, Access: rw,
 		}},
 	}, specserver.Selection{})
 	if err != nil {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -40,7 +40,7 @@ type colorControlFixture struct {
 
 // canonicalColorRequest is what commandFieldsReader hands the server: every
 // ColorControl request decodes through the generated definition into its
-// generated request struct (gate 1, G1-2).
+// generated request struct.
 func canonicalColorRequest(t *testing.T, got any) spec.Encodable {
 	t.Helper()
 	if v, ok := got.(spec.Encodable); ok {
@@ -55,7 +55,8 @@ func canonicalColorRequest(t *testing.T, got any) spec.Encodable {
 // server with every feature: the decoded fields re-encode to matter.js's
 // bytes (nothing dropped — the Options fields of the hue and saturation
 // commands included), and the server accepts them. The colour attributes
-// the server reads encode through the value writer into matter.js's bytes.
+// the server serves encode through the value writer to the unsigned
+// integers of matter.js's bytes.
 func TestColorControlPayloadsMatchMatterJS(t *testing.T) {
 	t.Parallel()
 	var fixtures []colorControlFixture
@@ -100,9 +101,8 @@ func TestColorControlPayloadsMatchMatterJS(t *testing.T) {
 				if !ok {
 					t.Fatalf("%s not served", f.Element)
 				}
-				// The value writer encodes an attribute at its Go type's width
-				// (tlv.Encoder.PutUint16); matter.js at the smallest width
-				// that holds the value. Both are the same unsigned integer.
+				// Compared as unsigned integers, whatever width each side
+				// wrote them at.
 				if got, want := decodeUintHex(t, encodeValue(t, v)), decodeUintHex(t, f.BytesHex); got != want {
 					t.Fatalf("%s: encoded %d, matter.js %d", f.Element, got, want)
 				}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2023 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -45,7 +45,7 @@ func TestGenDiag_ClusterRevision(t *testing.T) {
 }
 
 // TestGenDiag_ReadNetworkInterfaces reads `NetworkInterfaces` (Matter
-// §11.12.4.1) from the host the test runs on: a list of at most 8 named
+// §11.12.6.1) from the host the test runs on: a list of at most 8 named
 // entries. It may be empty — the server adds no entry of its own
 // (TestGeneralDiagnosticsNetworkInterfacesSelection holds the selection).
 func TestGenDiag_ReadNetworkInterfaces(t *testing.T) {
@@ -55,9 +55,9 @@ func TestGenDiag_ReadNetworkInterfaces(t *testing.T) {
 	if !ok {
 		t.Fatal("NetworkInterfaces: ok=false")
 	}
-	list, ok := v.([]core.NetworkInterfaceStruct)
+	list, ok := v.(spec.List[gendiagdef.NetworkInterface])
 	if !ok {
-		t.Fatalf("NetworkInterfaces type = %T, want []core.NetworkInterfaceStruct", v)
+		t.Fatalf("NetworkInterfaces type = %T, want spec.List[gendiagdef.NetworkInterface]", v)
 	}
 	if len(list) > 8 {
 		t.Fatalf("NetworkInterfaces has %d entries, want at most 8", len(list))
@@ -78,7 +78,7 @@ func TestGenDiag_ReadRebootCount(t *testing.T) {
 		t.Fatal("RebootCount: ok=false")
 	}
 	// Unseeded, RebootCount is 0, as matter.js starts an unset count
-	// (GeneralDiagnosticsServer.ts:159-163 at effbe2151; W3-clucore-11).
+	// (GeneralDiagnosticsServer.ts:159-163 at 2fc8945be).
 	if v.(uint16) != 0 {
 		t.Fatalf("RebootCount = %v, want 0", v)
 	}
@@ -105,27 +105,25 @@ func TestGenDiag_ReadUpTimeNonNegative(t *testing.T) {
 
 func TestGenDiag_BootReasonAttributeUnimplemented(t *testing.T) {
 	t.Parallel()
-	// BootReason (0x0004) is intentionally NOT exposed as an attribute —
-	// matter.js's bridge sample emits it only via the §11.12.8.1
-	// BootReason *event* on Subscribe-Initial, and Apple Home parses
-	// that event into the `estimated start time forward` log line.
-	// The attribute on the wire causes Apple's MTRDevice-cache filter
-	// to refuse the GeneralDiagnostics cluster (verified empirically
-	// via byte-diff). EmitBootReason() remains the supported path.
+	// BootReason (0x0004) is optional (matter.js
+	// general-diagnostics.element.ts:33 at 2fc8945be) and not served; the
+	// value goes out with the BootReason event of §11.12.8.4, which
+	// EmitBootReason fires (by_design L1-D06).
 	g := mustNew(core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{BootReason: gendiagdef.BootReasonPowerOnReboot}))
 	if _, ok := g.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), 0x0004); ok {
-		t.Fatal("BootReason: attribute should be unimplemented (matter.js parity)")
+		t.Fatal("BootReason: attribute should be unimplemented")
 	}
 }
 
 func TestGenDiag_FaultListsAttributesUnimplemented(t *testing.T) {
 	t.Parallel()
 	// ActiveHardwareFaults / ActiveRadioFaults / ActiveNetworkFaults
-	// are OPTIONAL per §11.12.6 and matter.js Sample does not emit them.
+	// are optional (§11.12.6) and served only with a host's fault port
+	// (GeneralDiagnosticsConfig.Faults).
 	g := mustNew(core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{BootReason: gendiagdef.BootReasonPowerOnReboot}))
 	for _, attrID := range []uint32{0x0005, 0x0006, 0x0007} {
 		if _, ok := g.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), datatype.AttributeID(attrID)); ok {
-			t.Fatalf("attr 0x%04X: should be unimplemented (matter.js parity)", attrID)
+			t.Fatalf("attr 0x%04X: should be unimplemented without a fault port", attrID)
 		}
 	}
 }
@@ -177,8 +175,8 @@ func TestGenDiag_InvokeReturnsError(t *testing.T) {
 	t.Parallel()
 	g := mustNew(core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{BootReason: gendiagdef.BootReasonPowerOnReboot}))
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
-	// 0x00 TestEventTrigger and 0xFF (unknown) must reject; 0x01
-	// TimeSnapshot is implemented (Matter 1.5) — see
+	// 0x00 TestEventTrigger (no key configured) and 0xFF (unknown) must
+	// reject; 0x01 TimeSnapshot is implemented — see
 	// TestGenDiag_TimeSnapshot.
 	for _, cmdID := range []uint32{0x00, 0xFF} {
 		_, err := g.MatterInvoke(ctx, datatype.CommandID(cmdID), nil)
@@ -198,10 +196,10 @@ type genDiagStatusCoder interface {
 
 // TestGenDiag_TestEventTrigger_ReturnsConstraintError asserts that invoking
 // TestEventTrigger (0x00, conformance M) fails with a typed
-// [im.StatusCodeError] carrying [contract.StatusConstraintError] — the bridge
-// configures no test-event enable key, so every invocation is rejected the
-// same way matter.js's #validateTestEnabledKey rejects an all-zero /
-// non-matching key (GeneralDiagnosticsServer.ts:99,104).
+// [im.StatusCodeError] carrying [contract.StatusConstraintError] — the server
+// has no test-event enable key configured, so every invocation is rejected as
+// matter.js's #assertEnableKey rejects one while the triggers are disabled
+// (GeneralDiagnosticsServer.ts:213-216 at 2fc8945be).
 func TestGenDiag_TestEventTrigger_ReturnsConstraintError(t *testing.T) {
 	t.Parallel()
 	g := mustNew(core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{BootReason: gendiagdef.BootReasonPowerOnReboot}))
@@ -222,7 +220,7 @@ func TestGenDiag_TestEventTrigger_ReturnsConstraintError(t *testing.T) {
 // TestGenDiag_MatterAcceptedCommands_IncludesTestEventTrigger asserts that
 // TestEventTrigger (0x00, conformance M) is enumerated in
 // The description's AcceptedCommands alongside TimeSnapshot (0x01) — the mandatory
-// command must be advertised even though the handler always rejects it.
+// command is advertised also by a server without an enable key.
 func TestGenDiag_MatterAcceptedCommands_IncludesTestEventTrigger(t *testing.T) {
 	t.Parallel()
 	g := mustNew(core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{BootReason: gendiagdef.BootReasonPowerOnReboot}))
@@ -262,8 +260,9 @@ func TestGenDiag_TimeSnapshot(t *testing.T) {
 // PayloadTestRequest / PayloadTestResponse pair in the command lists, and
 // the request's checks — disabled triggers or a wrong key ConstraintError,
 // Count above 2048 ConstraintError, an oversized payload ResourceExhausted,
-// otherwise Count copies of Value. Found by the CHIP Python harness
-// (TC-IDM-1.4).
+// otherwise Count copies of Value. connectedhomeip's TC-IDM-1.4 sends the
+// request (PayloadTestRequest, src/python_testing/TC_IDM_1_4.py:336-340 at
+// 043d5633).
 func TestGenDiag_DataModelTest(t *testing.T) {
 	t.Parallel()
 	g := mustNew(core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{BootReason: gendiagdef.BootReasonPowerOnReboot}))
@@ -315,8 +314,7 @@ func TestGenDiag_DataModelTest(t *testing.T) {
 }
 
 // TestGenDiag_MatterEventsContainsBootReason asserts that
-// The description's Events() returns event-id 0x0003 (BootReason), satisfying the
-// MatterClusterEventLister contract for the EventList attribute.
+// The description's Events() returns event-id 0x0003 (BootReason).
 func TestGenDiag_MatterEventsContainsBootReason(t *testing.T) {
 	t.Parallel()
 	g := mustNew(core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{BootReason: gendiagdef.BootReasonPowerOnReboot}))
@@ -328,7 +326,7 @@ func TestGenDiag_MatterEventsContainsBootReason(t *testing.T) {
 }
 
 // TestGenDiag_EmitBootReason_FiresEvent asserts that EmitBootReason
-// fires the Matter §11.12.8.1 BootReason event (cluster=0x0033,
+// fires the Matter §11.12.8.4 BootReason event (cluster=0x0033,
 // event=0x0003, priority=Critical) with the configured BootReason
 // value in the payload. Mirrors matter.js
 // packages/node/src/behaviors/general-diagnostics/
@@ -383,8 +381,7 @@ func TestGenDiag_EmitBootReason_NoOpWhenEmitterNil(t *testing.T) {
 	if !strings.Contains(buf.String(), "matter.general_diagnostics.emit_bootreason_skipped") {
 		t.Fatalf("log = %q, want the skipped-emit record", buf.String())
 	}
-	// Nothing was held back for a later emitter (review II,
-	// R2-P5-tassert-05).
+	// Nothing was held back for a later emitter.
 	emitter := &fakeEmitter{}
 	g.SetMatterEventEmitter(emitter)
 	emitter.mu.Lock()
@@ -482,7 +479,7 @@ func TestGenDiag_NetworkInterfacesHardwareAddressConstraint(t *testing.T) {
 	if !ok {
 		t.Fatal("NetworkInterfaces: ok=false")
 	}
-	list := v.([]core.NetworkInterfaceStruct)
+	list := v.(spec.List[gendiagdef.NetworkInterface])
 	// Every entry must have HardwareAddress exactly 6 or 8 bytes, the
 	// hwadr type.
 	for i, entry := range list {
@@ -588,7 +585,7 @@ func TestGenDiag_TestEventTriggersEnabled(t *testing.T) {
 		t.Errorf("handler status: %v, want the handler's UnsupportedCommand", s)
 	}
 	// An all-zero key is matter.js's "not enabled" (GeneralDiagnosticsServer.ts
-	// initialize, :144-154 at effbe2151).
+	// initialize, :144-154 at 2fc8945be).
 	g, err := core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{
 		BootReason: gendiagdef.BootReasonPowerOnReboot, TestEnableKey: make([]byte, 16),
 		TestEventTriggers: triggerFunc(func(context.Context, uint64) error { return nil }),

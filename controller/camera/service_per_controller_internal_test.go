@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera
 
@@ -11,12 +11,11 @@ import (
 	csdef "thingfabric.dev/go-fabric/cluster/spec/cameraavstreammanagement"
 )
 
-// TestNewRefusesASecondServiceOverOneController (review II,
-// R2-C2-api-2201): a second Service over a controller whose Service is not
-// closed is refused with ErrServiceInUse, which also matches
-// ErrInvalidArgument — its Close would otherwise end the first Service's
-// sessions. Once the first Service closed the controller serves a new
-// one.
+// TestNewRefusesASecondServiceOverOneController: a second Service over a
+// controller whose Service is not closed is refused with ErrServiceInUse,
+// which also matches ErrInvalidArgument — its Close would otherwise end
+// the first Service's sessions. Once the first Service closed the
+// controller serves a new one.
 func TestNewRefusesASecondServiceOverOneController(t *testing.T) {
 	t.Parallel()
 	d := newDevSite(t)
@@ -36,7 +35,7 @@ func TestNewRefusesASecondServiceOverOneController(t *testing.T) {
 		t.Fatalf("requestor holds %d sessions after the refused New, want the first Service's one", n)
 	}
 	d.svc.mu.Lock()
-	held := d.svc.sessions[sessionKey{tracked.t.nodeID, tracked.t.endpointID, tracked.ID}] != nil
+	held := d.svc.sessions[sessionKey{tracked.t, tracked.ID}] != nil
 	d.svc.mu.Unlock()
 	if !held {
 		t.Fatal("the first Service lost its session to the refused New")

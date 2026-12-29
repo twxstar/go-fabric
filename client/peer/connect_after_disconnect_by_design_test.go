@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
@@ -18,7 +18,7 @@ import (
 // that cannot succeed, at the cadence of an unhandled error.
 //
 // matter.js's PeerSet.disconnect clears its exchange manager
-// (packages/protocol/src/peer/PeerSet.ts:248-256 at db91886c), after which
+// (packages/protocol/src/peer/PeerSet.ts:248-256 at 2fc8945be), after which
 // the peer context's exchanges accessor throws (:83-86). An attempt reads
 // it when it creates its exchange
 // (packages/protocol/src/peer/PeerConnection.ts:588). An error that is

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// Structure: parallel to packages/protocol/src/peer/ControllerCommissioner.ts (matter.js) — pin lifts are followed function by function.
 
 package commissioner
 
@@ -28,6 +30,7 @@ import (
 	gencomm "thingfabric.dev/go-fabric/cluster/spec/generalcommissioning"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/controller/attestation"
+	"thingfabric.dev/go-fabric/controller/timesync"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/internal/tracing"
@@ -37,10 +40,10 @@ import (
 )
 
 // Defaults of the commissioner. Mirrors matter.js
-// packages/protocol/src/peer/ControllerCommissioner.ts:125
-// (DEFAULT_CASE_CONNECTION_TIMEOUT = 255 s), :282 (the PASE budget,
-// 30 s), :674-675 (regulatory location Outdoor, country "XX") and :763
-// (a NoSharedTrustRoots retry after 15 s) at db91886c.
+// packages/protocol/src/peer/ControllerCommissioner.ts:130
+// (DEFAULT_CASE_CONNECTION_TIMEOUT = 255 s), :287 (the PASE budget,
+// 30 s), :679-680 (regulatory location Outdoor, country "XX") and :768
+// (a NoSharedTrustRoots retry after 15 s) at 2fc8945be.
 const (
 	DefaultCASEConnectionTimeout = 255 * time.Second
 	DefaultPASETimeout           = 30 * time.Second
@@ -50,7 +53,7 @@ const (
 )
 
 // Context is what a [Commissioner] works with — matter.js
-// ControllerCommissionerContext (ControllerCommissioner.ts:218-225).
+// ControllerCommissionerContext (ControllerCommissioner.ts:230-237).
 type Context struct {
 	// Exchanges is the controller's exchange manager. Required.
 	Exchanges *exchange.Manager
@@ -72,13 +75,13 @@ type Context struct {
 	// Subscriptions is the controller's subscription registry: when set,
 	// New registers its handler of the reports peers push on Exchanges
 	// (matter.js Peers.#configureInteractionServer,
-	// packages/node/src/node/client/Peers.ts:546-563) and [Commissioner.Interaction]
+	// packages/node/src/node/client/Peers.ts:579) and [Commissioner.Interaction]
 	// binds it.
 	Subscriptions *interaction.Subscriptions
 	// Fabrics are the fabrics a peer may open CASE to us on: when set, New
 	// registers a CASE responder answering for them (matter.js's
 	// SecureChannelProtocol creates the CaseServer,
-	// securechannel/SecureChannelProtocol.ts:96-100), and every session it
+	// securechannel/SecureChannelProtocol.ts:95-99), and every session it
 	// establishes joins Peers (Set.Adopt) — the session a restarted node
 	// re-establishes its subscriptions on.
 	Fabrics []*Fabric
@@ -87,22 +90,22 @@ type Context struct {
 	Resumption handshake.ResumptionStore
 	// Scanners are the scanners that may still hold a commissioned
 	// device's advertisement — matter.js's ScannerSet
-	// (ControllerCommissioner.ts:339-359 at db91886c); nil is none.
+	// (ControllerCommissioner.ts:348-365 at 2fc8945be); nil is none.
 	Scanners []CommissionedScanner
 }
 
-// CommissionedScanner is a scanner that forgets a commissioned device:
-// its advertisement described a commissioning window that is now closed —
-// matter.js Scanner.forgetCommissionedDevice (common/Scanner.ts), which
-// its BLE scanner implements (controller/ble.Scanner.ForgetCommissioned)
-// and its mDNS scanner does not.
+// CommissionedScanner is a scanner with a memory of the devices it saw, which
+// a commissioned one should leave: until it opens a window again there is
+// nothing to commission. Mirrors matter.js Scanner.forgetCommissionedDevice
+// (common/Scanner.ts); of its scanners the BLE one has it, here
+// controller/ble.Scanner.ForgetCommissioned, and the mDNS one does not.
 type CommissionedScanner interface {
 	ForgetCommissioned(peripheralAddresses []string, identity *discovery.CommissionedIdentity)
 }
 
 // Channel is a commissioning channel other than the controller's UDP
 // socket: a BLE connection's BTP session (controller/ble.Channel) —
-// matter.js's BLE paseChannel (ControllerCommissioner.ts:442-449). PASE
+// matter.js's BLE paseChannel (ControllerCommissioner.ts:465-472). PASE
 // runs on its exchange manager over the channel's BLE route, whose carrier
 // is reliable, so no MRP runs (exchange.Session.UsesMRP).
 type Channel interface {
@@ -115,7 +118,7 @@ type Channel interface {
 	// Closed is closed when the channel is gone.
 	Closed() <-chan struct{}
 	// ClosedCause is the error the PASE session over a lost channel ends
-	// with (matter.js BleChannelClosedError, packages/protocol/src/ble/Ble.ts:17-22).
+	// with (matter.js BleChannelClosedError, packages/protocol/src/ble/Ble.ts:25-30).
 	ClosedCause() error
 	// Close closes the channel, releasing it even when ctx is already
 	// done; ctx bounds only the wait for the channel's goroutines
@@ -125,13 +128,13 @@ type Channel interface {
 	// (controller/ble.Channel), empty when the channel names none. The
 	// scanners forget a commissioned device by it
 	// (Commissioner.forgetCommissioned); a method of the channel, so a
-	// wrapper cannot drop it (review decision E21).
+	// wrapper cannot drop it.
 	PeripheralAddress() string
 }
 
 // Options configures [Commissioner.Commission] — matter.js
-// LocatedNodeCommissioningOptions (ControllerCommissioner.ts:134-170)
-// with CommissioningOptions (:62-118), without the OTA provider option.
+// LocatedNodeCommissioningOptions (ControllerCommissioner.ts:139-175)
+// with CommissioningOptions (:69-125), without the OTA provider option.
 type Options struct {
 	// Fabric is the fabric to commission into. Required.
 	Fabric *Fabric
@@ -143,31 +146,41 @@ type Options struct {
 	// Passcode is the device's setup passcode. Required.
 	Passcode uint32
 	// NodeID is the node id to assign; 0 draws a random operational node
-	// id no peer of the fabric has (:569-582).
+	// id no peer of the fabric has (ControllerCommissioner.ts:645-658).
 	NodeID datatype.NodeID
 	// Addresses are the device's addresses. Required unless Channel is set.
 	Addresses []*net.UDPAddr
+	// AddressChanges, when set, streams the device's addresses while PASE is
+	// attempted ([discovery.Scanner.AddressChanges]): one that is added joins
+	// Addresses, behind them and once, so a device found with an address that
+	// does not work is commissioned at one learned later. ctx ends with the
+	// attempts. While the channel is open and no address has answered, PASE
+	// waits for a further one until Timeout; a source with nothing to offer
+	// returns a closed channel. It is used only with DiscoveryData that names
+	// the device.
+	AddressChanges func(ctx context.Context) <-chan discovery.AddressChange
 	// Channel, when set, is the commissioning channel PASE runs over
 	// instead of Addresses: a BLE peripheral's (matter.js's BLE address,
-	// ControllerCommissioner.ts:442-449). The flow then configures the
-	// operational network (ControllerCommissioningFlow.ts:595-620), and
+	// ControllerCommissioner.ts:465-472). The flow then configures the
+	// operational network (ControllerCommissioningFlow.ts:624-649), and
 	// Commission closes the channel with the PASE session.
 	Channel Channel
 	// WiFiNetwork, when set, is the Wi-Fi network the device is to join
 	// (wifiNetwork, ControllerCommissioningFlow.ts:102-105).
 	WiFiNetwork *WiFiNetwork
 	// ThreadNetwork, when set, is the Thread network the device is to
-	// join (threadNetwork, :110-113).
+	// join (threadNetwork, ControllerCommissioningFlow.ts:110-113).
 	ThreadNetwork *ThreadNetwork
-	// DiscoveryData is the device as discovery found it, nil when
-	// unknown: its TXT parameters seed the PASE session (:454-463) and its
-	// instance id makes the addresses one device's (:547-566).
+	// DiscoveryData is the device as discovery found it, nil when unknown. Its
+	// TXT parameters seed the PASE session
+	// (ControllerCommissioner.ts:477-486), and its instance id makes the
+	// addresses one device's (:623-642).
 	DiscoveryData *discovery.Device
 	// Timeout is the PASE budget across every address; 0 is
 	// [DefaultPASETimeout].
 	Timeout time.Duration
 	// ClaimNodeIDAfterPASE, when set, returns the node id once PASE is
-	// established; false cancels the commissioning (:283-292). ctx is
+	// established; false cancels the commissioning (ControllerCommissioner.ts:306-315). ctx is
 	// Commission's, with its cancellation: a provider whose answer the
 	// commissioning waits for.
 	ClaimNodeIDAfterPASE func(ctx context.Context) (datatype.NodeID, bool)
@@ -177,11 +190,21 @@ type Options struct {
 	// RegulatoryCountryCode is the country; "" is
 	// [DefaultRegulatoryCountryCode].
 	RegulatoryCountryCode string
+	// Time, when set, is the time step 8.2 gives a device that has the
+	// TimeSynchronization cluster, so that it can judge certificates and
+	// schedules from the start. nil sends nothing, as matter.js, whose step
+	// is a stub (#synchronizeTime, ControllerCommissioningFlow.ts:1306-1318
+	// at 2fc8945be).
+	// Here it is connectedhomeip's (BD-chip-Commissioner-SynchronizeTime). A
+	// device that refuses the time or does not answer is commissioned all
+	// the same. Its Floor is the only lower bound of the clock here: that
+	// of the root certificate is the controller's, which sets it.
+	Time *timesync.Source
 	// TermsAndConditions, when set, is the acknowledgement the flow sends
 	// with SetTCAcknowledgements after the regulatory configuration — a
 	// device that serves GeneralCommissioning's TC feature refuses
 	// CommissioningComplete without one. matter.js's flow has no such
-	// step (ControllerCommissioningFlow.ts:585-599 at db91886c goes from
+	// step (ControllerCommissioningFlow.ts:585-599 at 2fc8945be goes from
 	// ConfigureRegulatoryInformation to SynchronizeTime and leaves the
 	// consent a TODO); the step is connectedhomeip's
 	// kConfigureTCAcknowledgments, skipped without the parameter (register
@@ -191,24 +214,20 @@ type Options struct {
 	// the commissioning after step 0.1 with a [*TermsRequiredError]
 	// (BD-Matter-Commissioner-TermsRequirementRead).
 	TermsAndConditions *TermsAndConditionsAcknowledgement
-	// OnAttestationFailure is the attestation policy
-	// (DeviceAttestationValidator.ts:266 at db91886c). The zero value
-	// accepts every finding: a device whose attestation failed is
-	// commissioned and the findings are logged, as matter.js's flow does
-	// without a callback (ControllerCommissioningFlow.ts:1472-1487 at
-	// db91886c); the controller facade sets attestation.Reject() by
-	// default. notes/parity/by_design.md BD-Matter-AttestationPolicy-ZeroProceeds
-	// and BD-Matter-Controller-PairRejectsFailedAttestation.
+	// OnAttestationFailure decides about a device whose attestation has
+	// findings; the zero value rejects it
+	// (BD-Matter-AttestationPolicy-ZeroRejects).
 	OnAttestationFailure attestation.Policy
-	// FinalizeCommissioning, when set, replaces the built-in operational
-	// CASE connection; the flow then stops before CommissioningComplete
-	// (:687-690, ControllerCommissioningFlow.ts:2035-2041).
+	// FinalizeCommissioning, when set, replaces the built-in operational CASE
+	// connection. The flow ends with it (ControllerCommissioner.ts:747-751,
+	// ControllerCommissioningFlow.ts:2149-2155). It sends no
+	// CommissioningComplete then.
 	FinalizeCommissioning func(ctx context.Context, addr exchange.PeerAddress, dd *discovery.Device, params *sessionparams.Parameters) error
 	// CASEConnectionTimeout bounds the operational CASE connection; 0 is
-	// [DefaultCASEConnectionTimeout]; it must be finite (:507-515).
+	// [DefaultCASEConnectionTimeout]; it must be finite (ControllerCommissioner.ts:583-591).
 	CASEConnectionTimeout time.Duration
 	// CASEConnectionTiming overrides the peer set's timing for that
-	// connection (:95-101).
+	// connection (ControllerCommissioner.ts:102-108).
 	CASEConnectionTiming *peer.Timing
 	// Progress, when set, is called on the commissioning goroutine as
 	// each step starts and ends: [StepPASE] first, then the flow's steps
@@ -220,8 +239,9 @@ type Options struct {
 	// CATs are the CASE Authenticated Tags of the device's NOC — a Joint
 	// Fabric administrator's administrator and anchor CATs, as
 	// connectedhomeip's credential issuer sets them
-	// (SetCredentialIssuerCATValues; examples/jf-control-app/commands/
-	// pairing/PairingCommand.cpp:113-140 at 6170af84). nil issues none.
+	// (SetCredentialIssuerCATValues;
+	// examples/jf-control-app/commands/pairing/PairingCommand.cpp:120-121,
+	// :163-174 at 043d5633). nil issues none.
 	CATs []uint32
 	// JointFabric, when set, runs Joint Commissioning: the device's Joint
 	// Fabric administrator is verified, and the host consents, before its
@@ -230,7 +250,7 @@ type Options struct {
 }
 
 // Result is a successful commissioning — matter.js CommissionResult
-// (ControllerCommissioner.ts:740-746).
+// (ControllerCommissioner.ts:802-808).
 type Result struct {
 	// Address is the node's peer address.
 	Address exchange.PeerAddress
@@ -252,37 +272,38 @@ type Result struct {
 	// (attestation.Result.TestPAA, TestCDSigner); the commissioning log
 	// names the reason
 	// (matter.controller.commissioning.attested_identity_not_recorded).
-	// client.Record keeps them (review II decisions 105, 119, 192, 214).
+	// client.Record keeps them.
 	AttestedVendorID  *datatype.VendorID
 	AttestedProductID *uint16
 }
 
 // PASEOptions configures [Commissioner.EstablishPASE] — matter.js
-// EstablishPaseOptions (:178-207).
+// EstablishPaseOptions (ControllerCommissioner.ts:190-219).
 type PASEOptions struct {
-	Addresses     []*net.UDPAddr
-	DiscoveryData *discovery.Device
-	Passcode      uint32
-	Timeout       time.Duration
+	Addresses []*net.UDPAddr
+	// AddressChanges is [Options].AddressChanges.
+	AddressChanges func(ctx context.Context) <-chan discovery.AddressChange
+	DiscoveryData  *discovery.Device
+	Passcode       uint32
+	Timeout        time.Duration
 	// ContinueAfterPASE, when set, decides whether the session is kept
-	// (:197-206). A session not kept has the fail-safe its device armed
+	// (ControllerCommissioner.ts:209-218). A session not kept has the fail-safe its device armed
 	// with it expired before it is closed, so the device accepts the next
 	// PASE at once. ctx is EstablishPASE's, with its cancellation.
 	ContinueAfterPASE func(ctx context.Context) bool
 }
 
 // Commissioner commissions nodes onto a fabric — matter.js
-// ControllerCommissioner (ControllerCommissioner.ts:237-794) at db91886c.
+// ControllerCommissioner (ControllerCommissioner.ts:242-799) at 2fc8945be.
 // It is safe for concurrent use.
 type Commissioner struct {
-	ctx        Context
+	cfg        Context
 	log        *slog.Logger
 	caseServer *handshake.CASEServer
 
 	// claimMu guards claimed: the addresses commissionings hold from
 	// determineAddress until commissionConnectedNode returns, so two
-	// concurrent commissionings never get one node id (review II,
-	// R2-P6-conc-1810).
+	// concurrent commissionings never get one node id.
 	claimMu sync.Mutex
 	claimed map[exchange.PeerAddress]bool
 
@@ -317,7 +338,7 @@ func New(c Context) (*Commissioner, error) {
 	if c.Rand == nil {
 		c.Rand = rand.Reader
 	}
-	com := &Commissioner{ctx: c, log: c.Logger, trace: managerTracer(c.Exchanges)}
+	com := &Commissioner{cfg: c, log: c.Logger, trace: managerTracer(c.Exchanges)}
 	if c.Subscriptions != nil {
 		c.Subscriptions.Register(c.Exchanges)
 	}
@@ -347,45 +368,43 @@ func (c *Commissioner) Close() {
 	if c.caseServer != nil {
 		c.caseServer.Close()
 	}
-	if c.ctx.Subscriptions != nil {
-		c.ctx.Exchanges.SetProtocolHandler(im.InteractionModelProtocolID, nil)
+	if c.cfg.Subscriptions != nil {
+		c.cfg.Exchanges.SetProtocolHandler(im.InteractionModelProtocolID, nil)
 	}
 }
 
 // Interaction is the interaction with peer p over its sessions, bound to
 // the commissioner's subscription registry (interaction.ForPeer).
 func (c *Commissioner) Interaction(p *peer.Peer) *interaction.Interaction {
-	return interaction.ForPeer(p, interaction.Config{Subscriptions: c.ctx.Subscriptions, Logger: c.log, Clock: c.ctx.Clock})
+	return interaction.ForPeer(p, interaction.Config{Subscriptions: c.cfg.Subscriptions, Logger: c.log, Clock: c.cfg.Clock})
 }
 
 // Commission commissions the node at opts.Addresses. Mirrors matter.js
-// ControllerCommissioner.commission (ControllerCommissioner.ts:255-308):
-// the requested node id must not be a peer (:267, :495-505), the options
-// are validated (:268), the addresses become candidates (:270); PASE over
-// the connection with suppressed peer loss (:272-280); the node id claimed
-// (:283-292); the connected node commissioned (:294-298); the PASE session
+// ControllerCommissioner.commission (ControllerCommissioner.ts:278-331):
+// the requested node id must not be a peer (:290, :571-581), the options
+// are validated (:291), the addresses become candidates (:293); PASE over
+// the connection with suppressed peer loss (:295-303); the node id claimed
+// (:306-315); the connected node commissioned (:317-321); the PASE session
 // closed on every path, with a CommissioningTransitionError on success and
-// the error on failure (:299-307, #closePaseSession :313-319).
+// the error on failure (:322-330, #closePaseSession :336-342).
 //
 // ctx bounds the call until CommissioningComplete is started. The flow's
 // own bounds are the ones the device states: each step's timeout, and the
 // total by the device's MaxCumulativeFailsafeSeconds (up to about 18
 // hours), so a device that answers every step just inside its timeout
 // keeps Commission running that long unless ctx ends first; a caller that
-// wants a shorter bound gives ctx a deadline (review II, R2-P6-bound-1812).
-// Once CommissioningComplete is started ctx no longer ends the call: the
-// device's answer and each exchange's response timeout bound steps 20.1
-// and 98.1 (review II, P10-doc-6201).
+// wants a shorter bound gives ctx a deadline. Once CommissioningComplete is
+// started ctx no longer ends the call: the device's answer and each
+// exchange's response timeout bound steps 20.1 and 98.1.
 //
 // A node id the call determines is held until it returns: a concurrent
 // Commission with the same NodeID is [ErrNodeIDConflict].
 //
-// The call is the span matter.commissioning of the exchanges' tracer
-// (concept v16 §E): our fabric's index and the node's id — the
-// commissioned node's, or on failure the one requested or claimed after
-// PASE — failed with every error Commission returns; each step reported
-// through opts.Progress from PASE on is a matter.commissioning.step
-// under it.
+// The call is the span matter.commissioning of the exchanges' tracer:
+// our fabric's index and the node's id — the commissioned node's, or on
+// failure the one requested or claimed after PASE — failed with every
+// error Commission returns; each step reported through opts.Progress
+// from PASE on is a matter.commissioning.step under it.
 func (c *Commissioner) Commission(ctx context.Context, opts Options) (Result, error) {
 	ctx, sp := c.trace.Start(ctx, contract.SpanCommissioning, contract.SpanInternal)
 	defer tracing.EndOnPanic(&sp)
@@ -425,35 +444,15 @@ func (c *Commissioner) commission(ctx context.Context, opts *Options) (Result, e
 	if opts.Timeout == 0 {
 		opts.Timeout = DefaultPASETimeout
 	}
-	var session *exchange.Session
-	pctx, psp := startStep(ctx, c.trace, 2, 2, StepPASE)
-	defer tracing.EndOnPanic(&psp)
-	opts.report(pctx, 2, 2, StepPASE, StepStarted, nil, nil)
-	if opts.Channel != nil {
-		s, err := c.establishOverChannel(pctx, opts.Channel, opts.Timeout, opts.Passcode, c.logFor(*opts))
-		if err != nil {
-			_ = opts.Channel.Close(pctx)
-			opts.report(pctx, 2, 2, StepPASE, StepFailed, err, nil)
-			endStep(&psp, StepFailed, err)
-			return Result{}, err
-		}
-		session = s
-	} else {
-		res, err := c.establishFromCandidates(pctx, addressesToCandidates(opts.Addresses, opts.DiscoveryData), opts.Timeout, opts.Passcode, true, c.logFor(*opts))
-		if err != nil {
-			opts.report(pctx, 2, 2, StepPASE, StepFailed, err, nil)
-			endStep(&psp, StepFailed, err)
-			return Result{}, err
-		}
-		session = res.session
+	session, err := c.runPASE(ctx, opts)
+	if err != nil {
+		return Result{}, err
 	}
-	opts.report(pctx, 2, 2, StepPASE, StepSucceeded, nil, nil)
-	endStep(&psp, StepSucceeded, nil)
 	nodeID := opts.NodeID
 	if opts.ClaimNodeIDAfterPASE != nil {
 		id, ok := opts.ClaimNodeIDAfterPASE(ctx)
 		if !ok {
-			err := newError(ErrCommissioning, "Commissioning cancelled: another device was already successfully connected", nil)
+			err := newError(ErrCommissioning, "stopped, another device was faster to connect", nil)
 			c.disarmPASE(ctx, session, opts.Channel)
 			c.closePASE(ctx, session, opts.Channel, err)
 			return Result{}, err
@@ -470,34 +469,62 @@ func (c *Commissioner) commission(ctx context.Context, opts *Options) (Result, e
 	return result, nil
 }
 
+// runPASE is the step [StepPASE], reported and traced as the flow's steps
+// are: the PASE session over opts.Channel, or to one of the device's
+// addresses.
+func (c *Commissioner) runPASE(ctx context.Context, opts *Options) (*exchange.Session, error) {
+	ctx, sp := startStep(ctx, c.trace, PASEStep)
+	defer tracing.EndOnPanic(&sp)
+	PASEStep.Report(ctx, opts.Progress, StepStarted, nil)
+	var session *exchange.Session
+	var err error
+	if opts.Channel != nil {
+		if session, err = c.establishOverChannel(ctx, opts.Channel, opts.Timeout, opts.Passcode, c.logFor(*opts)); err != nil {
+			err = channelFailure(ctx, opts.Channel, err)
+			_ = opts.Channel.Close(ctx)
+		}
+	} else {
+		var res connectionResult
+		res, err = c.establishAt(ctx, opts.Addresses, opts.AddressChanges, opts.DiscoveryData, opts.Timeout, opts.Passcode, true, c.logFor(*opts))
+		session = res.session
+	}
+	phase := StepSucceeded
+	if err != nil {
+		phase = StepFailed
+	}
+	PASEStep.Report(ctx, opts.Progress, phase, err)
+	endStep(&sp, phase, err)
+	return session, err
+}
+
 // disarmPASE expires the fail-safe the device armed when the PASE session
 // s was established, for a commissioning that gives up after PASE and
 // before its flow runs, a PASE session that lost the connection's race
 // (establishFromCandidates) and one [Commissioner.EstablishPASE]'s
 // ContinueAfterPASE refuses: the device's rollback ends the PASE session
 // (matter.js packages/protocol/src/common/FailsafeContext.ts:281-283 at
-// db91886c), and until it ends the device accepts no new PASE exchange
-// (PaseServer.ts:84-86 at db91886c). The flow's own failures and cancels
+// 2fc8945be), and until it ends the device accepts no new PASE exchange
+// (PaseServer.ts:86-88 at 2fc8945be). The flow's own failures and cancels
 // expire it themselves (flow.expireFailsafe). It sends the request of the
 // flow's expiry (flow.sendFailsafeExpiry, without its response check) with
 // the breadcrumb the flow starts with (initialBreadcrumb), bounded by ctx
 // and the exchange's response timeout or, ctx having ended, by
 // canceledExpiryWait as the flow's expiry after a cancel; nothing on a
 // closed session, a failure logged. Ahead of matter.js, whose commission
-// only force-closes such a session (packages/protocol/src/peer/ControllerCommissioner.ts:305-309,
-// :322-324, #closePaseSession :331-337 at db91886c; a race loser,
+// only force-closes such a session (packages/protocol/src/peer/ControllerCommissioner.ts:322-325,
+// :327-329, #closePaseSession :336-342 at 2fc8945be; a race loser,
 // CommissioningConnection.ts:144-157): BD-Matter-Commissioner-GivenUpPASEDisarmed.
 func (c *Commissioner) disarmPASE(ctx context.Context, s *exchange.Session, ch Channel) {
 	if s.IsClosed() {
 		return
 	}
-	mgr := c.ctx.Exchanges
+	mgr := c.cfg.Exchanges
 	if ch != nil {
 		mgr = ch.Exchanges()
 	}
 	if ctx.Err() != nil {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), canceledExpiryWait)
+		ctx, cancel = clock.WithTimeout(context.WithoutCancel(ctx), c.cfg.Clock, canceledExpiryWait)
 		defer cancel()
 	}
 	if _, err := c.sessionInteraction(mgr, s).Invoke(ctx, rootEndpoint, gencomm.ArmFailSafeRequest{Breadcrumb: initialBreadcrumb}, interaction.InvokeOptions{}); err != nil {
@@ -514,56 +541,53 @@ func (c *Commissioner) giveUpPASE(ctx context.Context) func(*exchange.Session, e
 	}
 }
 
-// closePASESession ends the PASE session as matter.js's initiateForceClose
-// does — given up without a CloseSession on the wire (NodeSession.ts:349-352,
-// the exchange Session.HandlePeerLoss) — so it never masks the error
-// that ended commissioning (:313-319).
-func (c *Commissioner) closePASESession(s *exchange.Session, cause error) {
-	s.HandlePeerLoss(cause)
-}
-
 // closePASE closes the PASE session and the channel it ran over, as
 // closing a BLE session's MessageChannel closes its BLE channel
-// (matter.js packages/protocol/src/protocol/MessageChannel.ts:179-191).
+// (matter.js packages/protocol/src/protocol/MessageChannel.ts:191-206, the
+// channel's close MessageChannel.ts:199-201). The session is given up without a
+// CloseSession on the wire, as matter.js's initiateForceClose does
+// (NodeSession.ts:457-460), so a close that fails never masks the error that
+// ended the commissioning.
 // The channel is released even when ctx is done; ctx bounds only the
 // wait for its goroutines, which end with the channel's life.
 func (c *Commissioner) closePASE(ctx context.Context, s *exchange.Session, ch Channel, cause error) {
-	c.closePASESession(s, cause)
+	s.HandlePeerLoss(cause)
 	if ch != nil {
 		_ = ch.Close(ctx)
 	}
 }
 
 // establishOverChannel is PASE over a commissioning channel
-// (ControllerCommissioner.ts:460-526 at db91886c, for a BLE address): the
+// (ControllerCommissioner.ts:465-531 at 2fc8945be, for a BLE address): the
 // unsecured
 // session on the channel's manager, PASE with the passcode within
 // timeout, peer loss suppressed. The device's PBKDFParamResponse marks a
 // discovery race's attempt that runs with ctx as answered
-// (discovery.AttemptAnswered, owner decision 55).
+// (discovery.AttemptAnswered).
 //
 // The channel's loss ends the PASE session for its whole lifetime.
-// Mirrors matter.js packages/protocol/src/peer/ControllerCommissioner.ts:431-563
-// at db91886c (#establishEphemeralNodeSession, #closeOnBleLoss; #4908, #4922):
+// Mirrors matter.js packages/protocol/src/peer/ControllerCommissioner.ts:436-568
+// at 2fc8945be (#establishEphemeralNodeSession, #closeOnBleLoss; #4908, #4922):
 //   - while PASE runs, a lost channel ends the handshake at once rather
-//     than after its response timeout (:487-488): here the channel's
+//     than after its response timeout (:492-493): here the channel's
 //     manager is closed, which ends every exchange on it — handshake.PASE
 //     keeps its unsecured session to itself, and nothing else runs over a
 //     lost channel — and the attempt fails with the channel's close as its
 //     cause;
 //   - a channel that closed before PASE returned — also while the session
 //     was created — fails the attempt with that cause instead of handing
-//     on a session on a dead channel (:519-525), the session force-closed;
+//     on a session on a dead channel (ControllerCommissioner.ts:524-530), the session force-closed;
 //   - afterwards the session is force-closed with the channel's
-//     ClosedCause when the channel goes (Ble.ts:17-22), until it closes
-//     (:528-563), so its exchanges end at once.
+//     ClosedCause when the channel goes (Ble.ts:25-30), until it closes
+//     (ControllerCommissioner.ts:533-568), so its exchanges end at once.
 //
-// matter.js's other half — a BLE close as an address-local failure among
-// a device's candidates (CommissioningConnection.ts) — has no counterpart:
-// a Channel is the attempt's only address here.
+// In matter.js a BLE address is one of the device's candidates, and its close
+// lets the next one start (CommissioningConnection.ts:180-186). A Channel is the
+// attempt's only address; what is left of that is the class of the error
+// (channelFailure).
 func (c *Commissioner) establishOverChannel(ctx context.Context, ch Channel, timeout time.Duration, passcode uint32, log *slog.Logger) (*exchange.Session, error) {
 	log.InfoContext(ctx, "matter.controller.commissioning.establish_pase", slog.String("peer", ch.Route().String()), slog.String("channel", "ble"))
-	pctx, cancel := context.WithTimeout(ctx, timeout)
+	pctx, cancel := clock.WithTimeout(ctx, c.cfg.Clock, timeout)
 	defer cancel()
 	paired := make(chan struct{})
 	watched := make(chan struct{})
@@ -585,14 +609,14 @@ func (c *Commissioner) establishOverChannel(ctx context.Context, ch Channel, tim
 		c.afterPASE()
 	}
 	// Kept after the last wait: a session whose channel closed is not
-	// handed on (:514-520).
+	// handed on (ControllerCommissioner.ts:524-530).
 	select {
 	case <-ch.Closed():
 		if s != nil {
 			s.HandlePeerLoss(ch.ClosedCause())
 		}
 		if err == nil {
-			err = errors.New("commissioner: BLE transport closed while PASE completed")
+			err = errors.New("commissioner: the BLE link was lost at the end of PASE")
 		}
 		if cause := ch.ClosedCause(); cause != nil {
 			err = fmt.Errorf("%w: %w", err, cause)
@@ -613,6 +637,34 @@ func (c *Commissioner) establishOverChannel(ctx context.Context, ch Channel, tim
 	return s, nil
 }
 
+// channelFailure is what a commission reports when PASE over ch, its only
+// address, failed with err: a [PeerCommunicationError], as for a device none of
+// whose UDP addresses answered. That goes for a lost link, a device that did
+// not answer and the budget at its end. The caller's cancel and what the
+// device's PASE messages say, a wrong passcode above all, stay as they are.
+// ctx is the caller's. Mirrors matter.js
+// packages/protocol/src/peer/CommissioningConnection.ts:165-194 at 2fc8945be,
+// packages/protocol/src/peer/CommissioningConnection.ts:227-244 at 2fc8945be
+// and packages/protocol/src/peer/ControllerCommissioner.ts:424-432 at
+// 2fc8945be, where a BLE address is a candidate like any other.
+func channelFailure(ctx context.Context, ch Channel, err error) error {
+	switch {
+	case errors.Is(err, handshake.ErrPasscodeMismatch), errors.Is(err, handshake.ErrUnexpectedData), ctx.Err() != nil:
+		return err
+	case isRetryable(err), errors.Is(err, context.DeadlineExceeded):
+	default:
+		select {
+		case <-ch.Closed():
+		default:
+			return err
+		}
+	}
+	return &PeerCommunicationError{
+		Message: "Could not connect to device",
+		Cause:   &PairRetransmissionLimitReachedError{Message: "PASE over the device's commissioning channel failed", Cause: err},
+	}
+}
+
 // logFor is the logger of one commissioning: opts.Logger, else the
 // commissioner's.
 func (c *Commissioner) logFor(opts Options) *slog.Logger {
@@ -623,43 +675,62 @@ func (c *Commissioner) logFor(opts Options) *slog.Logger {
 }
 
 // EstablishPASE establishes a PASE session without running the flow.
-// Mirrors matter.js ControllerCommissioner.establishPase (:352-376): the
+// Mirrors matter.js ControllerCommissioner.establishPase (ControllerCommissioner.ts:375-399): the
 // candidates, the connection, then ContinueAfterPASE's decision; a session
 // it refuses is disarmed (disarmPASE) before it is closed, ahead of
-// matter.js, which only force-closes it (:368-373 at db91886c).
+// matter.js, which only force-closes it (ControllerCommissioner.ts:391-396
+// at 2fc8945be).
 func (c *Commissioner) EstablishPASE(ctx context.Context, opts PASEOptions) (*exchange.Session, *discovery.Device, error) {
 	if opts.Timeout == 0 {
 		opts.Timeout = DefaultPASETimeout
 	}
-	res, err := c.establishFromCandidates(ctx, addressesToCandidates(opts.Addresses, opts.DiscoveryData), opts.Timeout, opts.Passcode, false, c.log)
+	res, err := c.establishAt(ctx, opts.Addresses, opts.AddressChanges, opts.DiscoveryData, opts.Timeout, opts.Passcode, false, c.log)
 	if err != nil {
 		return nil, nil, err
 	}
 	if opts.ContinueAfterPASE != nil && !opts.ContinueAfterPASE(ctx) {
 		c.disarmPASE(ctx, res.session, nil)
-		res.session.HandlePeerLoss(newError(ErrCommissioning, "PASE established but another candidate already won", nil))
-		return nil, nil, newError(ErrCommissioning, "PASE cancelled: another candidate was already selected", nil)
+		res.session.HandlePeerLoss(newError(ErrCommissioning, "PASE done, but too late: another device is taken already", nil))
+		return nil, nil, newError(ErrCommissioning, "PASE stopped, another device is taken already", nil)
 	}
 	return res.session, opts.DiscoveryData, nil
 }
 
-// establishFromCandidates is #establishPaseFromCandidates (:378-410): the
-// connection, a PairRetransmissionLimitReachedError becoming
-// PeerCommunicationError("Could not connect to device"). A
-// PBKDFParamResponse marks a discovery race's attempt that runs with ctx
-// as answered (discovery.AttemptAnswered, owner decision 55). A session
-// established after the connection was decided is disarmed before it is
-// force-closed (disarmPASE), as every PASE session this commissioner
-// gives up is. A device that follows matter.js's PaseServer accepts no
-// second PASE while one is being established or exists (PaseServer.ts:80-90
-// at db91886c), so a losing session is not one to the winner's device.
-func (c *Commissioner) establishFromCandidates(ctx context.Context, devices []*candidate, timeout time.Duration, passcode uint32, suppressPeerLoss bool, log *slog.Logger) (connectionResult, error) {
+// establishAt is establishFromCandidates at the addresses of addrs the peer
+// set dials (peer.Set.Dialable). A device all of whose addresses lie on other
+// interfaces fails at once, naming them.
+func (c *Commissioner) establishAt(ctx context.Context, addrs []*net.UDPAddr, changes func(context.Context) <-chan discovery.AddressChange, dd *discovery.Device, timeout time.Duration, passcode uint32, suppressPeerLoss bool, log *slog.Logger) (connectionResult, error) {
+	dialable := slices.DeleteFunc(slices.Clone(addrs), func(a *net.UDPAddr) bool {
+		return a != nil && !c.cfg.Peers.Dialable(a.AddrPort().Addr())
+	})
+	if len(addrs) > 0 && len(dialable) == 0 {
+		return connectionResult{}, &PeerCommunicationError{Message: "Could not connect to device", Cause: fmt.Errorf("commissioner: not on an interface the controller is held to: %v", addrs)}
+	}
+	if dd == nil || dd.InstanceID == "" {
+		changes = nil
+	}
+	return c.establishFromCandidates(ctx, addressesToCandidates(dialable, dd), changes, timeout, passcode, suppressPeerLoss, log)
+}
+
+// establishFromCandidates is #establishPaseFromCandidates
+// (ControllerCommissioner.ts:401-433 at 2fc8945be): the connection, a
+// PairRetransmissionLimitReachedError becoming PeerCommunicationError("Could
+// not connect to device"). A PBKDFParamResponse marks a discovery race's
+// attempt that runs with ctx as answered (discovery.AttemptAnswered). A
+// session established after the connection was decided is disarmed before it
+// is force-closed (disarmPASE), as every PASE session this commissioner gives
+// up is. A device that follows matter.js's PaseServer accepts no second PASE
+// while one is being established or exists (PaseServer.ts:82-92 at
+// 2fc8945be), so a losing session is not one to the winner's device.
+func (c *Commissioner) establishFromCandidates(ctx context.Context, devices []*candidate, changes func(context.Context) <-chan discovery.AddressChange, timeout time.Duration, passcode uint32, suppressPeerLoss bool, log *slog.Logger) (connectionResult, error) {
 	res, err := connectPASE(ctx, connectionConfig{
-		devices: devices,
-		timeout: timeout,
-		clock:   c.ctx.Clock,
-		log:     log,
-		giveUp:  c.giveUpPASE(ctx),
+		devices:        devices,
+		addressChanges: changes,
+		dialable:       c.cfg.Peers.Dialable,
+		timeout:        timeout,
+		clock:          c.cfg.Clock,
+		log:            log,
+		giveUp:         c.giveUpPASE(ctx),
 		establish: func(actx context.Context, addr *net.UDPAddr, cand *candidate, onPBKDF func()) (*exchange.Session, error) {
 			return c.establishEphemeralNodeSession(actx, addr, passcode, cand, suppressPeerLoss, log, func() {
 				onPBKDF()
@@ -675,11 +746,11 @@ func (c *Commissioner) establishFromCandidates(ctx context.Context, devices []*c
 }
 
 // establishEphemeralNodeSession is #establishEphemeralNodeSession
-// (:413-492): PASE over UDP with the device's TXT session parameters
-// (:454-463); a wrong passcode is handshake.ErrPasscodeMismatch.
+// (ControllerCommissioner.ts:436-568): PASE over UDP with the device's TXT session parameters
+// (:477-486); a wrong passcode is handshake.ErrPasscodeMismatch.
 func (c *Commissioner) establishEphemeralNodeSession(ctx context.Context, addr *net.UDPAddr, passcode uint32, cand *candidate, suppressPeerLoss bool, log *slog.Logger, onPBKDF func()) (*exchange.Session, error) {
 	log.InfoContext(ctx, "matter.controller.commissioning.establish_pase", slog.String("peer", addr.String()), slog.String("candidate", cand.identifier))
-	return handshake.PASE(ctx, c.ctx.Exchanges, route.FromUDPAddr(addr), passcode, handshake.PASEOptions{
+	return handshake.PASE(ctx, c.cfg.Exchanges, route.FromUDPAddr(addr), passcode, handshake.PASEOptions{
 		PeerParameters:       txtParameters(cand.device.TXTData),
 		SuppressPeerLoss:     suppressPeerLoss,
 		OnPBKDFParamResponse: onPBKDF,
@@ -687,7 +758,7 @@ func (c *Commissioner) establishEphemeralNodeSession(ctx context.Context, addr *
 	})
 }
 
-// txtParameters are the session intervals a TXT record announces (:457-461).
+// txtParameters are the session intervals a TXT record announces (ControllerCommissioner.ts:480-484).
 func txtParameters(t discovery.TXTData) *sessionparams.Parameters {
 	var p sessionparams.Parameters
 	if t.SII != nil {
@@ -705,8 +776,8 @@ func txtParameters(t discovery.TXTData) *sessionparams.Parameters {
 	return &p
 }
 
-// assertPeerAddress is #assertPeerAddress (:495-499); an address another
-// commissioning holds is a conflict as well (R2-P6-conc-1810).
+// assertPeerAddress is #assertPeerAddress (ControllerCommissioner.ts:571-575); an address another
+// commissioning holds is a conflict as well.
 func (c *Commissioner) assertPeerAddress(a exchange.PeerAddress) error {
 	c.claimMu.Lock()
 	defer c.claimMu.Unlock()
@@ -714,11 +785,11 @@ func (c *Commissioner) assertPeerAddress(a exchange.PeerAddress) error {
 }
 
 func (c *Commissioner) assertPeerAddressLocked(a exchange.PeerAddress) error {
-	if c.ctx.Peers.Has(a) {
-		return newError(ErrNodeIDConflict, fmt.Sprintf("Node ID %d is already commissioned and can not be reused", a.NodeID), nil)
+	if c.cfg.Peers.Has(a) {
+		return newError(ErrNodeIDConflict, fmt.Sprintf("node ID %d belongs to a commissioned node", a.NodeID), nil)
 	}
 	if c.claimed[a] {
-		return newError(ErrNodeIDConflict, fmt.Sprintf("Node ID %d is being commissioned and can not be reused", a.NodeID), nil)
+		return newError(ErrNodeIDConflict, fmt.Sprintf("node ID %d is in use by a commissioning under way", a.NodeID), nil)
 	}
 	return nil
 }
@@ -745,7 +816,7 @@ func (c *Commissioner) releaseAddress(a exchange.PeerAddress) {
 	c.claimMu.Unlock()
 }
 
-// addressesToCandidates is #addressesToCandidates (:547-566): the distinct
+// addressesToCandidates is #addressesToCandidates (ControllerCommissioner.ts:623-642): the distinct
 // addresses sorted by desirability (stable); one candidate carrying every
 // address when the device identifier is known, else one per address with
 // a synthetic identifier.
@@ -784,17 +855,16 @@ func addressesToCandidates(addrs []*net.UDPAddr, dd *discovery.Device) []*candid
 	return out
 }
 
-// determineAddress is #determineAddress (:569-582): the requested node id,
+// determineAddress is #determineAddress (ControllerCommissioner.ts:645-658): the requested node id,
 // or a random operational node id no peer of the fabric has — claimed for
 // the caller, who releases it ([Commissioner.releaseAddress]) when its
-// commissioning returns; a second claim is ErrNodeIDConflict
-// (R2-P6-conc-1810).
+// commissioning returns; a second claim is ErrNodeIDConflict.
 func (c *Commissioner) determineAddress(f *Fabric, nodeID datatype.NodeID) (exchange.PeerAddress, error) {
 	for {
 		id := nodeID
 		if id == 0 {
 			var b [8]byte
-			if _, err := io.ReadFull(c.ctx.Rand, b[:]); err != nil {
+			if _, err := io.ReadFull(c.cfg.Rand, b[:]); err != nil {
 				return exchange.PeerAddress{}, err
 			}
 			if id = datatype.NodeID(binary.BigEndian.Uint64(b[:])); !isOperationalNodeID(id) {
@@ -812,11 +882,11 @@ func (c *Commissioner) determineAddress(f *Fabric, nodeID datatype.NodeID) (exch
 	}
 }
 
-// commissionConnectedNode is #commissionConnectedNode (:588-736): the
-// defaults (:601-605), the address (:633), the flow over the PASE session
-// with the attestation context (:653-670) and the CASE transition
-// (:671-716); after the flow the fabric index (:719-726); on any error
-// the peer at the address deleted (:727-730).
+// commissionConnectedNode is #commissionConnectedNode (ControllerCommissioner.ts:664-798): the
+// defaults (:677-681), the address (:709), the flow over the PASE session
+// with the attestation context (:713-730) and the CASE transition
+// (:731-778); after the flow the fabric index (:781-788); on any error
+// the peer at the address deleted (:789-792).
 func (c *Commissioner) commissionConnectedNode(ctx context.Context, pase *exchange.Session, opts Options) (Result, error) {
 	if opts.RegulatoryLocation == nil {
 		l := DefaultRegulatoryLocation
@@ -835,7 +905,7 @@ func (c *Commissioner) commissionConnectedNode(ctx context.Context, pase *exchan
 	}
 	defer c.releaseAddress(address)
 	c.logFor(opts).InfoContext(ctx, "matter.controller.commissioning.start", slog.Uint64("node_id", uint64(address.NodeID)), slog.Uint64("fabric_id", uint64(opts.Fabric.FabricID)))
-	mgr := c.ctx.Exchanges
+	mgr := c.cfg.Exchanges
 	if opts.Channel != nil {
 		mgr = opts.Channel.Exchanges()
 	}
@@ -847,32 +917,32 @@ func (c *Commissioner) commissionConnectedNode(ctx context.Context, pase *exchan
 	// process; before the transition added the peer, or once it ended,
 	// they go nowhere.
 	f.hint = func(addrs []netip.AddrPort) {
-		if p := c.ctx.Peers.Get(address); p != nil {
+		if p := c.cfg.Peers.Get(address); p != nil {
 			p.HintAddresses(addrs...)
 		}
 	}
 	if err := f.execute(ctx); err != nil {
-		if p := c.ctx.Peers.Get(address); p != nil {
+		if p := c.cfg.Peers.Get(address); p != nil {
 			p.Delete(context.WithoutCancel(ctx))
 		}
 		return Result{}, err
 	}
-	// The device's commissioning window is closed now (:721-723).
+	// Nobody can commission it again by what the scanners saw of it
+	// (ControllerCommissioner.ts:784-786).
 	c.forgetCommissioned(opts)
 	res := Result{Address: address, FabricIndexOnPeer: f.data.fabricIndex}
 	if a := f.attested; a != nil {
-		vid, pid := datatype.VendorID(a[0]), a[1]
-		res.AttestedVendorID, res.AttestedProductID = &vid, &pid
+		res.AttestedVendorID, res.AttestedProductID = &a.vendorID, &a.productID
 	}
 	return res, nil
 }
 
-// forgetCommissioned is #forgetCommissionedDevice (:321-341): every
+// forgetCommissioned is #forgetCommissionedDevice (ControllerCommissioner.ts:344-364): every
 // scanner forgets the device by the BLE address it was reached at and,
 // with discovery data that carries D and VP, by its identity. The mDNS
 // scanner implements none of it; the node withdraws its record.
 func (c *Commissioner) forgetCommissioned(opts Options) {
-	if len(c.ctx.Scanners) == 0 {
+	if len(c.cfg.Scanners) == 0 {
 		return
 	}
 	var addresses []string
@@ -887,17 +957,16 @@ func (c *Commissioner) forgetCommissioned(opts Options) {
 			identity = &id
 		}
 	}
-	for _, s := range c.ctx.Scanners {
+	for _, s := range c.cfg.Scanners {
 		c.forgetIn(s, addresses, identity)
 	}
 }
 
-// forgetIn tells one scanner to forget the device. The device is
-// commissioned either way, so a scanner's bookkeeping that fails (panics)
-// is logged and the other scanners are still told —
-// ControllerCommissioner.#forgetCommissionedDevice's catch
-// (packages/protocol/src/peer/ControllerCommissioner.ts:353-357 at
-// db91886c).
+// forgetIn is for one scanner. The commissioning has succeeded by now and
+// stays so: a scanner that panics is logged, and the others get their turn.
+// Mirrors the catch in matter.js
+// ControllerCommissioner.#forgetCommissionedDevice
+// (packages/protocol/src/peer/ControllerCommissioner.ts:358-362 at 2fc8945be).
 func (c *Commissioner) forgetIn(s CommissionedScanner, addresses []string, identity *discovery.CommissionedIdentity) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -907,7 +976,7 @@ func (c *Commissioner) forgetIn(s CommissionedScanner, addresses []string, ident
 	s.ForgetCommissioned(addresses, identity)
 }
 
-// transitionToCase is the flow's transition (:671-716): a non-concurrent
+// transitionToCase is the flow's transition (ControllerCommissioner.ts:731-778): a non-concurrent
 // device's PASE session closes first; FinalizeCommissioning when given,
 // the flow then stopping; else the peer — its discovery data and the
 // parameters the PASE session reported — connects over CASE with the
@@ -915,15 +984,15 @@ func (c *Commissioner) forgetIn(s CommissionedScanner, addresses []string, ident
 // after 15 s, and the CASE session is the interaction's from then on.
 // A cancel that came before the hand-off starts no FinalizeCommissioning:
 // the cancel's reason is returned (matter.js `options.abort?.throwIfAborted()`
-// before performCaseCommissioning, ControllerCommissioner.ts:742-745 at
-// db91886c), after the PASE close (:728-739). FinalizeCommissioning gets
-// ctx, where matter.js's performCaseCommissioning gets no signal (:744) —
+// before performCaseCommissioning, ControllerCommissioner.ts:747-750 at
+// 2fc8945be), after the PASE close (:733-744). FinalizeCommissioning gets
+// ctx, where matter.js's performCaseCommissioning gets no signal (:749) —
 // a Go context is how a callback is told; one that ignores it completes
 // the commissioning despite a later cancel, as matter.js's does. The
-// operational connection waits on ctx (`peer.connect({ abort: options.abort })`, :753-754).
+// operational connection waits on ctx (`peer.connect({ abort: options.abort })`, :758-759).
 func (c *Commissioner) transitionToCase(ctx context.Context, pase *exchange.Session, addr exchange.PeerAddress, concurrent bool, opts Options) (*interaction.Interaction, error) {
 	if !concurrent {
-		c.closePASE(ctx, pase, opts.Channel, &CommissioningTransitionError{Message: "Commissioning session closed because node has now joined fabric"})
+		c.closePASE(ctx, pase, opts.Channel, &CommissioningTransitionError{Message: "the node is on the fabric, its PASE session is no longer needed"})
 	}
 	if opts.FinalizeCommissioning != nil {
 		if ctx.Err() != nil {
@@ -932,14 +1001,14 @@ func (c *Commissioner) transitionToCase(ctx context.Context, pase *exchange.Sess
 		return nil, opts.FinalizeCommissioning(ctx, addr, opts.DiscoveryData, pase.ReportedParameters())
 	}
 	// The peer with the discovery data and the parameters the PASE session
-	// reported (:692-696). The peer is new (the address was checked), so
+	// reported (ControllerCommissioner.ts:753-757). The peer is new (the address was checked), so
 	// AddKnownPeer's merge is matter.js's assignment.
 	d := peer.Descriptor{Address: addr, ReportedSessionParameters: pase.ReportedParameters()}
 	if opts.DiscoveryData != nil {
 		txt := opts.DiscoveryData.TXTData
 		d.DiscoveryData = &txt
 	}
-	p, err := c.ctx.Peers.AddKnownPeer(d) //nolint:contextcheck // the peer's service resolves under the DNS-SD cache's context
+	p, err := c.cfg.Peers.AddKnownPeer(d) //nolint:contextcheck // the peer's service resolves under the DNS-SD cache's context
 	if err != nil {
 		return nil, err
 	}
@@ -951,7 +1020,7 @@ func (c *Commissioner) transitionToCase(ctx context.Context, pase *exchange.Sess
 	if err != nil {
 		return nil, err
 	}
-	return c.sessionInteraction(c.ctx.Exchanges, s), nil
+	return c.sessionInteraction(c.cfg.Exchanges, s), nil
 }
 
 // sessionInteraction is the interaction of a commissioning step over
@@ -962,18 +1031,18 @@ func (c *Commissioner) transitionToCase(ctx context.Context, pase *exchange.Sess
 // peer.
 func (c *Commissioner) sessionInteraction(mgr *exchange.Manager, s *exchange.Session) *interaction.Interaction {
 	cfg := interaction.Config{Logger: c.log}
-	if c.ctx.Subscriptions != nil {
-		cfg.MaxReportBytesPerSession = c.ctx.Subscriptions.MaxReportBytesPerSession()
+	if c.cfg.Subscriptions != nil {
+		cfg.MaxReportBytesPerSession = c.cfg.Subscriptions.MaxReportBytesPerSession()
 	}
 	return interaction.Bind(interaction.SessionProvider(mgr, s), cfg)
 }
 
 // handleNoSharedTrustRoots is the CASE connection's error handler during
-// commissioning: a device that answers NoSharedTrustRoots may not know the
-// new fabric yet, so the attempt retries after 15 s instead of the peer's
-// default delay; any other error keeps that default. Mirrors matter.js
-// ControllerCommissioner.transitionToCase's handleError
-// (packages/protocol/src/peer/ControllerCommissioner.ts:758-765) at db91886c.
+// commissioning. NoSharedTrustRoots is no refusal there: the fabric was added
+// a moment ago, and the device can be behind. It is asked again after 15 s,
+// not after the peer's default delay, which stays for every other error.
+// Mirrors matter.js ControllerCommissioner.transitionToCase's handleError
+// (packages/protocol/src/peer/ControllerCommissioner.ts:763-770) at 2fc8945be.
 func (c *Commissioner) handleNoSharedTrustRoots(err error) (time.Duration, bool, error) {
 	var sr *exchange.StatusReportError
 	if errors.As(err, &sr) && mrp.SecureChannelStatusCode(sr.Report.Protocol) == mrp.SecureChannelStatusNoSharedTrustRoots {
@@ -986,7 +1055,7 @@ func (c *Commissioner) handleNoSharedTrustRoots(err error) (time.Duration, bool,
 // TermsAndConditionsAcknowledgement is what a commissioner acknowledges
 // of a device's terms and conditions: the version and the acknowledgement
 // bits of SetTCAcknowledgements (chip's TermsAndConditionsAcknowledgement,
-// CommissioningDelegate.h:167-171 at 6170af84).
+// CommissioningDelegate.h:173-177 at 043d5633).
 type TermsAndConditionsAcknowledgement struct {
 	Version          uint16
 	Acknowledgements uint16

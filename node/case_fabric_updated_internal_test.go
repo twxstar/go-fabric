@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package node
 
@@ -30,16 +30,17 @@ func (fx caseFabricFixture) updateIdentity(sessions *operational.Manager) {
 	sessions.CloseFabric(1)
 }
 
-// TestCASEResponderRefusesASessionAcrossAnUpdate (review II,
-// R2-P6-sec-2412): a CASE handshake between Sigma2 and Sigma3 when an
-// UpdateNOC replaces its fabric's identity opens no session once Sigma3
-// arrives — the update's sweep ran before it existed — as connectedhomeip
-// aborts a handshake pending on an updated fabric.
+// TestCASEResponderRefusesASessionAcrossAnUpdate: a CASE handshake
+// between Sigma2 and Sigma3 when an UpdateNOC replaces its fabric's
+// identity opens no session once Sigma3 arrives — the update's sweep ran
+// before it existed — as connectedhomeip aborts a handshake pending on an
+// updated fabric.
 func TestCASEResponderRefusesASessionAcrossAnUpdate(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
 	st := fabricStore(t, fx) // holds fabric 1: a record of it could be stored
-	sessions := operational.NewManager(st)
+	fx.ids.resumptions = st
+	sessions := operational.NewManager()
 	adapter, err := buildCaseAdapter(context.Background(), sessions, fx.ids, nil, slog.New(slog.DiscardHandler), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -83,13 +84,14 @@ func TestCASEResponderRefusesASessionAcrossAnUpdate(t *testing.T) {
 	}
 }
 
-// TestCASEInitiatorRefusesASessionAcrossAnUpdate (review II,
-// R2-P6-sec-2412): the same for a handshake this node opened.
+// TestCASEInitiatorRefusesASessionAcrossAnUpdate: the same for a
+// handshake this node opened.
 func TestCASEInitiatorRefusesASessionAcrossAnUpdate(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
 	st := fabricStore(t, fx) // holds fabric 1: a record of it could be stored
-	sessions := operational.NewManager(st)
+	fx.ids.resumptions = st
+	sessions := operational.NewManager()
 	provider := caseInitiatorProvider(st, sessions, fx.ids, slog.New(slog.DiscardHandler), nil)
 	init, err := provider(context.Background(), 1, fx.peer.NodeID)
 	if err != nil {
@@ -123,9 +125,9 @@ func TestCASEInitiatorRefusesASessionAcrossAnUpdate(t *testing.T) {
 func TestCASEHandshakeWithinOneIdentityIsAdmitted(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
-	st := testStore(t)
-	sessions := operational.NewManager(st)
-	provider := caseInitiatorProvider(st, sessions, fx.ids, slog.New(slog.DiscardHandler), nil)
+	fx.ids.resumptions = testStore(t)
+	sessions := operational.NewManager()
+	provider := caseInitiatorProvider(fx.ids.resumptions, sessions, fx.ids, slog.New(slog.DiscardHandler), nil)
 	init, err := provider(context.Background(), 1, fx.peer.NodeID)
 	if err != nil {
 		t.Fatal(err)
@@ -138,16 +140,16 @@ func TestCASEHandshakeWithinOneIdentityIsAdmitted(t *testing.T) {
 	}
 }
 
-// TestCASEResponderRefusesASessionWhoseUpdateFollowsItsStake (review II,
-// R2-P6-sec-2412): an UpdateNOC that lands after the responder took its
-// stake — the identity loaded again and the fabric's sessions swept before
-// the session is installed — refuses the install: the admission compares
-// the load the handshake answered under, not only that the fabric exists.
+// TestCASEResponderRefusesASessionWhoseUpdateFollowsItsStake: an UpdateNOC
+// that lands after the responder took its stake — the identity loaded
+// again and the fabric's sessions swept before the session is installed —
+// refuses the install: the admission compares the load the handshake
+// answered under, not only that the fabric exists.
 func TestCASEResponderRefusesASessionWhoseUpdateFollowsItsStake(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
-	st := testStore(t)
-	sessions := operational.NewManager(st)
+	fx.ids.resumptions = testStore(t)
+	sessions := operational.NewManager()
 	adapter, err := buildCaseAdapter(context.Background(), sessions, fx.ids, nil, slog.New(slog.DiscardHandler), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -188,18 +190,17 @@ func TestCASEResponderRefusesASessionWhoseUpdateFollowsItsStake(t *testing.T) {
 	}
 }
 
-// TestCASEResponderKeepsTheResolutionOfItsAcceptedSigma1 (review II,
-// decision 244): a Sigma1 on the exchange of a handshake in progress that
-// resolves its destination and is then refused — here an invalid
-// ephemeral key, after an UpdateNOC of the fabric — leaves the handshake
-// answering under the load it resolved for its own Sigma1. Its Sigma3 is
-// refused as across any update; it is not admitted under the newer load
-// the refused Sigma1 resolved.
+// TestCASEResponderKeepsTheResolutionOfItsAcceptedSigma1: a Sigma1 on the
+// exchange of a handshake in progress that resolves its destination and
+// is then refused — here an invalid ephemeral key, after an UpdateNOC of
+// the fabric — leaves the handshake answering under the load it resolved
+// for its own Sigma1. Its Sigma3 is refused as across any update; it is
+// not admitted under the newer load the refused Sigma1 resolved.
 func TestCASEResponderKeepsTheResolutionOfItsAcceptedSigma1(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
-	st := testStore(t)
-	sessions := operational.NewManager(st)
+	fx.ids.resumptions = testStore(t)
+	sessions := operational.NewManager()
 	adapter, err := buildCaseAdapter(context.Background(), sessions, fx.ids, nil, slog.New(slog.DiscardHandler), nil)
 	if err != nil {
 		t.Fatal(err)

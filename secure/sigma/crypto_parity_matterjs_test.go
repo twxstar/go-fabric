@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package sigma
 
@@ -11,7 +11,7 @@ import (
 )
 
 // TestEcdsaSignatureP1363ParityMatterJS mirrors
-// packages/general/test/crypto/EcdsaSignatureTest.ts:10-25 at effbe2151
+// packages/general/test/crypto/EcdsaSignatureTest.ts:11-25 at 2fc8945be
 // ("accepts a 64-byte IEEE P1363 signature", "rejects an IEEE P1363
 // signature of the wrong length"): the Sigma signature is r ‖ s, 32 bytes
 // each (unpackECDSASig / packECDSASig), and any other length is refused.
@@ -34,8 +34,8 @@ func TestEcdsaSignatureP1363ParityMatterJS(t *testing.T) {
 }
 
 // TestDhSharedSecretParityMatterJS mirrors
-// packages/general/test/crypto/StandardCryptoTest.ts:107-116 and
-// packages/nodejs/test/crypto/NodeJsCryptoTest.ts:186-195 at effbe2151
+// packages/general/test/crypto/StandardCryptoTest.ts:112-121 and
+// packages/nodejs/test/crypto/NodeJsCryptoTest.ts:186-195 at 2fc8945be
 // ("computes correct DH shared secret"): two fresh P-256 key pairs derive
 // the same 32-byte secret (ecdhSharedSecret).
 func TestDhSharedSecretParityMatterJS(t *testing.T) {

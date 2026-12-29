@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -14,14 +14,14 @@ import (
 // Limits are the capacity limits a host may set: the ones matter.js keeps
 // configurable. Every other limit of the node is a constant, listed with its
 // value on the limits page (docs/guides/limits.md). A zero field is the
-// default its comment names, the value the node had before the field
-// existed; [Config.Validate] refuses a value outside the field's bound.
+// default its comment names; [Config.Validate] refuses a value outside the field's bound.
 type Limits struct {
 	// SupportedFabrics is OperationalCredentials' SupportedFabrics, the
-	// number of fabrics the node admits (Matter §11.18.4.4: 1 to 254); 0
-	// is 5, the facade's value before it was configurable. matter.js
+	// number of fabrics the node admits (Core §11.18.5: 5 to 254); 0
+	// is 5. matter.js
 	// defaults it to 254 when unset (OperationalCredentialsServer.ts:
-	// 84-88 initialize), which cluster/core does too; the facade keeps 5.
+	// 86-90 at 2fc8945be, initialize), which cluster/core does too; the
+	// facade keeps 5.
 	SupportedFabrics uint8
 	// MaxPathsPerInvoke is the most commands one InvokeRequest may carry:
 	// the root BasicInformation advertises it, the PASE and CASE session
@@ -34,8 +34,8 @@ type Limits struct {
 	// SubscriptionMaxInterval is the longest MaxInterval the node grants a
 	// subscription: a subscriber asking for more is negotiated down to it,
 	// never below its own MinIntervalFloor. Mirrors matter.js
-	// network.subscriptionOptions.maxInterval (NetworkServer.ts:210,
-	// applied in ServerSubscription.ts:317-347 at db91886c). 0 is one
+	// network.subscriptionOptions.maxInterval (NetworkServer.ts:216,
+	// applied in ServerSubscription.ts:317-347 at 2fc8945be). 0 is one
 	// hour (subscription.DefaultMaxIntervalCeilingSeconds, matter.js's
 	// MAX_INTERVAL_PUBLISHER_LIMIT and chip's publisher limit); matter.js
 	// defaults to three minutes instead. Bound: whole seconds, 1 s to 1 h
@@ -58,30 +58,31 @@ type Limits struct {
 	// MaxGroupsPerFabric is GroupKeyManagement's attribute of that name and
 	// the most groups one fabric may hold; a group beyond it is refused
 	// with ResourceExhausted. 0 is 22 (mattercore.DefaultMaxGroupsPerFabric,
-	// matter.js GroupKeyManagementServer.ts:610). Bound: the attribute's
-	// uint16 range.
+	// matter.js GroupKeyManagementServer.ts:789 at 2fc8945be). Groupcast's
+	// MaxMembershipCount and MaxMcastAddrCount follow it: twice the value, at
+	// least 10. Bound: the attribute's uint16 range.
 	MaxGroupsPerFabric uint16
 	// MaxGroupKeysPerFabric is GroupKeyManagement's attribute of that name
 	// and the most group key sets one fabric may hold, the IPK's implicit
-	// key set 0 counted as one (GroupKeyManagementServer.ts:512-519 at effbe2151);
+	// key set 0 counted as one (GroupKeyManagementServer.ts:512-519 at 2fc8945be);
 	// KeySetWrite beyond it fails with ResourceExhausted. 0 is 20
 	// (mattercore.DefaultMaxGroupKeysPerFabric,
-	// GroupKeyManagementServer.ts:788 at effbe2151). Bound: 1 to 65535.
+	// GroupKeyManagementServer.ts:788 at 2fc8945be). Bound: 1 to 65535.
 	MaxGroupKeysPerFabric uint16
 	// BDXAdditionalMrpDelay is the margin the node adds to a peer's MRP
 	// base interval on the exchange of every inbound BDX transfer its BDX
 	// responder accepts (an OTA requestor's image download); the backoff
 	// amplifies it. Mirrors matter.js LimitsConfig.bdxAdditionalMrpDelay
-	// (NetworkServer.ts:152-153 at db91886c), the BDX class of the network
+	// (NetworkServer.ts:158-159 at 2fc8945be), the BDX class of the network
 	// profile's MRP margins (NetworkProfile.ts:156-159), applied as the
-	// exchange's peerAdditionalMrpDelay (BdxProtocol.ts:139-142). 0 adds
-	// none. Bound: not negative (SoftwareUpdateManager.ts:60-67,
+	// exchange's peerAdditionalMrpDelay (BdxProtocol.ts:227-229). 0 adds
+	// none. Bound: not negative (SoftwareUpdateManager.ts:66-76,
 	// assertTransferOptions).
 	BDXAdditionalMrpDelay time.Duration
 }
 
 // Access-control capacity bounds (Matter, access-control.element.ts:38-49
-// at db91886c).
+// at 2fc8945be).
 const (
 	minAccessControlEntriesPerFabric = 4
 	minSubjectsPerAccessControlEntry = 4

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package jointfabric_test
 
@@ -30,22 +30,25 @@ import (
 
 // selfAnchored is the device kit's TrustAnchors port on jcm.SelfAnchored:
 // the site's fabrics are self-minted, so the vendor id is anchored at the
-// commissioner's own root, an explicit opt-in (owner decisions 190 and
-// 235). The verification's ctx carries that root to it.
+// commissioner's own root, an explicit opt-in. The verification's ctx
+// carries that root to it.
 type selfAnchored struct{}
 
 func (selfAnchored) LookupTrustAnchor(ctx context.Context, vendorID datatype.VendorID, subjectKeyID []byte) ([]byte, error) {
 	return jcm.SelfAnchored(ctx, vendorID, subjectKeyID)
 }
 
-// The node's CommissionerReach (brief 27-B §7): an administrator of the kit
-// whose declaration names no reach announces itself to another one, whose
-// node reads the announcer back over its own client stack — the
+// The node's CommissionerReach: an administrator of the kit whose
+// declaration names no reach announces itself to another one, whose node
+// reads the announcer back over its own client stack — the
 // AdministratorFabricIndex, Fabrics, TrustedRootCertificates and NOCs —
 // and has it sign the Vendor ID Verification, as connectedhomeip's
-// JCMCommissionee does over the invoking session (JCMCommissionee.cpp:
-// 46-69, :297-322 at 6170af84). Without the announcer's grant the reads
-// fail and the announcement answers FAILURE.
+// JCMCommissionee does over the invoking session
+// (ReadAdminFabricIndexAttribute to ReadAdminNOCsAttribute,
+// JCMCommissionee.cpp:46-69 at 043d5633;
+// PerformVendorIdVerification, JCMCommissionee.cpp:304-329 at 043d5633).
+// Without the announcer's grant the reads fail and the announcement
+// answers FAILURE.
 func TestAnnounceThroughTheNodesCommissionerReach(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()

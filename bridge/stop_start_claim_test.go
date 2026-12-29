@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -20,10 +20,16 @@ import (
 	"thingfabric.dev/go-fabric/transport/mrp"
 )
 
+// sensorListeners is how many callbacks a started bridge holds on the
+// source of one bridged measurement endpoint: the endpoint's own
+// ([Bridge.rewireMeasurementListeners]) and the one of the cluster server
+// that hands its source's notifier on.
+const sensorListeners = 2
+
 // countingSensor is a temperature source that counts the callbacks the
 // bridge has registered with it and not unregistered. Its server reads it
-// on every read and registers no callback of its own, so every callback
-// counted is the bridge's.
+// on every read and registers no callback of its own but hands the bridge's
+// on, so every callback counted is the bridge's.
 type countingSensor struct{ live atomic.Int32 }
 
 func (*countingSensor) MatterMeasurementClass() contract.MeasurementClass {
@@ -53,13 +59,10 @@ func (h heldPaseHandler) ProcessPBKDFParamRequest([]byte) (mrp.HandshakeReply, e
 
 // TestStartDuringStopIsRefused: a Stop that is still waiting for the
 // handlers in flight has not stopped the bridge, and a Start in that
-// window is refused — with ErrStopped since a bridge is single-run
-// (R2-P2-stop-05), with ErrAlreadyStarted before. Before review II Stop gave the
-// start claim back first and went on to tear down afterwards — the host's
-// value and switch listeners, the advertiser, the servers' transitions,
-// the commissioning window's timer — so a Start in between had the run it
-// had just wired taken apart under it: it served, but no value change
-// reached a subscriber until the next Reassemble (R2-P0-rv-A06).
+// window is refused with ErrStopped: a bridge is single-run. A Start let
+// in here would have the run it wired taken apart under it by the teardown —
+// the host's value and switch listeners, the advertiser, the servers'
+// transitions, the commissioning window's timer.
 func TestStartDuringStopIsRefused(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -75,8 +78,8 @@ func TestStartDuringStopIsRefused(t *testing.T) {
 			}}}})
 		})
 		b.AttachSubscriptionManager(subscription.NewManager(subscription.Config{}, nil))
-		if got := src.live.Load(); got != 1 {
-			t.Fatalf("%d listeners registered on a started bridge, want 1", got)
+		if got := src.live.Load(); got != sensorListeners {
+			t.Fatalf("%d listeners on the started bridge, want %d", got, sensorListeners)
 		}
 
 		// A handler in flight: Stop waits for it.

@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package operational
 
 import (
 	"bytes"
 	"testing"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // TestPlaceholderQueueStaysWithinAFactorOfTheTable: stakes that are released
 // leave their reference in the queue of placeholders, and the queue is
 // compacted once the references outnumber the table twice over, so a host
 // whose handshakes keep failing does not grow it without bound
-// ([Manager.compactPlaceholdersLocked]; review II, R2-P3-lan-dev-02).
+// ([Manager.compactPlaceholdersLocked]).
 func TestPlaceholderQueueStaysWithinAFactorOfTheTable(t *testing.T) {
 	t.Parallel()
-	m := NewManager(newMinimalFakeStore())
+	m := NewManager()
 	kept, err := m.AllocateStake()
 	if err != nil {
 		t.Fatalf("AllocateStake: %v", err)
@@ -48,13 +50,22 @@ func TestPlaceholderQueueStaysWithinAFactorOfTheTable(t *testing.T) {
 	}
 }
 
-// TestPASESessionIDsNamesTheEstablishedPASESessionsOnly: the ids the bridge's
-// PASE gate asks for are those of established PASE sessions — not a stake
-// no session has taken yet, not a CASE session ([Manager.PASESessionIDs]).
-func TestPASESessionIDsNamesTheEstablishedPASESessionsOnly(t *testing.T) {
+// TestSessionsNamesTheEstablishedPASESessionsOnly: the PASE sessions the
+// bridge's PASE gate asks for ([Manager.Sessions], IsPASE) are the
+// established ones — not a stake no session has taken yet, not a CASE
+// session.
+func TestSessionsNamesTheEstablishedPASESessionsOnly(t *testing.T) {
 	t.Parallel()
-	m := NewManager(newMinimalFakeStore())
-	if ids := m.PASESessionIDs(); len(ids) != 0 {
+	m := NewManager()
+	paseIDs := func() (ids []datatype.SessionID) {
+		for _, s := range m.Sessions() {
+			if s.IsPASE {
+				ids = append(ids, s.SessionID)
+			}
+		}
+		return ids
+	}
+	if ids := paseIDs(); len(ids) != 0 {
 		t.Fatalf("an empty table names PASE sessions %v", ids)
 	}
 	if _, err := m.AllocateStake(); err != nil {
@@ -67,8 +78,8 @@ func TestPASESessionIDsNamesTheEstablishedPASESessionsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenFromPase: %v", err)
 	}
-	ids := m.PASESessionIDs()
+	ids := paseIDs()
 	if len(ids) != 1 || ids[0] != pase.sessionID {
-		t.Fatalf("PASESessionIDs = %v, want the PASE session's id %d alone", ids, pase.sessionID)
+		t.Fatalf("PASE sessions %v, want the PASE session's id %d alone", ids, pase.sessionID)
 	}
 }

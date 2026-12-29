@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package operational
 
-// The peer index leaves a session with the session (F-b25ed960-41): every
-// removal from the table takes the entry out of byPeer at once, with no
-// establishment and no reaper run in between. matter.js keeps no peer
-// index; a closed session leaves its sets at the end of its close
-// (packages/protocol/src/session/NodeSession.ts:485-504 at db91886c,
-// registeredSessions.delete :503; SessionManager.ts:333-335 drops it from
+// The peer index leaves a session with the session: every removal from
+// the table takes the entry out of byPeer at once, with no establishment
+// and no reaper run in between. matter.js keeps no peer index; a closed
+// session leaves its sets at the end of its close
+// (packages/protocol/src/session/NodeSession.ts:492-511 at 2fc8945be,
+// registeredSessions.delete :510; SessionManager.ts:341-343 drops it from
 // the established set).
 
 import (
@@ -33,7 +33,7 @@ func TestPeerIndexDropsSessionAtRemoval(t *testing.T) {
 	t.Parallel()
 	open := func(t *testing.T, m *Manager, id uint16) *Entry {
 		t.Helper()
-		e, err := m.openFromSigma(datatype.SessionID(id), nil, sessionManagerFabric, datatype.NodeID(sessionManagerLocal), datatype.NodeID(peerIndexPeer), datatype.SessionID(id), nil, closeParityKeys(byte(id)), false, false, nil, nil)
+		e, err := openBare(m, datatype.SessionID(id), CASESession{FabricIndex: sessionManagerFabric, LocalNodeID: datatype.NodeID(sessionManagerLocal), PeerNodeID: datatype.NodeID(peerIndexPeer), PeerSessionID: datatype.SessionID(id), Keys: closeParityKeys(byte(id))}, false, false)
 		if err != nil {
 			t.Fatalf("open %#x: %v", id, err)
 		}

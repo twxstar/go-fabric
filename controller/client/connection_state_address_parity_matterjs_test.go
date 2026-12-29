@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
 // The two cases matter.js #4808 added to
 // packages/node/test/behavior/system/network/ConnectionStateTest.ts at
-// db021da0, ported by meaning: a peer with no session, no operational
+// 2fc8945be, ported by meaning: a peer with no session, no operational
 // address and no address of its operational service reports
 // WaitingForDeviceDiscovery, because with nothing to try no establishment
 // runs and its unresponsive signal never fires (NetworkClient.ts:390-392,
@@ -13,7 +13,8 @@ package client
 // Reconnecting (the service's change recomputes the state, :88). matter.js
 // blocks the device's DNS-SD and lets the cached records expire; here the
 // node is stored without an address and DNS-SD stays silent until the case
-// answers it.
+// answers it. matter.js's first case goes on until the subscription is
+// active and the node Connected; that part is not run here.
 
 import (
 	"context"

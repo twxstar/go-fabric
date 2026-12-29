@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package levelcontrol_test
 
@@ -20,8 +20,7 @@ import (
 // does not call it, the server moves the level, and the recalled scene is
 // the valid one afterwards (the server's invalidation comes before the
 // recall's activation). A MoveToLevel the host's handler then accepts
-// leaves the scene valid: the server runs nothing of its own for it
-// (decision 112; R2-P5-apispec-05, F-db021da0-31).
+// leaves the scene valid: the server runs nothing of its own for it.
 func TestSceneRecallBypassesTheHostHandler(t *testing.T) {
 	lc := engineServer(newDevice(100, true), nil)
 	st := mustNew(core.NewScenesState(core.ScenesStateConfig{}))
@@ -53,14 +52,14 @@ func TestSceneRecallBypassesTheHostHandler(t *testing.T) {
 		ExtensionFieldSetStructs: []scenesdef.ExtensionFieldSetStruct{{ClusterId: lvldef.ClusterID, AttributeValueList: []scenesdef.AttributeValuePairStruct{
 			{AttributeId: lvldef.AttrCurrentLevel, ValueUnsigned8: new(uint8(200))},
 		}}},
-	}).(core.SceneStatusResponse)
+	}).(scenesdef.AddSceneResponse)
 	if add.Status != contract.StatusSuccess {
 		t.Fatalf("AddScene: %v", add.Status)
 	}
 	valid := func() bool {
 		t.Helper()
 		info, _ := scenes.MatterRead(ctx, 0x0002)
-		si, _ := info.([]core.SceneInfoStruct)
+		si, _ := info.([]scenesdef.SceneInfoStruct)
 		return len(si) == 1 && si[0].CurrentScene == 1 && si[0].SceneValid
 	}
 	run(0x05, scenesdef.RecallSceneRequest{GroupId: 0, SceneId: 1})

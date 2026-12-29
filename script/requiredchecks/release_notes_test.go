@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package requiredchecks
 
@@ -15,8 +15,8 @@ import (
 // RELEASE_NOTES_MAX becomes the short form — the intro with its relative
 // links pointing at the tag's tree, the link to the section at the tag,
 // and each subsection with the number of its entries — and a section
-// within the limit is the section itself (owner decision 267; v0.23.0's
-// release job failed with HTTP 422 "body is too long").
+// within the limit is the section itself (v0.23.0's release job failed
+// with HTTP 422 "body is too long").
 func TestReleaseNotesShortFormAboveTheLimit(t *testing.T) {
 	bash := lookBash(t)
 	root, err := filepath.Abs(repoRoot)
@@ -28,7 +28,7 @@ func TestReleaseNotesShortFormAboveTheLimit(t *testing.T) {
 	dir := t.TempDir()
 	changelog := "# Changelog\n\n## [Unreleased]\n\n## [1.2.0] — 2026-01-02\n\n" +
 		"The intro, see [the guide](docs/guide.md) and [the site](https://example.invalid/x).\n\n" +
-		"### Added\n\n- one\n- two\n\n### Removed\n\n- **Breaking:** three\n\n" +
+		"### Added\n\n- **Break:** one\n- two\n\n### Removed\n\n- **Breaking:** three\n\n" +
 		"## [1.1.0] — 2026-01-01\n\n### Fixed\n\n- four\n"
 	if err := os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), []byte(changelog), 0o600); err != nil {
 		t.Fatal(err)
@@ -55,7 +55,7 @@ func TestReleaseNotesShortFormAboveTheLimit(t *testing.T) {
 		"[CHANGELOG.md § 1.2.0](https://github.com/owner/repo/blob/v1.2.0/CHANGELOG.md#120--2026-01-02)",
 		"| Added | 2 |",
 		"| Removed | 1 |",
-		"1 entries are marked **Breaking**.",
+		"2 entries are marked as a break.",
 	} {
 		if !strings.Contains(short, want) {
 			t.Errorf("short form lacks %q:\n%s", want, short)

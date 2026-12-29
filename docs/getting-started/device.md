@@ -41,7 +41,7 @@ without leaving the facade.
 <!-- program: examples/quickstart-device/main.go -->
 ```go
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Command quickstart-device is the smallest Matter bridge on go-fabric: one
 // on/off light under the node's Aggregator, its state in one SQLite file,
@@ -78,7 +78,7 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	// The zero Network listens on :5540 and advertises over DNS-SD: a nil
+	// The zero Network listens on port 5540 and advertises over DNS-SD: a nil
 	// Network.MDNS is the node's own mDNS responder, which answers
 	// every commissioner's discriminator browse.
 	n, err := newNode(ctx, "quickstart-device.db", node.Network{})
@@ -95,8 +95,8 @@ func run(ctx context.Context) error {
 }
 
 // randomSalt is a SPAKE2+ salt drawn at random at each start, never a
-// constant every copy of this example shares (R2-P6-sec-2615): the salt
-// reaches a commissioner inside PASE only, so nothing needs it kept.
+// constant every copy of this example shares: the salt reaches a
+// commissioner inside PASE only, so nothing needs it kept.
 func randomSalt() []byte {
 	salt := make([]byte, node.PBKDFSaltMax)
 	_, _ = rand.Read(salt) // crypto/rand.Read does not fail
@@ -193,7 +193,7 @@ with `node.ErrInvalidConfig` when any check fails. It checks:
 - `Health.Interval` and `Network.InterfaceCheck` are not below 1 s when
   positive (`Health.Interval` not negative; a negative `InterfaceCheck` turns
   the check off);
-- `Limits.SupportedFabrics` is at most 254;
+- `Limits.SupportedFabrics` is 5 to 254, when set;
 - the advertised device name (`ProductDescription.Name`, else
   `BasicInformation.NodeLabel`) is at most 32 bytes, and `Network.MDNS`'s
   settings are not combined with an own `Advertiser`;
@@ -206,6 +206,7 @@ with `node.ErrInvalidConfig` when any check fails. It checks:
   PrimaryColor inside their enums;
 - `LocationCapability` is a valid regulatory location (zero is IndoorOutdoor,
   matter.js's default), and `IndoorOnly` comes with no other value;
+- every `CountryCodeWhitelist` entry has two characters;
 - `Network.WiFi`, when set, has its `Driver`, its `Reporter` or both;
 - `Network.TCP.MaxInboundConnections` is not negative;
 - every name in `node.MDNSResponder.Interfaces` is non-empty and named once, and
@@ -233,7 +234,7 @@ Defaults worth knowing:
 | Field | Zero value means |
 | --- | --- |
 | `Network.Listen` | `:5540` |
-| `Network.MDNS` | the node's own `mdns.Responder` (`mdns.NewResponder`), SRV target from the interface's MAC (on macOS the OS host name instead when mDNSResponder serves it for this host, otherwise the MAC-derived name as everywhere — [`by_design.md`](https://github.com/thingfabric/go-fabric/blob/main/notes/parity/by_design.md) L7-D03), every record 120 s, announced on matter.js's broadcast schedule (1 s doubling to 90 s, until a CASE connection or two days); `MDNSOff` publishes nothing (`mdns.NewNoop()`, nothing can discover the node), `MDNSAdvertiser` publishes through the host's, `MDNSResponder.HostName` sets an SRV target whose address records the OS responder publishes, `Interfaces` restricts it to the named host interfaces (the container filter still applies) |
+| `Network.MDNS` | the node's own `mdns.Responder` (`mdns.NewResponder`), SRV target from the interface's MAC (on macOS the OS host name instead when mDNSResponder serves it for this host, otherwise the MAC-derived name as everywhere — [`by_design.md`](https://github.com/thingfabric/go-fabric/blob/main/notes/parity/by_design.md) L7-D03), every record 120 s, announced on matter.js's broadcast schedule (1 s doubling to 90 s, until a CASE connection or two days); `MDNSOff` publishes nothing (`mdns.NewNoop()`, nothing can discover the node), `MDNSAdvertiser` publishes through the host's, `MDNSResponder.HostName` sets an SRV target whose address records the OS responder publishes, `PublishHostAddresses` has the node's responder publish and answer them itself, `IPv4Only` announces the IPv4 addresses alone, `Interfaces` restricts it to the named host interfaces (the container filter still applies) |
 | `Store` | required, one of `StorePath`, `StoreDB` and `StorePorts` (`Config.Validate` refuses none); `StorePath` makes the node open that SQLite file (modernc.org/sqlite, foreign keys on, 5 s busy timeout) and `Stop` closes it |
 | `Attestation` | nil is the CSA test chain; `AttestationFromFiles` makes `New` load the vendor chain and fails when it does not load (files naming nothing keep the test chain); with `BlockCommissioningOnError` it runs on the test chain instead, commissioning refused, the error in `Node.AttestationError` |
 | `Health` | nil runs no probe; set, it runs from `Start` to `Stop` every `Interval` (0 is 30 s), `Node.OnHealthSample` receives every verdict, `Node.Health` returns the last one |
@@ -241,6 +242,7 @@ Defaults worth knowing:
 | `Limits.SupportedFabrics` | 5 (matter.js defaults to 254) |
 | `BootReason` | Unspecified, matter.js's default; a start into the version the node's own OTA requestor recorded as its update in progress reports SoftwareUpdateCompleted whatever this states |
 | `Commissioning.LocationCapability` | IndoorOutdoor, matter.js's default; `Commissioning.IndoorOnly` states Indoor |
+| `Commissioning.RefuseCountryCodeChange`, `CountryCodeWhitelist` | the commissioner's country code becomes the root's Location, matter.js's default; the first refuses every other code than the one held and `XX`, the second every code it does not name |
 | `OTAProvider.GrantFabric` | with `OTAProvider` set: the provider's ACL entry is written into no fabric — the fabric's administrator grants the access, or the host returns true for the fabrics it opens the provider to. A grant only adds: an entry written while a grant stood, or by a version that wrote it into every fabric, stays when the grant goes, until the fabric's administrator writes the ACL without it |
 | `WebRTCRequestor.GrantFabric` | the ACL entry that lets a camera reach a WebRtcTransportRequestor the topology serves is written into no fabric — the fabric's administrator grants the access, or the host returns true for the fabrics its cameras signal on. A grant only adds: an entry written while a grant stood, or by a version that wrote it into the first fabric, stays when the grant goes, until the fabric's administrator writes the ACL without it |
 | `BasicInformation.NodeLabel` | `BasicInformation.ProductName` |
@@ -354,8 +356,8 @@ promptly ([Host ports](../guides/ports.md), `IdentifyHandler`).
   TagList (`device.SemanticTag`); they tell sibling parts of one device
   type apart, as `CommonNumberTag` One and Two do on matter.js's composed
   device. Without tags the Descriptor serves no TagList and its FeatureMap
-  no TAGLIST bit — the default, because Apple Home rejects a Descriptor
-  that serves it.
+  no TAGLIST bit — the default, because Apple Home was observed to reject a
+  Descriptor that serves it (`notes/parity/by_design.md`, L4-TagList).
 - `Surface` are the surface policies the device is composed under; a node
   refuses a device composed under policies other than its own.
 
@@ -549,7 +551,7 @@ its configured attestation chain.
 The root's TimeSynchronization serves the node's UTC: UTCTime,
 Granularity and TimeSource. `node.TimeSynchronizationFeatures` adds the
 features after connectedhomeip (`TimeSynchronizationCluster.cpp` at
-`6170af84`; matter.js's server is the generated behaviour):
+`043d5633`; matter.js's server is the generated behaviour):
 
 | Feature | Attributes and commands | What the host supplies |
 | --- | --- | --- |
@@ -680,7 +682,7 @@ of which is something a product would also decide:
 - **A vendor attestation chain** read from a directory instead of the test
   chain (`AttestationFromFiles`).
 - **The OTA requestor** with an applier that validates and keeps the image.
-  This is the host's `OtaApplier`.
+  This is the host's `OTAApplier`.
 - **An Actions server** on the Aggregator, root FixedLabels and two
   locales.
 - **A fleet of simulated devices**, one per surface the module serves,

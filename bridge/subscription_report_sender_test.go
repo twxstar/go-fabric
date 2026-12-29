@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
-// The single report hook (review II, R2-P6-api-0508, W2-conc-04, owner
-// decision 138): attaching a manager is the whole wiring. The manager the
-// host built without a reporter reports events, attribute changes and the
-// fabric's flush through the bridge's sender, which
+// The single report hook: attaching a manager is the whole wiring. The
+// manager the host built without a reporter reports events, attribute
+// changes and the fabric's flush through the bridge's sender, which
 // [Bridge.AttachSubscriptionManager] installs; before it, a host that
 // forgot SetEventReporter / SetFlushReporter lost every event and every
 // flush without a word.
@@ -58,10 +57,10 @@ func TestAttachedManagerReportsWithoutAFurtherHook(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Subscribe: %v", err)
 		}
-		b.reports.targetMap().Store(sub.ID, subTarget{
+		b.plantTarget(sub.ID, subTarget{
 			subject: contract.Subject{AuthMode: datatype.AuthModePASE}, // a PASE subscriber: the report is not ACL-gated
 			src:     peerAddr, hasPeerSourceNodeID: true, peerSourceNodeID: 0xBBBB5555,
-			exchangeID: 33, sessionID: sessionID, peerInitiator: true,
+			sessionID: sessionID,
 		})
 		t0 := time.Now()
 		sub.TouchLastReport(t0)

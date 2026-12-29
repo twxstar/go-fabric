@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -10,9 +10,10 @@ import (
 )
 
 // TestRequestsWithoutInteractionModelRevision ports matter.js
-// packages/node/test/node/InteractionModelRevisionAbsentTest.ts: a read,
-// write, invoke, subscribe and timed request that omit the
-// InteractionModelRevision field (tag 0xFF) are served, not rejected.
+// packages/node/test/node/InteractionModelRevisionAbsentTest.ts, where a
+// read, write, invoke, subscribe and timed request without the
+// InteractionModelRevision field (tag 0xFF) are served; here the decoder of
+// each takes the request.
 func TestRequestsWithoutInteractionModelRevision(t *testing.T) {
 	t.Parallel()
 	attrPath := func(enc *tlv.Encoder, tag tlv.Tag) {

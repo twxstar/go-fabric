@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns
 
-// A port of matter.js packages/protocol/test/mdns/MdnsTest.ts at 862ad75f:
+// A port of matter.js packages/protocol/test/mdns/MdnsTest.ts at 2fc8945be:
 // what the advertiser puts on the wire for the operational, commissionable
 // and commissioner services — the announcement, its record set, the
 // cache-flush bits, the TTL-0 expiry and the split of an oversized
-// announcement. The records come from this module's builders, so the TXT
-// values are theirs (the operational SAT is always emitted,
+// announcement. The records come from this module's builders, so the
+// TXT values are theirs (the operational SAT is always emitted,
 // notes/parity/by_design.md BD-mDNS-SAT-AlwaysEmitted); everything else is
-// matter.js's expected message. Like matter.js's expectMessage
-// (:1075-1110) the comparison is by set, not by order.
+// matter.js's expected message. As there (expectMessage,
+// MdnsTest.ts:1047-1070) the comparison is by set, not by order.
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 	"github.com/miekg/dns"
 )
 
-// The MdnsTest fixtures (:33-57).
+// The MdnsTest fixtures (SERVER_IPv4, PORT2, MdnsTest.ts:40-65 at 2fc8945be).
 const (
 	serverIPv4 = "192.168.200.1"
 	serverIPv6 = "fe80::e777:4f5e:c61e:7314"
@@ -66,7 +66,7 @@ func commissionerFixture(port uint16, masked bool) Service {
 	return BuildCommissionerService(cfg)
 }
 
-// testCommissionerConfig is MdnsTest.ts:549-554.
+// testCommissionerConfig is MdnsTest.ts:557-564.
 func testCommissionerConfig(masked bool) CommissionerServiceConfig {
 	return CommissionerServiceConfig{
 		InstanceID:    mockInstance,
@@ -79,7 +79,7 @@ func testCommissionerConfig(masked bool) CommissionerServiceConfig {
 	}
 }
 
-// ipRecords is IPDnsRecords (:66-86): the AAAA, and the A when the server
+// ipRecords is IPDnsRecords (MdnsTest.ts:76-95): the AAAA, and the A when the server
 // has an IPv4 address, both cache-flush.
 func ipRecords(withIPv4 bool) []dns.RR {
 	out := []dns.RR{flushed(addrRR(serverHost+".local", serverIPv6))}
@@ -139,7 +139,7 @@ func TestMdnsAdvertisementParity(t *testing.T) {
 				t.Parallel()
 				r, w, _ := newWiredResponder(serverAddrs(withIPv4))
 				svc := operationalFixture(port1)
-				if err := r.Publish(ctx, svc); err != nil {
+				if err := r.Publish(ctx, svc, EventStartup); err != nil {
 					t.Fatal(err)
 				}
 				fabric := "_I0000000000000018._sub._matter._tcp"
@@ -154,7 +154,7 @@ func TestMdnsAdvertisementParity(t *testing.T) {
 				expectSent(t, got, 1)
 				expectAnnouncement(t, got[0], want)
 				// And expire: the same set with TTL 0, the cache-flush
-				// bits kept (:354-410).
+				// bits kept (MdnsTest.ts:362-419).
 				if err := r.Withdraw(ctx, svc.InstanceName, svc.ServiceType); err != nil {
 					t.Fatal(err)
 				}
@@ -166,7 +166,7 @@ func TestMdnsAdvertisementParity(t *testing.T) {
 				t.Parallel()
 				r, w, _ := newWiredResponder(serverAddrs(withIPv4))
 				svc := commissionableFixture(port1)
-				if err := r.Publish(ctx, svc); err != nil {
+				if err := r.Publish(ctx, svc, EventStartup); err != nil {
 					t.Fatal(err)
 				}
 				instance := "8080808080808080._matterc._udp"
@@ -196,7 +196,7 @@ func TestMdnsAdvertisementParity(t *testing.T) {
 					t.Parallel()
 					r, w, _ := newWiredResponder(serverAddrs(withIPv4))
 					svc := commissionerFixture(port1, masked)
-					if err := r.Publish(ctx, svc); err != nil {
+					if err := r.Publish(ctx, svc, EventStartup); err != nil {
 						t.Fatal(err)
 					}
 					instance := "8080808080808080._matterd._udp"
@@ -216,13 +216,13 @@ func TestMdnsAdvertisementParity(t *testing.T) {
 			t.Run("it announces devices that start together in one announcement with each shared record once", func(t *testing.T) {
 				t.Parallel()
 				// Three advertisers on three ports started together
-				// (MdnsTest.ts:722-750 at db91886c): one publication,
+				// (MdnsTest.ts:722-750 at 2fc8945be): one publication,
 				// split into datagrams by size, every SRV, the host
 				// addresses once.
 				r, w, _ := newWiredResponder(serverAddrs(withIPv4))
 				svcs := []Service{operationalFixture(port1), commissionableFixture(port2), commissionerFixture(port3, false)}
 				for _, svc := range svcs {
-					if err := r.Publish(ctx, svc); err != nil {
+					if err := r.Publish(ctx, svc, EventStartup); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -259,11 +259,11 @@ func TestMdnsAdvertisementParity(t *testing.T) {
 					announced[a] = true
 				}
 				// The operational record with an empty TXT carries one
-				// zero byte (RFC 6763 §6.1, :782-783).
+				// zero byte (RFC 6763 §6.1).
 				empty := operationalFixture(port1)
 				empty.TXT = nil
 				r2, w2, _ := newWiredResponder(serverAddrs(withIPv4))
-				if err := r2.Publish(ctx, empty); err != nil {
+				if err := r2.Publish(ctx, empty, EventStartup); err != nil {
 					t.Fatal(err)
 				}
 				for _, rr := range w2.take()[0].msg.Answer {
@@ -273,7 +273,7 @@ func TestMdnsAdvertisementParity(t *testing.T) {
 				}
 				// Expiry for all: one publication with each shared record
 				// once, split into datagrams by size
-				// (InterfaceResponder.ts:445-490 at db91886c).
+				// (InterfaceResponder.ts:445-490 at 2fc8945be).
 				if err := r.Close(); err != nil {
 					t.Fatal(err)
 				}
@@ -303,14 +303,14 @@ func TestMdnsAnnouncementOverflow(t *testing.T) {
 	t.Parallel()
 	t.Run("splits oversized announcements into multiple packets with all records in the answer section", func(t *testing.T) {
 		t.Parallel()
-		// Enough AAAA records to push the announcement past the
-		// maximum message size (:1002-1006).
+		// With this many addresses the announcement needs two messages
+		// (MdnsTest.ts:761-765).
 		ula := make([]string, 0, 16)
 		for i := range 16 {
 			ula = append(ula, fmt.Sprintf("fd54:23a1:c6de:1::%d", i+1))
 		}
 		r, w, _ := newWiredResponder(map[int][]string{1: append(append(append([]string{}, ula...), serverIPv4), serverIPv6)})
-		if err := r.Publish(context.Background(), commissionableFixture(port1)); err != nil {
+		if err := r.Publish(context.Background(), commissionableFixture(port1), EventStartup); err != nil {
 			t.Fatal(err)
 		}
 		got := w.take()
@@ -319,8 +319,8 @@ func TestMdnsAnnouncementOverflow(t *testing.T) {
 		}
 		var addrs []string
 		for _, p := range got {
-			// Everything in the answer section (RFC 6762 §8.3); the size
-			// limit is checked by the fake wire.
+			// None of it may be an additional record (RFC 6762 §8.3); the fake
+			// wire checks the size limit.
 			if len(p.msg.Extra) != 0 || len(p.msg.Answer) == 0 {
 				t.Errorf("packet with %d answers and %d additionals", len(p.msg.Answer), len(p.msg.Extra))
 			}
@@ -333,7 +333,7 @@ func TestMdnsAnnouncementOverflow(t *testing.T) {
 				}
 			}
 		}
-		// SelectionPreference order: link-local, ULA, IPv4 (:1060-1064).
+		// SelectionPreference order: link-local, ULA, IPv4 (MdnsTest.ts:819-823).
 		want := append(append([]string{serverIPv6}, ula...), serverIPv4)
 		if strings.Join(addrs, ",") != strings.Join(want, ",") {
 			t.Errorf("addresses %v, want %v", addrs, want)
@@ -350,7 +350,7 @@ func TestMdnsAdvertisementHostOwnedByOS(t *testing.T) {
 	r, w, _ := newWiredResponder(serverAddrs(true))
 	r.HostName = "os-host"
 	svc := operationalFixture(port1)
-	if err := r.Publish(context.Background(), svc); err != nil {
+	if err := r.Publish(context.Background(), svc, EventStartup); err != nil {
 		t.Fatal(err)
 	}
 	for _, rr := range w.take()[0].msg.Answer {
@@ -374,10 +374,10 @@ func TestMdnsAdvertisementHostOwnedByOS(t *testing.T) {
 // defaulted: an OS host name the system resolver does not answer for this
 // host gives way to the MAC-derived name, whose address records this
 // responder publishes and answers (ownsHost), as matter.js does on every
-// platform (MdnsServer.ts:80, :608-610 at db91886c); a served one is kept
+// platform (MdnsServer.ts:87, :620-622 at 2fc8945be); a served one is kept
 // and its address records left to the OS responder. The verdict is taken
 // again on an interface change, and a moved host name is published on
-// every interface (MdnsServer.ts:40-43, :321-339).
+// every interface (MdnsServer.ts:44-47, :328-346).
 func TestMdnsAdvertisementOSHostNameVerdict(t *testing.T) {
 	t.Parallel()
 	osName := osHostName()
@@ -417,7 +417,7 @@ func TestMdnsAdvertisementOSHostNameVerdict(t *testing.T) {
 				res.set(localTestAddr)
 			}
 			r.policy = testPolicy(t, "darwin", res, true)
-			if err := r.Publish(context.Background(), defaulted()); err != nil {
+			if err := r.Publish(context.Background(), defaulted(), EventStartup); err != nil {
 				t.Fatal(err)
 			}
 			host := eth0HostName
@@ -450,7 +450,7 @@ func TestMdnsAdvertisementOSHostNameVerdict(t *testing.T) {
 		res := newFakeResolver()
 		r.policy = testPolicy(t, "darwin", res, true)
 		r.HostName = "os-host"
-		if err := r.Publish(context.Background(), defaulted()); err != nil {
+		if err := r.Publish(context.Background(), defaulted(), EventStartup); err != nil {
 			t.Fatal(err)
 		}
 		if target, _ := published(w.take()[0]); target != "os-host.local." {
@@ -469,7 +469,7 @@ func TestMdnsAdvertisementOSHostNameVerdict(t *testing.T) {
 		r, w, _ := newWiredResponder(serverAddrs(true))
 		res := newFakeResolver(localTestAddr)
 		r.policy = testPolicy(t, "darwin", res, true)
-		if err := r.Publish(context.Background(), operationalFixture(port1)); err != nil {
+		if err := r.Publish(context.Background(), operationalFixture(port1), EventStartup); err != nil {
 			t.Fatal(err)
 		}
 		if target, _ := published(w.take()[0]); target != serverHost+".local." {
@@ -487,7 +487,7 @@ func TestMdnsAdvertisementOSHostNameVerdict(t *testing.T) {
 		res := newFakeResolver(localTestAddr)
 		r.policy = testPolicy(t, "darwin", res, true)
 		svc := defaulted()
-		if err := r.Publish(context.Background(), svc); err != nil {
+		if err := r.Publish(context.Background(), svc, EventStartup); err != nil {
 			t.Fatal(err)
 		}
 		r.ServiceConnected(svc.InstanceName, svc.ServiceType)
@@ -575,12 +575,12 @@ func TestMdnsAdvertisementOSHostNameVerdict(t *testing.T) {
 // TestMdnsAdvertisementInterfaceScope: an interface the advertise policy
 // excludes carries no records — nothing is announced or answered there —
 // and each interface announces its own addresses (matter.js builds the
-// record set per interface, MdnsServer.ts:62-87).
+// record set per interface: byService, InterfaceResponder.ts:812-818).
 func TestMdnsAdvertisementInterfaceScope(t *testing.T) {
 	t.Parallel()
 	r, w, _ := newWiredResponder(map[int][]string{1: {serverIPv6}, 2: {"fd00::2"}, 3: nil})
 	svc := operationalFixture(port1)
-	if err := r.Publish(context.Background(), svc); err != nil {
+	if err := r.Publish(context.Background(), svc, EventStartup); err != nil {
 		t.Fatal(err)
 	}
 	got := w.take()

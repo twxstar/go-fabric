@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -37,6 +37,12 @@ func (r oneFabricResolver) ResolveSigma1Destination(destinationID [32]byte, init
 	return r.ours, caseTestVerifier{}, true
 }
 
+func (r oneFabricResolver) ResolveFabricIndex(index datatype.FabricIndex) (*sigma.Identity, sigma.PeerVerifier, bool) {
+	return r.ours, caseTestVerifier{}, index == r.ours.FabricIndex
+}
+
+func (oneFabricResolver) CommitResolution() {}
+
 // pipelinePeer is a node on the link that speaks to the bridge on the
 // unsecured session: every message it sends enters [Bridge.dispatch] as a
 // datagram, every reply is read from its own UDP socket.
@@ -68,7 +74,7 @@ func (p *pipelinePeer) send(opcode mrp.SCOpcode, exchangeID datatype.ExchangeID,
 	}
 	datagram := append(headerBytes(hdr), headerBytes(proto)...)
 	datagram = append(datagram, payload...)
-	return p.b.dispatch(context.Background(), datagram, p.conn.LocalAddr())
+	return p.b.dispatch(context.Background(), datagram, routeOf(p.conn.LocalAddr()))
 }
 
 // recv reads the bridge's next message with opcode want and returns its
@@ -110,8 +116,7 @@ func (p *pipelinePeer) recv(want mrp.SCOpcode, what string) (payload []byte, cou
 // the bridge's listener and its header names session 0. Anything else — a
 // secured datagram of another test's bridge that reached a reused port
 // under load — is not the bridge's reply and is skipped; decoded as one,
-// its ciphertext failed the protocol header with ErrExtensionLength
-// (review II, R2-P6-test-0310, N5b-guard-3).
+// its ciphertext failed the protocol header with ErrExtensionLength.
 func unsecuredFromBridge(b *Bridge, from *net.UDPAddr, datagram []byte) bool {
 	listen, err := net.ResolveUDPAddr("udp", b.LocalAddr())
 	if err != nil || from == nil || from.Port != listen.Port || !from.IP.Equal(listen.IP) {
@@ -128,24 +133,23 @@ func pendingOnUnsecuredExchange(b *Bridge, exchangeID datatype.ExchangeID) int {
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
 	n := 0
-	for key, e := range tr.pending {
-		if key.sessionID == 0 && e.exchangeID == exchangeID {
+	for _, e := range tr.entriesLocked() {
+		if e.exchange.SessionID == 0 && e.exchange.ExchangeID == exchangeID {
 			n++
 		}
 	}
 	return n
 }
 
-// TestSigma1FloodDoesNotStopLegitimateHandshakes is owner decision 23 of
-// review II (R2-P0-rv-A01, -A02) at the receive pipeline: a node on the
-// link without any credential sends 500 well-formed Sigma1, each from a
-// source node id and on an exchange of its own, each for a fabric this node
-// does not hold and each stating the largest session intervals the field
-// holds — and never acknowledges the StatusReport it gets. A commissioner's
-// PASE and a controller's CASE handshake run through the middle of it and
-// complete: every reply of theirs is sent although the unsecured session's
-// retransmit table is full, because a full table costs its oldest entry
-// the retransmissions, never a new reply its transmission.
+// TestSigma1FloodDoesNotStopLegitimateHandshakes, at the receive pipeline:
+// a node on the link without any credential sends 500 well-formed Sigma1,
+// each from a source node id and on an exchange of its own, each for a
+// fabric this node does not hold and each stating the largest session
+// intervals the field holds — and never acknowledges the StatusReport it
+// gets. A commissioner's PASE and a controller's CASE handshake run through
+// the middle of it and complete: every reply of theirs is sent although the
+// unsecured session's retransmit table is full, because a full table costs
+// its oldest entry the retransmissions, never a new reply its transmission.
 //
 // Nothing is lost on this link. What loss would change: a handshake reply
 // whose entry the flood has evicted is not retransmitted, and the peer's
@@ -172,10 +176,12 @@ func TestSigma1FloodDoesNotStopLegitimateHandshakes(t *testing.T) {
 		ours := newCaseTestIdentity(t, 0xBBBB, 1, ipk)
 		var caseSessions, paseSessions, responders atomic.Int32
 		provider := NewPerExchangeCaseProvider(func() *CaseAdapter {
-			responder := sigma.NewResponder(ours, caseTestVerifier{}, datatype.SessionID(0x2000+responders.Add(1)))
-			responder.SetIdentityResolver(oneFabricResolver{ours: ours, rootPub: rootPub})
-			a := NewCaseAdapter(responder)
-			a.SetOnEstablished(func(sigma.Established) error { caseSessions.Add(1); return nil })
+			responder := sigma.ResponderConfig{
+				Identity: ours, Verifier: caseTestVerifier{}, SessionID: datatype.SessionID(0x2000 + responders.Add(1)),
+				Resolver: oneFabricResolver{ours: ours, rootPub: rootPub},
+			}
+			a := NewCaseAdapter(CaseConfig{Responder: responder})
+			a.setOnEstablished(func(sigma.Established) error { caseSessions.Add(1); return nil })
 			return a
 		})
 		r.b.AttachCaseHandlerProvider(provider)
@@ -185,8 +191,8 @@ func TestSigma1FloodDoesNotStopLegitimateHandshakes(t *testing.T) {
 		)
 		salt := []byte("SPAKE2P Key Salt")
 		pase := newPaseAdapterWithVerifier(t)
-		pase.SetPBKDFParams(iterations, salt, 1)
-		pase.SetOnSessionEstablished(func([]byte, datatype.SessionID) error { paseSessions.Add(1); return nil })
+		pase.setPBKDFParams(iterations, salt, 1)
+		pase.setOnEstablished(func(PaseEstablished) error { paseSessions.Add(1); return nil })
 		r.b.attachSharedPaseHandler(pase)
 
 		// The flood: its replies go to a socket that reads and never answers.
@@ -221,7 +227,7 @@ func TestSigma1FloodDoesNotStopLegitimateHandshakes(t *testing.T) {
 			}
 			datagram := append(headerBytes(hdr), headerBytes(proto)...)
 			datagram = append(datagram, strangerSigma1()...)
-			if err := r.b.dispatch(context.Background(), datagram, flooder.LocalAddr()); err != nil {
+			if err := r.b.dispatch(context.Background(), datagram, routeOf(flooder.LocalAddr())); err != nil {
 				t.Fatalf("Sigma1 %d of the flood: %v", sent, err)
 			}
 		}
@@ -390,15 +396,14 @@ func TestSigma1FloodDoesNotStopLegitimateHandshakes(t *testing.T) {
 
 // TestPipelinePeerSkipsAStrayDatagram: a secured datagram another sender
 // puts on a test peer's socket ahead of the bridge's reply is skipped, and
-// the peer reads the bridge's reply (review II, R2-P6-test-0310,
-// N5b-guard-3).
+// the peer reads the bridge's reply.
 func TestPipelinePeerSkipsAStrayDatagram(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		r := newUnsecuredRig(t)
 		provider := NewPerExchangePaseProvider(func() *PaseAdapter {
 			a := newPaseAdapterWithVerifier(t)
-			a.SetPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
+			a.setPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
 			return a
 		})
 		r.b.AttachPaseHandlerProvider(provider.Resolve)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spec_test
 
@@ -58,7 +58,7 @@ func TestNodeEncodeTLVRoundTrip(t *testing.T) {
 }
 
 // TestListElements: a list value yields its elements; any other value is
-// not a list (Write.ts:167-168 at effbe2151).
+// not a list (Write.ts:174-175 at 2fc8945be).
 func TestListElements(t *testing.T) {
 	t.Parallel()
 	elements, isList, err := spec.ListElements(tree{})

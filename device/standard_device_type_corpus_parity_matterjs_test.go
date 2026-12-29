@@ -1,31 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js
 // packages/node/test/endpoint/validation/StandardDeviceTypeCorpusTest.ts at
-// db91886c (every line below at that pin): every standard device type
+// 2fc8945be (every line below at that pin): every standard device type
 // built with the state its server needs and judged, carrying only the
 // violations the corpus pins.
 //
-// matter.js adds each generated endpoint type to a node's root (a
-// BridgedNode under an Aggregator, RootNode as the node's own root) with
-// the per-type state of its fixtures table (the shared state :52-169, the
-// table :171-273); here each committed kit type is built with
+// matter.js adds each generated endpoint type to a node's root, a bridged
+// node under an Aggregator, the root type as the node's own root. The
+// per-type state comes from its fixtures table
+// (StandardDeviceTypeCorpusTest.ts:171-273, over the shared state
+// StandardDeviceTypeCorpusTest.ts:52-169). Here each committed kit type is built with
 // the host's statements of the device package's fixtures
 // (conformance_test.go, and the required values of initial_values_test.go,
 // each cited to its line of that table) but without
 // the parts those fixtures add — the corpus judges a type as generated,
 // its components the developer's — assembled as a bridged device below
 // the Aggregator, and judged (endpoint.ValidateDeviceTypes). The
-// violations it may carry are matter.js's pinnedViolations (the table
-// ending :360),
+// violations it may carry are matter.js's pinnedViolations
+// (StandardDeviceTypeCorpusTest.ts:314-360),
 // a mandatory server the type cannot construct by itself because its
 // mandated features are no legal selection (unimplementedMandatoryServers,
-// :366-384), and the ones the Go fixture tolerates with its reason. A name
+// StandardDeviceTypeCorpusTest.ts:366-384), and the ones the Go fixture
+// tolerates with its reason. A name
 // of STANDARD_DEVICE_TYPE_NAMES the module does not commit is a skipped
 // subcase with devicegen's reason; the types the kit does not build as a
 // bridged device (the node's root and Aggregator, BridgedNode,
-// OtaRequestor) are skipped with the fixture table's reason.
+// OtaRequestor) are skipped with the fixture table's reason. Not ported:
+// expectOnlyDeclaredServers (StandardDeviceTypeCorpusTest.ts:417-423), which
+// holds that a type gains no server at runtime.
 package device
 
 import (
@@ -44,7 +48,7 @@ import (
 )
 
 // standardDeviceTypeNames is STANDARD_DEVICE_TYPE_NAMES
-// (StandardDeviceTypeCorpusTest.ts:433-526).
+// (StandardDeviceTypeCorpusTest.ts:433-525).
 var standardDeviceTypeNames = []string{
 	"Aggregator", "AirPurifier", "AirQualitySensor", "AudioDoorbell", "BasicVideoPlayer", "BatteryStorage",
 	"BridgedNode", "Camera", "CameraController", "CastingVideoClient", "CastingVideoPlayer", "Chime", "Closure",
@@ -65,7 +69,7 @@ var standardDeviceTypeNames = []string{
 }
 
 // pinnedViolations is the corpus's pinnedViolations
-// (StandardDeviceTypeCorpusTest.ts, the table ending :360), as "<kind> <deviceType>
+// (StandardDeviceTypeCorpusTest.ts:314-360), as "<kind> <deviceType>
 // <requirement>": the components a developer adds.
 var pinnedViolations = map[string][]string{
 	"BatteryStorage":   {"instanceCount BatteryStorage device:ElectricalSensor", "instanceCount BatteryStorage device:PowerSource", "instanceCount BatteryStorage device:DeviceEnergyManagement"},
@@ -183,9 +187,9 @@ func TestStandardDeviceTypeCorpusParityMatterJS(t *testing.T) {
 		// StandardDeviceTypeCorpusTest.ts:548-559: matter.js's ClosureDevice
 		// is generated with DescriptorServer.with("TagList") and fails to
 		// initialize without descriptor.state.tagList. The kit builds a
-		// Closure without Options.Tags with the TagList feature off — the
-		// Apple default, notes/parity/by_design.md
-		// BD-Matter-ClosureWithoutTagList — so the refusal is the device-type
+		// Closure without Options.Tags with the TagList feature off
+		// (notes/parity/by_design.md
+		// BD-Matter-ClosureWithoutTagList) — so the refusal is the device-type
 		// judge's: the Closure's own TAGLIST requirement is missing, a strict
 		// validator refuses the endpoint, a warn-mode one reports it. With the
 		// tags matter.js's fixture gives it (ClosureTag.Door) nothing is owed.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -55,10 +55,10 @@ func (l *syncLog) String() string {
 	return l.buf.String()
 }
 
-// TestGrantedACLListFailureIsLogged (review II, R2-C2-err-2456): when the
-// fabric listing behind the OTA provider's or the WebRTC requestor's
-// granted ACL entry fails, the node logs it — the entry is not written,
-// and a granted peer refused for it is otherwise refused without a word.
+// TestGrantedACLListFailureIsLogged: when the fabric listing behind the
+// OTA provider's or the WebRTC requestor's granted ACL entry fails, the
+// node logs it — the entry is not written, and a granted peer refused for
+// it is otherwise refused without a word.
 func TestGrantedACLListFailureIsLogged(t *testing.T) {
 	t.Parallel()
 	grantAll := func(node.FabricInfo) bool { return true }

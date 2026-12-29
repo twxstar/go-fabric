@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package endpoint
 
@@ -11,10 +11,10 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestAssignOrReuseIDRefusesANumberOutsideTheRecordRange (R2-P6-store-0448):
-// the assembler holds a Store's answer to [Record]'s range [2, 65534], on
-// the fresh allocation and on a stored record alike — 0 and 1 would be a
-// second root or Aggregator in the topology, 65535 is reserved.
+// TestAssignOrReuseIDRefusesANumberOutsideTheRecordRange: the assembler
+// holds a Store's answer to [Record]'s range [2, 65534], on the fresh
+// allocation and on a stored record alike — 0 and 1 would be a second root
+// or Aggregator in the topology, 65535 is reserved.
 func TestAssignOrReuseIDRefusesANumberOutsideTheRecordRange(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

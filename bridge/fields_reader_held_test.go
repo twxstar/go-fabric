@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -51,8 +51,8 @@ func readHeld(t *testing.T, cluster datatype.ClusterID, cmd datatype.CommandID, 
 // TestHandDecodedRequestsAreHeldByTheirDefinition: a request the bridge
 // decodes by hand is held to its definition's request check first, as
 // matter.js validates every request against its schema before the server
-// runs (packages/protocol/src/action/server/CommandInvokeResponse.ts:474-487
-// at effbe2151) — with the server's relaxations the definition carries
+// runs (packages/protocol/src/action/server/CommandInvokeResponse.ts:480-493
+// at 2fc8945be) — with the server's relaxations the definition carries
 // (script/clustergen/relaxed.go) — and the outer decoder resumes after the
 // fields container either way.
 func TestHandDecodedRequestsAreHeldByTheirDefinition(t *testing.T) {
@@ -79,7 +79,7 @@ func TestHandDecodedRequestsAreHeldByTheirDefinition(t *testing.T) {
 			want: contract.StatusConstraintError,
 		},
 		{
-			// NocValue "max 400" (:96).
+			// NocValue "max 400" (operational-credentials.element.ts:96).
 			name: "AddNOC with a NOC of 401 bytes", cluster: 0x003E, cmd: 0x06,
 			body: func(e *tlv.Encoder) {
 				e.PutOctets(tlv.ContextTag(0), make([]byte, 401))
@@ -91,7 +91,8 @@ func TestHandDecodedRequestsAreHeldByTheirDefinition(t *testing.T) {
 		},
 		{
 			// A mandatory field missing: ValidationMandatoryFieldMissingError,
-			// InvalidAction answered INVALID_COMMAND (:529-535).
+			// InvalidAction answered INVALID_COMMAND
+			// (CommandInvokeResponse.ts:535-541).
 			name: "AddNOC without its IPK", cluster: 0x003E, cmd: 0x06,
 			body: func(e *tlv.Encoder) {
 				e.PutOctets(tlv.ContextTag(0), []byte{1})
@@ -115,7 +116,7 @@ func TestHandDecodedRequestsAreHeldByTheirDefinition(t *testing.T) {
 			want: contract.StatusConstraintError,
 		},
 		{
-			// CsrNonce relaxed (OperationalCredentialsServer.ts:53-66): the
+			// CsrNonce relaxed (OperationalCredentialsServer.ts:54-67): the
 			// server answers the length.
 			name: "CSRRequest with a nonce of 31 bytes", cluster: 0x003E, cmd: 0x04,
 			body:          func(e *tlv.Encoder) { e.PutOctets(tlv.ContextTag(0), make([]byte, 31)) },

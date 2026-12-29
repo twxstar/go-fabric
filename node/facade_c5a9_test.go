@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -21,18 +21,17 @@ import (
 )
 
 // The facade names the sealer type a host passes as [node.Store].Sealer
-// and to [node.Reseal] (review II, R4-api-4706, decision 657): the alias
-// is store.Sealer itself, so either name takes the other's values.
+// and to [node.Reseal]: the alias is store.Sealer itself, so either name
+// takes the other's values.
 var (
 	_ node.Sealer  = (*store.AESGCMSealer)(nil)
 	_ store.Sealer = node.Sealer(nil)
 	_              = node.StoreDB{Sealer: node.Sealer(nil)}
 )
 
-// TestOpenOwnWindowRefusesNegativeTimeout (review II, R4-api-4752): a
-// negative timeout is refused as Config.Validate and OpenBasicWindow
-// refuse one, and no window opens — the bridge would read it as the
-// default timeout.
+// TestOpenOwnWindowRefusesNegativeTimeout: a negative timeout is
+// refused as Config.Validate and OpenBasicWindow refuse one, and no
+// window opens — the bridge would read it as the default timeout.
 func TestOpenOwnWindowRefusesNegativeTimeout(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -57,8 +56,8 @@ func TestOpenOwnWindowRefusesNegativeTimeout(t *testing.T) {
 	}
 }
 
-// TestJointWindowIsCommissioningMode3 (review II, R3-doc-3782): an
-// administrator's joint commissioning window is advertised CM=3, and
+// TestJointWindowIsCommissioningMode3: an administrator's joint
+// commissioning window is advertised CM=3, and
 // [node.WindowSnapshot].CommissioningMode reports it.
 func TestJointWindowIsCommissioningMode3(t *testing.T) {
 	t.Parallel()
@@ -77,7 +76,7 @@ func TestJointWindowIsCommissioningMode3(t *testing.T) {
 	// uncompressed), as spake2.NewVerifierFromValue reads it.
 	verifier := append(vc.W0.FillBytes(make([]byte, spake2.VerifierW0Size)), l...)
 	p := core.OpenWindowParams{
-		CommissioningTimeoutSeconds: 180, Discriminator: 100, IsUncommissioned: true, JointFabric: true,
+		CommissioningTimeoutSeconds: 180, Discriminator: 100, IsUncommissioned: true, Kind: core.WindowKindJointFabric,
 		PAKEPasscodeVerifier: verifier, Iterations: 1000, Salt: salt,
 	}
 	if err := n.Bridge().CommissioningWindow().OpenWindow(ctx, p); err != nil {
@@ -88,12 +87,11 @@ func TestJointWindowIsCommissioningMode3(t *testing.T) {
 	}
 }
 
-// TestTLSRefusedBelowItsLevel (review II, R4-doc-4754, decision 656):
-// Config.TLS under a surface level without the TLS clusters is a
-// configuration error at Validate and New — the level keeps both servers
-// on the root ("kept: mandatory at pin") though it does not know them,
-// and the node would hand them to its push transports. At a level that
-// has them the configuration is valid.
+// TestTLSRefusedBelowItsLevel: Config.TLS under a surface level without
+// the TLS clusters is a configuration error at Validate and New — the
+// level keeps both servers on the root ("kept: mandatory at pin") though
+// it does not know them, and the node would hand them to its push
+// transports. At a level that has them the configuration is valid.
 func TestTLSRefusedBelowItsLevel(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

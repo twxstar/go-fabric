@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package tcp
 
@@ -13,15 +13,16 @@ import (
 )
 
 // TestConnWaitReturnsForAConnClosedBeforeItsReaderRan pins the sentence in
-// Conn.Wait's doc (review II, W1-conc-07): a connection that is closed
-// before serve started has no reader and no handler to wait for, so Wait
-// returns nil at once. Before, served was closed by serve alone and Wait
-// blocked until its context ended. A serve that starts after the close
-// returns without a second close of served.
+// Conn.Wait's doc: a connection that is closed before serve started has no
+// reader and no handler to wait for, so Wait returns nil at once. Before,
+// served was closed by serve alone and Wait blocked until its context
+// ended. A serve that starts after the close returns without a second
+// close of served.
 func TestConnWaitReturnsForAConnClosedBeforeItsReaderRan(t *testing.T) {
 	a, b := net.Pipe()
 	t.Cleanup(func() { _ = a.Close(); _ = b.Close() })
-	c := newConn(tcpChannelPipe{b, &net.TCPAddr{IP: net.ParseIP("::1"), Port: 5540}}, 0, true, nil, nil)
+	nc := &countedReads{Conn: tcpChannelPipe{b, &net.TCPAddr{IP: net.ParseIP("::1"), Port: 5540}}}
+	c := newConn(nc, 0, true, nil, nil)
 	if err := c.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -35,11 +36,25 @@ func TestConnWaitReturnsForAConnClosedBeforeItsReaderRan(t *testing.T) {
 	if err := c.Wait(ctx); err != nil {
 		t.Fatalf("Wait after a late serve = %v, want nil", err)
 	}
+	if n := nc.reads.Load(); n != 0 {
+		t.Errorf("the reader read %d times after Wait returned", n)
+	}
+}
+
+// countedReads counts the reads of a connection.
+type countedReads struct {
+	net.Conn
+	reads atomic.Int32
+}
+
+func (c *countedReads) Read(p []byte) (int, error) {
+	c.reads.Add(1)
+	return c.Conn.Read(p)
 }
 
 // TestListenerWaitIdleWaitsForTheHandlers pins the owners of a TCP
-// connection's goroutines (G1-14, ADR 0026 P5): the reader returns only
-// after every handler call it started, Conn.Wait waits for it, and the
+// connection's goroutines (ADR 0026 principle 5): the reader returns only after
+// every handler call it started, Conn.Wait waits for it, and the
 // listener's WaitIdle waits for every accepted connection — bounded by
 // its context while a handler still runs. Close itself does not wait, so
 // a handler may close its own connection.
@@ -103,11 +118,10 @@ type panickingReadConn struct{ tcpChannelPipe }
 
 func (panickingReadConn) Read([]byte) (int, error) { panic("read boom") }
 
-// TestConnServeRecoversAReaderPanic (review II, R2-P1-req-02, defence in
-// depth): a panic in the connection's read loop — the framing of
-// untrusted bytes runs there — closes that connection and is logged and
-// counted like a handler panic, instead of ending the process from a
-// goroutine nothing recovers.
+// TestConnServeRecoversAReaderPanic: a panic in the connection's read
+// loop — the framing of untrusted bytes runs there — closes that
+// connection and is logged and counted like a handler panic, instead of
+// ending the process from a goroutine nothing recovers.
 func TestConnServeRecoversAReaderPanic(t *testing.T) {
 	a, b := net.Pipe()
 	t.Cleanup(func() { _ = a.Close(); _ = b.Close() })
@@ -130,7 +144,7 @@ func TestConnServeRecoversAReaderPanic(t *testing.T) {
 	}
 }
 
-// TestConnCloseWithAnExpiredContextReleases (#739, ADR 0026 P5): Close
+// TestConnCloseWithAnExpiredContextReleases (#739, ADR 0026 principle 5): Close
 // waits for nothing, so a ctx already done closes the connection the same
 // way — the socket shut, the reader ended, Wait returning — and a handler
 // may close its own connection with it.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -27,6 +27,7 @@ func newStateStore(t *testing.T) (context.Context, settings) {
 	return ctx, store.New(db)
 }
 
+// A light switched on is on again after the daemon restarts: the stored state is read back into the device.
 func TestLightStateSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	ctx, st := newStateStore(t)
@@ -47,6 +48,7 @@ func TestLightStateSurvivesARestart(t *testing.T) {
 	}
 }
 
+// A speaker's level and its on/off state survive a restart: the stored values are read back into the device.
 func TestSpeakerStateSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	ctx, st := newStateStore(t)
@@ -70,6 +72,7 @@ func TestSpeakerStateSurvivesARestart(t *testing.T) {
 	}
 }
 
+// A fan's mode survives a restart, and its percent setting follows the mode.
 func TestFanStateSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	ctx, st := newStateStore(t)
@@ -88,6 +91,7 @@ func TestFanStateSurvivesARestart(t *testing.T) {
 	}
 }
 
+// A selector's mode, reported by the device, survives a restart.
 func TestSelectorStateSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	ctx, st := newStateStore(t)
@@ -104,6 +108,7 @@ func TestSelectorStateSurvivesARestart(t *testing.T) {
 	}
 }
 
+// A stored state that cannot be read leaves the device at its default.
 func TestUnreadableStateKeepsTheDefaults(t *testing.T) {
 	t.Parallel()
 	ctx, st := newStateStore(t)

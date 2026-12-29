@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -90,8 +90,8 @@ func (s *requestorACLSite) holding() (out []uint8) {
 // TestWebRTCRequestorACLNotWrittenUnasked: without
 // WebRTCRequestorConfig.GrantFabric no fabric's ACL gets the requestor's
 // entry. matter.js writes it only into the first fabric its own controller
-// administers (WebRtcTransportRequestorServer.ts:143-181 at db91886c,
-// fabricAuthority.fabrics[0] at :145; FabricAuthority.ts:112-114,
+// administers (WebRtcTransportRequestorServer.ts:142-180 at 2fc8945be,
+// fabricAuthority.fabrics[0] at :144; FabricAuthority.ts:112-114,
 // :126-128), and a node has no controller of its own.
 func TestWebRTCRequestorACLNotWrittenUnasked(t *testing.T) {
 	for _, rc := range []*node.WebRTCRequestorConfig{nil, {}} {
@@ -124,8 +124,7 @@ func TestWebRTCRequestorACLOnGrantedFabrics(t *testing.T) {
 
 // TestWebRTCRequestorACLWithdrawnGrantKeepsTheEntry: a grant withdrawn
 // between two starts — GrantFabric that granted every fabric, then none —
-// removes no ACL entry, as the entry a version before GrantFabric wrote
-// into the first fabric stays. The node never deletes an entry from a
+// removes no ACL entry. The node never deletes an entry from a
 // fabric's ACL: one it wrote cannot be told from one the fabric's
 // administrator wrote, and removing it would again write into that ACL
 // unasked. The administrator removes it.
@@ -153,11 +152,10 @@ func TestWebRTCRequestorACLWithdrawnGrantKeepsTheEntry(t *testing.T) {
 // TestWebRTCRequestorACLOnEndpointAddedAfterStart: a camera controller
 // added to a started node gets the requestor's entry in each granted
 // fabric's ACL with the reassembly that mounts it, not only at the next
-// Start or CommissioningComplete (F-db91886c-8). matter.js's initialize
-// runs #nodeOnline at once for a requestor endpoint added to a node that
-// is online (WebRtcTransportRequestorServer.ts:126-128 → :143-181 at
-// db91886c; WebRtcTransportRequestorServerTest.ts:1484-1503, "installs
-// the entry when the node is already online").
+// Start or CommissioningComplete. matter.js's initialize runs
+// #nodeOnline at once for a requestor endpoint added to a node that is
+// online (WebRtcTransportRequestorServer.ts:125-127 → :142-180 at
+// 2fc8945be; its test WebRtcTransportRequestorServerTest.ts:1484-1503).
 func TestWebRTCRequestorACLOnEndpointAddedAfterStart(t *testing.T) {
 	ctx := context.Background()
 	s := newRequestorACLSite(t)

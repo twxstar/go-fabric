@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint
 
 // Ports of matter.js packages/node/test/node/AttributeReadResponseTest.ts at
-// db91886c, run through the module's read path (im.HandleReadRequest over a
+// 2fc8945be, run through the module's read path (im.HandleReadRequest over a
 // TopologyDispatcher): a status answers only a fully concrete request path.
 // A path with a wildcard selects what exists and nothing else — matter.js
-// packages/protocol/src/action/server/AttributeReadResponse.ts at effbe2151
+// packages/protocol/src/action/server/AttributeReadResponse.ts at 2fc8945be
 // sends any path missing an endpoint, cluster or attribute to addWildcard
 // (:88-94), installs nothing for a named endpoint it lacks (:190-191),
 // skips a named cluster an endpoint lacks (:342) and a named attribute a
@@ -70,8 +70,9 @@ func TestAttributeReadResponseWildcardStatusParity(t *testing.T) {
 	}
 
 	// AttributeReadResponseTest.ts:259-285 "reads attributeList global
-	// Attribute full wildcard": a value per cluster, status 0 (endpoint 2
-	// serves the clusters its materialisation adds beside OnOff).
+	// Attribute full wildcard": a value per cluster, status 0. Here no
+	// status, and values of endpoint 2 only, OnOff's among them (it also
+	// serves the clusters its materialisation adds).
 	t.Run("reads attributeList global Attribute full wildcard", func(t *testing.T) {
 		t.Parallel()
 		got := read(t, im.ConcreteAttributePath{Attribute: 0xFFFB, HasAttribute: true})

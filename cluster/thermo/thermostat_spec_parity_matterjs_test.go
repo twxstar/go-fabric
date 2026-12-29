@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2024-2026 Project CHIP Authors, Apache-2.0.
 
 package thermo_test
 
@@ -17,12 +17,11 @@ import (
 	"thingfabric.dev/go-fabric/im"
 )
 
-// TestServerMatchesTheGeneratedDefinition holds every selection the server
-// serves against matter.js thermostat-cluster.element.ts
+// TestServerMatchesTheGeneratedDefinition holds 44 of the selections the
+// server serves against matter.js thermostat-cluster.element.ts
 // (spectest.CheckServer): HEAT, COOL, HEAT+COOL and HEAT+COOL+AUTO, each
-// with and without LTNE, OCC, PRES and MSCH (with PRES as well), with
-// TEVT (with OCC, PRES and MSCH as well), and with PRES and TSUGGEST (with
-// TEVT as well).
+// alone and with LTNE; OCC; PRES; OCC and PRES; MSCH; PRES and MSCH; TEVT;
+// TEVT, OCC, PRES and MSCH; PRES and TSUGGEST; TEVT, PRES and TSUGGEST.
 func TestServerMatchesTheGeneratedDefinition(t *testing.T) {
 	t.Parallel()
 	for _, base := range []tdef.Feature{
@@ -62,11 +61,11 @@ func TestServerMatchesTheGeneratedDefinition(t *testing.T) {
 // TestFeaturesTheServerDoesNotServeAreRefused pins the refusal of a
 // feature whose elements the server does not serve — Setback, which
 // matter.js refuses — and of the suggestions without Presets ("[PRES]",
-// connectedhomeip's ThermostatCluster.h:80 static_assert at 6170af84) —
+// connectedhomeip's ThermostatCluster.h:82 static_assert at 043d5633) —
 // with ErrFeatures.
 // MatterScheduleConfiguration (released in matter.js since #5044), the events
-// (which matter.js does not emit) and the suggestions (which it does not
-// implement) are served (schedules.go, events.go, suggestions.go).
+// (behind a forward gate in matter.js) and the suggestions are served
+// (schedules.go, events.go, suggestions.go).
 func TestFeaturesTheServerDoesNotServeAreRefused(t *testing.T) {
 	t.Parallel()
 	for _, f := range []tdef.Feature{tdef.FeatureSetback, tdef.FeatureThermostatSuggestions} {
@@ -82,11 +81,10 @@ func TestFeaturesTheServerDoesNotServeAreRefused(t *testing.T) {
 }
 
 // TestWritesThroughTheDefinition pins what the definition answers ahead of
-// the server's rules, and what the migration fixed: LocalTemperatureCalibration
-// ("RW VM", plain state in matter.js) is writable; FanOnly is a SystemMode a
-// heating-only thermostat accepts; SystemMode Auto needs AUTO; a setpoint of
-// an absent feature is UNSUPPORTED_ATTRIBUTE; SetpointRaiseLower takes the
-// generated request.
+// the server's rules: LocalTemperatureCalibration ("RW VM", plain state in
+// matter.js) is writable; FanOnly is a SystemMode a heating-only thermostat
+// accepts; SystemMode Auto needs AUTO; a setpoint of an absent feature is
+// UNSUPPORTED_ATTRIBUTE; SetpointRaiseLower takes the generated request.
 func TestWritesThroughTheDefinition(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package pump_test
 
@@ -13,8 +13,8 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestUnknownEventNamesTheEvent (R2-P6-err-1590): ErrUnknownEvent names
-// the event id the definition lacks.
+// TestUnknownEventNamesTheEvent: ErrUnknownEvent names the event id the
+// definition lacks.
 func TestUnknownEventNamesTheEvent(t *testing.T) {
 	t.Parallel()
 	_, err := pump.New(pump.Config{Source: &device{}, Features: pumpdef.FeatureConstantFlow, Events: []datatype.EventID{0x11}})

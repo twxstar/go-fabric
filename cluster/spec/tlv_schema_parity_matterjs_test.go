@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spec_test
 
@@ -20,13 +20,13 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// The typed half of matter.js packages/types/test/tlv at 862ad75f.
+// The typed half of matter.js packages/types/test/tlv.
 // matter.js's TLV schemas (TlvNumber.bound, TlvString.bound, TlvArray,
 // TlvNullable, TlvAny, TlvObject, TlvOfModel) are one layer that encodes,
 // decodes and validates; the Go module splits it: tlv/ is the raw codec,
 // cluster/spec the typed decoders (DecodeUintIn, DecodeStringIn,
 // DecodeBytesIn, DecodeListIn), the value checks of a definition
-// (Instance.CheckValue) and the model-driven codec (EncodeJSON /
+// (specserver.Elements.CheckValue) and the model-driven codec (EncodeJSON /
 // DecodeJSON, TlvOfModel's counterpart). The cases below hold that layer
 // to the matter.js cases with a Go subject.
 
@@ -60,7 +60,7 @@ func sameJSON(t *testing.T, a, b []byte) bool {
 }
 
 // TestTlvAnyGenericDecodingParityMatterJS mirrors
-// packages/types/test/tlv/TlvAnyTest.ts:78-147 at db91886c (describe
+// packages/types/test/tlv/TlvAnyTest.ts:78-147 at 2fc8945be (describe
 // "generic decoding"): TlvAny.decodeAnyTlvStream turns an element stream
 // without a schema into a value — a structure into a record keyed by tag
 // number, an array or list into an array whatever its members' tags. The
@@ -90,9 +90,9 @@ func TestTlvAnyGenericDecodingParityMatterJS(t *testing.T) {
 }
 
 // TestTlvBoundsParityMatterJS mirrors the bounded schemas of
-// packages/types/test/tlv at db91886c: TlvNumberTest.ts:112-126
+// packages/types/test/tlv at 2fc8945be: TlvNumberTest.ts:112-126
 // (TlvUInt32.bound({ min: 5, max: 10 }): 6 passes, 1 and 12 are refused),
-// TlvStringTest.ts:117-131 and :171-185 (a string and a byte string bound
+// TlvStringTest.ts:117-130 and :171-185 (a string and a byte string bound
 // to 4..6: 5 passes, 1 and 8 are refused) and TlvArrayTest.ts:119-150
 // (TlvArray(TlvString) bound to 2..4: 2 entries pass, 1 and 5 are
 // refused, a number among the strings is refused naming its index).
@@ -159,10 +159,10 @@ func TestTlvBoundsParityMatterJS(t *testing.T) {
 }
 
 // TestTlvNumberRelaxParityMatterJS mirrors
-// packages/types/test/tlv/TlvNumberTest.ts:231-273 at db91886c (describe
+// packages/types/test/tlv/TlvNumberTest.ts:231-274 at 2fc8945be (describe
 // "relaxNumberTypeChecks"). matter.js decodes strictly by default and
 // relaxes the signedness check only for incoming data reports
-// (InputChunk.ts:42-48); the Go server decoders (DecodeUint, DecodeInt) are
+// (InputChunk.ts:43-48); the Go server decoders (DecodeUint, DecodeInt) are
 // the strict default and spec.DecodeValue, the controller's decode of a
 // reported value, is the relaxed one. Relaxed, an integer of the other
 // signedness is taken when its value fits — still range-checked — and a
@@ -229,12 +229,13 @@ func TestTlvNumberRelaxParityMatterJS(t *testing.T) {
 }
 
 // TestTlvObjectParityMatterJS mirrors
-// packages/types/test/tlv/TlvObjectTest.ts:117-122 at db91886c ("ignores
+// packages/types/test/tlv/TlvObjectTest.ts:117-121 at 2fc8945be ("ignores
 // unknown fields": a schema without field 1 decodes a structure carrying
-// it) and :145-185 ("encode/decodes with fabricIndex", "encode/decodes
-// with ignoring fabricIndex for write interaction": a fabric-scoped
-// struct round-trips its FabricIndex, and one written without it encodes
-// as the struct without the field).
+// it) and :145-202 ("encode/decodes with fabricIndex", "encode/decodes
+// with ignoring fabricIndex for write interaction", "strips fabricIndex for
+// write interaction even when caller provided a value": a fabric-scoped
+// struct round-trips its FabricIndex, and a write sends it without the
+// field, whether or not the caller gave one).
 func TestTlvObjectParityMatterJS(t *testing.T) {
 	t.Parallel()
 	t.Run("ignores unknown fields", func(t *testing.T) {
@@ -260,6 +261,18 @@ func TestTlvObjectParityMatterJS(t *testing.T) {
 		}
 		return hex.EncodeToString(raw)
 	}
+	const withoutFabric = "152401012c02047465737418"
+	written := func(n spec.Node) string {
+		enc := tlv.NewEncoder()
+		if err := spec.EncodeWritten(enc, tlv.AnonymousTag(), n); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := enc.Bytes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hex.EncodeToString(raw)
+	}
 	t.Run("encode/decodes with fabricIndex", func(t *testing.T) {
 		t.Parallel()
 		in := `{"mandatoryField":1,"optionalField":"test","fabricIndex":1}`
@@ -267,7 +280,7 @@ func TestTlvObjectParityMatterJS(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := wire(n); got == "152401012c02047465737418" {
+		if got := wire(n); got == withoutFabric {
 			t.Errorf("encoded %s: the FabricIndex field is missing", got)
 		}
 		out, err := spec.DecodeJSON(withFabric, n)
@@ -281,14 +294,28 @@ func TestTlvObjectParityMatterJS(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, want := wire(n), "152401012c02047465737418"; got != want {
-			t.Errorf("encoded %s, want %s (the struct without FabricIndex)", got, want)
+		if got := written(n); got != withoutFabric {
+			t.Errorf("encoded %s, want %s (the struct without FabricIndex)", got, withoutFabric)
+		}
+		out, err := spec.DecodeJSON(withFabric, wireNode(t, withoutFabric))
+		if err != nil || !sameJSON(t, out, []byte(`{"mandatoryField":1,"optionalField":"test"}`)) {
+			t.Errorf("DecodeJSON of the written form = %s, %v", out, err)
+		}
+	})
+	t.Run("strips fabricIndex for write interaction even when caller provided a value", func(t *testing.T) {
+		t.Parallel()
+		n, err := spec.EncodeJSON(withFabric, json.RawMessage(`{"mandatoryField":1,"optionalField":"test","fabricIndex":1}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := written(n); got != withoutFabric {
+			t.Errorf("encoded %s, want %s (the struct without FabricIndex)", got, withoutFabric)
 		}
 	})
 }
 
 // TestTlvOfModelParityMatterJS mirrors
-// packages/types/test/tlv/TlvOfModelTest.ts:36-129 at db91886c: TlvOfModel
+// packages/types/test/tlv/TlvOfModelTest.ts:36-129 at 2fc8945be: TlvOfModel
 // derives a codec from the model, the Go form is EncodeJSON / DecodeJSON
 // over a generated definition. A struct with nullable epoch fields
 // (GroupKeySetStruct, alone and in the KeySetWrite command), a struct of

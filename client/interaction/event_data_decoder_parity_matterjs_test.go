@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction
 
 // A port of matter.js packages/protocol/test/protocol/interaction/EventDataDecoderTest.ts
-// at 862ad75f: decoding the events of a report, known and unknown. The Go
-// report is InputChunk's flat event stream, so a case whose expectation is
-// the grouping of several events by path stays in the register's missing
-// list; a case with one event per path is that grouping already.
+// at 2fc8945be: decoding the events of a report, known and unknown. The Go
+// report is InputChunk's flat event stream, so the two cases "… with all
+// paths given for multiple events", which expect several events grouped by
+// path, are not ported; a case with one event per path is that grouping
+// already.
 
 import (
 	"strconv"

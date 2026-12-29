@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node
 
@@ -17,6 +17,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	mattercore "thingfabric.dev/go-fabric/cluster/core"
+	diaglogsdef "thingfabric.dev/go-fabric/cluster/spec/diagnosticlogs"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/diagevent"
@@ -38,9 +39,9 @@ func testStore(t *testing.T) *store.Store {
 }
 
 // TestCountBootAndOperationalTime: RebootCount counts boots from 0, the
-// operational time round-trips in milliseconds and the legacy hour count
-// is read when the millisecond key is absent (the daemon's rules,
-// wiring.go:951-1036).
+// operational time round-trips in milliseconds and the whole-hour count
+// under the legacy key is read when the millisecond key is absent
+// (node/persist.go).
 func TestCountBootAndOperationalTime(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -102,7 +103,8 @@ func TestCountBootAndOperationalTime(t *testing.T) {
 }
 
 // TestPersistedKeys: labels, versions and scene tables live under the
-// daemon's keys, for StringKey stable keys only.
+// settings keys of node/persist.go by the stable key's string, a host's own
+// key type included; a nil key persists nothing.
 func TestPersistedKeys(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -159,7 +161,7 @@ func TestRingLogs(t *testing.T) {
 	t.Parallel()
 	ring := diagevent.NewRing(4)
 	r := ringLogs{ring}
-	if b, _ := r.Logs(context.Background(), mattercore.IntentCrashLogs); b != nil {
+	if b, _ := r.Logs(context.Background(), diaglogsdef.IntentCrashLogs); b != nil {
 		t.Errorf("crash logs %q", b)
 	}
 	if b, _ := r.Logs(context.Background(), 0); !strings.Contains(string(b), "no diagnostic events") {
@@ -171,14 +173,13 @@ func TestRingLogs(t *testing.T) {
 	}
 }
 
-// TestRingLogsCarryNoPeerDetail (review II, R2-C2-sec-2451): the log a
-// controller retrieves with RetrieveLogsRequest — Operate on any fabric —
-// carries no peer address and no session id. The ring records every
-// fabric's and every PASE peer's sessions and pairing attempts and its
-// events name no fabric, so those details would show one fabric's
-// subject another fabric's controllers and commissioners on no fabric.
-// The event's time, kind and message stay, and so do the node-scoped
-// details (the PASE lockout's).
+// TestRingLogsCarryNoPeerDetail: the log a controller retrieves with
+// RetrieveLogsRequest — Operate on any fabric — carries no peer address
+// and no session id. The ring records every fabric's and every PASE
+// peer's sessions and pairing attempts, and the events here name no fabric, so
+// those details would show one fabric's subject another fabric's
+// controllers and commissioners on no fabric. The event's time, kind and
+// message stay, and so do the node-scoped details (the PASE lockout's).
 func TestRingLogsCarryNoPeerDetail(t *testing.T) {
 	t.Parallel()
 	ring := diagevent.NewRing(8)
@@ -188,7 +189,7 @@ func TestRingLogsCarryNoPeerDetail(t *testing.T) {
 	ring.Record(context.Background(), diagevent.Event{Kind: diagevent.KindSession, Message: "A controller closed its secure session with the bridge.", Detail: map[string]string{"peer": addr, "session_id": "4711"}})
 	ring.Record(context.Background(), diagevent.Event{Kind: diagevent.KindPairing, Message: "A commissioner tried to pair.", Detail: map[string]string{"peer": addr}})
 	ring.Record(context.Background(), diagevent.Event{Kind: diagevent.KindPairing, Message: "Pairing was locked.", Detail: map[string]string{"max_errors": "20", "lockout_duration": "1m0s"}})
-	b, err := r.Logs(context.Background(), mattercore.IntentEndUserSupport)
+	b, err := r.Logs(context.Background(), diaglogsdef.IntentEndUserSupport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,12 +206,12 @@ func TestRingLogsCarryNoPeerDetail(t *testing.T) {
 	}
 }
 
-// TestRingLogsServeTheAccessingFabricsOwnSessions (review II,
-// R2-C2-sec-2451, owner decision 524): a session event the bridge stamped
-// with its fabric ("fabric_index") shows the accessing fabric's own
-// controller its peer address and session id; another fabric's event, an
-// event with no fabric (a PASE commissioner's) and every event read with
-// no accessing fabric or fabric 0 (a PASE session) keep them out.
+// TestRingLogsServeTheAccessingFabricsOwnSessions: a session event the
+// bridge stamped with its fabric ("fabric_index") shows the accessing
+// fabric's own controller its peer address and session id; another
+// fabric's event, an event with no fabric (a PASE commissioner's) and
+// every event read with no accessing fabric or fabric 0 (a PASE session)
+// keep them out.
 func TestRingLogsServeTheAccessingFabricsOwnSessions(t *testing.T) {
 	t.Parallel()
 	ring := diagevent.NewRing(8)
@@ -221,7 +222,7 @@ func TestRingLogsServeTheAccessingFabricsOwnSessions(t *testing.T) {
 	ring.Record(context.Background(), diagevent.Event{Kind: diagevent.KindSession, Message: "closed", Detail: map[string]string{"peer": other, "session_id": "22", "fabric_index": "2"}})
 	ring.Record(context.Background(), diagevent.Event{Kind: diagevent.KindPairing, Message: "busy", Detail: map[string]string{"peer": pase}})
 	read := func(ctx context.Context) string {
-		b, err := r.Logs(ctx, mattercore.IntentEndUserSupport)
+		b, err := r.Logs(ctx, diaglogsdef.IntentEndUserSupport)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -255,8 +256,8 @@ func TestRingLogsServeTheAccessingFabricsOwnSessions(t *testing.T) {
 // TestUniqueIDRotationOnOffOn (issue #122): over one store, a boot with
 // rotation on serves a salted per-boot value and writes nothing, and the
 // next boot with rotation off serves the value pinned before it, never a
-// salted one; a value flagged by the deprecated marker is migrated once — matter.js creates uniqueId once and persists it
-// (BasicInformationServer.ts:89-91 at effbe2151); rotation is this
+// salted one. matter.js creates uniqueId once and persists it
+// (BasicInformationServer.ts:89-91 at 2fc8945be); rotation is this
 // module's dev knob (Config.RotateUniqueIDs) beside that rule.
 func TestUniqueIDRotationOnOffOn(t *testing.T) {
 	t.Parallel()

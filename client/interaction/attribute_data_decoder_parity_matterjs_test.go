@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction
 
 // A port of matter.js packages/protocol/test/protocol/interaction/AttributeDataDecoderTest.ts
-// at 862ad75f: decoding attribute reports into values — chunked lists with
-// indexed changes, chip-tool captures, duplicates, tag compression,
+// at 2fc8945be. The cases decode attribute reports into values: chunked lists
+// with indexed changes, chip-tool captures, duplicates, tag compression,
 // unknown clusters.
 //
 // matter.js decodes through normalizeAndDecodeReadAttributeReport and its
@@ -327,8 +327,8 @@ func TestAttributeDataDecoderChipToolCaptures(t *testing.T) {
 		}
 		adExpect(t, r, want...)
 		for _, a := range r.Attributes {
-			if a.DataVersion != 2020087125 {
-				t.Fatalf("%d/%d/%d version = %d, want 2020087125", a.Path.Endpoint, a.Path.Cluster, a.Path.Attribute, a.DataVersion)
+			if a.DataVersion == nil || *a.DataVersion != 2020087125 {
+				t.Fatalf("%d/%d/%d version = %v, want 2020087125", a.Path.Endpoint, a.Path.Cluster, a.Path.Attribute, a.DataVersion)
 			}
 		}
 		if len(r.Statuses) != 0 {
@@ -376,9 +376,10 @@ func TestAttributeDataDecoderUnknownValues(t *testing.T) {
 	})
 }
 
-// TestAttributeDataDecoderDuplicates ports "decode duplicate non list
-// values" (AttributeDataDecoderTest.ts:916-1010); the second case stays
-// in the register's missing list.
+// TestAttributeDataDecoderDuplicates ports the first case of "decode
+// duplicate non list values" (AttributeDataDecoderTest.ts:916-1010). The
+// second, a duplicate with another attribute in between, is not ported: the
+// assembler yields one value per run of adjacent entries of a path.
 func TestAttributeDataDecoderDuplicates(t *testing.T) {
 	t.Parallel()
 	t.Run("decode chunked array with two elements", func(t *testing.T) {

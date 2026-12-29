@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/node/RegulatoryConfigCommissioningTest.ts
-// at 862ad75f: the commissioner sends SetRegulatoryConfig, with its
+// at 2fc8945be: the commissioner sends SetRegulatoryConfig, with its
 // mandatory country code, to a device with a Wi-Fi NetworkCommissioning
 // interface — the default "XX" when the caller names none, the caller's
 // otherwise.
@@ -12,12 +12,9 @@
 // commissioner has no flow-class seam, so the port commissions a Wi-Fi
 // device on fabrictest to the end (the driver accepts the network) and
 // checks that commissioning succeeded — the regulatory step is mandatory
-// for the radio device, so it passed. What the device keeps of the code is
-// not asserted: the Go device drops SetRegulatoryConfig's CountryCode on
-// decode (bridge/fields_reader.go decodeSetRegulatoryConfigRequest, a
-// deliberate revert after an Apple Home regression), where matter.js writes
-// it to BasicInformation.Location (GeneralCommissioningServer.ts:146-170,
-// 206-208) — a register candidate.
+// for the radio device, so it passed. The code sent shows in the device's
+// BasicInformation.Location, which takes every code but "XX"
+// (GeneralCommissioningServer.ts:147-171, :208-210, locationToApply).
 package node_test
 
 import (
@@ -45,7 +42,7 @@ func (acceptingWiFi) ConnectNetwork(context.Context, []byte, []byte) (status uin
 func TestRegulatoryConfigCommissioningParity(t *testing.T) {
 	t.Parallel()
 
-	commission := func(t *testing.T, countryCode string) {
+	commission := func(t *testing.T, countryCode, location string) {
 		t.Helper()
 		site := quietSite(t)
 		u := site.UncommissionedPair(fabrictest.PairOptions{Device: fabrictest.Topology{Configure: func(cfg *node.Config) {
@@ -65,15 +62,18 @@ func TestRegulatoryConfigCommissioningParity(t *testing.T) {
 		if !p.Commissioned() {
 			t.Fatal("not commissioned")
 		}
+		if got := nodeLocation(t, p.Device); got != location {
+			t.Errorf("Location %q, want %q", got, location)
+		}
 	}
 
 	t.Run("sends the default country code when the caller omits regulatoryCountryCode", func(t *testing.T) {
 		t.Parallel()
-		commission(t, "")
+		commission(t, "", "XX")
 	})
 
 	t.Run("sends an explicit country code when provided", func(t *testing.T) {
 		t.Parallel()
-		commission(t, "NL")
+		commission(t, "NL", "NL")
 	})
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -17,9 +17,9 @@ import (
 // the next delivery waits until one of them returns, or the connection
 // closes. It is the bound transport/tcp puts on the same queue
 // (maxInFlightPerConn, 64), by the same means: the deliverer stops taking
-// messages. Before, each message a central sent while a handler held the
-// connection's turn became one more goroutine and one more copy, without
-// a limit.
+// messages. Without the bound each message a central sends while a
+// handler holds the connection's turn would be one more goroutine and one
+// more copy.
 //
 // The receiver, its handlers and the delivery run in a synctest bubble:
 // synctest.Wait returns once each of them is parked or has returned, so
@@ -109,12 +109,12 @@ type panickyConn struct{ fakeConn }
 
 func (*panickyConn) String() string { panic("test: a handler panic over BLE") }
 
-// TestConnReceiverRecoversAHandlerPanic (review II, R2-P1-dr-req-08): a
-// handler of a message delivered over BLE that panics is recovered, logged
-// and counted, as the UDP listener's safeDispatch and the TCP connection's
-// safeHandle do — it does not end the process — and the receiver goes on:
-// its turn and its place in flight are given back, so the next message is
-// handled and wait returns.
+// TestConnReceiverRecoversAHandlerPanic: a handler of a message delivered
+// over BLE that panics is recovered, logged and counted, as the UDP
+// listener's safeDispatch and the TCP connection's safeHandle do — it does
+// not end the process — and the receiver goes on: its turn and its place
+// in flight are given back, so the next message is handled and wait
+// returns.
 func TestConnReceiverRecoversAHandlerPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

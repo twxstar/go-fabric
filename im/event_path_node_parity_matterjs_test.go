@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im_test
 
@@ -15,11 +15,11 @@ import (
 
 // An event path's node id is evaluated as an attribute path's is. Mirrors
 // matter.js packages/protocol/src/action/server/EventReadResponse.ts at
-// db91886c: a concrete path naming another node answers UnsupportedNode
+// 2fc8945be: a concrete path naming another node answers UnsupportedNode
 // before any access check (#addConcrete :159-162), a wildcard path naming
 // another node selects nothing (#addWildcard :138-140); the node's id is
 // its id on the session's fabric, UNSPECIFIED without one
-// (DataResponse.ts:57-62). matter.js has no test case for it; this test
+// (DataResponse.ts:57-63). matter.js has no test case for it; this test
 // states those lines.
 
 const (
@@ -53,7 +53,7 @@ func TestEventPathsForNode(t *testing.T) {
 // TestDeniedEventPathStatusesUnsupportedNode: a concrete path naming
 // another node answers UNSUPPORTED_NODE ahead of the access check; one
 // naming this node and a wildcard naming another answer nothing here.
-// Without the local node id stamped the node is not looked at.
+// A local node id of 0 is compared as any other.
 func TestDeniedEventPathStatusesUnsupportedNode(t *testing.T) {
 	t.Parallel()
 	startUp := im.ConcreteEventPath{Endpoint: 0, Cluster: 0x0028, Event: 0x00, HasEndpoint: true, HasCluster: true, HasEvent: true}

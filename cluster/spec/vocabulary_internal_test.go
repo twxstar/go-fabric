@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spec
 
@@ -9,12 +9,13 @@ import (
 
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/internal/vocabseam"
+	"thingfabric.dev/go-fabric/schema"
 )
 
-// TestVocabularyHelpers holds the small helpers of the vocabulary that the
-// server runtime's tests reached before ADR 0033's move: the held type of
-// a relaxed element, the stored width, the global types,
-// the property name and the vendor prefix.
+// TestVocabularyHelpers holds the small helpers of the vocabulary: the held
+// type of a relaxed element, the stored width, the global types, the
+// property name, the vendor prefix, Writable and ResponseOf without a
+// command.
 func TestVocabularyHelpers(t *testing.T) {
 	t.Parallel()
 	enum := Type{Kind: KindEnum, Bits: 8, Enum: &Enum{Name: "E"}}
@@ -127,7 +128,7 @@ func TestDecodeRequestRefusal(t *testing.T) {
 // refusing anything else.
 func TestVocabSeamInstalled(t *testing.T) {
 	t.Parallel()
-	if vocabseam.Held == nil || vocabseam.Stored == nil || vocabseam.Arg == nil || vocabseam.LHSOf == nil || vocabseam.RHSOf == nil ||
+	if vocabseam.Held == nil || vocabseam.Stored == nil ||
 		vocabseam.CheckElementIDs == nil || vocabseam.FeaturesOnly == nil || vocabseam.NullValue == nil ||
 		vocabseam.NullableType == nil {
 		t.Fatal("a helper of the seam is not installed")
@@ -141,7 +142,7 @@ func TestVocabSeamInstalled(t *testing.T) {
 	if _, _, ok := vocabseam.NullValue(3); ok {
 		t.Error("3 is a Nullable")
 	}
-	only := vocabseam.FeaturesOnly.(func(FeatureContext) FeatureContext)(Context(&Cluster{Revision: 4}, 0))
+	only := vocabseam.FeaturesOnly.(func(schema.FeatureContext) schema.FeatureContext)(Context(&Cluster{Revision: 4}, 0))
 	if _, ok := only.(interface{ Revision() uint16 }); ok {
 		t.Error("the features-only context still carries the revision")
 	}

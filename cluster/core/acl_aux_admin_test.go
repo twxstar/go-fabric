@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/cluster/core"
+	"thingfabric.dev/go-fabric/cluster/spec"
+	acldef "thingfabric.dev/go-fabric/cluster/spec/accesscontrol"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 )
@@ -53,17 +55,16 @@ type deferAuxEvents struct {
 }
 
 func (e *deferAuxEvents) MatterEmitEvent(_ context.Context, _ datatype.EndpointNumber, _ datatype.ClusterID, _ datatype.EventID, data any, _ contract.EventPriority) {
-	if ev, ok := data.(core.AuxiliaryAccessUpdatedEvent); ok {
+	if ev, ok := data.(acldef.AuxiliaryAccessUpdatedEvent); ok {
 		e.mu.Lock()
-		e.got[uint8(ev.FabricIndex)] = ev.AdminNodeID
+		e.got[uint8(ev.FabricIndex)] = nodeOrNil(ev.AdminNodeId)
 		e.mu.Unlock()
 	}
 }
 
 // A change of fabric 2 signalled while a Groupcast command of fabric 1
 // holds the auxiliary batch open: fabric 2's AuxiliaryAccessUpdated names
-// the node of fabric 2's own request, never fabric 1's administrator
-// (review II, R2-P6-conc-1007).
+// the node of fabric 2's own request, never fabric 1's administrator.
 func TestAuxiliaryEventOfADeferredChangeNamesItsOwnNode(t *testing.T) {
 	t.Parallel()
 	ac, err := core.NewAccessControl(context.Background(), core.AccessControlConfig{Store: newFakeStore()})
@@ -94,7 +95,7 @@ func TestAuxiliaryEventOfADeferredChangeNamesItsOwnNode(t *testing.T) {
 // A change signalled without a request — GroupKeyManagement's retry of a
 // stale group state — while a Groupcast command's batch is open does not
 // displace the context the command's own change recorded: the event still
-// names the command's node (review II, R2-P6-err-1701 R3-1).
+// names the command's node.
 func TestAuxiliaryChangeWithoutARequestKeepsTheBatchsNode(t *testing.T) {
 	t.Parallel()
 	ac, err := core.NewAccessControl(context.Background(), core.AccessControlConfig{Store: newFakeStore()})
@@ -116,4 +117,12 @@ func TestAuxiliaryChangeWithoutARequestKeepsTheBatchsNode(t *testing.T) {
 	if a := ev.got[1]; a == nil || *a != adminA {
 		t.Errorf("fabric 1's event names %v, want the command's node %#x", a, adminA)
 	}
+}
+
+// nodeOrNil is a nullable node id as a pointer, nil for null.
+func nodeOrNil(n spec.Nullable[datatype.NodeID]) *datatype.NodeID {
+	if n.Null {
+		return nil
+	}
+	return &n.Value
 }

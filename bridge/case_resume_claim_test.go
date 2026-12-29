@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -46,10 +46,9 @@ func (s *claimingResumptionStore) holds(id []byte) bool {
 	return s.held[string(id)]
 }
 
-// TestR2P6Sec3320Release (decision 243): a resume the adapter installs no
-// session for — it re-announces the session the adapter established —
-// gives its claim back; a resume it installs leaves the claim to the
-// store's owner.
+// TestR2P6Sec3320Release: a resume the adapter installs no session for —
+// it re-announces the session the adapter established — gives its claim
+// back; a resume it installs leaves the claim to the store's owner.
 func TestR2P6Sec3320Release(t *testing.T) {
 	t.Parallel()
 	ipk := newCaseTestIPK(t)
@@ -61,11 +60,10 @@ func TestR2P6Sec3320Release(t *testing.T) {
 		held:    map[string]bool{},
 	}
 	// No renewer: a resume on the finished responder keeps its id.
-	responder := sigma.NewResponder(respID, caseTestVerifier{}, 0x2001)
-	responder.SetResumptionStore(store)
-	a := NewCaseAdapter(responder)
+	responder := sigma.ResponderConfig{Identity: respID, Verifier: caseTestVerifier{}, SessionID: 0x2001, Resumption: store}
+	a := NewCaseAdapter(CaseConfig{Responder: responder})
 	installs := 0
-	a.SetOnEstablished(func(sigma.Established) error { installs++; return nil })
+	a.setOnEstablished(func(sigma.Established) error { installs++; return nil })
 
 	if op, _, err := replyParts(a.ProcessSigma1(first)); err != nil || op != mrp.SCOpcodeSigma2Resume {
 		t.Fatalf("first resume: opcode %#x, err %v", op, err)

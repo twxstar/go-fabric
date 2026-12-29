@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package sessionparams_test
 
@@ -42,12 +42,12 @@ func contextFields(t *testing.T, b []byte) map[uint32]uint64 {
 // states carry the fields matter.js's do, for a node with each TCP role —
 // SUPPORTED_TRANSPORTS (tag 8) always, 0 for a node without TCP, and
 // MAX_TCP_MESSAGE_SIZE (tag 9) only with a TCP role. The bytes are
-// matter.js's own encoder's at db91886c
+// matter.js's own encoder's
 // (notes/parity/matter/generate-session-params-fixtures.ts), for the object
 // SessionManager hands its PASE and CASE servers
-// (packages/protocol/src/session/SessionManager.ts:437-446,
+// (packages/protocol/src/session/SessionManager.ts:445-454,
 // packages/node/src/behavior/system/network/ServerNetworkRuntime.ts:204-210
-// at db91886c). Review II, R2-P6-par-2905.
+// at 2fc8945be).
 func TestSessionParametersParityMatterJS(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("testdata/session-params-fixtures.json")
@@ -93,7 +93,7 @@ func TestSessionParametersParityMatterJS(t *testing.T) {
 // TestSessionIntervalZeroIsUnstatedDivergence is a named divergence
 // (notes/parity/by_design.md BD-Matter-SessionIntervalZeroIsUnstated):
 // matter.js takes an idle interval, active interval or active threshold a
-// peer sends as 0 (SessionParameters.ts:107-110 at db91886c); here a sent
+// peer sends as 0 (SessionParameters.ts:107-110 at 2fc8945be); here a sent
 // 0 decodes to the zero value, the same Parameters as a structure that
 // leaves the field out, so a reader falls back to the spec default.
 func TestSessionIntervalZeroIsUnstatedDivergence(t *testing.T) {

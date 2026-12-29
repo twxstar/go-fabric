@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package discovery
 
@@ -13,8 +13,8 @@ import (
 
 // TestScanner_ContinuousSearchRetainsBoundedState: a search over DNS-SD
 // that a sender feeds ever-new matching instances keeps at most
-// maxSeenInstances instance ids in its waiter, however many it delivers
-// (review II, R3-bound-3552).
+// maxSeenInstances instance ids in its waiter, however many it
+// delivers.
 func TestScanner_ContinuousSearchRetainsBoundedState(t *testing.T) {
 	t.Parallel()
 	n, conn, _ := testNames(t)
@@ -40,7 +40,7 @@ func TestScanner_ContinuousSearchRetainsBoundedState(t *testing.T) {
 		waitFor(t, func() bool { return got.len() >= min(i+batch, total) })
 	}
 	var seen int
-	onLoop(t, n, func() {
+	inTurn(t, n, func() {
 		for _, w := range s.waiters {
 			seen = max(seen, w.seen.len())
 		}
@@ -55,7 +55,7 @@ func TestScanner_ContinuousSearchRetainsBoundedState(t *testing.T) {
 }
 
 // TestScanner_FindWithoutKeepReturnsNothing: the transport's search does
-// not accumulate what it delivers (review II, R3-bound-3552).
+// not accumulate what it delivers.
 func TestScanner_FindWithoutKeepReturnsNothing(t *testing.T) {
 	t.Parallel()
 	n, conn, _ := testNames(t)

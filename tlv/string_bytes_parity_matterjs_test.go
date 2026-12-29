@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package tlv
 
@@ -10,11 +10,10 @@ import (
 )
 
 // TestTlvStringLengthFieldInBytesParityMatterJS ports the three encode
-// cases of packages/types/test/tlv/TlvStringTest.ts:40-64 at effbe2151
-// (#4995): the width of a character string's length field follows its
-// length in UTF-8 bytes, not its character count. The encoder chose the
-// width by bytes already ([Encoder.PutUTF8] measures the encoded slice);
-// the cases pin it.
+// cases of packages/types/test/tlv/TlvStringTest.ts:40-64 at 2fc8945be
+// (matter.js #4995): the width of a character string's length field follows its
+// length in UTF-8 bytes, not its character count. The encoder chooses the
+// width by bytes ([Encoder.PutUTF8] measures the encoded slice).
 func TestTlvStringLengthFieldInBytesParityMatterJS(t *testing.T) {
 	t.Parallel()
 	roundTrip := func(t *testing.T, value string) []byte {

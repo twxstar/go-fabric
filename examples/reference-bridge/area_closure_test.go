@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
@@ -106,7 +106,7 @@ func TestPanelUnlatchesAndMoves(t *testing.T) {
 		t.Fatalf("panel advertises 0x%04X", panel.DeviceType)
 	}
 	// The panel opts into the Descriptor's TAGLIST, which ClosurePanel
-	// marks mandatory (matter.js closure-panel-device.element.ts:16), so
+	// marks mandatory (matter.js TAGLIST, closure-panel-device.element.ts:17), so
 	// it meets its device type without a departure.
 	for _, v := range endpoint.ValidateDeviceTypes(br.Topology()) {
 		if v.Endpoint == panel.ID {
@@ -132,7 +132,8 @@ func TestPanelUnlatchesAndMoves(t *testing.T) {
 }
 
 // TestThermostatHasItsUIConfiguration: the thermostat mounts
-// ThermostatUserInterfaceConfiguration with matter.js's initial values.
+// ThermostatUserInterfaceConfiguration, which starts in Celsius and with
+// no key locked.
 func TestThermostatHasItsUIConfiguration(t *testing.T) {
 	_, br := startFleetBridge(t)
 	ts := mountedEndpoint(t, br, "demo:thermostat:1")

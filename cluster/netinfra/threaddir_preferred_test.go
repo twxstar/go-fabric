@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2024 Project CHIP Authors, Apache-2.0.
 
 package netinfra_test
 
@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"thingfabric.dev/go-fabric/contract"
@@ -21,7 +22,7 @@ import (
 // TestThreadDirectoryPreferredRoundTrip: the preferred network is saved
 // through the store on a controller's write and the host's Set and loaded
 // at start, as chip keeps it in attribute storage
-// (ThreadNetworkDirectoryCluster.cpp:113, :150 at 6170af84); a saved one
+// (ThreadNetworkDirectoryCluster.cpp:113, :150 at 043d5633); a saved one
 // wins over the configuration's, which serves only when the store saved
 // none, and a veto's refusal puts the store back.
 func TestThreadDirectoryPreferredRoundTrip(t *testing.T) {
@@ -89,6 +90,36 @@ func TestThreadDirectoryPreferredRoundTrip(t *testing.T) {
 	}
 }
 
+// TestThreadDirectoryNamesNetworksByTimestampAndPANID: AddNetwork refuses a
+// dataset without its Active Timestamp or Extended PAN ID and stores nothing,
+// and a network the host replaced in the store is reported by its new
+// timestamp, the number of networks being the same.
+func TestThreadDirectoryNamesNetworksByTimestampAndPANID(t *testing.T) {
+	t.Parallel()
+	s, store := newDirectory(t, 4)
+	for name, ds := range map[string][]byte{
+		"no Active Timestamp": dataset1[10:],
+		"no Extended PAN ID":  slices.Concat(dataset1[:21], dataset1[31:]),
+	} {
+		if _, st := invoke(s, tdir.CmdAddNetwork, tdir.AddNetworkRequest{OperationalDataset: ds}); st != contract.StatusConstraintError {
+			t.Errorf("%s: %v, want CONSTRAINT_ERROR", name, st)
+		}
+	}
+	if stored, err := store.LoadNetworks(context.Background()); err != nil || len(stored) != 0 {
+		t.Fatalf("%d networks stored (%v), want none", len(stored), err)
+	}
+	storeDirectly(t, s, store, exPanID1, dataset1)
+	dirty := watch(s)
+	mustT(t, s.ReloadNetworks(context.Background()))
+	if !dirty.empty() {
+		t.Error("a reload of the same networks reported a change")
+	}
+	storeDirectly(t, s, store, exPanID1, dataset1Updated)
+	if !dirty.has(uint32(tdir.AttrThreadNetworks)) {
+		t.Error("the replaced network was not reported")
+	}
+}
+
 // TestThreadDirectoryUnknownPreferredIsCleared: a saved preferred network
 // the store does not hold is cleared, and the clearing saved, as the
 // thermostat clears an unknown active handle; the store's failures refuse
@@ -138,8 +169,7 @@ func TestThreadDirectoryUnknownPreferredIsCleared(t *testing.T) {
 	if err := r.ReloadNetworks(ctx); err == nil {
 		t.Error("a failing save of the clearing passed the reload")
 	}
-	// The refused reload keeps the table its attribute lists
-	// (R2-P6-store-1119 b).
+	// The refused reload keeps the table its attribute lists.
 	if v, _ := r.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), tdir.AttrThreadNetworks); reflect.ValueOf(v).Len() != 1 {
 		t.Errorf("ThreadNetworks after the refused reload: %v", v)
 	}

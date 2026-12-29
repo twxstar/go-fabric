@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package client
 
@@ -15,12 +15,12 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// TestICDTimingsBeyondTheirTypeAreAbsent (review II, R2-P6-bound-2352): a
-// peer's IdleModeDuration, ActiveModeDuration or ActiveModeThreshold wider
-// than the attribute's type is absent — the schedule's default stands —
-// instead of overflowing the time.Duration it is multiplied into. Before,
-// an IdleModeDuration of 2^34 s gave −351 909 h, a subscription ceiling of
-// 0 and a negative idle window.
+// TestICDTimingsBeyondTheirTypeAreAbsent: a peer's IdleModeDuration,
+// ActiveModeDuration or ActiveModeThreshold wider than the attribute's
+// type is absent — the schedule's default stands — instead of overflowing
+// the time.Duration it is multiplied into. Before, an IdleModeDuration of
+// 2^34 s gave −351 909 h, a subscription ceiling of 0 and a negative idle
+// window.
 func TestICDTimingsBeyondTheirTypeAreAbsent(t *testing.T) {
 	t.Parallel()
 	n, _ := quotaNode(t, &MemoryStore{}, 0)
@@ -40,7 +40,7 @@ func TestICDTimingsBeyondTheirTypeAreAbsent(t *testing.T) {
 	if p := n.Properties(); p.IdleModeDuration != nil {
 		t.Fatalf("IdleModeDuration %v from a value beyond uint32, want absent", *p.IdleModeDuration)
 	}
-	_, ceiling := intervalBounds(n.Properties(), nil, nil, func() float64 { return 0 }, slog.New(slog.DiscardHandler))
+	_, ceiling := intervalBounds(n.Properties(), bound(nil), bound(nil), func() float64 { return 0 }, slog.New(slog.DiscardHandler))
 	if ceiling <= 0 {
 		t.Fatalf("subscription ceiling %v, want positive", ceiling)
 	}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -22,8 +22,7 @@ func watchers() int {
 
 // TestClosedSiteLeavesNoFailSafeWatcher: the fail-safe a PASE session
 // arms on its own runs under the node's lifetime, so a commissioned
-// site's Close ends its watcher — the fake clock never fires it again
-// (W5-ex-06).
+// site's Close ends its watcher — the fake clock never fires it again.
 //
 //nolint:paralleltest // counts the process's goroutines
 func TestClosedSiteLeavesNoFailSafeWatcher(t *testing.T) {

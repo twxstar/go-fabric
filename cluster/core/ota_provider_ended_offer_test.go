@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -33,7 +33,7 @@ func (f *otaFixture) otaScopeEnabled(t *testing.T, sessionID datatype.SessionID)
 		defer close(done)
 		f.bdx.HandleExchange(context.Background(), peer, bdx.Message{ProtocolID: bdx.ProtocolID, Opcode: uint8(bdx.MessageReceiveInit), Payload: init}, resp)
 	}()
-	m := bdx.NewMessenger(req, 5*time.Second)
+	m := bdx.NewMessenger(req, nil, 5*time.Second)
 	_, _, err = m.Next(context.Background(), bdx.MessageReceiveAccept)
 	if err == nil {
 		_ = f.bdx.DisablePeerForScope(bdx.Peer{FabricIndex: datatype.FabricIndex(otaTestFabric), NodeID: datatype.NodeID(otaTestPeerNode)}, otaScope, true)
@@ -42,11 +42,11 @@ func (f *otaFixture) otaScopeEnabled(t *testing.T, sessionID datatype.SessionID)
 	return err == nil
 }
 
-// TestOTAProviderFabricDroppedMidQueryLeavesNoScope (R2-C2-conc-1202): a
-// fabric removal while the query runs the host's status observer — after
-// the attempt's last "ended?" check, before the BDX scope is enabled —
-// answers NotAvailable and leaves no scope enabled for the removed
-// fabric's (index, node), which a later fabric on the index could use.
+// TestOTAProviderFabricDroppedMidQueryLeavesNoScope: a fabric removal
+// while the query runs the host's status observer — after the attempt's
+// last "ended?" check, before the BDX scope is enabled — answers
+// NotAvailable and leaves no scope enabled for the removed fabric's
+// (index, node), which a later fabric on the index could use.
 func TestOTAProviderFabricDroppedMidQueryLeavesNoScope(t *testing.T) {
 	t.Parallel()
 	var f *otaFixture
@@ -70,10 +70,10 @@ func TestOTAProviderFabricDroppedMidQueryLeavesNoScope(t *testing.T) {
 	}
 }
 
-// TestOTAProviderSupersededQueryKeepsTheNewerScope (R2-C2-conc-1202): a
-// second query of the same requestor that ends the first while the first
-// runs its observer gets the offer; the first answers NotAvailable and
-// does not withdraw the scope the second enabled.
+// TestOTAProviderSupersededQueryKeepsTheNewerScope: a second query of
+// the same requestor that ends the first while the first runs its
+// observer gets the offer; the first answers NotAvailable and does not
+// withdraw the scope the second enabled.
 func TestOTAProviderSupersededQueryKeepsTheNewerScope(t *testing.T) {
 	t.Parallel()
 	var f *otaFixture

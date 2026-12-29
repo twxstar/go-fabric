@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -81,22 +81,22 @@ func dispatchBDXFrom(ctx context.Context, t *testing.T, dev *resumeDevice, peer 
 		NeedsAck: true, HasAck: ack != 0, AckCounter: datatype.MessageCounter(ack),
 	}
 	hdr := message.Header{SessionID: peerSID}
-	enc, err := sess.Encrypt(&hdr, hdr.NonceSecurityFlags(), append(headerBytes(proto), payload...))
+	enc, err := sess.Encrypt(&hdr, append(headerBytes(proto), payload...))
 	if err != nil {
 		t.Fatalf("peer encrypt: %v", err)
 	}
-	return dev.br.dispatch(ctx, append(headerBytes(hdr), enc.Ciphertext...), peer.addr)
+	return dev.br.dispatch(ctx, append(headerBytes(hdr), enc...), routeOf(peer.addr))
 }
 
 // pendingOnBDXExchange is the counter of the device's message on exchange
-// x, in role, that waits for its acknowledgement, if one does.
-func pendingOnBDXExchange(dev *resumeDevice, x uint16, role exchangeRole) (uint32, bool) {
+// x, which it opened (initiator) or the peer, that waits for its acknowledgement, if one does.
+func pendingOnBDXExchange(dev *resumeDevice, x uint16, initiator bool) (uint32, bool) {
 	tr := dev.br.outboundReliable
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
-	for key, e := range tr.pending {
-		if key.sessionID != 0 && e.exchangeID == datatype.ExchangeID(x) && e.role == role {
-			return uint32(key.counter), true
+	for _, e := range tr.entriesLocked() {
+		if e.exchange.SessionID != 0 && e.exchange.ExchangeID == datatype.ExchangeID(x) && e.exchange.Initiator == initiator {
+			return uint32(e.counter), true
 		}
 	}
 	return 0, false
@@ -108,20 +108,19 @@ func sendBDXAck(peer *fakeController, exchangeID datatype.ExchangeID, initiator 
 	peer.sendSecureAck(message.ProtocolHeader{Initiator: !initiator, ExchangeID: exchangeID, ProtocolID: bdx.ProtocolID}, datatype.MessageCounter(ack), opcode, payload)
 }
 
-// TestBDXBlockWaitsForTheAcceptsAck (review II, phase 7, decision 276): an
-// OTA requestor's ReceiveInit answered as the driving sender — the
-// ReceiveAccept, then the first Block with no message of the peer between.
-// The Block is not sent before the ReceiveAccept is acknowledged, and a
-// ReceiveAccept the peer did not acknowledge is retransmitted; before, the
-// Block took the ReceiveAccept's place in the retransmit table and a lost
-// ReceiveAccept was never sent again. matter.js's send does not return
-// before its acknowledgement (packages/protocol/src/protocol/MessageExchange.ts:800,
-// :844-852 at db91886c), and its sender-drive responder sends the first
-// Block after the ReceiveAccept's send completed
-// (bdx/bdx-session-initiator.ts:100, bdx/flow/DrivenSendingFlow.ts:33).
-// On the transfer's exchange the receive rules hold as on any other: a
-// BlockAck that does not acknowledge the Block, or names another counter,
-// is refused and drives nothing (MessageExchange.ts:521-534).
+// TestBDXBlockWaitsForTheAcceptsAck: an OTA requestor's ReceiveInit answered as the
+// driving sender — the ReceiveAccept, then the first Block with no message of the
+// peer between. The Block is not sent before the ReceiveAccept is acknowledged, and
+// a ReceiveAccept the peer did not acknowledge is retransmitted: a Block that took
+// its place in the retransmit table would leave a lost ReceiveAccept lost.
+// matter.js's send does not return before its acknowledgement (ackPromise,
+// MessageExchange.ts:844-852 at 2fc8945be),
+// and its sender-drive responder sends the first Block after the ReceiveAccept's
+// send completed (bdx/bdx-session-initiator.ts:107,
+// bdx/flow/DrivenSendingFlow.ts:33). On the transfer's exchange the receive rules
+// hold as on any other: a BlockAck that does not acknowledge the Block, or names
+// another counter, is refused and drives nothing (MessageExchange.ts:534-547 at
+// 2fc8945be).
 func TestBDXBlockWaitsForTheAcceptsAck(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -164,9 +163,8 @@ func TestBDXBlockWaitsForTheAcceptsAck(t *testing.T) {
 				break
 			}
 		}
-		// The responder waits for the acknowledgement as it waits for a
-		// message: the acknowledgement is dispatched at once, not after the
-		// session's turn on the ReceiveInit ran out ([responderTurnBound]).
+		// The responder waits for the acknowledgement and does not hold the
+		// session meanwhile: the acknowledgement is dispatched at once.
 		ackedAt := time.Now()
 		peer.sendSecureAck(message.ProtocolHeader{Initiator: false, ExchangeID: x, ProtocolID: mrp.SecureChannelProtocolID}, accept.counter, uint8(mrp.StandaloneAckOpcode), nil)
 		var block0 bdxSeen
@@ -194,7 +192,7 @@ func TestBDXBlockWaitsForTheAcceptsAck(t *testing.T) {
 		// is not sent.
 		held := func(what string) {
 			t.Helper()
-			if c, ok := pendingOnBDXExchange(dev, x, exchangeResponder); !ok || datatype.MessageCounter(c) != block0.counter {
+			if c, ok := pendingOnBDXExchange(dev, x, false); !ok || datatype.MessageCounter(c) != block0.counter {
 				t.Fatalf("after %s the exchange's outstanding message is %d (held %t), want Block 0's %d", what, c, ok, block0.counter)
 			}
 		}
@@ -225,14 +223,14 @@ func TestBDXBlockWaitsForTheAcceptsAck(t *testing.T) {
 	})
 }
 
-// TestBDXInitiatedExchangeWaitsAndRefuses (review II, phase 7, decision
-// 276): on a BDX exchange this node opened, a second Send waits until the
-// first message is acknowledged, and the peer's answer that does not
-// acknowledge it — no acknowledgement, or another counter — is refused on
-// receive and never reaches the exchange; the answer that acknowledges it
-// does, and frees the waiting Send. Mirrors matter.js
+// TestBDXInitiatedExchangeWaitsAndRefuses: on a BDX exchange this node
+// opened, a second Send waits until the first message is acknowledged,
+// and the peer's answer that does not acknowledge it — no
+// acknowledgement, or another counter — is refused on receive and never
+// reaches the exchange; the answer that acknowledges it does, and frees
+// the waiting Send. Mirrors matter.js
 // packages/protocol/src/protocol/MessageExchange.ts:844-852 (the send
-// returns with its acknowledgement) and :534-547 at db91886c.
+// returns with its acknowledgement) and :534-547 at 2fc8945be.
 func TestBDXInitiatedExchangeWaitsAndRefuses(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -262,9 +260,7 @@ func TestBDXInitiatedExchangeWaitsAndRefuses(t *testing.T) {
 		tr := dev.br.outboundReliable
 		// The second Send waits once the tracker holds its wake channel.
 		settle(t, "the second Send's wait on the SendInit", func() bool {
-			tr.mu.Lock()
-			defer tr.mu.Unlock()
-			return len(tr.freed) == 1
+			return tr.awaited()
 		})
 		select {
 		case err := <-second:
@@ -301,87 +297,84 @@ func TestBDXInitiatedExchangeWaitsAndRefuses(t *testing.T) {
 	})
 }
 
-// TestWaitExchangeFreeEndsOnGiveUpAndExchangeEnd (review II, phase 7,
-// decision 283): a wait for an exchange's message that is given up ends
-// with mrp.ErrMaxRetransmissionsReached, not as a free slot, and a wait
-// whose exchange ends ends with errExchangeEnded — the slot freed in the
-// same instant included. matter.js's give-up rejects the ack wait and
-// leaves #sentMessageToAck set, so no further message goes out
+// TestWaitExchangeFreeEndsOnGiveUpAndExchangeEnd: a wait for an exchange's
+// message that is given up ends with mrp.ErrMaxRetransmissionsReached, not
+// as a free slot, and a wait whose exchange ends ends with
+// errExchangeEnded — the slot freed in the same instant included.
+// matter.js's give-up rejects the ack wait and leaves #sentMessageToAck
+// set, so no further message goes out
 // (packages/protocol/src/protocol/MessageExchange.ts:995-1000, :715-719 at
-// db91886c).
+// 2fc8945be).
 func TestWaitExchangeFreeEndsOnGiveUpAndExchangeEnd(t *testing.T) {
 	t.Parallel()
-	now := time.Unix(1_700_000_000, 0)
-	dest := &net.UDPAddr{IP: net.IPv6loopback, Port: 5540}
-	wait := func(tr *outboundReliableTracker, done chan struct{}) chan error {
-		out := make(chan error, 1)
-		blocked := make(chan struct{})
-		go func() {
-			out <- tr.waitExchangeFree(context.Background(), 7, 0x10, exchangeResponder, done, func() { close(blocked) })
-		}()
-		select {
-		case <-blocked:
-		case err := <-out:
-			t.Fatalf("the wait returned (%v) while the message waits for its acknowledgement", err)
+	inBubble(t, func(t *testing.T) {
+		now := time.Unix(1_700_000_000, 0)
+		dest := udpRoute{&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}}
+		wait := func(tr *outboundReliableTracker, done chan struct{}) chan error {
+			out := make(chan error, 1)
+			go func() {
+				out <- tr.waitExchangeFree(context.Background(), mrp.ExchangeKey{SessionID: 7, ExchangeID: 0x10}, done)
+			}()
+			settle(t, "the wait on the exchange's message", tr.awaited)
+			return out
 		}
-		return out
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	result := func(out chan error) error {
-		t.Helper()
-		select {
-		case err := <-out:
-			return err
-		case <-ctx.Done():
-			t.Fatal("the wait did not end")
-			return nil
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		result := func(out chan error) error {
+			t.Helper()
+			select {
+			case err := <-out:
+				return err
+			case <-ctx.Done():
+				t.Fatal("the wait did not end")
+				return nil
+			}
 		}
-	}
 
-	tr := newOutboundReliableTracker(nil, clock.System{})
-	if err := tr.trackKickable(1, 7, 0x10, false, []byte{1}, dest, now, 0, nil); err != nil {
-		t.Fatal(err)
-	}
-	out := wait(tr, make(chan struct{}))
-	tr.mu.Lock()
-	for _, e := range tr.pending {
-		e.retries = mrp.MaxRetransmissions
-	}
-	tr.mu.Unlock()
-	tr.Tick(now.Add(time.Hour), func(net.Addr, []byte) error { return nil })
-	if err := result(out); !errors.Is(err, mrp.ErrMaxRetransmissionsReached) {
-		t.Fatalf("a wait whose message was given up: %v, want ErrMaxRetransmissionsReached", err)
-	}
+		tr := newTestTracker(nil, clock.System{})
+		if err := tr.trackKickable(1, 7, 0x10, false, []byte{1}, dest, now, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+		out := wait(tr, make(chan struct{}))
+		tr.mu.Lock()
+		for _, e := range tr.entriesLocked() {
+			e.retries = mrp.MaxRetransmissions
+		}
+		tr.mu.Unlock()
+		tr.Tick(now.Add(time.Hour), func(peerRoute, []byte) error { return nil })
+		if err := result(out); !errors.Is(err, mrp.ErrMaxRetransmissionsReached) {
+			t.Fatalf("a wait whose message was given up: %v, want ErrMaxRetransmissionsReached", err)
+		}
 
-	tr = newOutboundReliableTracker(nil, clock.System{})
-	if err := tr.trackKickable(2, 7, 0x10, false, []byte{2}, dest, now, 0, nil); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan struct{})
-	out = wait(tr, done)
-	close(done)
-	if err := result(out); !errors.Is(err, errExchangeEnded) {
-		t.Fatalf("a wait whose exchange ended: %v, want errExchangeEnded", err)
-	}
+		tr = newTestTracker(nil, clock.System{})
+		if err := tr.trackKickable(2, 7, 0x10, false, []byte{2}, dest, now, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		out = wait(tr, done)
+		close(done)
+		if err := result(out); !errors.Is(err, errExchangeEnded) {
+			t.Fatalf("a wait whose exchange ended: %v, want errExchangeEnded", err)
+		}
 
-	// The slot freed and the exchange ended together — a session drop
-	// that ends its exchanges: the end wins.
-	tr = newOutboundReliableTracker(nil, clock.System{})
-	if err := tr.trackKickable(3, 7, 0x10, false, []byte{3}, dest, now, 0, nil); err != nil {
-		t.Fatal(err)
-	}
-	done = make(chan struct{})
-	close(done)
-	tr.DropSession(7)
-	if err := tr.waitExchangeFree(context.Background(), 7, 0x10, exchangeResponder, done, nil); !errors.Is(err, errExchangeEnded) {
-		t.Fatalf("a wait on a free slot of an ended exchange: %v, want errExchangeEnded", err)
-	}
+		// The slot freed and the exchange ended together — a session drop
+		// that ends its exchanges: the end wins.
+		tr = newTestTracker(nil, clock.System{})
+		if err := tr.trackKickable(3, 7, 0x10, false, []byte{3}, dest, now, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+		done = make(chan struct{})
+		close(done)
+		tr.DropSession(7)
+		if err := tr.waitExchangeFree(context.Background(), mrp.ExchangeKey{SessionID: 7, ExchangeID: 0x10}, done); !errors.Is(err, errExchangeEnded) {
+			t.Fatalf("a wait on a free slot of an ended exchange: %v, want errExchangeEnded", err)
+		}
+	})
 }
 
-// TestBDXSendAfterAGiveUpSendsNothing (review II, phase 7, decision 283):
-// a Send that waits while the exchange's previous message is given up
-// returns an error and puts nothing on the wire.
+// TestBDXSendAfterAGiveUpSendsNothing: a Send that waits while the
+// exchange's previous message is given up returns an error and puts
+// nothing on the wire.
 func TestBDXSendAfterAGiveUpSendsNothing(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -408,12 +401,10 @@ func TestBDXSendAfterAGiveUpSendsNothing(t *testing.T) {
 		tr := dev.br.outboundReliable
 		// The second Send waits once the tracker holds its wake channel.
 		settle(t, "the second Send's wait on the SendInit", func() bool {
-			tr.mu.Lock()
-			defer tr.mu.Unlock()
-			return len(tr.freed) == 1
+			return tr.awaited()
 		})
 		tr.mu.Lock()
-		for _, e := range tr.pending {
+		for _, e := range tr.entriesLocked() {
 			e.retries = mrp.MaxRetransmissions
 			e.nextSendAt = time.Time{}
 		}
@@ -429,21 +420,20 @@ func TestBDXSendAfterAGiveUpSendsNothing(t *testing.T) {
 		}
 		// Every reliable message is tracked before it is sent: none tracked
 		// is none sent.
-		if c, ok := pendingOnBDXExchange(dev, uint16(ex.(*initiatedSecureExchange).exchangeID), exchangeInitiator); ok {
+		if c, ok := pendingOnBDXExchange(dev, uint16(ex.(*initiatedSecureExchange).exchangeID), true); ok {
 			t.Fatalf("after the give-up the device tracked message %d on the exchange", c)
 		}
 	})
 }
 
-// TestBDXSendAfterAGiveUpBeforeTheExchangeEndsSendsNothing (review II,
-// phase 7, decision 283; Fable's read R2-1): a Send that begins after the
-// tracker gave up the exchange's last message and before the exchange is
-// ended — there is nothing to wait on — returns
+// TestBDXSendAfterAGiveUpBeforeTheExchangeEndsSendsNothing: a Send that
+// begins after the tracker gave up the exchange's last message and before
+// the exchange is ended — there is nothing to wait on — returns
 // mrp.ErrMaxRetransmissionsReached and puts nothing on the wire, as
 // matter.js's exchange, whose #sentMessageToAck stays set after the
 // give-up, throws on a further send
 // (packages/protocol/src/protocol/MessageExchange.ts:995-1000, :715-719 at
-// db91886c).
+// 2fc8945be).
 func TestBDXSendAfterAGiveUpBeforeTheExchangeEndsSendsNothing(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -473,12 +463,12 @@ func TestBDXSendAfterAGiveUpBeforeTheExchangeEndsSendsNothing(t *testing.T) {
 		tr := dev.br.outboundReliable
 		due := time.Now().Add(time.Hour)
 		tr.mu.Lock()
-		for _, e := range tr.pending {
+		for _, e := range tr.entriesLocked() {
 			e.retries = mrp.MaxRetransmissions
 			e.nextSendAt = due
 		}
 		tr.mu.Unlock()
-		tr.Tick(due, func(net.Addr, []byte) error { return nil })
+		tr.Tick(due, func(peerRoute, []byte) error { return nil })
 		if ex.(*initiatedSecureExchange).ended() {
 			t.Fatal("the exchange ended; the test needs the window before its end")
 		}
@@ -487,7 +477,7 @@ func TestBDXSendAfterAGiveUpBeforeTheExchangeEndsSendsNothing(t *testing.T) {
 		}
 		// Every reliable message is tracked before it is sent: none tracked
 		// is none sent.
-		if c, ok := pendingOnBDXExchange(dev, uint16(ex.(*initiatedSecureExchange).exchangeID), exchangeInitiator); ok {
+		if c, ok := pendingOnBDXExchange(dev, uint16(ex.(*initiatedSecureExchange).exchangeID), true); ok {
 			t.Fatalf("after the give-up the device tracked message %d on the exchange", c)
 		}
 	})

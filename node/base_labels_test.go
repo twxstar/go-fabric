@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -22,10 +22,10 @@ import (
 
 // TestBaseLabelsByDeclaration: FixedLabel and UserLabel, which the Base
 // device type allows on every endpoint (matter.js
-// packages/model/src/standard/elements/base.element.ts:46-47 at effbe2151),
-// declared on an OnOffLight: a controller reads the fixed labels, its
-// UserLabel write reaches the host's OnChanged, and the written list
-// survives the device's restart.
+// packages/model/src/standard/elements/base.element.ts:46-47 at 2fc8945be),
+// declared on an OnOffLight: a controller reads the fixed labels, and its
+// UserLabel write reaches the host's OnChanged. That the list survives a
+// restart is TestBridgedUserLabelPersisted.
 func TestBaseLabelsByDeclaration(t *testing.T) {
 	t.Parallel()
 	site := fabrictest.NewSite(t, fabrictest.Options{})
@@ -78,7 +78,7 @@ func TestBaseLabelsByDeclaration(t *testing.T) {
 // TestBridgedUserLabelPersisted: a bridged device's UserLabel list is kept
 // in the node's store under its stable key — LabelList is nonvolatile
 // (matter.js packages/model/src/standard/elements/user-label.element.ts:21-22
-// at effbe2151) — and a new node on the same store with a new device of the
+// at 2fc8945be) — and a new node on the same store with a new device of the
 // same key serves it again.
 func TestBridgedUserLabelPersisted(t *testing.T) {
 	t.Parallel()

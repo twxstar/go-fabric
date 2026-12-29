@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -18,13 +18,13 @@ import (
 	mstore "thingfabric.dev/go-fabric/store"
 )
 
-// TestOpcreds_UpdateNOCSettlesTheOwedRevertBeforeItsRecord pins review II
-// R2-P1-rw-01 on the UpdateNOC side: an UpdateNOC revert the expiry could
-// not land (owed), whose retry at the next fresh arm failed again, lands
-// inside the next UpdateNOC once the store recovered. That UpdateNOC's own
-// revert record must name the restored credentials, not the half-applied
-// ones the retry just removed — else its fail-safe's expiry "reverts" the
-// fabric to an UpdateNOC that was never committed.
+// TestOpcreds_UpdateNOCSettlesTheOwedRevertBeforeItsRecord, on the
+// UpdateNOC side: an UpdateNOC revert the expiry could not land (owed),
+// whose retry at the next fresh arm failed again, lands inside the next
+// UpdateNOC once the store recovered. That UpdateNOC's own revert record
+// must name the restored credentials, not the half-applied ones the retry
+// just removed — else its fail-safe's expiry "reverts" the fabric to an
+// UpdateNOC that was never committed.
 func TestOpcreds_UpdateNOCSettlesTheOwedRevertBeforeItsRecord(t *testing.T) {
 	t.Parallel()
 	for name, open := range restartStores {
@@ -42,7 +42,7 @@ func TestOpcreds_UpdateNOCSettlesTheOwedRevertBeforeItsRecord(t *testing.T) {
 			before := readCredentials(ctx, t, inner, idx)
 			fabCtx := contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx, FabricFiltered: true})
 			nocRaw := mintUpdateNOC(fabCtx, t, oc, rootPriv, testDefaultFabricID, testDefaultNodeID+7)
-			if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || resp.(core.NOCResponse).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+			if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || nocAnswer(resp).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 				t.Fatalf("UpdateNOC: %+v, %v", resp, err)
 			}
 			st.fail.Store(true)
@@ -52,7 +52,7 @@ func TestOpcreds_UpdateNOCSettlesTheOwedRevertBeforeItsRecord(t *testing.T) {
 			nocRaw2 := mintUpdateNOC(fabCtx, t, oc, rootPriv, testDefaultFabricID, testDefaultNodeID+8)
 			st.fail.Store(false)
 			resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw2})
-			if nr, _ := resp.(core.NOCResponse); err != nil || nr.StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+			if nr, _ := nocAnswerOf(resp); err != nil || nr.StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 				t.Fatalf("UpdateNOC over a healthy store with an owed revert: %+v, %v; want OK (the settle lands it)", resp, err)
 			}
 			oc.OnFailSafeExpiry(ctx, idx)
@@ -68,31 +68,32 @@ func TestOpcreds_UpdateNOCSettlesTheOwedRevertBeforeItsRecord(t *testing.T) {
 	}
 }
 
-// TestOpcreds_AddNOCSettlesTheOwedRevertBeforeItsChecks pins review II
-// R2-P1-rw-01 on the AddNOC side: the removal of an uncommitted fabric
-// the expiry and the next fresh arm could not land is owed. A
-// commissioner's retry once the store recovered must find the table as it
-// is after that removal: its TableFull guard and its conflict check run
-// after the settle, not over the fabric the settle removes.
+// TestOpcreds_AddNOCSettlesTheOwedRevertBeforeItsChecks, on the AddNOC
+// side: the removal of an uncommitted fabric the expiry and the next
+// fresh arm could not land is owed. A commissioner's retry once the store
+// recovered must find the table as it is after that removal: its
+// TableFull guard and its conflict check run after the settle, not over
+// the fabric the settle removes.
 func TestOpcreds_AddNOCSettlesTheOwedRevertBeforeItsChecks(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name      string
-		supported uint8
-		sameRoot  bool
+		name     string
+		others   int // the other fabrics of a table of five
+		sameRoot bool
 	}{
-		{name: "the same root and fabric id", supported: 5, sameRoot: true},
-		{name: "a full table", supported: 1, sameRoot: false},
+		{name: "the same root and fabric id", others: 0, sameRoot: true},
+		{name: "a full table", others: 4, sameRoot: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModePASE})
 			inner := restartStores["memstore"](t)
 			st := &removeFailingStore{rollbackFailingStore{restartStore: inner}}
-			oc, err := core.NewOperationalCredentials(core.OpcredsConfig{Store: st, SupportedFabrics: tc.supported, FailSafe: armedFailSafe(0)})
+			oc, err := core.NewOperationalCredentials(core.OpcredsConfig{Store: st, SupportedFabrics: 5, FailSafe: armedFailSafe(0)})
 			if err != nil {
 				t.Fatal(err)
 			}
+			addFabrics(ctx, t, inner, tc.others)
 			rootRaw, rootPriv, idx := commissionTestFabric(ctx, t, oc)
 			st.fail.Store(true)
 			oc.OnFailSafeExpiry(ctx, idx) // the removal fails: owed
@@ -119,22 +120,22 @@ func TestOpcreds_AddNOCSettlesTheOwedRevertBeforeItsChecks(t *testing.T) {
 				CaseAdminSubject: 0xABCD,
 				AdminVendorId:    0x1234,
 			})
-			if nr, _ := resp.(core.NOCResponse); err != nil || nr.StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+			if nr, _ := nocAnswerOf(resp); err != nil || nr.StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 				t.Fatalf("the commissioner's retried AddNOC: %+v, %v; want OK — its checks ran over the fabric the owed removal settles", resp, err)
 			}
-			if fabrics, _ := inner.ListFabrics(ctx); len(fabrics) != 1 {
-				t.Fatalf("%d fabrics after the retried AddNOC, want 1", len(fabrics))
+			if fabrics, _ := inner.ListFabrics(ctx); len(fabrics) != tc.others+1 {
+				t.Fatalf("%d fabrics after the retried AddNOC, want %d", len(fabrics), tc.others+1)
 			}
 		})
 	}
 }
 
-// TestOpcreds_OwedUpdateRevertOfARemovedFabricIsSettled pins review II
-// R2-P1-rw-02 on the row: an UpdateNOC rollback the fail-safe's end could
-// not land leaves the row pending; the administrator then removes that
-// fabric, and the pending state leaves with its row. The next arm finds
-// nothing left to roll back — no identity is written for the removed
-// index — and an UpdateNOC on another fabric is admitted.
+// TestOpcreds_OwedUpdateRevertOfARemovedFabricIsSettled, on the row: an
+// UpdateNOC rollback the fail-safe's end could not land leaves the row
+// pending; the administrator then removes that fabric, and the pending
+// state leaves with its row. The next arm finds nothing left to roll back
+// — no identity is written for the removed index — and an UpdateNOC on
+// another fabric is admitted.
 func TestOpcreds_OwedUpdateRevertOfARemovedFabricIsSettled(t *testing.T) {
 	t.Parallel()
 	for name, open := range restartStores {
@@ -153,7 +154,7 @@ func TestOpcreds_OwedUpdateRevertOfARemovedFabricIsSettled(t *testing.T) {
 			commitForTest(t, oc) // CommissioningComplete
 			fabCtx := contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: idx, FabricFiltered: true})
 			nocRaw := mintUpdateNOC(fabCtx, t, oc, rootPriv, testDefaultFabricID, testDefaultNodeID+7)
-			if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || resp.(core.NOCResponse).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+			if resp, err := oc.MatterInvoke(fabCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocRaw}); err != nil || nocAnswer(resp).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 				t.Fatalf("UpdateNOC: %+v, %v", resp, err)
 			}
 			st.fail.Store(true)
@@ -171,7 +172,7 @@ func TestOpcreds_OwedUpdateRevertOfARemovedFabricIsSettled(t *testing.T) {
 			}
 			otherCtx := contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: other, FabricFiltered: true})
 			nocOther := mintUpdateNOC(otherCtx, t, oc, otherRootPriv, testDefaultFabricID, testDefaultNodeID+9)
-			if resp, err := oc.MatterInvoke(otherCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocOther}); err != nil || resp.(core.NOCResponse).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
+			if resp, err := oc.MatterInvoke(otherCtx, 0x07, opcredsdef.UpdateNocRequest{NocValue: nocOther}); err != nil || nocAnswer(resp).StatusCode != opcredsdef.NodeOperationalCertStatusOk {
 				t.Fatalf("UpdateNOC on fabric %d after the removed fabric's revert: %+v, %v; want OK", other, resp, err)
 			}
 		})

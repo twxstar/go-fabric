@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device
 
@@ -55,6 +55,7 @@ import (
 	"thingfabric.dev/go-fabric/cluster/thermo"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/internal/onoffseam"
 	"thingfabric.dev/go-fabric/internal/specbase"
 )
 
@@ -89,8 +90,7 @@ type defaultBuild struct {
 	// subscribe runs once New built the device and again when a node
 	// adds it after a detach, and the unsubscribe it returns runs when
 	// the node removes the device or stops, so a refused or removed
-	// device leaves none behind (R2-P6-store-2515). Nil drops the
-	// registration.
+	// device leaves none behind. Nil drops the registration.
 	bind func(subscribe func() (unsubscribe func()))
 }
 
@@ -139,7 +139,27 @@ func notServed(err error) error { return fmt.Errorf("%w: %w", ErrSelectionNotSer
 // connector to reach a provider (node/ota.go), so a device that mounts it —
 // OtaRequestor — answers [ErrNoDefaultServer] and the host supplies it
 // as the cluster's declared HostServer.
-var selfHeldDefaults = map[datatype.ClusterID]serverFactory{
+var selfHeldDefaults = joinDefaults(
+	kitDefaults, modeDefaults, declaredDefaults, opstateDefaults, sensingDefaults, mediaDefaults, cameraDefaults, jointFabricDefaults,
+)
+
+// joinDefaults is every family's factories in one table. A cluster has one
+// default, so two families naming the same one is a mistake in the source.
+func joinDefaults(families ...map[datatype.ClusterID]serverFactory) map[datatype.ClusterID]serverFactory {
+	out := map[datatype.ClusterID]serverFactory{}
+	for _, family := range families {
+		for id, f := range family {
+			if _, twice := out[id]; twice {
+				panic(fmt.Sprintf("device: cluster 0x%04X has two default servers", uint32(id)))
+			}
+			out[id] = f
+		}
+	}
+	return out
+}
+
+// kitDefaults are the servers no family's file lists.
+var kitDefaults = map[datatype.ClusterID]serverFactory{
 	onoffdef.ClusterID:      newOnOffServer,                // OnOff: cluster/onoff, matter.js OnOffServer.ts.
 	lvldef.ClusterID:        newLevelControlServer,         // LevelControl: cluster/levelcontrol.New, matter.js LevelControlServer.ts.
 	bindingdef.ClusterID:    newBindingServer,              // Binding: cluster/core.Binding, matter.js BindingServer.ts.
@@ -265,7 +285,7 @@ func (emptyEcosystem) EcosystemLocations(context.Context) []ecodef.EcosystemLoca
 
 // newOnOffServer is the module's OnOff server ([onoff.New]). A device of
 // this layer sits under the Aggregator, so StartUpOnOff is not applied
-// (OnOffServer.ts:37, `!this.endpoint.ownerOfType(AggregatorEndpoint)`).
+// (OnOffServer.ts:38, `!this.endpoint.ownerOfType(AggregatorEndpoint)`).
 // Its countdown runs on the device's clock, the node's once it is added.
 // A declared Sink (onoffdef.Declare) switches the device; the
 // declaration's Initial reaches the server through applyInitial.
@@ -286,9 +306,9 @@ func newOnOffServer(b defaultBuild) (contract.ClusterServer, error) {
 // ColorControl servers to couple to: its "with On/Off" commands switch
 // OnOff, OnOff turning on moves to OnLevel, and the CoupleColorTempToLevel
 // option moves the colour temperature — matter.js LevelControlServer's
-// couplings (LevelControlServer.ts:141-143, :556-617, :658-670). The level
-// changes at once, matter.js's default (managedTransitionTimeHandling
-// false, :782-790), unless the declaration asks for Transitions. A
+// couplings (LevelControlServer.ts:144-146, :661-757, :786-797 at
+// 2fc8945be). The level changes at once, matter.js's default
+// (managedTransitionTimeHandling false, :917), unless the declaration asks for Transitions. A
 // declared LevelSource (levelcontroldef.Declare) is the device's level:
 // the server drives it instead of holding one. A declared Ramp is a device
 // that ramps by itself: the server drives the kit's NativeSource on it.
@@ -310,6 +330,7 @@ func newLevelControlServer(b defaultBuild) (contract.ClusterServer, error) {
 	// builds is added under the Aggregator, where matter.js does not apply
 	// StartUpCurrentLevel (LevelControlServer.ts:224).
 	cfg := levelcontrol.HeldConfig{Features: lvldef.Feature(b.opts.Features), Clock: b.clock, ManageTransitions: b.transitions, Bridged: true}
+	cfg.OnOffTransitionTime, cfg.DefaultMoveRate = optionalLevelAttributes(b)
 	if srv := b.sibling(onoffdef.ClusterID); srv != nil {
 		cfg.OnOff = onOffOf(srv)
 	}
@@ -330,8 +351,8 @@ func newLevelControlServer(b defaultBuild) (contract.ClusterServer, error) {
 // (managedTransitionTimeHandling false). Bridged as onoff.Config and
 // levelcontrol.HeldConfig are: every device the kit builds is added under
 // the Aggregator, where matter.js does not apply
-// StartUpColorTemperatureMireds (ColorControlServer.ts:378-381 at
-// db91886c, `!this.endpoint.ownerOfType(AggregatorEndpoint)`).
+// StartUpColorTemperatureMireds (ColorControlServer.ts:427-431 at
+// 2fc8945be, `!this.endpoint.ownerOfType(AggregatorEndpoint)`).
 func newColorControlServer(b defaultBuild) (contract.ClusterServer, error) {
 	cfg := light.Config{Features: ccdef.Feature(b.opts.Features), Clock: b.clock, ManageTransitions: b.transitions, Bridged: true, Logger: b.logger}
 	if srv := b.sibling(onoffdef.ClusterID); srv != nil {
@@ -462,7 +483,7 @@ func newWindowCoveringServer(b defaultBuild) (contract.ClusterServer, error) {
 	// Type and EndProductType are the configuration's; the position the
 	// covering starts at is the current and the target position. Without
 	// one the position is unknown and reads null, matter.js's default
-	// (window-covering-cluster.element.ts:71-72, :75-76 at db91886c).
+	// (window-covering-cluster.element.ts:71-72, :75-76 at 2fc8945be).
 	fillCoverConfig(&cfg, b.initial)
 	if v, ok := consumeMax(b.initial, wcdef.AttrCurrentPositionLiftPercent100ths, math.MaxUint16); ok {
 		cfg.InitialPositionPercent100ths = uint16(v) //nolint:gosec // consumeMax held it to 0xFFFF
@@ -584,7 +605,7 @@ func newSwitchServer(b defaultBuild) (contract.ClusterServer, error) {
 // LevelControl or ColorControl server couples to: read through its
 // attribute, switched through its On and Off commands (matter.js's
 // coupling calls OnOffServer.on() / off(), LevelControlServer.ts:715, :756
-// at effbe2151), and followed through its change notification. It works
+// at 2fc8945be), and followed through its change notification. It works
 // over any OnOff server the host mounts.
 type onOffPort struct{ srv contract.ClusterServer }
 
@@ -600,14 +621,14 @@ func (p onOffPort) OnOff() bool {
 // SetOnOff implements [levelcontrol.OnOff]: the On/Off cluster's On or Off
 // command logic, as matter.js's coupling calls OnOffServer.on() / off()
 // (packages/node/src/behaviors/level-control/LevelControlServer.ts:715,
-// :756 at effbe2151, #5123) — the server's sink and a host's handler for
+// :756 at 2fc8945be, #5123) — the server's sink and a host's handler for
 // the command run, GlobalSceneControl, OnTime and OffWaitTime follow, a
 // change to on or off ends the current scene, and the change is reported
 // as [contract.OriginCommand]. It is called only from a "with On/Off"
 // command and the transition that command started. A server whose
 // features disable the command (On with OFFONLY answers
 // UNSUPPORTED_COMMAND) is switched through its [switcher], as matter.js's
-// methods run whatever the features (OnOffServer.ts:26 at effbe2151).
+// methods run whatever the features (OnOffServer.ts:26 at 2fc8945be).
 func (p onOffPort) SetOnOff(ctx context.Context, on bool) error {
 	cmd := onoffdef.CmdOff
 	if on {
@@ -618,6 +639,54 @@ func (p onOffPort) SetOnOff(ctx context.Context, on bool) error {
 		return sw.Switch(ctx, on)
 	}
 	return err
+}
+
+// SwitchJoined implements [onoffseam.Joiner]: the On or Off logic of
+// [onOffPort.SetOnOff], with device in the place of the server's sink. A
+// handler the host registered for the command does not run either: it would
+// switch the device a second time. A server that is not the module's own has
+// no such logic; device runs first and the OnOff attribute follows, as a
+// command's change, or by the server's command where the attribute cannot be
+// set.
+func (p onOffPort) SwitchJoined(ctx context.Context, on bool, device func(ctx context.Context) error) error {
+	if srv, ok := p.srv.(switcher); ok {
+		asked := false
+		err := srv.Switch(onoffseam.With(ctx, func(ctx context.Context) error {
+			asked = true
+			if device == nil {
+				return nil
+			}
+			return device(ctx)
+		}), on)
+		if err != nil || asked || device == nil {
+			return err
+		}
+		return device(ctx) // a host's own Switch, which knows no device
+	}
+	if device != nil {
+		if err := device(ctx); err != nil {
+			return err
+		}
+	}
+	values := specbase.Values{onoffdef.AttrOnOff: on}
+	if srv, ok := p.srv.(originSetter); ok {
+		return srv.SetAttributesFrom(ctx, contract.OriginCommand, values)
+	}
+	if srv, ok := p.srv.(specserver.AttributeSetter); ok {
+		return srv.SetAttributes(ctx, values)
+	}
+	return p.SetOnOff(ctx, on)
+}
+
+// originSetter is an OnOff server that reports a set with the origin it is
+// given (a held spec server).
+type originSetter interface {
+	SetAttributesFrom(ctx context.Context, origin contract.Origin, patch specserver.Patch) error
+}
+
+// FollowOnOff implements [onoffseam.Follower] over the module's OnOff server.
+func (p onOffPort) FollowOnOff(stored func(onoffseam.Switched) (tell func(ctx context.Context))) bool {
+	return onoffseam.Follow(p.srv, stored)
 }
 
 // switcher is an On/Off server that runs the On or Off command's logic

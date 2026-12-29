@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package operational
 
 // A port of matter.js packages/protocol/test/session/SessionManagerTest.ts at
-// db91886c, describe "session supersession" (:435-660): which established
+// 2fc8945be, describe "session supersession" (:435-765): which established
 // sessions a newly established one supersedes, and that supersession comes
 // before the per-peer eviction. The establishing rows without supersession
-// are in establishing_parity_matterjs_test.go.
+// are in establishing_parity_matterjs_test.go. Not ported: "notifies every
+// observer of supersession when one throws" (SessionManagerTest.ts:740-750).
 
 import (
 	"slices"
@@ -23,8 +24,8 @@ const (
 )
 
 // supersessionLog records the hook's calls: for each older session id the
-// newer session ids that superseded it, in order, and every event (as
-// "superseded <id>" / "closing <id>") in the order it fired.
+// newer session ids that superseded it, in order, and one event per call
+// ("superseded"; a test adds "closing" for a close) in the order it fired.
 type supersessionLog struct {
 	mu     sync.Mutex
 	newer  map[uint16][]uint16
@@ -33,7 +34,7 @@ type supersessionLog struct {
 
 func recordSupersession(m *Manager) *supersessionLog {
 	l := &supersessionLog{newer: map[uint16][]uint16{}}
-	m.SetOnSessionSuperseded(func(olderID, newerID datatype.SessionID) {
+	m.OnSessionSuperseded(func(olderID, newerID datatype.SessionID) {
 		l.mu.Lock()
 		l.newer[uint16(olderID)] = append(l.newer[uint16(olderID)], uint16(newerID))
 		l.events = append(l.events, "superseded")
@@ -65,7 +66,7 @@ func supersessionOpen(t *testing.T, m *Manager, next *uint16, o supersessionOpts
 	if peer == 0 {
 		peer = establishingPeer
 	}
-	e, err := m.openFromSigma(datatype.SessionID(id), nil, sessionManagerFabric, datatype.NodeID(sessionManagerLocal), datatype.NodeID(peer), datatype.SessionID(id), o.cats, closeParityKeys(byte(id)), o.initiator, o.establishing, nil, nil)
+	e, err := openBare(m, datatype.SessionID(id), CASESession{FabricIndex: sessionManagerFabric, LocalNodeID: datatype.NodeID(sessionManagerLocal), PeerNodeID: datatype.NodeID(peer), PeerSessionID: datatype.SessionID(id), PeerCATs: o.cats, Keys: closeParityKeys(byte(id))}, o.initiator, o.establishing)
 	if err != nil {
 		t.Fatalf("open session %#x: %v", id, err)
 	}
@@ -135,14 +136,14 @@ func TestSessionManagerSupersession(t *testing.T) {
 	t.Run("does not supersede a session with the same peer on another fabric", func(t *testing.T) {
 		t.Parallel()
 		// Not a matter.js row: peerIs compares the PeerAddress, fabric
-		// index and node id (SessionManager.ts:1242-1244 at effbe2151); the
+		// index and node id (SessionManager.ts:1250-1252 at 2fc8945be); the
 		// test above varies only the node id.
 		m, log, _ := setup(t)
-		older, err := m.openFromSigma(0x0100, nil, sessionManagerFabric, datatype.NodeID(sessionManagerLocal), datatype.NodeID(establishingPeer), 1, nil, closeParityKeys(1), false, false, nil, nil)
+		older, err := openBare(m, 0x0100, CASESession{FabricIndex: sessionManagerFabric, LocalNodeID: datatype.NodeID(sessionManagerLocal), PeerNodeID: datatype.NodeID(establishingPeer), PeerSessionID: 1, Keys: closeParityKeys(1)}, false, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := m.openFromSigma(0x0101, nil, sessionManagerFabric+1, datatype.NodeID(sessionManagerLocal), datatype.NodeID(establishingPeer), 2, nil, closeParityKeys(2), false, false, nil, nil); err != nil {
+		if _, err := openBare(m, 0x0101, CASESession{FabricIndex: sessionManagerFabric + 1, LocalNodeID: datatype.NodeID(sessionManagerLocal), PeerNodeID: datatype.NodeID(establishingPeer), PeerSessionID: 2, Keys: closeParityKeys(2)}, false, false); err != nil {
 			t.Fatal(err)
 		}
 		expectSupersededBy(t, log.of(older))

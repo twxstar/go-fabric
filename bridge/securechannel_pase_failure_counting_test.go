@@ -1,25 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
-// White-box reproducers for two PASE brute-force-counting gaps that
-// matter.js closes but the adapter previously swallowed:
+// White-box tests of two PASE failures that count toward the brute-force
+// cap, as they do in matter.js:
 //
 //   - A PBKDFParamRequest carrying a non-default PasscodeId must be
 //     rejected. matter.js throws UnexpectedDataError when
-//     passcodeId !== DEFAULT_PASSCODE_ID and the throw is caught into
-//     the #pairingErrors counter (packages/protocol/src/session/pase/
-//     PaseServer.ts:144-146 → :94-95).
+//     passcodeId !== DEFAULT_PASSCODE_ID, and the caught error counts as a
+//     failed attempt of the commissioning window
+//     (packages/protocol/src/session/pase/PaseServer.ts:151-153 → :102-103,
+//     :118-120, packages/protocol/src/protocol/DeviceCommissioner.ts:251 at
+//     2fc8945be).
 //   - A malformed / invalid-point Pake1 must surface its error (not be
 //     swallowed into a self-emitted StatusReport with a nil Go error) so
-//     the SecureChannel router's handlePase path counts the attempt
-//     toward PASE_COMMISSIONING_MAX_ERRORS, mirroring matter.js counting
-//     every PASE pairing failure (PaseServer.ts:172,174 → :94-95).
+//     the SecureChannel router (paseFailed) counts the attempt
+//     toward the cap, as matter.js counts every pairing that fails before its
+//     session is established (PaseServer.ts:179-181 → :102-103, :118-120 at
+//     2fc8945be).
 //
 // Lives in package bridge (not bridge_test) so it can reach the
 // unexported PaseAdapter internals, dispatchSecureChannel, and the
-// failedAttempts counter. Reuses helpers from handlers_test.go
+// failed-attempt counter. Reuses helpers from handlers_test.go
 // (newVerifierFactory, buildTestPBKDFParamRequest), securechannel_test.go
 // (scProto, scHdr) and receive_test.go (newStartedBridge, loopbackSrc).
 
@@ -67,9 +70,9 @@ func buildTestPBKDFParamRequestPasscodeID(t *testing.T, initRand []byte, passcod
 // stage rather than the "Pake1 before PBKDFParamRequest" guard.
 func primedPaseAdapter(t *testing.T) *PaseAdapter {
 	t.Helper()
-	a := NewPaseAdapterWithFactory(newVerifierFactory(t, nil))
-	a.SetPBKDFParams(failureCountTestIterations, failureCountTestSalt(), 1)
-	a.randomSource = func() [spake2.PBKDFRandomSize]byte { return [spake2.PBKDFRandomSize]byte{0x11} }
+	a := NewPaseAdapter(PaseConfig{Verifier: newVerifierFactory(t, nil)})
+	a.setPBKDFParams(failureCountTestIterations, failureCountTestSalt(), 1)
+	a.rand = fixedRandom{0x11}
 	initRand := bytes.Repeat([]byte{0x22}, spake2.PBKDFRandomSize)
 	if _, err := a.ProcessPBKDFParamRequest(buildTestPBKDFParamRequest(t, initRand)); err != nil {
 		t.Fatalf("ProcessPBKDFParamRequest (priming): %v", err)
@@ -80,13 +83,13 @@ func primedPaseAdapter(t *testing.T) *PaseAdapter {
 // TestPaseAdapter_NonDefaultPasscodeID_Rejected asserts a
 // PBKDFParamRequest with PasscodeId != 0 is rejected with
 // ErrUnsupportedPasscodeID and produces no reply, while the default
-// PasscodeId 0 is still accepted. Mirrors matter.js PaseServer.ts:144-146
-// (throw UnexpectedDataError on passcodeId !== DEFAULT_PASSCODE_ID).
+// PasscodeId 0 is still accepted. Mirrors matter.js PaseServer.ts:151-153 at
+// 2fc8945be (throw UnexpectedDataError on passcodeId !== DEFAULT_PASSCODE_ID).
 func TestPaseAdapter_NonDefaultPasscodeID_Rejected(t *testing.T) {
 	t.Parallel()
-	a := NewPaseAdapterWithFactory(newVerifierFactory(t, nil))
-	a.SetPBKDFParams(failureCountTestIterations, failureCountTestSalt(), 1)
-	a.randomSource = func() [spake2.PBKDFRandomSize]byte { return [spake2.PBKDFRandomSize]byte{0x11} }
+	a := NewPaseAdapter(PaseConfig{Verifier: newVerifierFactory(t, nil)})
+	a.setPBKDFParams(failureCountTestIterations, failureCountTestSalt(), 1)
+	a.rand = fixedRandom{0x11}
 	initRand := bytes.Repeat([]byte{0x22}, spake2.PBKDFRandomSize)
 
 	opcode, body, err := replyParts(a.ProcessPBKDFParamRequest(buildTestPBKDFParamRequestPasscodeID(t, initRand, 5)))
@@ -109,19 +112,19 @@ func TestPaseAdapter_NonDefaultPasscodeID_Rejected(t *testing.T) {
 
 // TestDispatchSecureChannel_NonDefaultPasscodeID_CountsPaseFailure drives
 // a non-default-passcode PBKDFParamRequest through the production router
-// and asserts the rejection reaches recordFailedAttempt — the pre-fix
-// adapter answered with a response and never counted the attempt.
+// and asserts the rejection reaches recordFailedAttempt — an adapter that
+// answered with a response would never count the attempt.
 func TestDispatchSecureChannel_NonDefaultPasscodeID_CountsPaseFailure(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridge(t)
-		a := NewPaseAdapterWithFactory(newVerifierFactory(t, nil))
-		a.SetPBKDFParams(failureCountTestIterations, failureCountTestSalt(), 1)
-		a.randomSource = func() [spake2.PBKDFRandomSize]byte { return [spake2.PBKDFRandomSize]byte{0x11} }
+		a := NewPaseAdapter(PaseConfig{Verifier: newVerifierFactory(t, nil)})
+		a.setPBKDFParams(failureCountTestIterations, failureCountTestSalt(), 1)
+		a.rand = fixedRandom{0x11}
 		b.attachSharedPaseHandler(a)
 
 		reqBytes := buildTestPBKDFParamRequestPasscodeID(t, bytes.Repeat([]byte{0x22}, spake2.PBKDFRandomSize), 5)
-		_ = b.dispatchSecureChannel(loopbackSrc(), scHdr(), scProto(mrp.SCOpcodePBKDFParamRequest, 7, false, 0), reqBytes)
+		_ = b.dispatchSecureChannel(inbound{src: loopbackSrc(), hdr: scHdr(), proto: scProto(mrp.SCOpcodePBKDFParamRequest, 7, false, 0)}, reqBytes)
 
 		if got := b.gate.attempts(); got != 1 {
 			t.Fatalf("failedAttempts = %d after a non-default-passcode PBKDFParamRequest, want 1 — the rejection must reach recordFailedAttempt", got)
@@ -131,9 +134,10 @@ func TestDispatchSecureChannel_NonDefaultPasscodeID_CountsPaseFailure(t *testing
 
 // TestPaseAdapter_Pake1Failure_SurfacesErrorForBruteForceCount asserts a
 // malformed or invalid-point Pake1 surfaces its error (opcode 0, nil
-// body) and clears the freshly-allocated verifier, so handlePase counts
+// body) and clears the freshly-allocated verifier, so paseFailed counts
 // the attempt toward the brute-force cap. Mirrors matter.js
-// PaseServer.ts:172,174 → :94-95 (every PASE failure → #pairingErrors++).
+// PaseServer.ts:179-181 → :102-103, :118-120 at 2fc8945be (a pairing that
+// fails before its session counts as a failed attempt).
 func TestPaseAdapter_Pake1Failure_SurfacesErrorForBruteForceCount(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -176,20 +180,20 @@ func TestPaseAdapter_Pake1Failure_SurfacesErrorForBruteForceCount(t *testing.T) 
 // TestDispatchSecureChannel_Pake1Failure_CountsPaseFailure drives a valid
 // PBKDFParamRequest followed by a malformed Pake1 through the production
 // router and asserts the valid request does NOT count while the malformed
-// Pake1 DOES — the pre-fix adapter swallowed the decode error and left
+// Pake1 DOES — an adapter that swallowed the decode error would leave
 // the counter at 0.
 func TestDispatchSecureChannel_Pake1Failure_CountsPaseFailure(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridge(t)
-		a := NewPaseAdapterWithFactory(newVerifierFactory(t, nil))
-		a.SetPBKDFParams(failureCountTestIterations, failureCountTestSalt(), 1)
-		a.randomSource = func() [spake2.PBKDFRandomSize]byte { return [spake2.PBKDFRandomSize]byte{0x11} }
+		a := NewPaseAdapter(PaseConfig{Verifier: newVerifierFactory(t, nil)})
+		a.setPBKDFParams(failureCountTestIterations, failureCountTestSalt(), 1)
+		a.rand = fixedRandom{0x11}
 		b.attachSharedPaseHandler(a)
 
 		const exchangeID = uint16(7)
 		reqBytes := buildTestPBKDFParamRequest(t, bytes.Repeat([]byte{0x22}, spake2.PBKDFRandomSize))
-		if err := b.dispatchSecureChannel(loopbackSrc(), scHdr(), scProto(mrp.SCOpcodePBKDFParamRequest, datatype.ExchangeID(exchangeID), false, 0), reqBytes); err != nil {
+		if err := b.dispatchSecureChannel(inbound{src: loopbackSrc(), hdr: scHdr(), proto: scProto(mrp.SCOpcodePBKDFParamRequest, datatype.ExchangeID(exchangeID), false, 0)}, reqBytes); err != nil {
 			t.Fatalf("dispatch valid PBKDFParamRequest: %v", err)
 		}
 		if got := b.gate.attempts(); got != 0 {
@@ -197,7 +201,7 @@ func TestDispatchSecureChannel_Pake1Failure_CountsPaseFailure(t *testing.T) {
 		}
 
 		badPake1 := spake2.EncodePake1(make([]byte, 10)) // wrong pA length
-		_ = b.dispatchSecureChannel(loopbackSrc(), scHdr(), scProto(mrp.SCOpcodePake1, datatype.ExchangeID(exchangeID), false, 0), badPake1)
+		_ = b.dispatchSecureChannel(inbound{src: loopbackSrc(), hdr: scHdr(), proto: scProto(mrp.SCOpcodePake1, datatype.ExchangeID(exchangeID), false, 0)}, badPake1)
 		if got := b.gate.attempts(); got != 1 {
 			t.Fatalf("failedAttempts = %d after a malformed Pake1, want 1 — Pake1 decode failures must count toward the brute-force cap", got)
 		}

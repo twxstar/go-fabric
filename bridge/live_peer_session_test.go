@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -13,10 +13,10 @@ import (
 
 // TestLivePeerSessionNewestByPeerActivity: of two live sessions with the
 // peer, the one the peer sent on last is reused, whatever its id — not the
-// highest id (review II, F-db021da0-34, R2-P5-port-07; matter.js
-// newestSession, packages/protocol/src/peer/Peer.ts:572-592 at effbe2151).
-// A Large Message requirement takes only a session bound to a TCP
-// connection (R2-P5-peer-03), and finding none starts no handshake.
+// highest id (matter.js newestSession,
+// packages/protocol/src/peer/Peer.ts:572-592 at 2fc8945be). A Large
+// Message requirement takes only a session bound to a TCP connection, and
+// finding none starts no handshake.
 func TestLivePeerSessionNewestByPeerActivity(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -34,7 +34,7 @@ func TestLivePeerSessionNewestByPeerActivity(t *testing.T) {
 		if _, err := openAt(dev.sessions, newerSID, false, resumeFabricIndex, datatype.NodeID(resumeDeviceNode), datatype.NodeID(resumeCtrlNode), 0x0C02, nil, peerLossKeys(t)); err != nil {
 			t.Fatal(err)
 		}
-		udp := &net.UDPAddr{IP: net.IPv6loopback, Port: 5541}
+		udp := udpRoute{&net.UDPAddr{IP: net.IPv6loopback, Port: 5541}}
 		dev.br.routes.storePeer(olderSID, udp)
 		dev.br.routes.storePeer(newerSID, udp)
 

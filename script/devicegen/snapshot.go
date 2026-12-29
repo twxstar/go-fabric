@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
@@ -127,9 +127,8 @@ func parseSnapshot(raw []byte) (*snapshot, error) {
 
 // check refuses what the generator would otherwise read silently wrong: a
 // feature without a bit (it would decode as bit 0) or with one the uint32
-// FeatureMap cannot carry (R2-P6-par-2714), and a conformance with a node
-// the evaluators do not know or a parameter that does not decode
-// (checkAST, R2-P6-par-2707).
+// FeatureMap cannot carry, and a conformance with a node the evaluators
+// do not know or a parameter that does not decode (checkAST).
 func (s *snapshot) check() error {
 	for _, c := range s.Clusters {
 		for _, f := range c.Features {

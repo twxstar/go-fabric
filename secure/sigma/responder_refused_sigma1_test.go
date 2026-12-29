@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package sigma
 
@@ -24,6 +24,12 @@ func (o oneDestination) ResolveSigma1Destination(dest [32]byte, _ [RandomSize]by
 	}
 	return o.ours, testVerifier{}, true
 }
+
+func (o oneDestination) ResolveFabricIndex(index datatype.FabricIndex) (*Identity, PeerVerifier, bool) {
+	return o.ours, testVerifier{}, index == o.ours.FabricIndex
+}
+
+func (oneDestination) CommitResolution() {}
 
 // refusedSigma1s are Sigma1s that decode and begin no handshake on a
 // responder that resolves only the destination of the handshake under
@@ -53,15 +59,14 @@ func refusedSigma1s(t *testing.T, ipk [16]byte, dest [32]byte) map[string]struct
 
 // TestRefusedSigma1LeavesTheResponderAsItWas: a Sigma1 that decodes and
 // is refused — no fabric for its destination id, an ephemeral key that is
-// no point — changes nothing of the responder it reaches, through either
-// entry point: the handshake in progress keeps its Sigma2, its keys and
+// no point — changes nothing of the responder it reaches (ProcessSigma1,
+// its result read both ways): the handshake in progress keeps its Sigma2, its keys and
 // its session id, takes no id from the renewer, and its initiator's Sigma3
 // completes it; a finished handshake keeps its session keys and its state,
-// and its Sigma3 retransmission is still accepted (review II,
-// R2-P4-fr-sec-03). In matter.js the message changes nothing about a
-// handshake whose Sigma2 is unacknowledged: it never reaches the CASE
-// server on the live exchange
-// (packages/protocol/src/protocol/MessageExchange.ts:534-547 at db91886c);
+// and its Sigma3 retransmission is still accepted. In matter.js the message
+// changes nothing about a handshake whose Sigma2 is unacknowledged: it
+// never reaches the CASE server on the live exchange
+// (packages/protocol/src/protocol/MessageExchange.ts:534-547 at 2fc8945be);
 // once the Sigma2 was acknowledged matter.js ends the handshake for it
 // (packages/protocol/src/securechannel/SecureChannelMessenger.ts:95-98),
 // where this responder keeps it.
@@ -90,12 +95,14 @@ func TestRefusedSigma1LeavesTheResponderAsItWas(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			responder := NewResponder(ours, testVerifier{}, 0x2001)
-			responder.SetIdentityResolver(oneDestination{dest: decoded.DestinationID, ours: ours})
 			renewed := new(int)
-			responder.SetSessionIDRenewer(func(previous datatype.SessionID) (datatype.SessionID, bool) {
-				*renewed++
-				return previous + 0x10, true
+			responder := NewResponder(ResponderConfig{
+				Identity: ours, Verifier: testVerifier{}, SessionID: 0x2001,
+				Resolver: oneDestination{dest: decoded.DestinationID, ours: ours},
+				RenewSessionID: func(previous datatype.SessionID) (datatype.SessionID, bool) {
+					*renewed++
+					return previous + 0x10, true
+				},
 			})
 			s2, err := sigma2Of(responder.ProcessSigma1(s1))
 			if err != nil {
@@ -108,12 +115,12 @@ func TestRefusedSigma1LeavesTheResponderAsItWas(t *testing.T) {
 				t.Parallel()
 				responder, initiator, s2, s1, renewed, dest := begin(t)
 				refused := refusedSigma1s(t, ipk, dest)[name]
-				calls, sessionID := *renewed, responder.SessionID()
+				calls, sessionID := *renewed, responder.sessionIDForTest()
 				if err := process(responder, refused.payload); !errors.Is(err, refused.want) {
 					t.Fatalf("the refused Sigma1: %v, want %v", err, refused.want)
 				}
-				if *renewed != calls || responder.SessionID() != sessionID {
-					t.Fatalf("the refused Sigma1 moved the session id %#x → %#x (renewer calls %d → %d)", sessionID, responder.SessionID(), calls, *renewed)
+				if *renewed != calls || responder.sessionIDForTest() != sessionID {
+					t.Fatalf("the refused Sigma1 moved the session id %#x → %#x (renewer calls %d → %d)", sessionID, responder.sessionIDForTest(), calls, *renewed)
 				}
 				again, err := sigma2Of(responder.ProcessSigma1(s1))
 				if err != nil || !bytes.Equal(again.Marshal(), s2.Marshal()) {
@@ -144,7 +151,7 @@ func TestRefusedSigma1LeavesTheResponderAsItWas(t *testing.T) {
 					t.Fatal(err)
 				}
 				keys, _ := responder.sessionKeysForTest()
-				calls, sessionID, peer := *renewed, responder.SessionID(), responder.peerNodeIDForTest()
+				calls, sessionID, peer := *renewed, responder.sessionIDForTest(), responder.peerNodeIDForTest()
 				if err := process(responder, refused.payload); !errors.Is(err, refused.want) {
 					t.Fatalf("the refused Sigma1: %v, want %v", err, refused.want)
 				}
@@ -152,9 +159,9 @@ func TestRefusedSigma1LeavesTheResponderAsItWas(t *testing.T) {
 				if !ok || !constantTimeKeysEqual(got, keys) {
 					t.Fatal("the refused Sigma1 took the finished handshake's session keys")
 				}
-				if *renewed != calls || responder.SessionID() != sessionID || responder.peerNodeIDForTest() != peer {
+				if *renewed != calls || responder.sessionIDForTest() != sessionID || responder.peerNodeIDForTest() != peer {
 					t.Fatalf("the refused Sigma1 changed the finished handshake: session id %#x → %#x, peer %#x → %#x, renewer calls %d → %d",
-						sessionID, responder.SessionID(), peer, responder.peerNodeIDForTest(), calls, *renewed)
+						sessionID, responder.sessionIDForTest(), peer, responder.peerNodeIDForTest(), calls, *renewed)
 				}
 				if _, err := responder.ProcessSigma3(s3); !errors.Is(err, ErrSigma3Retransmitted) {
 					t.Fatalf("the finished handshake's Sigma3 again after the refused Sigma1: %v, want accepted (ErrSigma3Retransmitted)", err)
@@ -167,13 +174,13 @@ func TestRefusedSigma1LeavesTheResponderAsItWas(t *testing.T) {
 // TestFinishedResponderAcceptsOnlyItsOwnSigma3: once a handshake finished,
 // ProcessSigma3 accepts the bytes of the Sigma3 that finished it — its
 // retransmission — and refuses any other with [ErrSessionState], changing
-// nothing: the state, the session keys and the peer stay (review II,
-// phase 4 fr-sec). A handshake finished by resumption had no Sigma3, so
-// every Sigma3 is refused.
+// nothing: the state, the session keys and the peer stay. A handshake
+// finished by resumption had no Sigma3, so every Sigma3 is refused
+// (ProcessSigma3's digest check); that case is not run here.
 func TestFinishedResponderAcceptsOnlyItsOwnSigma3(t *testing.T) {
 	t.Parallel()
 	ipk := fabricIPK()
-	responder := NewResponder(newTestIdentity(t, 0xBBBB, 0x2A, ipk), testVerifier{}, 0x2001)
+	responder := NewResponder(ResponderConfig{Identity: newTestIdentity(t, 0xBBBB, 0x2A, ipk), Verifier: testVerifier{}, SessionID: 0x2001})
 	initiator := newFixtureInitiator(t, newTestIdentity(t, 0xAAAA, 0x2A, ipk), testVerifier{}, 0x1001)
 	s1, err := initiator.GenerateSigma1()
 	if err != nil {

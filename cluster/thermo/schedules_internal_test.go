@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package thermo
 
@@ -18,7 +18,7 @@ import (
 func ptr[T any](v T) *T { return &v }
 
 // TestCheckScheduleSizes: the schema's field sizes
-// (thermostat-cluster.element.ts:634-657 at db91886c), held by the rules
+// (thermostat-cluster.element.ts:621-644 at 2fc8945be), held by the rules
 // for the host's SetSchedules as the schema holds a controller's write.
 func TestCheckScheduleSizes(t *testing.T) {
 	long := []byte(strings.Repeat("x", 17))
@@ -61,7 +61,7 @@ func TestScheduleHelpersInternal(t *testing.T) {
 		out[0].Transitions[0].SystemMode == in[0].Transitions[0].SystemMode ||
 		out[0].Transitions[0].CoolingSetpoint == in[0].Transitions[0].CoolingSetpoint ||
 		out[0].Transitions[0].HeatingSetpoint == in[0].Transitions[0].HeatingSetpoint {
-		t.Fatal("cloneSchedules shares a pointer with its input")
+		t.Fatal("deepcopy.Each shares a pointer with its input")
 	}
 	if !schedulesTLVEqual(in, out) {
 		t.Fatal("the clone does not encode alike")

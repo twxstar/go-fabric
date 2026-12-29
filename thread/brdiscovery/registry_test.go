@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package brdiscovery_test
 
 import (
 	"fmt"
+	"net"
+	"net/netip"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -63,7 +67,7 @@ func escaped(b []byte) string {
 
 // TestRegistryOnTheCache runs the registry on a real DNS-SD cache, in a
 // synctest bubble: it asks for both service types once
-// (BorderRouterRegistry.ts:128-131 of matter.js at effbe2151) and lists a
+// (BorderRouterRegistry.ts:128-131 of matter.js at 2fc8945be) and lists a
 // border router from its _meshcop answer, binary xa and xp included.
 func TestRegistryOnTheCache(t *testing.T) {
 	t.Parallel()
@@ -94,6 +98,10 @@ func registryOnTheCache(t *testing.T) {
 			"nn=Home", "vn=ACME", "mn=BR-100",
 		}},
 	}
+	host := func(typ uint16) dns.RR_Header {
+		return dns.RR_Header{Name: "kitchen.local.", Rrtype: typ, Class: dns.ClassINET | 0x8000, Ttl: 120}
+	}
+	m.Extra = []dns.RR{&dns.A{Hdr: host(dns.TypeA), A: net.ParseIP("192.0.2.10")}}
 	b, err := m.Pack()
 	if err != nil {
 		t.Fatal(err)
@@ -102,8 +110,11 @@ func registryOnTheCache(t *testing.T) {
 	synctest.Wait()
 	select {
 	case e := <-added:
-		want := brdiscovery.Entry{ExtAddress: "AABBCCDDEEFF0011", ExtPanID: "1122334455667788", NetworkName: "Home", VendorName: "ACME", ModelName: "BR-100", HostName: "kitchen.local", LastSeen: e.Entry.LastSeen}
-		if e.Kind != brdiscovery.EventAdded || e.Entry != want || e.Entry.LastSeen.IsZero() {
+		want := brdiscovery.Entry{
+			ExtAddress: "AABBCCDDEEFF0011", ExtPanID: "1122334455667788", NetworkName: "Home", VendorName: "ACME", ModelName: "BR-100", HostName: "kitchen.local",
+			Addresses: []netip.Addr{netip.MustParseAddr("192.0.2.10")}, MeshCoPPort: 49154, Sources: []brdiscovery.Source{brdiscovery.SourceMeshCoP}, LastSeen: e.Entry.LastSeen,
+		}
+		if e.Kind != brdiscovery.EventAdded || !reflect.DeepEqual(e.Entry, want) || e.Entry.LastSeen.IsZero() {
 			t.Fatalf("event %+v, want added %+v", e, want)
 		}
 	default:
@@ -111,5 +122,39 @@ func registryOnTheCache(t *testing.T) {
 	}
 	if got, ok := r.Get("aabbccddeeff0011"); !ok || got.NetworkName != "Home" {
 		t.Fatalf("Get %+v (%v)", got, ok)
+	}
+
+	// An address of the host in a later packet of its own.
+	later := new(dns.Msg)
+	later.Response = true
+	later.Answer = []dns.RR{&dns.AAAA{Hdr: host(dns.TypeAAAA), AAAA: net.ParseIP("fd00::1")}}
+	lb, err := later.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.out <- mdns.QueryResponse{Msg: lb}
+	synctest.Wait()
+	select {
+	case e := <-added:
+		if want := []netip.Addr{netip.MustParseAddr("192.0.2.10"), netip.MustParseAddr("fd00::1")}; e.Kind != brdiscovery.EventUpdated || !slices.Equal(e.Entry.Addresses, want) {
+			t.Fatalf("event %+v, want updated with %v", e, want)
+		}
+	default:
+		t.Fatal("the host's later address updated nothing")
+	}
+
+	// An observer may ask the cache and close the registry.
+	closed := false
+	r.OnChange(func(brdiscovery.Event) {
+		if !names.Has("Kitchen._meshcop._udp.local") {
+			t.Error("the cache does not know the instance it told")
+		}
+		r.Close()
+		closed = true
+	})
+	c.out <- mdns.QueryResponse{Msg: b}
+	synctest.Wait()
+	if !closed || len(r.List()) != 0 {
+		t.Fatalf("closed by the observer: %v, %d entries left", closed, len(r.List()))
 	}
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package slogkeys guards the attribute-key convention of ADR 0026
 // principle 9 (docs/guides/observability.md): a log attribute built with
@@ -53,6 +53,7 @@ var coreKeys = []key{
 	{"attribute", "slog.Uint64 (slog.Any for a path's optional attribute; slog.String for a name)", "an attribute id"},
 	{"session_id", "slog.Int", "a secure session's local id"},
 	{"exchange_id", "slog.Int", "an exchange id"},
+	{"message_id", "slog.Uint64", "the message counter of a request; the line of its answer states the same one"},
 	{"subscription_id", "slog.Uint64 (slog.Int where the id is held as an int)", "a subscription id"},
 	{"from_session_id", "slog.Int", "the local id of a superseded session whose subscriptions moved"},
 	{"to_session_id", "slog.Int", "the local id of the newer session the subscriptions moved to"},
@@ -80,13 +81,13 @@ var areaKeys = []string{
 	"advertised_ms", "after", "age", "akid", "also_named_by", "att_mtu", "attempt",
 	"attested_product_id", "attested_vendor_id",
 	"attribute_reports", "attribute_set", "attribute_statuses", "attributes",
-	"authorities", "auxiliary_acl", "backoff", "boot_reason",
+	"authorities", "auxiliary_acl", "backoff", "boot_reason", "border_router",
 	"bridged_endpoints", "budget", "by", "bytes", "candidate",
 	"case_admin_subject", "category", "ceiling", "changed", "channel",
 	"check", "chunk", "chunks", "cleared", "client_node_id",
 	"camera", "closed", "cluster_set", "code", "color_mode", "command", "command_name",
 	"concurrent", "configured_ms", "conn", "consecutive_errors", "context",
-	"count", "counter", "counter_start", "country",
+	"count", "counter", "counter_start", "country", "csa_test_root",
 	"current", "datagram_bytes", "debug", "delay",
 	"detail", "device_type", "discriminator", "dropped", "duplicate",
 	"endpoint_set", "endpoints", "entries", "event", "event_paths",
@@ -95,12 +96,13 @@ var areaKeys = []string{
 	"floor", "force", "former", "formerly", "fragment_size", "from",
 	"general_code", "github", "grace", "hint", "holds", "host",
 	"icac_bytes", "ideal", "ids", "iface", "ignored", "in",
-	"incoming", "initial_events", "initial_reports", "instance", "interval",
-	"invoke_fabric_index", "invokes", "ipk_len", "ipv4", "ipv6", "iterations",
+	"incoming", "initial_events", "initial_reports", "instance", "interfaces",
+	"interval",
+	"invoke_fabric_index", "invokes", "ipk_len", "ipv4", "ipv6",
 	"key", "key_set", "keys", "kind", "label", "last_counter", "left",
 	"listen", "location", "lockout", "max", "max_attempts", "max_bytes",
 	"max_errors", "max_interval", "measurement_seen", "message",
-	"message_bytes", "message_id", "min", "min_interval", "missing", "more", "name", "new",
+	"message_bytes", "min", "min_interval", "missing", "more", "name", "new",
 	"next_check_in", "next_query", "noc_bytes", "noc_subject_fabric_id",
 	"noc_subject_node_id", "node", "notifier_ok", "offered", "offline",
 	"op", "opcode", "origin", "original_bytes", "ota", "outgoing", "panic", "parent",
@@ -114,41 +116,63 @@ var areaKeys = []string{
 	"role", "running", "schedule_handle", "scope", "send_failures", "send_interval", "serial", "served", "service",
 	"sessions", "since_last_restart", "skid", "source", "source_endpoint",
 	"source_node_id", "ssid", "stack", "stage", "state", "status_code",
-	// client/discovery sessions and the DCL vendor info (brief 27-A).
-	"built_at", "discovery", "instead_of", "superseded", "transport", "vendors",
-	// ble/esphome (brief BP1): the proxy, its advertisement and its link.
+	// client/discovery sessions and the DCL vendor info; a discovery states
+	// a long discriminator as discriminator.
+	"short_discriminator",
+	"built_at", "discovery", "instead_of", "transport", "vendors",
+	// ble/esphome: the proxy, its advertisement and its link.
 	"encrypted", "feature_flags", "note", "proxy", "rssi", "silent",
-	// ble/bluez (#610, decision 678): the peripheral's adapter object path and,
-	// at its Powered edge, whether an advertisement is registered and a
-	// service registered or served.
+	// ble/bluez (#610): the peripheral's adapter object path and, at its
+	// Powered edge, whether an advertisement is registered and a service
+	// registered or served.
 	"adapter", "advertising", "serving",
+	"cause", "cooldown",
 	"status_name", "statuses", "step", "stored", "stored_fabrics", "subject",
 	"subsystem", "supported", "suppress_response",
 	"sw_version", "target", "targets", "tcp", "test", "timed", "timeout",
 	"timeout_ms", "to", "token_bytes", "took", "total", "total_endpoints",
 	"trimmed_bytes", "type", "uri_node", "url", "valid",
-	// controller/camera (phase 37): a camera's WebRTC session and stream ids
-	// and the track of a session start.
-	"stream_id", "track", "webrtc_session_id",
-	// node/tracing/logtrace: the stdlib tracing adapter (concept v16).
+	// controller/camera: a camera's WebRTC session and stream ids, the
+	// track of a session start, and what narrowed or widened the video a
+	// session asks for.
+	"codec", "from_frame_rate", "max_concurrent_encoders", "max_resolution",
+	"stream_id", "to_frame_rate", "track", "webrtc_session_id",
+	// node/tracing/logtrace: the stdlib tracing adapter.
 	"span_id", "links",
-	// controller/commissioner (W17): the reconnect probe's report of the
-	// device's network state.
-	"connect_error", "connected", "network_name", "networking_status", "partition_id",
+	// controller/commissioner: the reconnect probe's report of the device's
+	// network state.
+	"connect_error", "connected", "network", "network_name", "networking_status", "partition_id",
 	"valid_mapping", "value", "value_type", "vendor_id", "version",
 	"violation", "what", "with_paths",
-	// bridge (review II, 6a wave 3): whether the StatusResponse answering a
-	// flushed report could not be decoded (matter.tx.*.flush_answered).
-	"undecodable",
-	// controller/client (review II, 6b wave 2): the redacting LogValue of
-	// ICDRegistration and CommissioningWindow, one key per field.
+	// cluster/core: the id of a message of the Messages cluster.
+	"cluster_message_id",
+	// cluster/core: what the OTA provider's commands carry; token_id is the
+	// fingerprint of an update token, never the token.
+	"can_consent", "hw_version", "image_uri", "protocols", "sw_version_string",
+	"token_id", "user_consent_needed",
+	// controller, cluster/camera: the endpoint numbers of the servers a
+	// controller serves, and the camera's own endpoint of a session.
+	"camera_endpoint", "ota_endpoint", "peer_endpoint",
+	// controller/client, icd: what an ICD registration and a Check-In state.
+	"active_mode_threshold", "check_in_node_id", "under_pending_key",
+	// bdx: the fields of a transfer's messages (bdx.message).
+	"block_counter", "direction", "drive", "file_designator", "length",
+	"max_block_size", "max_length", "metadata_bytes", "skip_bytes", "start_offset",
+	// bridge: whether the StatusResponse answering a flushed report could
+	// not be decoded (matter.tx.*.flush_answered).
+	"undecodable", "up",
+	// controller/client: the redacting LogValue of ICDRegistration and
+	// CommissioningWindow, one key per field.
 	"client_type", "last_offset", "manual_code", "monitored_subject",
 	"passcode", "pending_key", "qr_code",
-	// controller/topology (review II, 6b wave 2): the nodes that claim one
-	// Thread address (matter.controller.topology.claim_collision).
+	// controller/topology: the nodes that claim one Thread address
+	// (matter.controller.topology.claim_collision).
 	"nodes",
-	// bridge (review II, C3): how many lines of a per-datagram warning
-	// went to Debug since its last Warn (bridge/rx_warn_limit.go).
+	// controller/internal/nodecycle, controller/refresh: the nodes of a round
+	// and the rule it runs for.
+	"deferred", "processed", "rule",
+	// bridge: how many lines of a per-datagram warning went to Debug since
+	// its last Warn (bridge/rx_warn_limit.go).
 	"suppressed_since_last",
 }
 

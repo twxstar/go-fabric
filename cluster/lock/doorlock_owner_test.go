@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package lock_test
 
@@ -12,7 +12,7 @@ import (
 )
 
 // TestDoorLockQuiesceWaitsForTheTimerAction pins the server as the owner
-// of its timer actions (G1-14, ADR 0026 P5): the auto-relock runs on a
+// of its timer actions (ADR 0026 principle 5): the auto-relock runs on a
 // goroutine of its own because it waits for the operation lock, and
 // MatterClose returns only after a running one returned.
 func TestDoorLockQuiesceWaitsForTheTimerAction(t *testing.T) {

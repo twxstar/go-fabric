@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package endpoint_test
 
@@ -43,7 +43,7 @@ func heldRange(lo, hi datatype.EndpointNumber, except ...datatype.EndpointNumber
 // TestAllocateNumber pins the allocation rule at the edges of the counter
 // and of the highest held number: the counter's floor and top, the lift
 // past the highest number, the wrap, a held number skipped, the full range
-// and a failing firstFree (review #71).
+// and a failing firstFree.
 func TestAllocateNumber(t *testing.T) {
 	const top = endpoint.LastBridgedEndpoint
 	tests := []struct {

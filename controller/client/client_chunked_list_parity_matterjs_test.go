@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/node/ClientChunkedListTest.ts at
-// 862ad75f: the controller reassembles a list attribute the device chunks
+// 2fc8945be: the controller reassembles a list attribute the device chunks
 // across report messages — 50 channels of a Channel server's ChannelList
 // on the light — through the default subscription and through a read.
 package client_test
@@ -25,7 +25,7 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// channelCount is ClientChunkedListTest.ts:14 CHANNEL_COUNT.
+// channelCount is ClientChunkedListTest.ts:15 CHANNEL_COUNT.
 const channelCount = 50
 
 // generateChannels is ClientChunkedListTest.ts:17-25.
@@ -71,7 +71,8 @@ func (channelPort) SkipChannel(context.Context, *channeldef.State, channeldef.Sk
 }
 
 // channelPair is the OnOffLight with the Channel server
-// (ClientChunkedListTest.ts:44-52) on a commissioned client pair.
+// (ChannelWithList, ClientChunkedListTest.ts:46-55) on a commissioned client
+// pair.
 func channelPair(t *testing.T, o client.CommissionOptions) (*fabrictest.Site, *client.Node, datatype.EndpointNumber) {
 	t.Helper()
 	site := quietSite(t)
@@ -97,7 +98,7 @@ func TestClientChunkedListParity(t *testing.T) {
 
 	t.Run("reassembles chunked list via subscription", func(t *testing.T) {
 		t.Parallel()
-		site, n, ep := channelPair(t, client.CommissionOptions{})
+		site, n, ep := channelPair(t, client.CommissionOptions{OnAttestationFailure: unjudged})
 		if err := site.Eventually(parityCtx(t), "the default subscription", n.SubscriptionActive); err != nil {
 			t.Fatal(err)
 		}
@@ -114,7 +115,7 @@ func TestClientChunkedListParity(t *testing.T) {
 
 	t.Run("reassembles chunked list via direct read", func(t *testing.T) {
 		t.Parallel()
-		site, n, ep := channelPair(t, client.CommissionOptions{AutoSubscribe: boolPtr(false), NoInitialRead: true})
+		site, n, ep := channelPair(t, client.CommissionOptions{AutoSubscribe: client.AutoSubscribeOff, NoInitialRead: true, OnAttestationFailure: unjudged})
 		var rep *interaction.Report
 		if err := site.Run(parityCtx(t), func(ctx context.Context) error {
 			var err error

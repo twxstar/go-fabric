@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2024-2025 Project CHIP Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -106,32 +106,6 @@ func (f family) descriptorFamily() string {
 	return f.name
 }
 
-// daemonVariants are the compositions a family row may run against besides
-// the certified default (family.variant): the daemon flags each adds.
-var daemonVariants = map[string][]string{
-	variantWiFiSim: {"--wifi-sim"},
-	variantTLS:     {"--tls-sim"},
-	// The camera's PushAvStreamTransport reaches its TLS endpoints
-	// through the root's TLS clusters (node.Config.TLS), as chip's
-	// camera-app serves both on its root (camera-app.matter endpoint 0).
-	variantCamera:       {"--camera-sim", "--tls-sim"},
-	variantJointFabric:  {"--jointfabric-sim"},
-	variantThread:       {"--otbr", otbrURL},
-	variantTC:           {"--tc-required"},
-	variantTimeSyncFull: {"--timesync-full"},
-	// The cadence of the ICDB cases' lit-icd app (TC_ICDB_1_1.py:21-44 at
-	// 043d5633: --icdIdleModeDuration 10 --icdActiveModeDurationMs 10000);
-	// the ICDM cases start it without, and read only bounds the two
-	// values meet (TC_ICDM_2_1.py:149-191, :286-294).
-	variantICD:                 {"--icd-lit", "--icd-idle-mode-duration", "10", "--icd-active-mode-duration-ms", "10000"},
-	variantThermostatSchedules: {"--thermostat-schedules"},
-}
-
-// otbrURL is the virtual OTBR agent's REST API the thread variant's daemon
-// reaches (script/otbr-virtual-test.sh --rest-listen-address 127.0.0.1
-// --rest-listen-port 8081).
-const otbrURL = "http://127.0.0.1:8081"
-
 // daemonVariant is the variant every daemon of the running family is
 // started with ("" the default); the families run one after another.
 var daemonVariant string
@@ -216,8 +190,9 @@ var reEventCode = regexp.MustCompile(`^[A-Za-z0-9]+\.S\.E[0-9A-Fa-f]+$`)
 
 // devicePICS generates the per-endpoint PICS slices from a commissioned
 // daemon with testdata/gen_pics.py (CHIP's own derivation helpers), holds
-// them against testdata/pics/ (rewritten under -update-chip-cases), and
-// composes the files the cases run with.
+// what each endpoint has against testdata/pics/ (rewritten under
+// -update-chip-cases), and composes the files the cases run with from the
+// slices as completed for the run.
 func devicePICS(ctx context.Context, t *testing.T, h *harness, bin string, flags map[string]bool) *picsSet {
 	t.Helper()
 	work := newCaseWork(t, h)
@@ -265,6 +240,7 @@ func devicePICS(ctx context.Context, t *testing.T, h *harness, bin string, flags
 	if err != nil {
 		t.Fatal(err)
 	}
+	maps.Copy(overrides, variantPICSCodes[daemonVariant])
 	for k, v := range overrides {
 		if reGeneratedCode.MatchString(k) {
 			t.Errorf("testdata/reference-bridge.pics sets %s, a code the device-generated slices decide; remove the line", k)
@@ -303,7 +279,9 @@ func devicePICS(ctx context.Context, t *testing.T, h *harness, bin string, flags
 		if _, err := fmt.Sscanf(e.Name(), "ep%d.txt", &ep); err != nil {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(out, e.Name())) //nolint:gosec // the generator's output
+		// The committed slice is what the endpoint has; the case runs with the
+		// same completed by a 0 for everything else (testdata/gen_pics.py).
+		data, err := os.ReadFile(filepath.Join(out, "reported", e.Name())) //nolint:gosec // the generator's output
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -349,6 +327,17 @@ func devicePICS(ctx context.Context, t *testing.T, h *harness, bin string, flags
 		set.sortedEP = append(set.sortedEP, uint16(ep))
 	}
 	slices.Sort(set.sortedEP)
+	// A committed slice the device has no endpoint for is drift as well: the
+	// loop above goes over the device's endpoints and does not meet it.
+	have, err := os.ReadDir(committed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range have {
+		if !slices.ContainsFunc(entries, func(g os.DirEntry) bool { return g.Name() == e.Name() }) {
+			drift = append(drift, e.Name()+" (no endpoint of the device)")
+		}
+	}
 	// A case aimed at a bridged endpoint still reaches the node's root
 	// clusters on endpoint 0 (ACL, BasicInformation, the commissioning
 	// clusters), so its PICS is the union of the two slices: a code is set
@@ -369,7 +358,7 @@ func devicePICS(ctx context.Context, t *testing.T, h *harness, bin string, flags
 	}
 	if len(drift) > 0 {
 		t.Fatalf("the device no longer matches its committed PICS slices (%s): the daemon's composition changed. "+
-			"Regenerate with -update-chip-cases and read the diff of internal/chiptool/testdata/pics/", strings.Join(drift, ", "))
+			"Regenerate with -update-chip-cases and read the diff of internal/chiptool/%s/", strings.Join(drift, ", "), filepath.ToSlash(committed))
 	}
 	return set
 }
@@ -438,6 +427,11 @@ func runFamily(ctx context.Context, t *testing.T, h *harness, fam family, cases 
 	}
 	goldenMu.Lock()
 	familyUpdates[fam.name] = names
+	for i := range cases {
+		if cases[i].StartUncommissioned {
+			uncommissionedUpdates = append(uncommissionedUpdates, fam.name+"/"+cases[i].Name)
+		}
+	}
 	goldenMu.Unlock()
 	for pattern := range fam.exclude {
 		if !slices.ContainsFunc(names, func(n string) bool { ok, _ := path.Match(pattern, n); return ok }) {
@@ -547,7 +541,7 @@ type otaPlumbing struct {
 // does not carry is the environment's, recorded for the cases that would
 // need it (they fail naming it once they apply).
 // It runs for a family with such a case whether or not the case applies,
-// so the plumbing is exercised before the requestor exists (brief N).
+// so the plumbing is exercised even where no case of the run applies.
 func prepareOta(ctx context.Context, t *testing.T, h *harness) *otaPlumbing {
 	t.Helper()
 	otaMu.Lock()
@@ -700,7 +694,7 @@ func runPythonCase(ctx context.Context, t *testing.T, h *harness, fam family, c 
 	// (${PUSH_AV_SERVER}, ${JF_ADMIN_APP}, …): the image's path.
 	args = expandAppPaths(ctx, t, h, id, args)
 	// An SU requestor case starts chip's OTA provider app itself and has it
-	// serve the staged image (TC_SU_2_2.py:39-41 at 6170af84).
+	// serve the staged image (TC_SU_2_2.py:41-43 at 043d5633).
 	if needsOta(c.Args) {
 		ota := prepareOta(ctx, t, h)
 		if ota.missing != "" {
@@ -716,12 +710,13 @@ func runPythonCase(ctx context.Context, t *testing.T, h *harness, fam family, c 
 		}
 	}
 	// A factory-fresh case whose descriptor supplies the onboarding code
-	// (TC-SC-7.1) commissions in its own steps; one without (TC-ACL-2.6)
-	// has the runner commission it in its commissioning step.
+	// uses it in its own steps (TC-SC-7.1 opens PASE and does not commission);
+	// one without (TC-ACL-2.6) has the runner commission it in its
+	// commissioning step.
 	// A case the descriptor marks StartUncommissioned commissions in its
 	// setup_class and is handed the setup code alone; a runner commissioning
 	// first would close the window it opens PASE on (matter.js
-	// packages/testing/src/chip/python-test.ts:290-295 at effbe2151;
+	// packages/testing/src/chip/python-test.ts:296-301 at 2fc8945be;
 	// chip's runner commissions first only for --commissioning-method,
 	// matter/testing/runner.py:467-468 at 043d5633).
 	hasSetupCode := slices.Contains(args, "--qr-code") || slices.Contains(args, "--manual-code")
@@ -747,7 +742,13 @@ func runPythonCase(ctx context.Context, t *testing.T, h *harness, fam family, c 
 	rctx, rcancel := context.WithTimeout(ctx, timeout)
 	defer rcancel()
 	current, stopMonitor := monitorRestartFlag(t, br, filepath.Join(work, "restart.flag"))
-	out, err := h.execIn(rctx, work, args...)
+	var out string
+	var err error
+	if prompts, ok := casePrompts[c.ID]; ok {
+		out, err = runCasePrompts(rctx, &dutOperator{t: t, h: h, work: work, dut: current}, prompts, args)
+	} else {
+		out, err = h.execIn(rctx, work, args...)
+	}
 	stopMonitor()
 	// A case the runner cut short keeps running in the container: killing
 	// `docker exec` does not reach it (runYamlCase's chip-tool server, the
@@ -941,9 +942,9 @@ func skipNotApplicable(t *testing.T, c chipCase, id string, ep datatype.Endpoint
 var activePICS *picsSet
 
 // requireIPv6 skips a case that needs IPv6 on the host — group messages
-// (Matter groups are IPv6 multicast, ff05::fa, ff35:…) or AAAA records —
-// when no up, multicast-capable, non-loopback interface has an IPv6
-// address; why says what the case needs it for.
+// (Matter groups are IPv6 multicast, ff05::fa, ff35:…) — when no up,
+// multicast-capable, non-loopback interface has an IPv6 address; why says
+// what the case needs it for.
 // The skip names the interface and the exact command; the suite never
 // changes host network settings itself.
 func requireIPv6(t *testing.T, id, why string) {
@@ -1054,18 +1055,24 @@ func manualClass(id string) gapClass {
 	if g, ok := matterJSCasesNotRun[id]; ok {
 		return g.class
 	}
+	if g, ok := chipCasesNotRun[id]; ok {
+		return g.class
+	}
 	return classHarness
 }
 
 // manualReason is the status page's reason for a manual case: a
 // controller-role case's own (controllerRoleCases), that of a case matter.js
-// automates and the Go-TH leg does not run yet (matterJSCasesNotRun), the
-// generic one otherwise.
+// automates and the Go-TH leg does not run yet (matterJSCasesNotRun), that
+// of a case only chip has (chipCasesNotRun), the generic one otherwise.
 func manualReason(id string) string {
 	if g, ok := controllerRoleCases[id]; ok {
 		return g.reason
 	}
 	if g, ok := matterJSCasesNotRun[id]; ok {
+		return g.reason
+	}
+	if g, ok := chipCasesNotRun[id]; ok {
 		return g.reason
 	}
 	return "a manual case: the CHIP test plan has a test-lab operator perform it, there is nothing to automate"

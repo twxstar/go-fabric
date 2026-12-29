@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package commissioner
 
@@ -39,7 +39,7 @@ func TestCommissionLiveThroughMulticast(t *testing.T) {
 	n, _ := startNodeWith(t, z, "[::]:0", nodePasscode, ownD)
 	instance := commissionableInstance(t, z)
 	// The node to pass over: another discriminator, another passcode, so
-	// commissioning it instead fails PASE as issue 427's run did.
+	// commissioning it instead fails PASE.
 	other := mdns.NewResponder()
 	defer func() { _ = other.Close() }()
 	startNodeWith(t, other, "[::]:0", nodePasscode+1, ownD^0x800)
@@ -77,7 +77,7 @@ func TestCommissionLiveThroughMulticast(t *testing.T) {
 	}
 	cctx, ccancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer ccancel()
-	res, err := c.com.Commission(cctx, Options{Fabric: c.fabric, Passcode: nodePasscode, Addresses: udpAddrs(*found), DiscoveryData: found})
+	res, err := c.com.Commission(cctx, Options{OnAttestationFailure: unjudged, Fabric: c.fabric, Passcode: nodePasscode, Addresses: udpAddrs(*found), DiscoveryData: found})
 	if err != nil {
 		t.Fatalf("Commission: %v", err)
 	}

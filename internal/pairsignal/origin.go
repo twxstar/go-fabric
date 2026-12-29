@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package pairsignal
 
@@ -16,8 +16,7 @@ import (
 // check and from a fabric-scoped element without a fabric, BUSY from the
 // interaction and from a server, FAILURE and CONSTRAINT_ERROR from the
 // validation and from a handler), so the place that creates a status
-// marks its origin (notes/reads/2026-12-14-fact-composition-command-report.md
-// §B.1, the verdict).
+// marks its origin.
 type Origin string
 
 // The origins.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -57,15 +57,14 @@ func surfacePolicies(f flags) (surface.Policies, error) {
 	if len(ids) > 0 {
 		p.Extensions = surface.NewExtensions(ids...)
 	}
-	// --spec-level: an operator's setting (concept v11 §C.5); "" is the
-	// pin's level. An unknown level stops the daemon with the list.
+	// --spec-level: an operator's setting; "" is the pin's level. An
+	// unknown level stops the daemon with the list.
 	p.Level = schema.Level(strings.TrimSpace(f.specLevel))
 	if err := (surface.Policies{Level: p.Level}).Validate(); err != nil {
 		return surface.Policies{}, fmt.Errorf("--spec-level: %w", err)
 	}
-	// --profile: an operator's setting (concept v11 §C.6). An unknown
-	// profile, or two whose levels differ without --spec-level, stops the
-	// daemon.
+	// --profile: an operator's setting. An unknown profile, or two whose
+	// levels differ without --spec-level, stops the daemon.
 	for name := range strings.SplitSeq(f.profiles, ",") {
 		if name = strings.TrimSpace(name); name != "" {
 			p.Profiles = append(p.Profiles, name)
@@ -110,7 +109,7 @@ func withheldOr[T any](d *T, err error) (*T, error) {
 // nilEndpoint reports whether ep holds no device: a nil interface, or a
 // nil pointer of a device type inside it — what a constructor's
 // "return nil, err" and withheldOr's nil result turn into once they are
-// passed as a node.Endpoint (R2-P6-err-2617).
+// passed as a node.Endpoint.
 func nilEndpoint(ep node.Endpoint) bool {
 	if ep == nil {
 		return true
@@ -121,7 +120,7 @@ func nilEndpoint(ep node.Endpoint) bool {
 
 // addAll adds eps to the node's Aggregator and returns those it added. A
 // device the specification level withheld is logged once, with its type
-// and the level, and skipped: the daemon runs on (concept v11 §C.3).
+// and the level, and skipped: the daemon runs on.
 func addAll(ctx context.Context, agg *node.Aggregator, eps []node.Endpoint, logger *slog.Logger) ([]node.Endpoint, error) {
 	added := make([]node.Endpoint, 0, len(eps))
 	for _, ep := range eps {
@@ -296,12 +295,10 @@ func flatAt(raw json.RawMessage, depth int) bool {
 const termsAndConditionsRow = "BD-chip-GeneralCommissioning-TermsAndConditions"
 
 // termsAndConditions is node.Commissioning.TermsAndConditions under
-// --tc-required: version 1 with acknowledgement bit 1 required, the
-// values connectedhomeip's terms-and-conditions app is started with for
-// the CGEN cases (--tc-min-required-version 1
-// --tc-required-acknowledgements 1, TC_CGEN_2_5.py's CI arguments at
-// 043d5633) and the cases read back as PIXIT.CGEN.TCRevision and
-// PIXIT.CGEN.RequiredTCAcknowledgements. nil without the flag.
+// --tc-required: revision 1 and acknowledgement bit 0, what the CGEN cases
+// expect as PIXIT.CGEN.TCRevision and PIXIT.CGEN.RequiredTCAcknowledgements
+// (connectedhomeip's app in TC_CGEN_2_5.py's CI arguments at 043d5633). nil
+// without the flag.
 func termsAndConditions(f flags) *node.TermsAndConditions {
 	if !f.tcRequired {
 		return nil

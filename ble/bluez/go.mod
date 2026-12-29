@@ -1,10 +1,10 @@
 module thingfabric.dev/go-fabric/ble/bluez
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/godbus/dbus/v5 v5.2.4
-	thingfabric.dev/go-fabric v0.41.1
+	thingfabric.dev/go-fabric v0.50.0
 )
 
 require (

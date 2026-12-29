@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -54,9 +54,9 @@ func TestDisplacedAckIsSentAfterItsSuccessorWasPiggybacked(t *testing.T) {
 		second     uint32              = 11
 	)
 	piggybacks := map[string]func(b *Bridge){
-		"dischargeOwedAck": func(b *Bridge) { b.dischargeOwedAck(0, exchangeID, false) },
+		"dischargeOwedAck": func(b *Bridge) { b.dischargeOwedAck(mrp.ExchangeKey{SessionID: 0, ExchangeID: exchangeID}) },
 		"takeOwedAck": func(b *Bridge) {
-			if counter, ok := b.takeOwedAck(0, exchangeID, false); !ok || counter != datatype.MessageCounter(second) {
+			if counter, ok := b.takeOwedAck(mrp.ExchangeKey{SessionID: 0, ExchangeID: exchangeID}); !ok || counter != datatype.MessageCounter(second) {
 				t.Errorf("takeOwedAck = (%d, %v), want the second counter %d", counter, ok, second)
 			}
 		},
@@ -72,8 +72,8 @@ func TestDisplacedAckIsSentAfterItsSuccessorWasPiggybacked(t *testing.T) {
 
 				proto := buildNeedsAckProto(exchangeID, datatype.MessageCounter(first))
 				proto.Initiator = true
-				b.owedInboundAck(peerAddr, buildMsgHdr(datatype.MessageCounter(first)), proto)
-				b.owedInboundAck(peerAddr, buildMsgHdr(datatype.MessageCounter(second)), proto)
+				b.owedInboundAck(inbound{src: peerAddr, hdr: buildMsgHdr(datatype.MessageCounter(first)), proto: proto})
+				b.owedInboundAck(inbound{src: peerAddr, hdr: buildMsgHdr(datatype.MessageCounter(second)), proto: proto})
 				piggyback(b)
 
 				if n := b.runAckPumpOnce(time.Now()); n != 1 {
@@ -102,8 +102,8 @@ func TestDisplacedAckIsSentAfterItsSuccessorWasPiggybacked(t *testing.T) {
 
 // TestDisplacedAcksOfOnePassAreAllSent: three reliable messages on one
 // exchange leave two displaced obligations and one pending; a pump pass
-// that takes all three routes all three. Before, the first standalone ack
-// of the pass released the route and the others were dropped.
+// that takes all three routes all three. A route
+// released with the first standalone ack would drop the others.
 func TestDisplacedAcksOfOnePassAreAllSent(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -116,7 +116,7 @@ func TestDisplacedAcksOfOnePassAreAllSent(t *testing.T) {
 		proto := buildNeedsAckProto(exchangeID, 10)
 		proto.Initiator = true
 		for _, counter := range []uint32{10, 11, 12} {
-			b.owedInboundAck(peerAddr, buildMsgHdr(datatype.MessageCounter(counter)), proto)
+			b.owedInboundAck(inbound{src: peerAddr, hdr: buildMsgHdr(datatype.MessageCounter(counter)), proto: proto})
 		}
 		if n := b.runAckPumpOnce(time.Now()); n != 3 {
 			t.Fatalf("runAckPumpOnce = %d obligations, want 3", n)
@@ -147,8 +147,8 @@ func TestDisplacedAcksOfOnePassAreAllSent(t *testing.T) {
 // TestReplyRouteSurvivesAnArrivalRacingItsRelease: a reliable message
 // that arrives while a reply takes the exchange's owed ack keeps its
 // route — the arrival's route and obligation are recorded in one step
-// against the release. Before, the release could fall between the two
-// (check, then delete) and leave an obligation without a route.
+// against the release. A release between the two (check, then delete)
+// would leave an obligation without a route.
 func TestReplyRouteSurvivesAnArrivalRacingItsRelease(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -162,17 +162,17 @@ func TestReplyRouteSurvivesAnArrivalRacingItsRelease(t *testing.T) {
 
 		for i := range 20000 {
 			counter := uint32(2*i + 1)
-			b.owedInboundAck(peerAddr, buildMsgHdr(datatype.MessageCounter(counter)), proto)
+			b.owedInboundAck(inbound{src: peerAddr, hdr: buildMsgHdr(datatype.MessageCounter(counter)), proto: proto})
 			start := make(chan struct{})
 			done := make(chan struct{}, 2)
 			go func() {
 				<-start
-				b.takeOwedAck(0, exchangeID, false)
+				b.takeOwedAck(mrp.ExchangeKey{SessionID: 0, ExchangeID: exchangeID})
 				done <- struct{}{}
 			}()
 			go func() {
 				<-start
-				b.owedInboundAck(peerAddr, buildMsgHdr(datatype.MessageCounter(counter+1)), proto)
+				b.owedInboundAck(inbound{src: peerAddr, hdr: buildMsgHdr(datatype.MessageCounter(counter + 1)), proto: proto})
 				done <- struct{}{}
 			}()
 			close(start)

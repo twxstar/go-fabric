@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device
 
@@ -30,9 +30,9 @@ func (r recordingOps[E]) Start(context.Context) (E, error)  { return r.record("S
 func (r recordingOps[E]) Resume(context.Context) (E, error) { return r.record("Resume") }
 func (r recordingOps[E]) GoHome(context.Context) (E, error) { return r.record("GoHome") }
 
-// TestOperationalCommandsReachTheirMethod (#47): each command of a
-// derivation reaches the CommandHandler method named as it, and a command
-// the derivation does not define reaches none.
+// TestOperationalCommandsReachTheirMethod: each command of a derivation
+// reaches the CommandHandler method named as it, and a command the
+// derivation does not define reaches none.
 func TestOperationalCommandsReachTheirMethod(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

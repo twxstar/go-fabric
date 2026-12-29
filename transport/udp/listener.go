@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package udp
 
@@ -11,12 +11,14 @@ import (
 	"log/slog"
 	"net"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"thingfabric.dev/go-fabric/clock"
+	"thingfabric.dev/go-fabric/internal/netiface"
 	"thingfabric.dev/go-fabric/transport/route"
 )
 
@@ -32,14 +34,13 @@ const MatterPort = 5540
 // can on their own exceed the chunk budget — the chunker isolates
 // such attributes into their own chunk but cannot sub-split a single
 // attribute. WiFi networks routinely deliver 1500-byte datagrams, and
-// IPv6 fragmentation handles the 1500-2048 range when present. A hard
-// 1280 cap here makes Apple Home pairing fail because the Subscribe
-// initial report drops the over-budget chunk and Apple's HAP service
-// rebuild times out.
+// IPv6 fragmentation handles the 1500-2048 range when present. A hard 1280 cap
+// here would drop such a chunk, and a subscriber would never get its initial
+// report whole.
 const MaxDatagramSize = 2048
 
 // maxConcurrentDispatch bounds the number of in-flight per-datagram handler
-// goroutines. The operational UDP socket (:5540) is LAN-exposed and processes
+// goroutines. The operational UDP socket (port 5540) is LAN-exposed and processes
 // datagrams before PASE/CASE authentication, so an unauthenticated flood would
 // otherwise spawn one goroutine per packet without limit and exhaust memory.
 // Legitimate operation needs only a handful of concurrent exchanges; 1024 is
@@ -71,6 +72,13 @@ type Config struct {
 	// PreferIPv4 forces an IPv4-only socket. Default (false) opens an
 	// IPv6 dual-stack socket which also accepts IPv4 traffic.
 	PreferIPv4 bool
+	// Interfaces, when non-empty, are the names of the host's interfaces group
+	// messages run over: [Listener.JoinGroup], [Listener.LeaveGroup] and
+	// [Listener.SendMulticast] use them alone, each whenever it is up. [New]
+	// refuses a name the host has no interface for. Unicast is not held to
+	// them: the routing table chooses its interface, and the socket receives
+	// on LocalAddr.
+	Interfaces []string
 	// Logger receives the listener's diagnostics; nil is slog.Default().
 	Logger *slog.Logger
 }
@@ -106,6 +114,9 @@ type Handled interface{ Handled() }
 type Listener struct {
 	// log is the listener's logger ([Config.Logger]; slog.Default() when nil).
 	log *slog.Logger
+	// interfaces is [Config].Interfaces, nil without any. A pointer, so the
+	// Listener stays comparable.
+	interfaces *[]string
 	// conn is the socket: a *net.UDPConn from [New], or the one
 	// [NewFromConn] was given.
 	conn PacketConn
@@ -171,6 +182,9 @@ func bindAddr(cfg Config) (network, addr string) {
 // New opens the UDP socket per cfg and returns a Listener ready to
 // Serve.
 func New(cfg Config) (*Listener, error) {
+	if err := netiface.Check(cfg.Interfaces); err != nil {
+		return nil, fmt.Errorf("udp: %w", err)
+	}
 	network, addr := bindAddr(cfg)
 	udpAddr, err := net.ResolveUDPAddr(network, addr)
 	if err != nil {
@@ -182,6 +196,10 @@ func New(cfg Config) (*Listener, error) {
 	}
 	l := NewFromConn(conn)
 	l.log = cmp.Or(cfg.Logger, slog.Default())
+	if len(cfg.Interfaces) > 0 {
+		held := slices.Clone(cfg.Interfaces)
+		l.interfaces = &held
+	}
 	return l, nil
 }
 
@@ -256,8 +274,8 @@ func (l *Listener) Serve(ctx context.Context, handler Handler) error {
 				return nil
 			}
 			// A receive error is logged and the endpoint keeps listening,
-			// as chip's UDP transport does (src/transport/raw/UDP.cpp:130-133
-			// at 6170af84, OnUdpError logs "Failed to receive UDP
+			// as chip's UDP transport does (src/transport/raw/UDP.cpp:134-137
+			// at 043d5633, OnUdpError logs "Failed to receive UDP
 			// message"). Only a socket that is gone, or one that fails
 			// every read for maxConsecutiveReadErrors in a row, ends the
 			// loop — the caller then sees the error.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -39,7 +39,7 @@ func (b *Bridge) SetOnReassembled(fn func(ctx context.Context, endpointCount int
 // on the goroutine of the change; nil detaches. fn gets the change's
 // context without its cancellation and deadline: a controller request's
 // for a change a write or a command made, the host's for one it set,
-// the run's values for one a timer made (concept v15 §D).
+// the run's values for one a timer made.
 func (b *Bridge) SetOnAttributeChange(fn func(ctx context.Context, endpoint datatype.EndpointNumber, cluster datatype.ClusterID, change contract.Change)) {
 	if fn == nil {
 		b.onAttributeChange.Store(nil)
@@ -102,7 +102,7 @@ func (b *Bridge) SetOnFabricRemoved(fn func(fabricIndex datatype.FabricIndex)) {
 
 // AttachACLLister wires the Matter ACL source the IM dispatcher enforces
 // against (Matter §9.10), a port [Bridge.Start] requires
-// ([ErrACLListerMissing]). Production daemons MUST pass a store-backed
+// ([ErrACLListerMissing]). Production daemons must pass a store-backed
 // lister — core.StoredACL over the store the AccessControl server writes,
 // which lists the entries as contract.ACLEntry values — so operational
 // (CASE) reads / writes / invokes are gated by the AccessControl cluster's
@@ -130,7 +130,7 @@ func (b *Bridge) AttachACLLister(l endpoint.ACLLister) error {
 	b.aclLister = l
 	// The live dispatcher too (nil before the first assembly): before, a
 	// lister replaced on a running bridge waited for a Reassemble that a
-	// node with a fixed set of devices never runs (review II, W2-api-10).
+	// node with a fixed set of devices never runs.
 	b.dispatcher.SetACLLister(pinnableACL(l))
 	b.mu.Unlock()
 	return nil
@@ -148,8 +148,10 @@ func (b *Bridge) AttachACLLister(l endpoint.ACLLister) error {
 // dispatcher: a Groupcast auxiliary grant is then not honoured, so group
 // commands relying on it are dropped — fails closed, silently, since a
 // group message is never answered. Mirrors matter.js AccessControlServer
-// #applyFabricAcl installing `[...realAcl, ...auxiliary]` and
-// FabricAccessControl.auxiliaryFeatureEnabled.
+// #applyFabricAcl, which installs a fabric's real entries followed by its
+// auxiliary ones and sets FabricAccessControl.auxiliaryFeatureEnabled
+// (packages/node/src/behaviors/access-control/AccessControlServer.ts:463-473
+// at 2fc8945be).
 func (b *Bridge) AttachAuxiliaryACL(src endpoint.AuxiliaryACLLister) {
 	if b == nil {
 		return
@@ -184,13 +186,13 @@ func (b *Bridge) clk() clock.Clock { return clock.Or(b.clock) }
 // CommissioningSessions port is: the same window again is a no-op that
 // touches nothing, another window — or nil — is refused
 // ([ErrCommissioningWindowAttached], [ErrNilCommissioningWindow]) and the
-// first stays. From [Bridge.Start] on every call returns
+// first stays. So is a window with a [PaseAcceptorSource] while the host's
+// standing acceptor is attached ([ErrStandingPaseAcceptor]). From [Bridge.Start] on every call returns
 // [ErrRequiredPortFixed] and changes nothing. So no caller that reaches
 // the bridge replaces or detaches the window GeneralCommissioning's
 // CASE-steal guard, the end of the window after CommissioningComplete,
-// the attempt count and AdministratorCommissioning read (Fable W6 H2,
-// W7 C6 H2'), and a refused call never takes the session owner from the
-// window attached already (Fable W7 C6 N1).
+// the attempt count and AdministratorCommissioning read, and a refused call never takes the session
+// owner from the window attached already.
 func (b *Bridge) AttachCommissioningWindow(w *CommissioningWindow) error {
 	b.mu.RLock()
 	fixed := b.requiredPortFixedLocked()
@@ -215,7 +217,8 @@ func (b *Bridge) AttachCommissioningWindow(w *CommissioningWindow) error {
 	// The bridge owns the sessions: a revoke of its window closes the
 	// PASE sessions, whether or not the host wired a [PaseSessionCloser]
 	// (pase_close.go).
-	w.setSessionOwner(b.closePASESessionsOnRevoke)
+	w.setSessionOwner(b.closePASESessionsOnRevoke, b.closePASESessionsOf)
+	w.setAcceptorSlot(b.setPaseAcceptor, b.sc.hasStandingPase)
 	// A window that opens, times out, is revoked or ends with a
 	// commissioning changes WindowStatus, AdminFabricIndex and
 	// AdminVendorId; subscribers learn of it like of any attribute change
@@ -250,6 +253,8 @@ func (b *Bridge) AttachCommissioningWindow(w *CommissioningWindow) error {
 		return nil
 	case b.commissioningWindow != nil:
 		err = ErrCommissioningWindowAttached
+	case w.ownsAcceptor() && b.sc.hasStandingPase():
+		err = ErrStandingPaseAcceptor
 	default:
 		b.commissioningWindow = w
 		b.gate.setAttemptWindow(w)
@@ -263,7 +268,8 @@ func (b *Bridge) AttachCommissioningWindow(w *CommissioningWindow) error {
 		return err
 	}
 	// w is not the attached window: undo the wiring on it alone.
-	w.setSessionOwner(nil)
+	w.setSessionOwner(nil, nil)
+	w.setAcceptorSlot(nil, nil)
 	w.setStateChanged(nil)
 	return err
 }

@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
-// A port of matter.js packages/node/test/node/ServerNodeTest.ts at 862ad75f:
+// A port of matter.js packages/node/test/node/ServerNodeTest.ts at 2fc8945be:
 // the server node end to end — commissioning, its timeout, decommissioning
 // and recommissioning, a second fabric and the removal of the first with its
 // fabric-scoped data, persisted values across a restart, and the Aggregator's
 // composition.
 //
 // matter.js drives a MockServerNode through CommissioningHelper
-// (packages/node/src/testing/node-helpers.ts:181) on mocked exchanges; the
+// (packages/node/src/testing/node-helpers.ts:188) on mocked exchanges; the
 // port commissions over the wire on fabrictest, a second fabric by a second
 // controller after the device opened a window (Device.OpenWindow), and reads
 // the device's fabric-scoped state locally — the node's fabrics, its ACL
-// store, its event log — as matter.js reads node.state. Most of the file's
-// other cases test the matter.js node runtime (lifecycle events, storage
-// locks, behavior crashes, endpoint-number presets, the controller's factory
-// reset of peers and CA material) and are listed missing in the register
-// with their reason.
+// store, its event log — as matter.js reads node.state. The file's
+// other cases are ported in other tests (the factory reset, the endpoint
+// numbers, the operational port) or stand in the register
+// (notes/parity/matterjs_tests.md) with their reason, most of them because
+// they test the matter.js node runtime (lifecycle events, storage locks,
+// behavior crashes).
 package node_test
 
 import (
@@ -33,6 +34,7 @@ import (
 	"thingfabric.dev/go-fabric/cluster/spec"
 	basicinfo "thingfabric.dev/go-fabric/cluster/spec/basicinformation"
 	"thingfabric.dev/go-fabric/cluster/spec/descriptor"
+	"thingfabric.dev/go-fabric/controller/attestation"
 	"thingfabric.dev/go-fabric/controller/commissioner"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
@@ -145,6 +147,7 @@ func TestServerNodeParity(t *testing.T) {
 		if err := site.Run(ctx, func(ctx context.Context) error {
 			_, err := u.Controller.Commissioner().Commission(ctx, commissioner.Options{
 				Fabric: u.Controller.Fabric(), Passcode: u.Device.Passcode(), Addresses: []*net.UDPAddr{u.Device.Addr()},
+				OnAttestationFailure: attestation.Policy{On: attestation.AcceptUnjudged},
 				FinalizeCommissioning: func(context.Context, exchange.PeerAddress, *discovery.Device, *sessionparams.Parameters) error {
 					return nil
 				},
@@ -163,8 +166,8 @@ func TestServerNodeParity(t *testing.T) {
 		if n := fabrics(); n != 1 {
 			t.Fatalf("%d commissioned fabrics after AddNOC, want 1", n)
 		}
-		// The fail-safe the commissioner armed: the device's own
-		// FailSafeExpiryLengthSeconds (900 s), where matter.js's helper arms
+		// Past the fail-safe the commissioner armed, at most the device's
+		// MaxCumulativeFailsafeSeconds (900 s); matter.js's helper arms
 		// FAILSAFE_LENGTH_S (60 s).
 		if err := site.Step(ctx, 16*time.Minute); err != nil {
 			t.Fatal(err)
@@ -176,12 +179,10 @@ func TestServerNodeParity(t *testing.T) {
 
 	t.Run("decommissions and recommissions", func(t *testing.T) {
 		t.Parallel()
-		// The site's debug log is kept for a failure: the second
-		// commissioning failed on CI (#721, "expected message missing after
-		// 11.229s") with nothing logged; the kept log of a reproduction
-		// showed its PBKDFParamRequest meeting the reopened window before
-		// the node attached its PASE acceptor ("PASE handler not wired"),
-		// which the bridge now waits for (Bridge.awaitPaseAcceptorOfOpening).
+		// The site's debug log is kept for a failure (#721): a second
+		// commissioning whose PBKDFParamRequest meets the reopened window
+		// before the node attached its PASE acceptor fails ("PASE handler
+		// not wired").
 		site := loggedSite(t)
 		p := site.CommissionedPair(fabrictest.PairOptions{})
 		ctx := parityCtx(t)
@@ -291,7 +292,7 @@ func TestServerNodeParity(t *testing.T) {
 			p2 := secondFabric(t, site, p)
 			ctx := parityCtx(t)
 			// The second fabric's session arms the fail-safe
-			// (FAILSAFE_LENGTH_S, node-helpers.ts:104).
+			// (FAILSAFE_LENGTH_S, node-helpers.ts:111).
 			if _, err := fabrictest.Invoke(ctx, p2, cmdPath(0, gencommClusterID, 0x00).Endpoint, spec.CustomRequest{Cluster: cmdPath(0, gencommClusterID, 0x00).Cluster, Command: cmdPath(0, gencommClusterID, 0x00).Command, Fields: armFailSafeFields{60, 1}}); err != nil {
 				t.Fatal(err)
 			}
@@ -366,7 +367,8 @@ func TestServerNodeParity(t *testing.T) {
 			servers = append(servers, c.El.Uint)
 		}
 		// matter.js: [3, 4, 6, 98, 29]; the bridged light adds
-		// BridgedDeviceBasicInformation (57).
+		// BridgedDeviceBasicInformation (57). The pump matter.js puts beside
+		// the light (`PumpDevice`, ServerNodeTest.ts:1687-1695) is not ported.
 		for _, want := range []uint64{3, 4, 6, 98, 29, 57} {
 			if !slices.Contains(servers, want) {
 				t.Fatalf("light ServerList %v lacks %d", servers, want)

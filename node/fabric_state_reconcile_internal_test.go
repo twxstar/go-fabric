@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -46,8 +46,8 @@ func (s *joiningOnOff) MatterHeldFabrics() []datatype.FabricIndex {
 	return slices.Clone(s.held)
 }
 
-func (*joiningOnOff) OnFailSafeExpired(context.Context)       {}
-func (*joiningOnOff) OnCommissioningComplete(context.Context) {}
+func (*joiningOnOff) OnFailSafeExpired(_ context.Context, _ datatype.FabricIndex)       {}
+func (*joiningOnOff) OnCommissioningComplete(_ context.Context, _ datatype.FabricIndex) {}
 
 func (s *joiningOnOff) AttachFailSafe(func() (datatype.FabricIndex, bool), func(uint64)) {
 	s.mu.Lock()
@@ -69,10 +69,10 @@ func (p *joiningPlug) MatterClusterServers() []contract.ClusterServer {
 	return []contract.ClusterServer{p.srv}
 }
 
-// TestReconcileCatchesARemovalBeforeThePublish (review II, R2-P2-dr-node-03):
-// a fabric removed after the reconcile read the table, but before the
-// node published the new topology — so the removal's fan-out walked the
-// topology before it — is dropped from the joining endpoint all the same.
+// TestReconcileCatchesARemovalBeforeThePublish: a fabric removed after the
+// reconcile read the table, but before the node published the new topology —
+// so the removal's fan-out walked the topology before it — is dropped from
+// the joining endpoint all the same.
 func TestReconcileCatchesARemovalBeforeThePublish(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -114,10 +114,10 @@ func TestReconcileCatchesARemovalBeforeThePublish(t *testing.T) {
 	}
 }
 
-// TestRemovalReachesTheServedTopologyAfterARefusedSnapshot (review II,
-// R2-P2-dr-node-03): a snapshot the bridge refuses after the node observed
-// it leaves the bridge serving the topology it had; a fabric removed then
-// is dropped from the served endpoints all the same.
+// TestRemovalReachesTheServedTopologyAfterARefusedSnapshot: a snapshot the
+// bridge refuses after the node observed it leaves the bridge serving the
+// topology it had; a fabric removed then is dropped from the served
+// endpoints all the same.
 func TestRemovalReachesTheServedTopologyAfterARefusedSnapshot(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

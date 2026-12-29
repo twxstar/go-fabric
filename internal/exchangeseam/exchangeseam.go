@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package exchangeseam carries the one-way seams into client/exchange that
 // are not public API. The first is the one through which a test
 // outside client/exchange stamps traffic on a client session: the activity
 // a message received from or sent to the peer records
 // (exchange.Session.notifyActivity, matter.js Session.ts:142-148 at
-// db91886c). The stamps decide which of a peer's sessions is the newest
+// 2fc8945be). The stamps decide which of a peer's sessions is the newest
 // and whether the peer counts active, and they are written by the wire
 // and by nothing else — a test of the peer set (client/peer) that stands
 // in for traffic it did not send has no other way to reach them.
@@ -27,7 +27,7 @@
 // creation, which processes what the initiator sends and is seen by peer
 // loss and close, and its completion when the Success went out (full
 // handshake) or arrived (resumption) — matter.js NodeSession.isEstablishing
-// and completeEstablishment (NodeSession.ts:209-251 at effbe2151). The
+// and completeEstablishment (NodeSession.ts:216-258 at 2fc8945be). The
 // establishing state is the handshake's affair, not a consumer's, so it is
 // not a field of exchange.SecureSessionConfig.
 //
@@ -40,11 +40,11 @@
 // consumer closes the manager, and Close is idempotent — so it is not a
 // method of exchange.Manager.
 //
-// The fourth is the manager's tracer port (concept v16 §D), for the
-// handshakes and the interactions that run on the manager: the tracer is
-// configured once, on exchange.Config, and the packages above read it
-// here rather than through an exported accessor — a consumer configures
-// the tracer, it never needs to read it back.
+// The fourth is the manager's tracer port, for the handshakes and the
+// interactions that run on the manager: the tracer is configured once,
+// on exchange.Config, and the packages above read it here rather than
+// through an exported accessor — a consumer configures the tracer, it
+// never needs to read it back.
 package exchangeseam
 
 import (
@@ -115,7 +115,7 @@ var (
 	// ManagerTracer is func(*exchange.Manager) tracing.Port: the tracer
 	// port of the manager's exchange.Config.Tracer, the zero port for a
 	// nil manager. client/handshake and client/interaction begin their
-	// spans on it, so the stack has one wiring point (concept v16 §D).
+	// spans on it, so the stack has one wiring point.
 	ManagerTracer any
 	// ExchangeTracer is func(*exchange.Exchange) tracing.Port: the tracer
 	// port of the exchange's manager, for a handler that holds only the

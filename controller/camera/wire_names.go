@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
+
+// Structure: parallel to packages/ws-controller/src/camera/wireNames.ts (matterjs-server) — pin lifts are followed function by function.
 
 package camera
 
@@ -11,20 +13,20 @@ import (
 	csdef "thingfabric.dev/go-fabric/cluster/spec/cameraavstreammanagement"
 )
 
-// The wire names of the camera cluster enums: every name the capabilities
-// report must be accepted back by a start-stream or snapshot request, so a
-// host that speaks matterjs-server's JSON names a codec, a usage or a talk
-// support as these do. Mirrors matterjs-server
-// packages/ws-controller/src/camera/wireNames.ts at 0bd06f2: the codec
-// tables written out (:16-31), because the enum member names (Hevc, AacLc,
-// …) differ from the SDP spelling (H265, AAC, …); wireName (:44-46), the
-// decimal spelling for a value without a name; wireValue (:48-54), a
-// case-insensitive match (wireValueByName here); the exported name and
-// byName functions (:55-73).
+// The camera cluster's enums by their wire names. A name in the reported
+// capabilities is valid in a start-stream or snapshot request too, so a host
+// that speaks matterjs-server's JSON names a codec, a usage or a talk support
+// as these do.
+// Mirrors matterjs-server packages/ws-controller/src/camera/wireNames.ts at
+// 9df552b: the codec tables written out (:16-31), because SDP spells the
+// codecs in its own way, H265 and AAC for the members Hevc and AacLc; wireName
+// (:44-46), the decimal spelling for a value without a name; wireValue
+// (:48-54), a case-insensitive match (wireValueByName here); the exported name
+// and byName functions (:56-73).
 
 // videoCodecNames are the video codecs' wire names. Mirrors
 // matterjs-server packages/ws-controller/src/camera/wireNames.ts:16-21 at
-// 0bd06f2.
+// 9df552b.
 var videoCodecNames = map[csdef.VideoCodecEnum]string{
 	csdef.VideoCodecH264: "H264",
 	csdef.VideoCodecHevc: "H265",
@@ -34,7 +36,7 @@ var videoCodecNames = map[csdef.VideoCodecEnum]string{
 
 // audioCodecNames are the audio codecs' wire names. Mirrors
 // matterjs-server packages/ws-controller/src/camera/wireNames.ts:23-26 at
-// 0bd06f2.
+// 9df552b.
 var audioCodecNames = map[csdef.AudioCodecEnum]string{
 	csdef.AudioCodecOpus:  "OPUS",
 	csdef.AudioCodecAacLc: "AAC",
@@ -42,7 +44,7 @@ var audioCodecNames = map[csdef.AudioCodecEnum]string{
 
 // imageCodecNames are the image codecs' wire names. Mirrors
 // matterjs-server packages/ws-controller/src/camera/wireNames.ts:28-31 at
-// 0bd06f2.
+// 9df552b.
 var imageCodecNames = map[csdef.ImageCodecEnum]string{
 	csdef.ImageCodecJpeg: "JPEG",
 	csdef.ImageCodecHeic: "HEIC",
@@ -51,7 +53,7 @@ var imageCodecNames = map[csdef.ImageCodecEnum]string{
 // streamUsageNames and twoWayTalkSupportNames are the enums' member names,
 // read off the generated definitions as namesOfEnum reads matter.js's enum
 // in matterjs-server packages/ws-controller/src/camera/wireNames.ts:33-42
-// at 0bd06f2.
+// at 9df552b.
 var (
 	streamUsageNames       = namesOfEnum[csdef.StreamUsageEnum](csdef.StreamUsageEnumDef)
 	twoWayTalkSupportNames = namesOfEnum[csdef.TwoWayTalkSupportTypeEnum](csdef.TwoWayTalkSupportTypeEnumDef)
@@ -86,7 +88,9 @@ func wireValueByName[E ~uint8](names map[E]string, name string) (E, bool) {
 // byNameOrDecimal is wireValueByName, then the decimal spelling wireName
 // reports for a value without a name, as imageCodecByName does in
 // matterjs-server packages/ws-controller/src/camera/wireNames.ts:68-73 at
-// 0bd06f2.
+// 9df552b. imageCodecByName() takes any run of digits (:72); here a decimal above
+// 255 is refused, since the codecs are enum8
+// (BD-matterjs-server-Camera-CodecDecimalBound).
 func byNameOrDecimal[E ~uint8](names map[E]string, name string) (E, bool) {
 	if v, ok := wireValueByName(names, name); ok {
 		return v, true
@@ -105,13 +109,12 @@ func byNameOrDecimal[E ~uint8](names map[E]string, name string) (E, bool) {
 // decimal spelling for a codec without a name.
 func VideoCodecName(codec csdef.VideoCodecEnum) string { return wireName(videoCodecNames, codec) }
 
-// VideoCodecByName is the video codec name names, ignoring case, or the
-// codec its decimal spelling states — the spelling [VideoCodecName]
-// reports for a codec this build does not name, so every name parses
-// back. ok=true means the name parsed (a member name or a decimal), not
-// that the device or this module knows the codec. matterjs-server has no
-// video ByName (only imageCodecByName, wireNames.ts:68-73 at 0bd06f2);
-// this one extends its table by the same rule.
+// VideoCodecByName is the video codec name names, ignoring case, or the codec
+// its decimal spelling states — [VideoCodecName]'s answer for a codec without
+// a name here, so every name parses back. ok=true means the name parsed (a
+// member name or a decimal), not that the device or this module knows the
+// codec. matterjs-server has no video ByName (only imageCodecByName,
+// wireNames.ts:68-73 at 9df552b); this one extends its table by the same rule.
 func VideoCodecByName(name string) (csdef.VideoCodecEnum, bool) {
 	return byNameOrDecimal(videoCodecNames, name)
 }
@@ -120,13 +123,12 @@ func VideoCodecByName(name string) (csdef.VideoCodecEnum, bool) {
 // spelling for a codec without a name.
 func AudioCodecName(codec csdef.AudioCodecEnum) string { return wireName(audioCodecNames, codec) }
 
-// AudioCodecByName is the audio codec name names, ignoring case, or the
-// codec its decimal spelling states — the spelling [AudioCodecName]
-// reports for a codec this build does not name, so every name parses
-// back. ok=true means the name parsed (a member name or a decimal), not
-// that the device or this module knows the codec. matterjs-server has no
-// audio ByName (only imageCodecByName, wireNames.ts:68-73 at 0bd06f2);
-// this one extends its table by the same rule.
+// AudioCodecByName is the audio codec name names, ignoring case, or the codec
+// its decimal spelling states — [AudioCodecName]'s answer for a codec without
+// a name here, so every name parses back. ok=true means the name parsed (a
+// member name or a decimal), not that the device or this module knows the
+// codec. matterjs-server has no audio ByName (only imageCodecByName,
+// wireNames.ts:68-73 at 9df552b); this one extends its table by the same rule.
 func AudioCodecByName(name string) (csdef.AudioCodecEnum, bool) {
 	return byNameOrDecimal(audioCodecNames, name)
 }
@@ -135,12 +137,11 @@ func AudioCodecByName(name string) (csdef.AudioCodecEnum, bool) {
 // spelling for a codec without a name.
 func ImageCodecName(codec csdef.ImageCodecEnum) string { return wireName(imageCodecNames, codec) }
 
-// ImageCodecByName is the image codec name names, ignoring case, or the
-// codec its decimal spelling states — the spelling [ImageCodecName]
-// reports for a codec this build does not name, as matterjs-server's
-// imageCodecByName accepts it (wireNames.ts:68-73 at 0bd06f2). ok=true
-// means the name parsed (a member name or a decimal), not that the device
-// or this module knows the codec.
+// ImageCodecByName is the image codec name names, ignoring case, or the codec
+// its decimal spelling states — [ImageCodecName]'s answer for a codec without
+// a name here, as matterjs-server's imageCodecByName accepts it
+// (wireNames.ts:68-73 at 9df552b). ok=true means the name parsed (a member
+// name or a decimal), not that the device or this module knows the codec.
 func ImageCodecByName(name string) (csdef.ImageCodecEnum, bool) {
 	return byNameOrDecimal(imageCodecNames, name)
 }

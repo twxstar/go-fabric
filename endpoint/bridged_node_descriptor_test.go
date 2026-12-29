@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint_test
 
@@ -17,12 +17,9 @@ import (
 // TestBridgedEndpointWithoutNameServesDescriptor: a bridged endpoint whose
 // spec carries no FriendlyName (a device.Options without Name) serves its
 // Descriptor and a BridgedDeviceBasicInformation without NodeLabel, which
-// the host did not state (decision 143).
-// matter.js: every attribute of the bridged basic information cluster but
-// Reachable is optional (BridgedDeviceBasicInformationServer.ts:20 at
-// db91886c). Before
-// 2026-10-30 the constructor refused the empty label and the materialiser
-// returned the inner clusters only, with no Descriptor (S4 report, observed).
+// the host did not state. matter.js's model has NodeLabel optional there
+// (NodeLabel, bridged-device-basic-information.element.ts:30 at 2fc8945be).
+// It fails when an endpoint without a name loses its Descriptor.
 func TestBridgedEndpointWithoutNameServesDescriptor(t *testing.T) {
 	t.Parallel()
 	store := memstore.New()
@@ -57,7 +54,7 @@ func TestBridgedEndpointWithoutNameServesDescriptor(t *testing.T) {
 	if r := read(0x001D, 0x0001); r.Status != contract.StatusSuccess {
 		t.Fatalf("Descriptor.ServerList: status %v", r.Status)
 	}
-	// No name stated: NodeLabel is not served (decision 143).
+	// No name stated: NodeLabel is not served.
 	if r := read(0x0039, 0x0005); r.Status != contract.StatusUnsupportedAttribute {
 		t.Fatalf("BridgedDeviceBasicInformation.NodeLabel = %v (status %v), want UNSUPPORTED_ATTRIBUTE", r.Value.Value, r.Status)
 	}

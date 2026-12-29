@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package client
 
@@ -25,8 +25,8 @@ func (s *readingStore) EraseNode(ctx context.Context, nodeID string) error {
 	return s.MemoryStore.EraseNode(ctx, nodeID)
 }
 
-// TestEraseCallsTheStoreWithoutTheLock pins G1-16 (ADR 0026 P6): Erase
-// erases the host's store with the node's lock released.
+// TestEraseCallsTheStoreWithoutTheLock (ADR 0026 principle 6): Erase erases the
+// host's store with the node's lock released.
 func TestEraseCallsTheStoreWithoutTheLock(t *testing.T) {
 	t.Parallel()
 	st := &readingStore{MemoryStore: &MemoryStore{}}

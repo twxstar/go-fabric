@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge_test
 
@@ -14,9 +14,9 @@ import (
 // openStaked installs an established CASE responder session under the
 // stake s the way a responder does: OpenEstablishing, then
 // CompleteEstablishment. There is no install of an established responder
-// session (review wave B, #75).
+// session.
 func openStaked(m *operational.Manager, s operational.Stake, fabricIndex datatype.FabricIndex, localNodeID, peerNodeID datatype.NodeID, peerSessionID datatype.SessionID, peerCATs []uint32, keys sigma.SessionKeys) (*operational.Entry, error) {
-	e, err := m.OpenEstablishing(s, fabricIndex, localNodeID, peerNodeID, peerSessionID, peerCATs, keys, nil)
+	e, err := m.OpenEstablishing(s, operational.CASESession{FabricIndex: fabricIndex, LocalNodeID: localNodeID, PeerNodeID: peerNodeID, PeerSessionID: peerSessionID, PeerCATs: peerCATs, Keys: keys})
 	if err != nil {
 		return nil, err
 	}

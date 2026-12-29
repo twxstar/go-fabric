@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spectest_test
 
@@ -20,9 +20,10 @@ func (unhandled) Handles(datatype.CommandID) bool { return false }
 // [specserver.CommandImplementationReporter]: no mandatory stub.
 func (unhandled) UnimplementedMandatoryCommands() []datatype.CommandID { return nil }
 
-// TestCheckServerReportsAnUnhandledCommand: an accepted command needs an
-// implementation (ValidatedElements.ts:341-343 at effbe2151); CheckServer
-// says so where the server reports it.
+// TestCheckServerReportsAnUnhandledCommand: a server lists only commands
+// it handles, as matter.js adds a command to the accepted ones only when it
+// is not Behavior.unimplemented (ValidatedElements.ts:341-343 at 2fc8945be);
+// CheckServer reports a listed command without a handler.
 func TestCheckServerReportsAnUnhandledCommand(t *testing.T) {
 	t.Parallel()
 	inst, err := specserver.NewElements(serverDef, specserver.Selection{Features: 1})

@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
-// Package tlv — codec parity tests ported from matter.js at 862ad75f.
+// Package tlv — codec parity tests ported from matter.js at 2fc8945be.
 //
-// These tests lock the TLV wire-byte output for every primitive type and
-// tag combination against the matter.js reference encoder. Each test
-// cites the source file + case name so drift can be traced back to the
-// TypeScript reference. The test cases are drawn exhaustively from:
+// These tests lock the TLV wire bytes of the primitive types and of the
+// opening of a structure, an array and a list, with an anonymous or a
+// context tag, against the matter.js reference encoder; the other tag
+// forms are in codec_tags_parity_matterjs_test.go. A test names the
+// matter.js file it follows, and the case where there is one. The test
+// files among them are:
 //
 //   - packages/types/test/tlv/TlvBooleanTest.ts
 //   - packages/types/test/tlv/TlvNumberTest.ts
 //   - packages/types/test/tlv/TlvStringTest.ts
 //   - packages/types/test/tlv/TlvNullableTest.ts
 //   - packages/types/test/tlv/TlvAnyTest.ts
+//   - packages/types/test/tlv/TlvCodecTest.ts
+//   - packages/types/test/tlv/TlvObjectTest.ts
+//   - packages/types/test/tlv/TlvArrayTest.ts
 //
-// Line citations are at 862ad75f.
+// Line citations are at 2fc8945be.
 
 package tlv
 
@@ -214,7 +219,7 @@ func TestCodecParity_UTF8String_UTF8Encoded(t *testing.T) {
 }
 
 // TestCodecParity_UTF8String_Decode_ASCII locks decoding of 0c0474657374 → "test".
-// Mirrors matter.js packages/types/test/tlv/TlvStringTest.ts:42 (decode "test")
+// Mirrors matter.js packages/types/test/tlv/TlvStringTest.ts:68 (decode "test")
 func TestCodecParity_UTF8String_Decode_ASCII(t *testing.T) {
 	t.Parallel()
 	dec := NewDecoder(hexBytes(t, "0c0474657374"))
@@ -228,7 +233,7 @@ func TestCodecParity_UTF8String_Decode_ASCII(t *testing.T) {
 }
 
 // TestCodecParity_UTF8String_Decode_UTF8 locks decoding of the multi-byte rune "è".
-// Mirrors matter.js packages/types/test/tlv/TlvStringTest.ts:48 (decode "testè")
+// Mirrors matter.js packages/types/test/tlv/TlvStringTest.ts:74 (decode "testè")
 func TestCodecParity_UTF8String_Decode_UTF8(t *testing.T) {
 	t.Parallel()
 	dec := NewDecoder(hexBytes(t, "0c0674657374c3a8"))
@@ -242,7 +247,7 @@ func TestCodecParity_UTF8String_Decode_UTF8(t *testing.T) {
 }
 
 // TestCodecParity_OctetString locks encoding of 0x0001 → 10 02 0001.
-// Mirrors matter.js packages/types/test/tlv/TlvStringTest.ts:104 (TlvByteString encode)
+// Mirrors matter.js packages/types/test/tlv/TlvStringTest.ts:150 (TlvByteString encode)
 func TestCodecParity_OctetString(t *testing.T) {
 	t.Parallel()
 	got := encodeOnly(t, func(e *Encoder) { e.PutOctets(AnonymousTag(), []byte{0x00, 0x01}) })
@@ -250,7 +255,7 @@ func TestCodecParity_OctetString(t *testing.T) {
 }
 
 // TestCodecParity_OctetString_Decode locks decoding of 10 02 0001 → {0x00, 0x01}.
-// Mirrors matter.js packages/types/test/tlv/TlvStringTest.ts:112 (TlvByteString decode)
+// Mirrors matter.js packages/types/test/tlv/TlvStringTest.ts:158-162 (TlvByteString decode)
 func TestCodecParity_OctetString_Decode(t *testing.T) {
 	t.Parallel()
 	dec := NewDecoder(hexBytes(t, "10020001"))
@@ -384,7 +389,8 @@ func TestCodecParity_ControlOctet_Bool(t *testing.T) {
 
 // TestCodecParity_ControlOctet_ContextTagUint verifies that a context tag
 // n=7 produces control = (1<<5)|TypeUnsignedInt1 = 0x24 followed by tag byte 0x07.
-// Mirrors matter.js packages/types/test/tlv/TlvNumberTest.ts control octet layout.
+// matter.js holds the layout with tag 1: the "context tag" vector,
+// TlvCodecTest.ts:26.
 func TestCodecParity_ControlOctet_ContextTagUint(t *testing.T) {
 	t.Parallel()
 	wire := encodeOnly(t, func(e *Encoder) { e.PutUint(ContextTag(7), 1) })
@@ -451,10 +457,10 @@ func TestCodecParity_ControlOctet_ListOpen(t *testing.T) {
 
 // --- Round-trip correctness for PutUint width-selection edges ---
 
-// TestCodecParity_UintWidthBoundaries verifies the four width-selection
-// thresholds for unsigned integers match the matter.js TlvCodec rule:
-// use the smallest type that fits the value.
-// Mirrors matter.js packages/types/test/tlv/TlvNumberTest.ts codecVectorNumeric.
+// TestCodecParity_UintWidthBoundaries verifies the values on both sides of
+// the three width thresholds for unsigned integers against the matter.js
+// TlvCodec rule: use the smallest type that fits the value.
+// Mirrors matter.js getUIntTlvLength, TlvCodec.ts:117-127.
 func TestCodecParity_UintWidthBoundaries(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -513,9 +519,8 @@ func TestCodecParity_BoolByteLength(t *testing.T) {
 	}
 }
 
-// TestCodecParity_NullableNullIs0x14 locks the canonical null-sentinel wire byte 0x14
-// for TlvNullable. This is the critical regression guard: any encoder that emits the
-// wrong control octet for null breaks the apple commissioner's attribute cache.
+// TestCodecParity_NullableNullIs0x14 locks the control octet 0x14 for a null
+// of a TlvNullable.
 // Mirrors matter.js packages/types/test/tlv/TlvNullableTest.ts:21 (codecVector "a null value")
 // and packages/types/src/tlv/TlvNullable.ts NullableSchema.encodeTlv.
 func TestCodecParity_NullableNullIs0x14(t *testing.T) {
@@ -526,14 +531,12 @@ func TestCodecParity_NullableNullIs0x14(t *testing.T) {
 	}
 }
 
-// TestCodecParity_NullableInt16_NullWire locks that a Nullable<int16> field emits
-// 0x14 for null and a 2-byte signed int for non-null, matching the matter.js
-// TlvNullable(TlvInt16) schema. This is the TempMeasurement.MeasuredValue null-path
-// regression guard: incorrect wire type causes Apple commissioner to drop the
-// attribute from its HAP cache.
-// Source-Origin: derived invariant — go-fabric-specific contract test
-// based on matter.js packages/types/test/tlv/TlvNullableTest.ts and
-// packages/types/src/tlv/TlvNumber.ts TlvInt16 + TlvNullable composition.
+// TestCodecParity_NullableInt16_NullWire holds the three forms of a nullable
+// int16: null is the control octet 0x14, as matter.js TlvNullable(TlvInt16)
+// writes it; PutInt16 writes a value in two bytes whatever its magnitude,
+// where matter.js's TlvInt16 takes the smallest length that fits
+// (TlvNumber.ts:253-258); and PutInt16Bounded refuses -32768, which
+// matter.js takes out of a nullable's range (baseTypeMin, TlvNullable.ts:45-52).
 func TestCodecParity_NullableInt16_NullWire(t *testing.T) {
 	t.Parallel()
 
@@ -557,9 +560,9 @@ func TestCodecParity_NullableInt16_NullWire(t *testing.T) {
 	}
 }
 
-// TestCodecParity_IntWidthBoundaries verifies the four width-selection
-// thresholds for signed integers match matter.js's smallest-fit rule.
-// Mirrors matter.js packages/types/test/tlv/TlvNumberTest.ts codecVectorNumeric.
+// TestCodecParity_IntWidthBoundaries verifies the choice between the four
+// widths for signed integers against matter.js's smallest-fit rule.
+// Mirrors matter.js getIntTlvLength, TlvCodec.ts:129-151.
 func TestCodecParity_IntWidthBoundaries(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

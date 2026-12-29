@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package levelcontrol_test
 
-// Shared support of the ports of matter.js packages/node/test/behaviors/
-// level-control at 862ad75f that run on a MockServerNode: the Go
+// Shared support of the ports of matter.js's level-control tests
+// (packages/node/test/behaviors/level-control) at 2fc8945be that run on a
+// MockServerNode: the Go
 // counterpart of `node.add(DimmableLightDevice | ColorTemperatureLightDevice,
 // { onOff, levelControl, colorControl })` on fabrictest — a device whose
 // light is a bridged endpoint serving an OnOff server, the LevelControl

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -17,13 +17,13 @@ import (
 // connection's receiver behind one still in dispatch is not handled once the
 // connection closed — it takes no PASE claim and sends nothing — and the
 // connection is evicted only after the handler in flight returned, so no
-// route of the dead connection is left behind (review II, R2-P6-conc-0306).
+// route of the dead connection is left behind.
 func TestBLEMessageQueuedAtCloseIsNotHandled(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		r := newUnsecuredRig(t)
 		provider := NewPerExchangePaseProvider(func() *PaseAdapter {
 			a := newPaseAdapterWithVerifier(t)
-			a.SetPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
+			a.setPBKDFParams(1000, []byte("SPAKE2P Key Salt"), 1)
 			return a
 		})
 		r.b.AttachPaseHandlerProvider(provider.Resolve)

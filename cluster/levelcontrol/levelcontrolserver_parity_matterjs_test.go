@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/level-control/LevelControlServerTest.ts
-// at 862ad75f: the cases the register listed as missing — the transition
-// timers stopping when the node closes, a LevelControl server of an
-// anonymous class with downlevel features. The other cases are ported in
-// cluster/transition (TestStepCadenceRoundingAndFinish,
-// TestRemainingTimeReportsOnCommandChanges) and here (TestExecuteIfOff).
-// The case matter.js keeps commented out as non-deterministic ("emits
-// CurrentLevel and RemainingTime updates quietly", :24-53) is the
-// register's missing case: its vector puts the first CurrentLevel report
-// 300 ms after the RemainingTime report, the Go server reports it at the
-// first step (100 ms), so every later level of the vector is sampled at
-// another phase of the quiet interval.
+// at 2fc8945be: the transition timers stopping when the node closes, a
+// LevelControl server of an anonymous class with downlevel features. The
+// other cases are ported in cluster/transition
+// (TestStepCadenceRoundingAndFinish,
+// TestRemainingTimeReportsOnCommandChanges) and in this package
+// (TestExecuteIfOff, TestStepMoveAndStartup and the
+// TestParityMatterJS_LevelControl… tests). The case matter.js keeps
+// commented out as non-deterministic ("emits CurrentLevel and
+// RemainingTime updates quietly", LevelControlServerTest.ts:33-62) is not
+// ported: its vector puts the first CurrentLevel report 300 ms after the
+// RemainingTime report, the Go server reports it at the first step
+// (100 ms), so every later level of the vector is sampled at another phase
+// of the quiet interval.
 //
 // The cases run on a MockServerNode in matter.js; the port runs them on a
 // fabrictest device (parity_matterjs_helpers_test.go). node.close is the
@@ -38,7 +40,7 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// changeLevelRequest is changeLevel's MoveToLevel (LevelControlServerTest.ts:297-310).
+// changeLevelRequest is changeLevel's MoveToLevel (LevelControlServerTest.ts:1076-1094).
 var changeLevelRequest = lvldef.MoveToLevelRequest{Level: 254, TransitionTime: nullable(u16(150))}
 
 func TestParityMatterJS_LevelControlServerTest(t *testing.T) {
@@ -46,7 +48,7 @@ func TestParityMatterJS_LevelControlServerTest(t *testing.T) {
 	t.Run("works with anonymous class and downlevel features", testAnonymousClass)
 }
 
-// testStopsTimersWhenDestroyed is LevelControlServerTest.ts:134-163.
+// testStopsTimersWhenDestroyed is LevelControlServerTest.ts:306-335.
 func testStopsTimersWhenDestroyed(t *testing.T) {
 	clk := clocktest.New(fabrictest.DefaultStart)
 	// No timers initially.
@@ -61,7 +63,7 @@ func testStopsTimersWhenDestroyed(t *testing.T) {
 		clk.Advance(99 * time.Millisecond)
 	}
 	// The transition timer and the deferred emit timer (expectTimers(1),
-	// :180-183, for each name).
+	// LevelControlServerTest.ts:352-357, for each name).
 	if armed := clk.Armed(); len(armed) != 2 {
 		t.Fatalf("armed timers %v, want the transition's and the deferred report's", armed)
 	}
@@ -81,12 +83,12 @@ func testStopsTimersWhenDestroyed(t *testing.T) {
 	}
 }
 
-// testAnonymousClass is LevelControlServerTest.ts:165-177: a DimmableLight
-// whose LevelControl server is an anonymous subclass with the Lighting
-// feature alone. The Go form of an anonymous subclass is an unnamed struct
-// type embedding the server; the Go server always serves OnOff (OO), so
-// "downlevel" leaves the Lighting feature with OO — the node starts either
-// way, which is what the case checks.
+// testAnonymousClass is "works with anonymous class and downlevel
+// features", LevelControlServerTest.ts:337-349: a DimmableLight whose
+// LevelControl server is an anonymous subclass with the Lighting feature
+// alone. The Go form of an anonymous subclass is an unnamed struct type
+// embedding the server; the port selects OnOff (OO) beside Lighting — that
+// the node starts is what the case checks.
 func testAnonymousClass(t *testing.T) {
 	site := fabrictest.NewSite(t, fabrictest.Options{})
 	d := newDevice(1, true)

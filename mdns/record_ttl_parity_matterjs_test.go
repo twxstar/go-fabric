@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020 Project CHIP Authors, Apache-2.0.
 
 package mdns
 
@@ -10,20 +10,20 @@ import (
 	"github.com/miekg/dns"
 )
 
-// TestSubtypePTRTTLParity pins the TTL of every record the responder
-// publishes: 120 s, matter.js DEFAULT_MDNS_TTL
-// (packages/general/src/codec/DnsCodec.ts:20 at effbe2151) — the PTR, SRV,
-// TXT, A, AAAA and subtype PTR records alike, the TXT record included where
+// TestSubtypePTRTTLParity pins the TTL of one published record of each
+// kind: 120 s, matter.js DEFAULT_MDNS_TTL
+// (packages/general/src/codec/DnsCodec.ts:20 at 2fc8945be) — the service's
+// PTR, SRV, TXT, A, AAAA and one subtype PTR, the TXT record included where
 // chip keeps 4500 s (src/lib/dnssd/wire/records/Txt.h:30 at 043d5633;
-// matter.js first, concept v12 §D.2) — in the announcement and in a query
-// answer, and 0 in the goodbye. Review 2026-11 W2-wire-06, issue #362.
+// matter.js first) — in the announcement and, but for the service's PTR, in
+// the answer to a subtype query, and 0 in the goodbye. Issue #362.
 func TestSubtypePTRTTLParity(t *testing.T) {
 	t.Parallel()
 	const want = 120
 	ctx := context.Background()
 	r, w, _ := newWiredResponder(map[int][]string{1: {"192.168.1.10", "fe80::1"}})
 	svc := commissionableFixture(port1)
-	if err := r.Publish(ctx, svc); err != nil {
+	if err := r.Publish(ctx, svc, EventStartup); err != nil {
 		t.Fatal(err)
 	}
 	announcement := w.take()

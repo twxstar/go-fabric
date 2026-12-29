@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
-// Kill tests for the C4 survivors in the acknowledgement and route
+// Cases the other tests leave unchecked in the acknowledgement and route
 // bookkeeping: ackpump.go, receive.go's inboundAckRoute, securechannel.go's
 // sendHandshakeFailureReport, pase_deferred_close.go's peerExchangeHeld and
-// exchange_routing.go's sweep throttle (phase 8 wave 2b, #602, decision
-// 692).
+// exchange_routing.go's sweep throttle (#602).
 
 package bridge
 
@@ -34,8 +33,7 @@ func trackedBridgeW2B2b(t *testing.T) (*Bridge, *mrp.AckTracker, *memnet.Network
 
 // TestHandshakeReplyLeavesAnotherInitiatorsAckW2B2b: a reply on the
 // unsecured session discharges the exchange's obligation only when the
-// exchange's route is the replying handshake's initiator's. Kills
-// ackpump.go:390 (guard off).
+// exchange's route is the replying handshake's initiator's.
 func TestHandshakeReplyLeavesAnotherInitiatorsAckW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -43,7 +41,7 @@ func TestHandshakeReplyLeavesAnotherInitiatorsAckW2B2b(t *testing.T) {
 		const exchange = 0x5100
 		route := mrp.ExchangeKey{SessionID: 0, ExchangeID: exchange, Initiator: false}
 		b.routing.exchangeSrcs.Store(route, exchangeReplyTarget{
-			src: &net.UDPAddr{IP: net.IPv6loopback, Port: 5540}, hasPeerSourceNodeID: true, peerSourceNodeID: 0xA,
+			src: routeOf(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}), hasPeerSourceNodeID: true, peerSourceNodeID: 0xA,
 		})
 		tracker.Owe(mrp.ExchangeKey{SessionID: 0, ExchangeID: exchange, Initiator: false}, 1, time.Now())
 
@@ -56,26 +54,25 @@ func TestHandshakeReplyLeavesAnotherInitiatorsAckW2B2b(t *testing.T) {
 
 // TestDuplicateAckRouteIsTheExchangesW2B2b: a secure session's duplicate
 // is acknowledged at the route its exchange already has, ahead of the
-// session's route. Kills receive.go:620 (drop !) and :621 (guard off).
+// session's route.
 func TestDuplicateAckRouteIsTheExchangesW2B2b(t *testing.T) {
 	t.Parallel()
 	b := unstartedBridgeW2B2b(t)
-	exchangeRoute := &net.UDPAddr{IP: net.IPv6loopback, Port: 1111}
-	sessionRoute := &net.UDPAddr{IP: net.IPv6loopback, Port: 2222}
+	exchangeRoute := udpRoute{&net.UDPAddr{IP: net.IPv6loopback, Port: 1111}}
+	sessionRoute := udpRoute{&net.UDPAddr{IP: net.IPv6loopback, Port: 2222}}
 	b.routing.exchangeSrcs.Store(mrp.ExchangeKey{SessionID: 5, ExchangeID: 9, Initiator: false}, exchangeReplyTarget{src: exchangeRoute})
-	b.routes.storePeer(datatype.SessionID(5), net.Addr(sessionRoute))
+	b.routes.storePeer(datatype.SessionID(5), sessionRoute)
 
-	got := b.inboundAckRoute(&net.UDPAddr{IP: net.IPv6loopback, Port: 3333}, &message.Header{SessionID: 5}, message.ProtocolHeader{ExchangeID: 9, Initiator: true}, true)
-	if got != net.Addr(exchangeRoute) {
+	got := b.inboundAckRoute(inbound{src: routeOf(&net.UDPAddr{IP: net.IPv6loopback, Port: 3333}), hdr: &message.Header{SessionID: 5}, proto: message.ProtocolHeader{ExchangeID: 9, Initiator: true}}, true)
+	if got != exchangeRoute {
 		t.Fatalf("duplicate acknowledged at %v, want the exchange's route %v", got, exchangeRoute)
 	}
 }
 
 // TestHandshakeFailureReportAckAndHoldW2B2b: a failure report that went
 // out discharges the request's acknowledgement, one with no route returns
-// the error, and while a handshake reply waits for its acknowledgement
-// no report is sent at all. Kills securechannel.go:1953 (guard off) and
-// :1957 (!= → ==).
+// the error, and while a handshake reply waits for its acknowledgement no
+// report is sent at all.
 func TestHandshakeFailureReportAckAndHoldW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -85,7 +82,7 @@ func TestHandshakeFailureReportAckAndHoldW2B2b(t *testing.T) {
 
 		proto := message.ProtocolHeader{ProtocolID: mrp.SecureChannelProtocolID, Opcode: uint8(mrp.SCOpcodeSigma1), ExchangeID: 0x5200, Initiator: true}
 		tracker.Owe(mrp.ExchangeKey{SessionID: 0, ExchangeID: proto.ExchangeID, Initiator: false}, 1, time.Now())
-		if err := b.sendHandshakeFailureReport(&connRoute{conn: &fakeConn{}}, hdr, proto, body, nil); err != nil {
+		if err := b.sendHandshakeFailureReport(inbound{src: &connRoute{conn: &fakeConn{}}, hdr: hdr, proto: proto}, body, nil); err != nil {
 			t.Fatalf("sendHandshakeFailureReport: %v", err)
 		}
 		if tracker.Owes(mrp.ExchangeKey{SessionID: 0, ExchangeID: proto.ExchangeID, Initiator: false}) {
@@ -93,7 +90,7 @@ func TestHandshakeFailureReportAckAndHoldW2B2b(t *testing.T) {
 		}
 
 		proto.ExchangeID = 0x5201
-		if err := b.sendHandshakeFailureReport(&connRoute{}, hdr, proto, body, nil); err == nil {
+		if err := b.sendHandshakeFailureReport(inbound{src: nil, hdr: hdr, proto: proto}, body, nil); err == nil {
 			t.Error("a report with no route to the peer returned no error")
 		}
 
@@ -102,14 +99,14 @@ func TestHandshakeFailureReportAckAndHoldW2B2b(t *testing.T) {
 		// sent, whatever route it would take.
 		_, peerAddr := newSubscribeTestPeer(t, nw)
 		b.mu.Lock()
-		b.outboundReliable = newOutboundReliableTracker(nil, nil)
+		b.outboundReliable = newTestTracker(nil, nil)
 		b.mu.Unlock()
 		proto.ExchangeID = 0x5202
-		if err := b.sendHandshakeReplyReliable(peerAddr, hdr, proto, mrp.SCOpcodeSigma2, []byte{0x15, 0x18}, nil, 0); err != nil {
+		if err := b.sendHandshakeReplyReliable(inbound{src: peerAddr, hdr: hdr, proto: proto}, mrp.SCOpcodeSigma2, []byte{0x15, 0x18}, nil, 0); err != nil {
 			t.Fatalf("sendHandshakeReplyReliable: %v", err)
 		}
 		c := &fakeConn{}
-		if err := b.sendHandshakeFailureReport(&connRoute{conn: c}, hdr, proto, body, nil); err != nil {
+		if err := b.sendHandshakeFailureReport(inbound{src: &connRoute{conn: c}, hdr: hdr, proto: proto}, body, nil); err != nil {
 			t.Fatalf("sendHandshakeFailureReport: %v", err)
 		}
 		c.mu.Lock()
@@ -121,8 +118,7 @@ func TestHandshakeFailureReportAckAndHoldW2B2b(t *testing.T) {
 }
 
 // TestPeerExchangeHeldByAStatusResponseWaitW2B2b: an exchange whose
-// StatusResponse is awaited holds state. Kills pase_deferred_close.go:387
-// (guard off).
+// StatusResponse is awaited holds state.
 func TestPeerExchangeHeldByAStatusResponseWaitW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -136,14 +132,13 @@ func TestPeerExchangeHeldByAStatusResponseWaitW2B2b(t *testing.T) {
 
 // TestTimedSweepRunsOncePerIntervalW2B2b: the sweep runs on the first
 // call, not again before timedSweepInterval has passed, and again once it
-// has, to the nanosecond. Kills exchange_routing.go:191 (guard off,
-// < → <=).
+// has, to the nanosecond.
 func TestTimedSweepRunsOncePerIntervalW2B2b(t *testing.T) {
 	t.Parallel()
 	var r exchangeRouting
 	now := time.Now()
 	expired := func(ex uint16) {
-		r.timedDeadlines.Store(timedKey{sessionID: 1, exchangeID: datatype.ExchangeID(ex)}, now.Add(-time.Second))
+		r.timedDeadlines.Store(mrp.ExchangeKey{SessionID: 1, ExchangeID: datatype.ExchangeID(ex)}, now.Add(-time.Second))
 	}
 	const start = time.Hour
 

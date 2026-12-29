@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package client_test
 
@@ -87,8 +87,7 @@ type msg struct {
 // scriptedHangBound only names a hang: the registry runs on a fake clock
 // and sends at once, so a wait for its message is a wait for the
 // scheduler, which a loaded machine under -race can stretch past the
-// 5 s and 10 s this replaced (TestRegistryDecommission, a named flake of
-// gate 1).
+// 5 s and 10 s this replaced (TestRegistryDecommission, a named flake).
 const scriptedHangBound = time.Minute
 
 // waitSignal waits for one signal on ch, failing with what after
@@ -113,7 +112,7 @@ func (s *scripted) next(t *testing.T) msg {
 			if err != nil {
 				t.Fatal(err)
 			}
-			plain, _, err := s.peer.Decrypt(&hdr, hdr.NonceSecurityFlags(), b[hl:])
+			plain, _, err := s.peer.Decrypt(&hdr, b[hl:])
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -143,11 +142,11 @@ func (s *scripted) send(t *testing.T, proto message.ProtocolHeader, payload []by
 	t.Helper()
 	s.counter++
 	hdr := message.Header{SessionID: 0x0101, MessageCounter: 0x100 + s.counter}
-	sealed, err := s.peer.Encrypt(&hdr, hdr.SecurityFlags(), append(headerBytes(proto), payload...))
+	sealed, err := s.peer.Encrypt(&hdr, append(headerBytes(proto), payload...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.mgr.HandleMessage(append(headerBytes(hdr), sealed.Ciphertext...), route.FromUDPAddr(peerAddr))
+	s.mgr.HandleMessage(append(headerBytes(hdr), sealed...), route.FromUDPAddr(peerAddr))
 }
 
 // scriptedNode is a client node over a scripted session.

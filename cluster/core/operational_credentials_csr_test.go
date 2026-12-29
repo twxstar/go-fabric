@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
-// ADR-0013 Decision #7: CSRRequest AttestationChallenge binding.
+// CSRRequest binds the session's AttestationChallenge.
 //
 // Bug-pattern: the session's AttestationChallenge never reached the
 // cluster, so CSRResponse.AttestationSignature was computed over
 // (NOCSRElements || nil) instead of (NOCSRElements || AttestationChallenge)
-// as required by Matter §11.18.4.7. A commissioner that verifies the
+// as required by Matter §11.18.4.9. A commissioner that verifies the
 // signature against the correct challenge would always reject it. The
 // challenge arrives with the request ([core.WithInvokeAttestationChallenge]);
-// the cluster holds none of its own (review II, W3-clusec-10).
+// the cluster holds none of its own.
 
 import (
 	"bytes"
@@ -51,8 +51,8 @@ func newOpcredsWithDAC(t *testing.T) (*core.OperationalCredentials, *ecdsa.Priva
 	return oc, dacKey
 }
 
-// TestCSRRequest_AttestationChallengeBound is an ADR-0013 "earlier-catch" test
-// for Decision #7.
+// TestCSRRequest_AttestationChallengeBound holds that CSRResponse's
+// signature covers the session's AttestationChallenge.
 //
 // The test:
 //  1. Constructs an OperationalCredentials cluster with a known DAC key.
@@ -101,7 +101,7 @@ func TestCSRRequest_AttestationChallengeBound(t *testing.T) {
 	}
 
 	// Verify: signature = ECDSA-SHA256( SHA-256(NOCSRElements || knownChallenge) )
-	// This is Matter §11.18.4.7 — both sides hash the concatenation.
+	// This is Matter §11.18.4.9 — both sides hash the concatenation.
 	h := sha256.New()
 	h.Write(csrResp.NocsrElements)
 	h.Write(knownChallenge)
@@ -112,19 +112,19 @@ func TestCSRRequest_AttestationChallengeBound(t *testing.T) {
 	r := new(big.Int).SetBytes(sig[:32])
 	s := new(big.Int).SetBytes(sig[32:])
 
-	// ADR-0013 D#7 invariant: the signature MUST verify against
+	// The signature must verify against
 	// (NOCSRElements || knownChallenge). If the challenge was not bound
 	// into the signed digest, ecdsa.Verify returns false.
 	if !ecdsa.Verify(&dacKey.PublicKey, digest, r, s) {
-		t.Error("ADR-0013 D#7: AttestationSignature does not verify against " +
+		t.Error("AttestationSignature does not verify against " +
 			"SHA-256(NOCSRElements || AttestationChallenge); " +
 			"challenge was not bound into the CSR signature")
 	}
 }
 
 // TestCSRRequest_AttestationChallenge_NilDACKey verifies that a nil DAC key
-// (test-stub path) produces a 64-byte all-zero stub signature that does NOT
-// verify.
+// (test-stub path) answers CSRRequest with a 64-byte signature
+// (signAttestationPayload's zero stub).
 func TestCSRRequest_AttestationChallenge_NilDACKey(t *testing.T) {
 	t.Parallel()
 
@@ -149,7 +149,7 @@ func TestCSRRequest_AttestationChallenge_NilDACKey(t *testing.T) {
 		t.Fatalf("expected CSRResponse, got %T", resp)
 	}
 
-	// Nil-key path always returns a 64-byte zero stub per the spec comment.
+	// The nil-key path returns a 64-byte zero stub (signAttestationPayload).
 	if len(csrResp.AttestationSignature) != 64 {
 		t.Fatalf("stub signature length = %d, want 64", len(csrResp.AttestationSignature))
 	}
@@ -197,16 +197,16 @@ func TestCSRRequest_AttestationChallenge_DefensiveCopy(t *testing.T) {
 	s := new(big.Int).SetBytes(sig[32:])
 
 	if !ecdsa.Verify(&dacKey.PublicKey, digest, r, s) {
-		t.Error("ADR-0013 D#7 defensive-copy: signature does not verify against snapshot challenge; " +
+		t.Error("defensive-copy: signature does not verify against snapshot challenge; " +
 			"WithInvokeAttestationChallenge did not copy the slice")
 	}
 }
 
-// TestAttestationProvider_IncompleteMaterialIsRetried pins R2-P1-core-12:
-// material from the AttestationProvider without a DAC key, DAC, PAI or
-// Certification Declaration fails the request and is asked for again on
-// the next, instead of being kept for the node's lifetime and answered with
-// the zero signature stub.
+// TestAttestationProvider_IncompleteMaterialIsRetried: material from the
+// AttestationProvider without a DAC key, DAC, PAI or Certification
+// Declaration fails the request and is asked for again on the next, instead
+// of being kept for the node's lifetime and answered with the zero
+// signature stub.
 func TestAttestationProvider_IncompleteMaterialIsRetried(t *testing.T) {
 	t.Parallel()
 	dacKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -304,7 +304,7 @@ func TestCSRRequest_AttestationProviderRunsOutsideTheNOCLock(t *testing.T) {
 // material is asked for before the fail-safe is checked, but a disarmed
 // fail-safe still answers FAILSAFE_REQUIRED, as matter.js checks the
 // fail-safe context (OperationalCredentialsServer.ts:133) before it asks
-// for the certification (:141 at db91886c).
+// for the certification (:141 at 2fc8945be).
 func TestCSRRequest_FailsafeRequiredBeforeAttestationError(t *testing.T) {
 	t.Parallel()
 	oc, err := core.NewOperationalCredentials(core.OpcredsConfig{

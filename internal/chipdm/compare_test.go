@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package chipdm
 
@@ -68,8 +68,9 @@ func TestCompareSeededDifferences(t *testing.T) {
 				}
 			}
 		}, `OnOffLight.OnOff (server) conformance: chip "m", ours "o"`},
-		// A derived cluster: CHIP states RvcRunMode's SupportedModes only in
-		// Mode Base, so the difference proves the base chain is resolved.
+		// A derived cluster: CHIP states the constraint and the quality of
+		// RvcRunMode's SupportedModes only in Mode Base, so the difference
+		// proves the base chain is resolved.
 		{"derived cluster", func(m *Model) {
 			attr(m, "RvcRunMode", "SupportedModes").Constraint = "1 to 255"
 		}, `RvcRunMode.SupportedModes constraint: chip "2to255", ours "1to255"`},
@@ -462,12 +463,11 @@ func TestCompareRules(t *testing.T) {
 	}
 }
 
-// TestCompareComposition: the device types a composed device type contains
-// are compared where CHIP lists them — every instance of the snapshot's,
-// the cluster requirements CHIP states, their conformance — and what the
-// snapshot states beyond CHIP is counted, not compared (R2-P6-test-2850).
-// A key the snapshot holds twice where one is meant is reported
-// (R2-P6-test-2818).
+// TestCompareComposition: of a composed device type its component device types
+// are compared where CHIP lists them — every instance of the snapshot's, the
+// cluster requirements CHIP states, their conformance — and what the snapshot
+// states beyond CHIP is counted, not compared. A key the snapshot holds twice
+// where one is meant is reported.
 func TestCompareComposition(t *testing.T) {
 	t.Parallel()
 	m := func(text string) *Conf {
@@ -656,8 +656,7 @@ func TestComparerPanicsOnUnknownNames(t *testing.T) {
 
 // TestScopedGlobalIsAmbiguousWhenDefinedTwice: a CHIP global type that two
 // snapshot clusters define differently is reported, not compared with
-// whichever came first; the first is the one of the lower cluster id
-// (R2-P6-test-2854).
+// whichever came first; the first is the one of the lower cluster id.
 func TestScopedGlobalIsAmbiguousWhenDefinedTwice(t *testing.T) {
 	t.Parallel()
 	enum := func(names ...string) *Element {

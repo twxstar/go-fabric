@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package main
 
@@ -26,9 +26,9 @@ import (
 // --jointfabric-sim (TESTING ONLY): a JointFabricAdministrator endpoint
 // (device type 0x0130: JointFabricDatastore and JointFabricAdministrator,
 // cluster/jointfabric) for the JFADMIN and JFDS certification families,
-// after connectedhomeip's jf-admin-app at the harness pin 6170af84
-// (examples/jf-admin-app: one administrator endpoint, jfa-app.matter
-// endpoint 1). The administrator's key behind AdministratorPort is a
+// after connectedhomeip's jf-admin-app at the harness pin 043d5633
+// (examples/jf-admin-app: one administrator endpoint,
+// jfa-common/jfa-app.matter endpoint 1). The administrator's key behind AdministratorPort is a
 // software P-256 key kept in the daemon's settings (jfKeySetting); the
 // datastore's tables persist in the node's store (DatastoreStore); the
 // member-node synchronisation (DatastoreSync) is a simulation that
@@ -45,9 +45,9 @@ import (
 // what that leaves out.
 
 // jfKeySetting is the settings key the administrator key is kept under: a
-// secret, so with --seal-key the sealed store seals it (R2-P6-store-2603,
-// #50); store.AdoptSecretSetting adopts, once, one a release before kept
-// in clear.
+// secret, so with --seal-key the sealed store seals it;
+// store.AdoptSecretSetting adopts, once, one a release before kept in
+// clear.
 const jfKeySetting store.SecretSetting = "jointfabricsim.key"
 
 // demoJointFabric is the --jointfabric-sim endpoint and its simulations.
@@ -103,13 +103,14 @@ func (j *demoJointFabric) devices(ctx context.Context) ([]node.Endpoint, error) 
 }
 
 // IcacCsr is the PKCS#10 request of the administrator key, made once and
-// kept (jf-admin-app's GetIcacCsr hands its key's CSR, JFAManager.cpp).
+// kept (jf-admin-app's GetIcacCsr asks its RPC peer for one,
+// JFAManagerBase.cpp:1081-1091 at 043d5633).
 func (j *demoJointFabric) IcacCsr(ctx context.Context) ([]byte, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.key == nil {
 		// A kept key that cannot be read is not replaced: the
-		// administrator's ICAC was issued for it (R2-C2-store-2605).
+		// administrator's ICAC was issued for it.
 		if err := j.loadKeyLocked(ctx); err != nil {
 			return nil, err
 		}
@@ -178,10 +179,6 @@ func (s jfSync) SyncBindings(_ context.Context, n datatype.NodeID, _ []jfdsdef.D
 
 func (s jfSync) SyncEndpointBindings(_ context.Context, n datatype.NodeID, _ datatype.EndpointNumber, _ []jfdsdef.DatastoreEndpointBindingEntryStruct) error {
 	return s.log("SyncEndpointBindings", n)
-}
-
-func (s jfSync) SyncACL(_ context.Context, n datatype.NodeID, _ jfdsdef.DatastoreACLEntryStruct) error {
-	return s.log("SyncACL", n)
 }
 
 func (s jfSync) SyncACLs(_ context.Context, n datatype.NodeID, _ []jfdsdef.DatastoreACLEntryStruct) error {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package levelcontrol_test
 
@@ -11,7 +11,8 @@ import (
 )
 
 // TestUnitScaling holds LevelFromUnit / UnitFromLevel to the CurrentLevel
-// range 0..254 (level-control.element.ts:74), rounded half up as matter.js
+// range 0..254 (at most MaxLevel, which is at most 254, "MaxLevel",
+// level-control.element.ts:38-41), rounded half up as JavaScript's
 // Math.round.
 func TestUnitScaling(t *testing.T) {
 	t.Parallel()

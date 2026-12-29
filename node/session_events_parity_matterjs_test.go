@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -55,10 +55,10 @@ func (l *sessionLog) lastOf(kind string) node.SessionInfo {
 
 // TestSessionEventsParity ports the emission points of matter.js
 // SessionsBehavior (packages/node/src/behavior/system/sessions/
-// SessionsBehavior.ts at effbe2151): `opened` for an established session
+// SessionsBehavior.ts at 2fc8945be): `opened` for an established session
 // but not a PASE one (:58-65), `subscriptionsChanged` when a subscription
 // is added to it (:76-95), and `closed` for an announced session (:67-74)
-// — here when the fabric is removed and its sessions go (W5-api-19).
+// — here when the fabric is removed and its sessions go.
 func TestSessionEventsParity(t *testing.T) {
 	t.Parallel()
 	site := quietSite(t)

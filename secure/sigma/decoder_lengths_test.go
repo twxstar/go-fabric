@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package sigma
 
@@ -67,9 +67,8 @@ func withField(fields []sigmaField, tag uint8, f *sigmaField) []sigmaField {
 // TestUnmarshalSigma1_MandatoryFieldsMissing (tags 1-3) and
 // TestUnmarshalSigma1_MissingEphPub (tag 4) in sigma_marshal_test.go and
 // TestUnmarshalSigma1_ResumptionTagsAllOrNothing (tags 6 and 7) in
-// sigma_test.go (R2-P6-test-3114). Without a check the decoders copy a short random into a zero-padded array or
-// keep a key of the wrong size, and the failure surfaces — if at all — as
-// a MIC or destination mismatch much later (R2-P5-tmut-16).
+// sigma_test.go. Without a check the decoders copy a short random into a zero-padded array or keep a key of the
+// wrong size, and the failure surfaces — if at all — as a MIC or destination mismatch much later.
 func TestSigmaDecodersRefuseWrongFieldLengths(t *testing.T) {
 	t.Parallel()
 	b := func(n int) []byte { return bytes.Repeat([]byte{0x5A}, n) }
@@ -166,7 +165,7 @@ func TestSigma1RefusesMalformedSessionParameters(t *testing.T) {
 			t.Errorf("%s: err = %v, want ErrSessionState", name, err)
 		}
 	}
-	s, err := UnmarshalSigma1(sigma1(func(e *tlv.Encoder) { e.PutUint64(tlv.ContextTag(1), 500) }))
+	s, err := UnmarshalSigma1(sigma1(func(e *tlv.Encoder) { e.PutUint(tlv.ContextTag(1), 500) }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,9 +178,9 @@ func TestSigma1RefusesMalformedSessionParameters(t *testing.T) {
 // Sigma2_Resume the session-parameters member must be a structure — a
 // non-container element or an array refuses the message, as matter.js
 // refuses an element of another type at a structure field
-// (packages/types/src/tlv/TlvObject.ts:206-207 at effbe2151) — and the
-// session-id member must be an unsigned integer that fits 16 bits; a wider
-// encoding of a fitting value is taken.
+// (packages/types/src/tlv/TlvObject.ts:206-207 at 2fc8945be) — and the
+// session-id member must be an unsigned integer that fits 16 bits; a
+// one-byte encoding of a fitting value is taken.
 func TestSigmaMessagesRefuseMalformedSessionMembers(t *testing.T) {
 	t.Parallel()
 	type member func(e *tlv.Encoder, tag uint8)
@@ -196,7 +195,7 @@ func TestSigmaMessagesRefuseMalformedSessionMembers(t *testing.T) {
 		_ = e.EndContainer()
 	}
 	id := func(v uint16) member { return func(e *tlv.Encoder, tag uint8) { e.PutUint16(tlv.ContextTag(tag), v) } }
-	wideID := func(e *tlv.Encoder, tag uint8) { e.PutUint64(tlv.ContextTag(tag), 7) }
+	wideID := func(e *tlv.Encoder, tag uint8) { e.PutUint(tlv.ContextTag(tag), 7) }
 	signedID := func(e *tlv.Encoder, tag uint8) { e.PutInt(tlv.ContextTag(tag), 7) }
 	bigID := func(e *tlv.Encoder, tag uint8) { e.PutUint32(tlv.ContextTag(tag), 0x10000) }
 	octets := func(n int) member {
@@ -246,7 +245,7 @@ func TestSigmaMessagesRefuseMalformedSessionMembers(t *testing.T) {
 			t.Fatalf("%s: well-formed message refused: %v", m.name, err)
 		}
 		if err := m.decode(with(m.idTag, wideID)); err != nil {
-			t.Errorf("%s: an 8-byte session id holding 7 refused: %v", m.name, err)
+			t.Errorf("%s: a one-byte session id holding 7 refused: %v", m.name, err)
 		}
 		for what, b := range map[string][]byte{
 			"session parameters as an integer": with(m.paramTag, uintParams),

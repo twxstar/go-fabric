@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package tracetest is a test's [contract.Tracer]: a [Recorder] that
 // keeps every span with its parent, links, attributes, events and
 // outcome, and fails the test on anything the port forbids — a span name,
 // an event name or an attribute key outside contract's named sets, a span
-// ended twice, an attribute after the end, a nil failure (concept v16
-// rules T6, D).
+// ended twice, an attribute after the end, a nil failure.
 //
 // The recorder plays the host: its span rides on the context under the
 // recorder's own key, a host value hostcall.Enter lets through (rule T3),

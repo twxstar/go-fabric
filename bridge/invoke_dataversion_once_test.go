@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -17,8 +17,7 @@ import (
 
 // notifyingCounterServer is counterServer that also reports its own
 // change, as a server keeping its own attribute state does: through
-// OnAttributeChange (origin OriginCommand inside its command) or, with
-// valueChanged, through OnMatterValueChanged.
+// OnAttributeChange (origin OriginCommand inside its command).
 type notifyingCounterServer struct {
 	counterServer
 	mu  sync.Mutex
@@ -77,14 +76,12 @@ func (s *valueNotifyingCounterServer) MatterInvoke(context.Context, datatype.Com
 	return nil, nil
 }
 
-// TestCommandAdvancesTheDataVersionOnce (review II, R2-P2-dr-req-03): a
-// command is one commit and advances its cluster's DataVersion once,
-// whether the server reports its own change during the command, reports
-// it as a value change, or reports nothing and the before/after comparison
-// finds it (matter.js packages/node/src/behavior/state/managed/
-// Datasource.ts:1662-1673 at effbe2151: a commit notes each changed
-// property, then advances the version once). A change the server reports outside a command still advances
-// the version by itself, once.
+// TestCommandAdvancesTheDataVersionOnce: a command is one commit and advances its cluster's DataVersion
+// once, whether the server reports its own change during the command, reports it as a value change, or
+// reports nothing and the before/after comparison finds it (matter.js
+// packages/node/src/behavior/state/managed/Datasource.ts:1662-1673 at 2fc8945be: a commit notes each
+// changed property, then advances the version once). A change the server reports outside a command still
+// advances the version by itself, once.
 func TestCommandAdvancesTheDataVersionOnce(t *testing.T) {
 	t.Parallel()
 	type server struct {
@@ -154,12 +151,12 @@ func (s *brokenAfterCommandServer) MatterInvoke(context.Context, datatype.Comman
 	panic("command")
 }
 
-// TestCommandWhoseReadPanicsEndsItsCommit (review II, R2-P2-rr-dev-04): a
-// command panics and so does the read after it that the comparison makes.
-// The commit the command opened still ends — what the server reported
-// while it ran is reported with one DataVersion advance — and the
-// server's later reports advance the version again, one each; before, the
-// commit stayed open and held every later report of the cluster.
+// TestCommandWhoseReadPanicsEndsItsCommit: a command panics and so does
+// the read after it that the comparison makes. The commit the command
+// opened still ends — what the server reported while it ran is reported
+// with one DataVersion advance — and the server's later reports advance
+// the version again, one each. A commit left open would hold every later
+// report of the cluster.
 func TestCommandWhoseReadPanicsEndsItsCommit(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {

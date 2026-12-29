@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
@@ -23,7 +23,7 @@ import (
 // ClosureControl.MoveTo) answers NEEDS_TIMED_INTERACTION outside a timed
 // interaction and passes the gate inside one, as matter.js reads
 // `limits.timed` from the command's model
-// (packages/protocol/src/action/server/CommandInvokeResponse.ts:292-295).
+// (packages/protocol/src/action/server/CommandInvokeResponse.ts:298-301).
 // Each server answers the question itself (contract.ClusterDescription); the
 // untimed ClosureControl.Stop stays ungated.
 func TestTimedCommandsFromTheModel(t *testing.T) {

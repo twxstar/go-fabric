@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im_test
 
@@ -13,10 +13,13 @@ import (
 )
 
 // TestParityMatterJS_FabricFilterContextThreading verifies the
-// WithFabricFilter / FabricFilterFromContext roundtrip.
-// Mirrors matter.js InteractionServer.ts:startReadInteraction →
-// OnlineContext.forFabricFilteredRead + fabricIndex — the context must
-// carry the flag through the call stack unchanged.
+// round trip of a subject's FabricFiltered and Fabric through
+// [contract.WithSubject] and [contract.SubjectOf].
+// Mirrors matter.js
+// packages/node/src/node/server/InteractionServer.ts:326 at 2fc8945be
+// (#executeReadInteraction builds the read's context with the request's
+// isFabricFiltered) — the context must carry the flag through the call
+// stack unchanged.
 func TestParityMatterJS_FabricFilterContextThreading(t *testing.T) {
 	t.Parallel()
 
@@ -68,12 +71,11 @@ func TestParityMatterJS_FabricFilterContextThreading(t *testing.T) {
 		}
 	})
 
-	t.Run("filter_true_fabricIndex_zero_is_pase_path", func(t *testing.T) {
+	t.Run("filter_true_fabricIndex_zero", func(t *testing.T) {
 		t.Parallel()
-		// fabricIndex==0 with filtered=true represents a PASE session.
-		// matter.js treats this as unfiltered. Our implementation
-		// preserves the raw values; the consumer (MatterReadFiltered)
-		// is responsible for treating fabricIndex==0 as unfiltered.
+		// A CASE subject with the filter set and no fabric: the context
+		// carries both values unchanged. [contract.Subject.FabricView]
+		// filters such a request to fabric 0, which owns no entry.
 		ctx := contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, FabricFiltered: true})
 		filtered, fabricIndex := contract.SubjectOf(ctx).FabricFiltered, contract.SubjectOf(ctx).Fabric
 		if !filtered {

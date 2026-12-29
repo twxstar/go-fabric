@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/door-lock/DoorLockServerTest.ts
-// at effbe2151: describe("OperatingMode") (:1510-1562) inside
+// at 2fc8945be: describe("OperatingMode") (:1510-1562) inside
 // "authorization of lock operations" — SupportedOperatingModes and the
 // writes it admits, on setUpScheduledLock (doorlockserver_harness_test.go).
 // matter.js writes through the controller's client endpoint (setStateOf);
@@ -75,7 +75,7 @@ func TestDoorLockServerOperatingModeParity(t *testing.T) {
 
 	t.Run("refuses SupportedOperatingModes without Normal", func(t *testing.T) {
 		// matter.js's node fails to start with the ImplementationError of
-		// initialize (:1126-1128) as the cause; the Go server is refused at
+		// initialize (DoorLockServer.ts:126-128) as the cause; the Go server is refused at
 		// construction, before any node.
 		cfg := scheduledLockState(scheduledUser(lockdef.UserTypeUnrestrictedUser, nil))
 		cfg.SupportedOperatingModes = lockdef.OperatingModesAlwaysSet | lockdef.OperatingModesNormal

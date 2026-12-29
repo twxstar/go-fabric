@@ -1,12 +1,12 @@
 module thingfabric.dev/go-fabric/ble/esphome
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/flynn/noise v1.1.0
 	github.com/miekg/dns v1.1.74
-	golang.org/x/crypto v0.61.0
-	thingfabric.dev/go-fabric v0.41.1
+	golang.org/x/crypto v0.62.0
+	thingfabric.dev/go-fabric v0.50.0
 )
 
 require (

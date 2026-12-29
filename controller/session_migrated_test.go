@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package controller_test
 
@@ -19,7 +19,7 @@ import (
 // TestSessionMigratedClosesThePeersSubscriptions: when the address monitor
 // moved a peer's session to another address, the controller closes that
 // peer's subscriptions so they are re-established (PeerAddressMonitor.ts:246
-// at effbe2151, interaction.subscriptions.closeForPeer); another peer's
+// at 2fc8945be, interaction.subscriptions.closeForPeer); another peer's
 // subscriptions stay open.
 func TestSessionMigratedClosesThePeersSubscriptions(t *testing.T) {
 	t.Parallel()
@@ -29,7 +29,7 @@ func TestSessionMigratedClosesThePeersSubscriptions(t *testing.T) {
 	defer cancel()
 	var b *client.Node
 	if err := site.Run(ctx, func(ctx context.Context) (err error) {
-		b, err = c.Pair(ctx, manualCode(t, devB), controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		b, err = c.Pair(ctx, controller.ByCode(manualCode(t, devB)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	}); err != nil {
 		t.Fatalf("Pair: %v", err)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package groups
 
@@ -232,8 +232,8 @@ func sealGroup(tb testing.TB, opKey []byte, sessionID, groupID datatype.GroupID,
 
 // imPayload is a group message's plaintext: an Interaction Model protocol
 // header (initiator, InvokeRequest) followed by body. Decode fails a
-// candidate whose payload header does not parse (F-db021da0-35), so a
-// message a test means to be accepted carries one.
+// candidate whose payload header does not parse, so a message a test
+// means to be accepted carries one.
 func imPayload(body []byte) []byte {
 	ph := message.ProtocolHeader{Initiator: true, Opcode: 0x08, ExchangeID: 1, ProtocolID: 0x0001}
 	return append(headerBytes(ph), body...)
@@ -275,6 +275,6 @@ func (s *memStore) metaValue(key string) (uint64, bool) {
 // window is the reception window of (key, source), created on first use;
 // nil when the key's table is full ([Manager.receptionWindow]).
 func window(m *Manager, key []byte, source uint64) *mrp.Window {
-	w, _ := m.receptionWindow(key, source)
+	w, _ := m.receptionWindow(opKey(key), source)
 	return w
 }

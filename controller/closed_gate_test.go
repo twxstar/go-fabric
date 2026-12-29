@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -17,10 +17,10 @@ import (
 	"thingfabric.dev/go-fabric/fabrictest"
 )
 
-// TestMethodsAfterClose (review II, R2-P2-stop-01): every method that
-// reaches what Close tears down answers a closed controller with the
-// closed error or its zero result. Before, Nodes and Inventory
-// dereferenced the registry Close had cleared and panicked.
+// TestMethodsAfterClose: every method that reaches what Close tears
+// down answers a closed controller with the closed error or its zero
+// result. Before, Nodes and Inventory dereferenced the registry Close
+// had cleared and panicked.
 func TestMethodsAfterClose(t *testing.T) {
 	t.Parallel()
 	site, dev, c := siteController(t, fabrictest.Topology{}, func(cfg *controller.Config) { cfg.DCL.Offline = true })
@@ -32,10 +32,10 @@ func TestMethodsAfterClose(t *testing.T) {
 
 	// The methods that return an error: the closed error.
 	addr := &net.UDPAddr{IP: net.IPv6loopback, Port: 5540}
-	if _, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{Address: addr}); !errors.Is(err, controller.ErrClosed) {
+	if _, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{Address: addr}); !errors.Is(err, controller.ErrClosed) {
 		t.Errorf("Pair(Address) after Close = %v, want ErrClosed", err)
 	}
-	if _, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{}); !errors.Is(err, controller.ErrClosed) {
+	if _, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{}); !errors.Is(err, controller.ErrClosed) {
 		t.Errorf("Pair after Close = %v, want ErrClosed", err)
 	}
 	if _, err := c.Discover(ctx, discovery.Identifier{}, time.Second); !errors.Is(err, controller.ErrClosed) {
@@ -45,7 +45,7 @@ func TestMethodsAfterClose(t *testing.T) {
 		t.Errorf("VendorInfo after Close = %v, %v, want nil, ErrClosed", svc, err)
 	}
 	// go-fabric#152: closed is not a configuration the host got wrong.
-	if _, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{}); errors.Is(err, controller.ErrConfiguration) {
+	if _, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{}); errors.Is(err, controller.ErrConfiguration) {
 		t.Errorf("Pair after Close = %v, is ErrConfiguration; ErrClosed must stand alone", err)
 	}
 
@@ -65,8 +65,8 @@ func TestMethodsAfterClose(t *testing.T) {
 	if got := c.Commissioner(); got != nil {
 		t.Error("Commissioner after Close is not nil")
 	}
-	if got := c.Groups(); got != nil {
-		t.Error("Groups after Close is not nil")
+	if c.Groups() == nil { // its methods: TestGroupsAfterClose
+		t.Error("Groups after Close is nil")
 	}
 	if got := c.BDX(); got != nil {
 		t.Error("BDX after Close is not nil")
@@ -76,6 +76,9 @@ func TestMethodsAfterClose(t *testing.T) {
 	}
 	if got := c.BorderRouters(); got != nil {
 		t.Error("BorderRouters after Close is not nil")
+	}
+	if got := c.ThreadDiagnostics(); got != nil {
+		t.Error("ThreadDiagnostics after Close is not nil")
 	}
 	if got := c.CameraRequestor(); got != nil {
 		t.Error("CameraRequestor after Close is not nil")
@@ -92,10 +95,10 @@ func TestMethodsAfterClose(t *testing.T) {
 	c.OnCameraSignal(func(context.Context, controller.CameraSignal) {})()
 }
 
-// TestMethodsDuringClose (review II, R2-P2-stop-01): the methods that
-// reach what Close tears down run concurrently with Close without a race
-// or a panic — one goroutine per class, each calling at least once and
-// until Close has returned. Run under -race.
+// TestMethodsDuringClose: the methods that reach what Close tears down
+// run concurrently with Close without a race or a panic — one goroutine
+// per class, each calling at least once and until Close has returned.
+// Run under -race.
 func TestMethodsDuringClose(t *testing.T) {
 	t.Parallel()
 	site, dev, c := siteController(t, fabrictest.Topology{}, func(cfg *controller.Config) { cfg.DCL.Offline = true })
@@ -107,7 +110,7 @@ func TestMethodsDuringClose(t *testing.T) {
 	addr := &net.UDPAddr{IP: net.IPv6loopback, Port: 5540}
 	classes := map[string]func(){
 		"work": func() {
-			_, _ = c.Pair(done, code, controller.PairOptions{Address: addr})
+			_, _ = c.Pair(done, controller.ByCode(code), controller.PairOptions{Address: addr})
 			_, _ = c.Discover(done, discovery.Identifier{}, time.Second)
 		},
 		"components": func() {
@@ -115,7 +118,7 @@ func TestMethodsDuringClose(t *testing.T) {
 			_, _, _, _ = c.BDX(), c.SoftwareUpdates(), c.BorderRouters(), c.CameraRequestor()
 		},
 		"lists": func() {
-			_, _ = c.Nodes(), c.Inventory()
+			_, _, _ = c.Nodes(), c.Inventory(), c.UnfinishedDecommissions()
 			_ = c.SessionDiagnostics()
 			_ = c.DiagnoseMDNS()
 		},
@@ -148,9 +151,8 @@ func TestMethodsDuringClose(t *testing.T) {
 	}
 }
 
-// TestCloseDuringClose (review II, R2-P2-stop-01): a Close called while
-// another runs waits for it and returns nil; the two do not tear the stack
-// down twice. Run under -race.
+// TestCloseDuringClose: a Close called while another runs waits for it and
+// returns nil; the two do not tear the stack down twice. Run under -race.
 func TestCloseDuringClose(t *testing.T) {
 	t.Parallel()
 	site, _, c := siteController(t, fabrictest.Topology{}, nil)

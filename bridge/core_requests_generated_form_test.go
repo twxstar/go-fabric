@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -16,8 +16,7 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// TestEveryCoreRequestDecodesToItsGeneratedForm (A3 of the P2-H
-// post-read, decision 339; review of PR A, R4): every request of the
+// TestEveryCoreRequestDecodesToItsGeneratedForm: every request of the
 // cluster/core servers' commissioning, security, group and scene clusters
 // reaches the dispatcher in its definition's own form — the type its
 // decoder returns — so the model gate judges it, whatever server takes it;

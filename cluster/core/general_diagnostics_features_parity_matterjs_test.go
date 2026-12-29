@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/general-diagnostics/GeneralDiagnosticsFeaturesTest.ts
-// at db91886c: a GeneralDiagnostics server with a feature selection of its
+// at 2fc8945be: a GeneralDiagnostics server with a feature selection of its
 // own, and the DataModelTest feature held against the node's
 // maxPathsPerInvoke (GeneralDiagnosticsServer.ts:52-53 the default
 // selection, #assertDataModelTest :186-204, run from #online :415). The
 // file's first case ("lets a subclass of a derived type override the
-// extension methods and call super", :34-66) is a TypeScript type-level
-// check and has no Go form.
+// extension methods and call super",
+// GeneralDiagnosticsFeaturesTest.ts:34-66) is a TypeScript type-level check
+// and has no Go form.
 //
 // matter.js builds a MockServerNode whose root carries
 // GeneralDiagnosticsServer.with() and a basicInformation.maxPathsPerInvoke,
-// and starts it. node.Config carries neither a GeneralDiagnostics feature
-// selection nor a MaxPathsPerInvoke (the node serves DMTEST and
-// im.DefaultMaxPathsPerInvoke, 10), so the port builds the server in its
-// package with core.NewGeneralDiagnostics and its Features and runs the check the node
+// and starts it. The port builds the server in its package with
+// core.NewGeneralDiagnostics and its Features and runs the check the node
 // start runs in matter.js, CheckDataModelTest, with the limit the root's
-// BasicInformation advertises. A failed start is the check's error; the
-// advisory is an INFO record on the logger the check is given.
+// BasicInformation advertises; the same check at the start of a node
+// (node.Config.GeneralDiagnosticsFeatures, Limits.MaxPathsPerInvoke) is
+// node:TestStartChecksDataModelTest. A failed start is the check's error;
+// the advisory is an INFO record on the logger the check is given.
 package core_test
 
 import (
@@ -58,9 +59,9 @@ func maxPathsOf(t *testing.T, limit uint16) uint16 {
 	return n
 }
 
-// countAdvisories is countAdvisories (GeneralDiagnosticsFeaturesTest.ts:12-30):
+// countAdvisories is countAdvisories (GeneralDiagnosticsFeaturesTest.ts:13-31):
 // the default server (DataModelTest selected) started against limit, and
-// the INFO lines naming "DataModelTest feature is enabled".
+// the INFO lines that call the feature optional.
 func countAdvisories(t *testing.T, limit uint16) int {
 	t.Helper()
 	var buf bytes.Buffer
@@ -69,7 +70,7 @@ func countAdvisories(t *testing.T, limit uint16) int {
 	if err := g.CheckDataModelTest(maxPathsOf(t, limit), logger); err != nil {
 		t.Fatalf("the default selection refused: %v", err)
 	}
-	return strings.Count(buf.String(), "DataModelTest feature is enabled")
+	return strings.Count(buf.String(), "data_model_test_optional")
 }
 
 // TestGeneralDiagnosticsFeatures ports the five cases of
@@ -77,7 +78,7 @@ func countAdvisories(t *testing.T, limit uint16) int {
 func TestGeneralDiagnosticsFeatures(t *testing.T) {
 	t.Parallel()
 
-	// :33-43 — matter.js reads totalOperationalHours through the type
+	// GeneralDiagnosticsFeaturesTest.ts:68-78 — matter.js reads totalOperationalHours through the type
 	// without features; the Go server without DMTEST serves it, 0, and
 	// FeatureMap and the command lists drop the feature's PayloadTest pair.
 	t.Run("constructs with a feature selection of its own", func(t *testing.T) {
@@ -100,17 +101,17 @@ func TestGeneralDiagnosticsFeatures(t *testing.T) {
 		}
 	})
 
-	// :45-60 — the default limit (10) without DataModelTest fails the start.
+	// GeneralDiagnosticsFeaturesTest.ts:80-95 — the default limit (10) without DataModelTest fails the start.
 	t.Run("rejects a node that accepts several paths per invoke without DataModelTest", func(t *testing.T) {
 		t.Parallel()
 		g := mustNew(core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{BootReason: gendiagdef.BootReasonPowerOnReboot, Features: &core.GeneralDiagnosticsFeatures{}}))
 		err := g.CheckDataModelTest(maxPathsOf(t, 0), nil)
-		if err == nil || !strings.Contains(err.Error(), "DataModelTest feature is mandatory with a maxPathsPerInvoke of 10") {
+		if err == nil || !strings.Contains(err.Error(), "maxPathsPerInvoke of 10 needs DataModelTest") {
 			t.Errorf("CheckDataModelTest = %v, want the mandatory-feature error for 10", err)
 		}
 	})
 
-	// :62-68
+	// GeneralDiagnosticsFeaturesTest.ts:97-103
 	t.Run("accepts a node that accepts one path per invoke without DataModelTest", func(t *testing.T) {
 		t.Parallel()
 		g := mustNew(core.NewGeneralDiagnostics(core.GeneralDiagnosticsConfig{BootReason: gendiagdef.BootReasonPowerOnReboot, Features: &core.GeneralDiagnosticsFeatures{}}))
@@ -119,7 +120,7 @@ func TestGeneralDiagnosticsFeatures(t *testing.T) {
 		}
 	})
 
-	// :70-72
+	// GeneralDiagnosticsFeaturesTest.ts:105-107
 	t.Run("advises disabling DataModelTest when only one path per invoke is accepted", func(t *testing.T) {
 		t.Parallel()
 		if n := countAdvisories(t, 1); n != 1 {
@@ -127,7 +128,7 @@ func TestGeneralDiagnosticsFeatures(t *testing.T) {
 		}
 	})
 
-	// :74-77
+	// GeneralDiagnosticsFeaturesTest.ts:109-112
 	t.Run("stays silent when more than one path per invoke is accepted", func(t *testing.T) {
 		t.Parallel()
 		if n := countAdvisories(t, 0); n != 0 {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -36,7 +37,7 @@ type fakeStore struct {
 	groupKeys map[[2]uint64]mstore.GroupKeySet     // key: [fabric, gks-id]
 	groupMaps map[[2]uint64]mstore.GroupKeyMapping // key: [fabric, group-id]
 	// gmSeq orders the mappings as they were written (the written order a
-	// store keeps, decision 148); gmNext is the next sequence number.
+	// store keeps); gmNext is the next sequence number.
 	gmSeq    map[[2]uint64]uint64
 	gmNext   uint64
 	acls     map[uint8][]mstore.ACLEntry          // key: fabric
@@ -222,7 +223,7 @@ func (f *fakeStore) GetFabric(_ context.Context, fabricIndex datatype.FabricInde
 	return r, nil
 }
 
-func (f *fakeStore) AddFabric(_ context.Context, rec mstore.FabricRecord) (datatype.FabricIndex, error) {
+func (f *fakeStore) AddFabric(_ context.Context, rec mstore.FabricRecord, _ ...datatype.FabricIndex) (datatype.FabricIndex, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	idx := f.nextIdx
@@ -586,7 +587,7 @@ func putCoreTestExtensions(t *testing.T, e *tlv.Encoder, isRoot bool) {
 	}
 	e.PutOctets(tlv.ContextTag(4), bytes.Repeat([]byte{0x5A}, 20)) // SKID
 	// AKID: the issuer's SKID — every fixture key identifier is the same.
-	// matter.js Noc.ts:163-168 requires it on a NOC.
+	// matter.js requires the authorityKeyIdentifier on a NOC (Noc.ts:166-169).
 	e.PutOctets(tlv.ContextTag(5), bytes.Repeat([]byte{0x5A}, 20))
 	if err := e.EndContainer(); err != nil {
 		t.Fatalf("EndContainer ext: %v", err)
@@ -707,7 +708,7 @@ func buildCoreSignedCertForSubject(t *testing.T, pub []byte, isRoot bool, signer
 // whatever AddNOC/UpdateNOC currently holds as the pending key. That
 // makes this fixture correct for exactly one purpose: exercising the
 // NodeOperationalCertStatusInvalidPublicKey rejection path (chip
-// FabricTable.cpp:890 / matter.js Fabric.ts:623-625 at effbe2151). Tests that need
+// FabricTable.cpp:890 / matter.js Fabric.ts:623-625 at 2fc8945be). Tests that need
 // a NOC that actually installs must mint over the cluster's real
 // pending key instead — see [commissionTestFabric],
 // [issueCSRPendingPubKey], and [buildCoreSignedCertForPubKey].
@@ -737,7 +738,7 @@ func buildTestNOCAndRoot(t *testing.T) (
 }
 
 // extractPendingCSRPubKey decodes a CSRResponse.NOCSRElements payload
-// (Matter §11.18.7.6: an anonymous Structure with context tag 1 = DER
+// (Matter §11.18.4.8: an anonymous Structure with context tag 1 = DER
 // PKCS#10 CSR, tag 2 = the echoed nonce), parses the CSR, and returns
 // the embedded ECDSA public key both as the raw uncompressed EC-P256
 // point (65 bytes, 0x04-prefixed — the shape [buildCoreSignedCertForPubKey]
@@ -784,12 +785,6 @@ func extractPendingCSRPubKey(t *testing.T, nocsrElements []byte) (raw []byte, pu
 	return raw, ecdsaPub
 }
 
-// issueCSRPendingPubKey invokes CSRRequest (opcode 0x04) against oc and
-// returns the raw 65-byte EC-P256 public key from the returned
-// CSRResponse — the key a real commissioner would sign the follow-up
-// NOC over. forUpdate mirrors [opcredsdef.CsrRequestRequest.IsForUpdateNOC]; callers
-// issuing an UpdateNOC-bound CSR pass a ctx that already carries the
-// CASE fabric filter (see [im.WithFabricFilter]).
 // sessionChallengeCtx names a session attestation challenge on ctx unless
 // the caller stamped its own: AttestationRequest, CSRRequest and
 // SignVIDVerificationRequest sign over the challenge of the session the
@@ -809,9 +804,9 @@ func sessionChallengeCtx(ctx context.Context) context.Context {
 // overPASE is ctx as a commissioner's PASE session sends it: a ctx whose
 // subject is not a peer gets a PASE subject (no fabric yet), a peer's
 // subject stays. The fail-safe commands count only a PASE subject as the
-// session without a fabric (core.FailSafeArmedFor, Fable W7 C6 A60-R); a
-// test that commissions from context.Background() or the node's own
-// subject states the session here.
+// session without a fabric (core.FailSafeArmedFor); a test that
+// commissions from context.Background() or the node's own subject states
+// the session here.
 func overPASE(ctx context.Context) context.Context {
 	if contract.SubjectOf(ctx).IsPeer() {
 		return ctx
@@ -819,6 +814,12 @@ func overPASE(ctx context.Context) context.Context {
 	return contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModePASE})
 }
 
+// issueCSRPendingPubKey invokes CSRRequest (opcode 0x04) against oc and
+// returns the raw 65-byte EC-P256 public key from the returned
+// CSRResponse — the key a real commissioner would sign the follow-up
+// NOC over. forUpdate is [opcredsdef.CsrRequestRequest.IsForUpdateNoc];
+// callers issuing an UpdateNOC-bound CSR pass a ctx that already carries
+// the fabric's CASE subject ([contract.WithSubject]).
 func issueCSRPendingPubKey(ctx context.Context, t *testing.T, oc *core.OperationalCredentials, forUpdate bool) []byte {
 	t.Helper()
 
@@ -873,7 +874,7 @@ func commissionTestFabric(ctx context.Context, t *testing.T, oc *core.Operationa
 	if err != nil {
 		t.Fatalf("AddNOC: %v", err)
 	}
-	nr, ok := resp.(core.NOCResponse)
+	nr, ok := nocAnswerOf(resp)
 	if !ok {
 		t.Fatalf("AddNOC response type = %T, want core.NOCResponse", resp)
 	}
@@ -884,8 +885,8 @@ func commissionTestFabric(ctx context.Context, t *testing.T, oc *core.Operationa
 }
 
 // mintUpdateNOC issues an IsForUpdateNOC CSR against fabCtx (a context
-// already carrying the CASE fabric filter for fabricIndex — see
-// [im.WithFabricFilter]) and mints a NOC over the resulting pending
+// already carrying the CASE subject of fabricIndex — see
+// [contract.WithSubject]) and mints a NOC over the resulting pending
 // key, signed by signerPriv and stamped with fabricID/nodeID. Returns
 // the raw NOC bytes ready for an UpdateNOC (0x07) invoke on the same
 // fabCtx. Used by UpdateNOC behaviour tests that need to vary the
@@ -920,4 +921,45 @@ func commitForTest(t *testing.T, oc *core.OperationalCredentials) {
 			t.Fatalf("commit: %v", err)
 		}
 	})
+}
+
+// nocResult is a NOCResponse as the tests compare it: an absent fabric is 0,
+// an absent text "".
+type nocResult struct {
+	StatusCode  opcredsdef.NodeOperationalCertStatusEnum
+	FabricIndex datatype.FabricIndex
+	DebugText   string
+}
+
+// nocAnswerOf reads a command's response as a NOCResponse.
+func nocAnswerOf(resp any) (nocResult, bool) {
+	r, ok := resp.(opcredsdef.NocResponse)
+	if !ok {
+		return nocResult{}, false
+	}
+	out := nocResult{StatusCode: r.StatusCode}
+	if r.FabricIndex != nil {
+		out.FabricIndex = *r.FabricIndex
+	}
+	if r.DebugText != nil {
+		out.DebugText = *r.DebugText
+	}
+	return out, true
+}
+
+// nocAnswer is nocAnswerOf for a response that is one.
+func nocAnswer(resp any) nocResult {
+	r, ok := nocAnswerOf(resp)
+	if !ok {
+		panic(fmt.Sprintf("the command answered %T, no NOCResponse", resp))
+	}
+	return r
+}
+
+// octetsOf is an optional octet string, nil when absent.
+func octetsOf(p *[]byte) []byte {
+	if p == nil {
+		return nil
+	}
+	return *p
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
@@ -8,6 +8,7 @@ import (
 	"net/netip"
 
 	"thingfabric.dev/go-fabric/client/discovery"
+	"thingfabric.dev/go-fabric/internal/netiface"
 )
 
 // HintAddresses hands the running connection process addresses learned
@@ -20,7 +21,8 @@ import (
 // connection process: one hinted before — whether its attempt still runs
 // or was deleted since — is passed over, and so is an address attempted
 // or queued already, an invalid address, port 0, an IPv6 link-local
-// address without a zone and an address that is no unicast destination
+// address without a zone or of an interface the set is not held to
+// ([Peer.Dialable]), and an address that is no unicast destination
 // (unicastDestination: unspecified, multicast, the IPv4 limited broadcast
 // and the IPv4 blocks 0.0.0.0/8 and 240.0.0.0/4).
 // Without a running process (none started, or it ended) nothing is queued.
@@ -46,26 +48,29 @@ func (p *Peer) HintAddresses(addrs ...netip.AddrPort) int {
 	if c == nil {
 		return 0
 	}
+	usable := make([]discovery.Address, 0, len(addrs))
+	for _, ap := range addrs {
+		ip := ap.Addr().Unmap()
+		if !unicastDestination(ip) || ap.Port() == 0 || (ip.Is6() && ip.IsLinkLocalUnicast() && ip.Zone() == "") || !p.Dialable(ip) {
+			continue
+		}
+		usable = append(usable, discovery.Address{IP: netiface.Named(ip), Port: ap.Port()})
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.ctx.Err() != nil || c.session != nil {
 		return 0
 	}
 	n, over := 0, 0
-	for _, ap := range addrs {
-		ip := ap.Addr().Unmap()
-		if !unicastDestination(ip) || ap.Port() == 0 || (ip.Is6() && ip.IsLinkLocalUnicast() && ip.Zone() == "") {
+	for _, a := range usable {
+		if c.candidates.at(a.AddrPort()).hint != hintNone || c.candidates.inUse(a.AddrPort()) {
 			continue
 		}
-		a := discovery.Address{IP: ip, Port: ap.Port()}
-		if _, seen := c.hinted[a.AddrPort()]; seen || c.queuedLocked(a) {
-			continue
-		}
-		if len(c.hinted) >= MaxHintedAddresses {
+		if c.candidates.hinted() >= MaxHintedAddresses {
 			over++
 			continue
 		}
-		c.hinted[a.AddrPort()] = hintActive
+		c.candidates.note(a.AddrPort(), func(k *candidate) { k.hint = hintActive })
 		for _, v := range c.expand(a) {
 			c.pendingAddLocked(v)
 		}
@@ -90,7 +95,7 @@ func (p *Peer) HintAddresses(addrs ...netip.AddrPort) int {
 // source of hints this module has, the commissioner's reconnect probe —
 // can hold: at most 8 interfaces, each with at most 8 IPv6 and 4 IPv4
 // addresses (matter.js packages/model/src/standard/elements/
-// general-diagnostics.element.ts:27, :195 and :191 at db91886c, the
+// general-diagnostics.element.ts:27, :195 and :191 at 2fc8945be, the
 // constraints "max 8", "max 8" and "max 4"; this module's copy is the
 // generated cluster/spec/generaldiagnostics definition, and the
 // commissioner's TestReconnectProbeBoundsReportedAddresses holds the
@@ -132,13 +137,12 @@ var (
 // any host on the link may send included: what such an address steers is
 // a Sigma1 to the port the record names on this host, a handshake that
 // fails at any service that is not a Matter node, and a controller and a
-// device on one
-// host — the examples, fabrictest — reach each other only over it (review
-// II, R2-P6-bound-2107: deliberate, accepted).
+// device on one host — the examples, fabrictest — reach each other only over it
+// (deliberate, accepted).
 //
 // matter.js has no such filter to mirror: it takes no hinted address, and
 // a discovered A or AAAA record's value becomes an address as it stands
-// (packages/general/src/net/dns-sd/IpService.ts:392-407 at db91886c, ipOf:
+// (packages/general/src/net/dns-sd/IpService.ts:392-407 at 2fc8945be, ipOf:
 // only a zone is added to fe80::/10).
 func unicastDestination(ip netip.Addr) bool {
 	ip = ip.Unmap().WithZone("")
@@ -152,8 +156,10 @@ func unicastDestination(ip netip.Addr) bool {
 type hintState uint8
 
 const (
+	// hintNone: not hinted.
+	hintNone hintState = iota
 	// hintActive: hinted, and not advertised by discovery.
-	hintActive hintState = iota + 1
+	hintActive
 	// hintDiscovered: hinted, then advertised: a discovered address now;
 	// kept so a later hint passes it over.
 	hintDiscovered
@@ -162,28 +168,28 @@ const (
 // hintedLocked reports whether a is a hinted address discovery has not
 // advertised (HintAddresses).
 func (c *connection) hintedLocked(a discovery.Address) bool {
-	return c.hinted[a.AddrPort()] == hintActive
+	return c.candidates.at(a.AddrPort()).hint == hintActive
 }
 
 // hintBesideLocked reports whether the next pending address starts
 // without the stagger: the exemption is unused in this process, every
 // attempt in flight is at a hinted address and a discovered address is
-// pending. A hint is a guess the device made before it had announced
+// pending that may start (heldLocked). A hint is a guess the device made before it had announced
 // itself; the address discovery delivers is the one matter.js would
 // attempt, and it does not wait DelayBeforeNextAddress behind the guess.
 // One discovered address starts this way, as one starts beside the anchor
 // (anchorBesideLocked); the addresses after it keep the stagger.
-func (c *connection) hintBesideLocked() bool {
-	if c.hintBesideUsed || len(c.attempts) == 0 {
+func (c *connection) hintBesideLocked(discovered []discovery.Address) bool {
+	if c.candidates.granted(exemptHint) || c.candidates.attempts.Len() == 0 {
 		return false
 	}
-	for _, att := range c.attempts {
+	for att := range c.candidates.attempts.Values() {
 		if !c.hintedLocked(att.addr) {
 			return false
 		}
 	}
-	for _, x := range c.pending {
-		if !c.hintedLocked(x.addr) {
+	for a := range c.candidates.queue.Values() {
+		if !c.hintedLocked(a) && !c.heldLocked(a, discovered) {
 			return true
 		}
 	}

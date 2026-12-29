@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -48,17 +48,14 @@ const (
 	scNoSharedTrustRoots = 0x0001
 )
 
-// reachRecorder is the node's reachability recorder (concept v14 §H row
-// `reachability`, device side): a rolling record per fabric — its
-// subscriptions with their end reasons, its CASE sessions with their
-// close reasons, its lifecycle with the accessing fabric of each command,
-// its operational record's announcements and the queries for it — and a
+// reachRecorder is the node's reachability recorder (device side): a rolling
+// record per fabric — its subscriptions with their end reasons, its CASE sessions
+// with their close reasons, its lifecycle with the accessing fabric of each
+// command, its operational record's announcements and the queries for it — and a
 // record of what no fabric can be named for, cut into a
-// [diagreport.KindReachability] report on demand
-// ([Node.DiagnoseReachability]) and on its own when a fabric goes offline
-// or is removed. Every signal only records under mu; cutting a report
-// runs on the recorder's queue. notes/reads/2026-12-14-fact-reachability-report.md
-// is the source of every signal it keeps.
+// [diagreport.KindReachability] report on demand ([Node.DiagnoseReachability]) and
+// on its own when a fabric goes offline or is removed. Every signal only records
+// under mu; cutting a report runs on the recorder's queue.
 type reachRecorder struct {
 	n     *Node
 	clk   Clock
@@ -283,8 +280,8 @@ func (rec *reachRecorder) handshakeFabricLocked(e pairsignal.Event) uint8 {
 }
 
 // commandLocked records the fabric lifecycle's commands: AddNOC,
-// UpdateNOC and RemoveFabric, each with its accessing fabric (fact note
-// §2.1: the accessing fabric of a RemoveFabric is the remover).
+// UpdateNOC and RemoveFabric, each with its accessing fabric (the
+// accessing fabric of a RemoveFabric is the remover).
 func (rec *reachRecorder) commandLocked(e pairsignal.Event) {
 	cmd, added, ok := commandOf(e, func(...string) {})
 	if !ok || e.Status != 0 || (cmd.Code != nil && *cmd.Code != 0) {
@@ -385,19 +382,17 @@ func (rec *reachRecorder) subscriptionLocked(e pairsignal.Event) {
 			s.pending, s.count = e.Cause, e.Count
 		}
 	case pairsignal.SubscriptionClosed:
-		if e.Cause == "terminated" {
-			rec.terminatedLocked(e.SubscriptionID)
-			return
-		}
 		rec.subscriptionEndedLocked(e)
 	default:
 	}
 }
 
 // subscriptionEndedLocked ends a subscription: its reason the reporter's,
-// else the fabric's teardown, else its session's close; then, when it
-// was the fabric's last and the controller went quiet, the offline check
-// is armed.
+// else the fabric's teardown, else its session's close — or, for one closed
+// for good, this device's eviction at the fabric's subscription limit: the
+// subscriber's replacement and every reporter's reason arrive before the close
+// ([pairsignal.SubscriptionEnding]). Then, when it was the fabric's last and
+// the controller went quiet, the offline check is armed.
 func (rec *reachRecorder) subscriptionEndedLocked(e pairsignal.Event) {
 	s := rec.subs[e.SubscriptionID]
 	if s == nil {
@@ -414,6 +409,9 @@ func (rec *reachRecorder) subscriptionEndedLocked(e pairsignal.Event) {
 				reason = diagreport.EndNOCUpdated
 			}
 		}
+		if reason == diagreport.EndSessionClosed && e.Cause == "terminated" {
+			reason = diagreport.EndSubscriptionLimit
+		}
 	}
 	s.s.Ended, s.s.EndReason, s.s.Failures = e.At, reason, s.count
 	f.ended = append(f.ended, s.s)
@@ -425,29 +423,6 @@ func (rec *reachRecorder) subscriptionEndedLocked(e pairsignal.Event) {
 	// when it does not, the offline report says so.
 	if reason == diagreport.EndReportUnacknowledged || reason == diagreport.EndSessionClosed || reason == diagreport.EndNOCUpdated {
 		rec.armOfflineLocked(s.fabric, f, time.Duration(s.s.MaxIntervalS)*time.Second, e.At)
-	}
-}
-
-// terminatedLocked corrects the end of a subscription its session's
-// close was provisionally blamed for: the manager reports a subscription
-// closed for good right after its close, so its session did not close
-// it. A subscriber's replacement and every reporter's reason arrive
-// before the close (pairsignal.SubscriptionEnding) and are kept; what
-// is left is this device's eviction at the fabric's subscription limit.
-func (rec *reachRecorder) terminatedLocked(id uint32) {
-	for idx, f := range rec.fabrics {
-		ev := f.events.lastOf(diagreport.ReachSubscriptionEnded, id)
-		if ev == nil || ev.Reason != diagreport.EndSessionClosed {
-			continue
-		}
-		ev.Reason = diagreport.EndSubscriptionLimit
-		for i := range f.ended {
-			if f.ended[i].ID == id {
-				f.ended[i].EndReason = diagreport.EndSubscriptionLimit
-			}
-		}
-		rec.cancelOfflineLocked(rec.fabrics[idx])
-		return
 	}
 }
 
@@ -464,8 +439,7 @@ func (rec *reachRecorder) liveSubsLocked(fabric uint8) bool {
 // armOfflineLocked arms fabric's offline check when its last
 // subscription ended: a report is cut when no Sigma1 and no session of
 // the fabric came within the subscription's maximum interval (at least
-// reachOfflineFloor) — the publisher's view of "No response" (fact note
-// §1.1, §3.1).
+// reachOfflineFloor) — the publisher's view of "No response".
 func (rec *reachRecorder) armOfflineLocked(fabric uint8, f *fabricReach, wait time.Duration, since time.Time) {
 	if rec.liveSubsLocked(fabric) || f.reported {
 		return
@@ -496,7 +470,7 @@ func (rec *reachRecorder) offlineCheck(fabric uint8, gen uint64, since time.Time
 	}
 	// Only a Sigma1 the responder resolved to this fabric, or a session
 	// of it, shows its controller came back: another fabric's Sigma1 says
-	// nothing about this one (fact note §3.1, "no Sigma1 for this fabric").
+	// nothing about this one ("no Sigma1 for this fabric").
 	for i := range f.events.items {
 		if e := &f.events.items[i]; (e.Kind == diagreport.ReachSessionOpened || e.Kind == diagreport.ReachSigma1) && !e.At.Before(since) {
 			return
@@ -582,7 +556,7 @@ func (rec *reachRecorder) evicted(id datatype.SessionID, cause operational.Evict
 }
 
 // peerGone records a peer the peer-loss sweep gave up: an exchange this
-// node opened went unanswered (fact note §1.4).
+// node opened went unanswered.
 func (rec *reachRecorder) peerGone(fabric datatype.FabricIndex, peer datatype.NodeID, cause operational.PeerGoneCause) {
 	if cause != operational.PeerGoneLost {
 		return
@@ -607,22 +581,22 @@ func (rec *reachRecorder) mdnsEvent(e mdns.ResponderEvent) {
 	}
 	switch e.Kind {
 	case mdns.ResponderInterfacesChanged:
-		rec.node.add(diagreport.ReachEvent{At: e.At, Kind: diagreport.ReachAddressChange, Interface: e.Interface, Reason: e.Change})
+		rec.node.add(diagreport.ReachEvent{At: e.At, Kind: diagreport.ReachAddressChange, Interface: e.Interface, Reason: string(diagreport.AddressChange(e.Change))})
 	case mdns.ResponderGoodbye:
-		rec.node.add(diagreport.ReachEvent{At: e.At, Kind: diagreport.ReachDNSSDGoodbye, Interface: e.Interface, Reach: e.Reach})
+		rec.node.add(diagreport.ReachEvent{At: e.At, Kind: diagreport.ReachDNSSDGoodbye, Interface: e.Interface, Reach: diagreport.SendReach(e.Reach)})
 	case mdns.ResponderAnnounced:
 		matched := false
 		for idx, f := range rec.fabrics {
 			if f.instance != "" && slices.Contains(e.Instances, f.instance) {
 				matched = true
-				f.events.add(diagreport.ReachEvent{At: e.At, Kind: diagreport.ReachDNSSDAnnounce, FabricIndex: idx, Interface: e.Interface, Reach: e.Reach, Instance: f.instance})
+				f.events.add(diagreport.ReachEvent{At: e.At, Kind: diagreport.ReachDNSSDAnnounce, FabricIndex: idx, Interface: e.Interface, Reach: diagreport.SendReach(e.Reach), Instance: f.instance})
 			}
 		}
 		// An announcement of no known fabric's instance (one published
 		// before its fabric's record names it, the commissionable
 		// record) still shows the host announced after a change.
 		if !matched {
-			rec.node.add(diagreport.ReachEvent{At: e.At, Kind: diagreport.ReachDNSSDAnnounce, Interface: e.Interface, Reach: e.Reach})
+			rec.node.add(diagreport.ReachEvent{At: e.At, Kind: diagreport.ReachDNSSDAnnounce, Interface: e.Interface, Reach: diagreport.SendReach(e.Reach)})
 		}
 	case mdns.ResponderQuery:
 		rec.queryLocked(e)
@@ -631,7 +605,7 @@ func (rec *reachRecorder) mdnsEvent(e mdns.ResponderEvent) {
 
 // queryLocked records a query that names a fabric's operational instance
 // (a `_matter._tcp` or `_I<fabric>` browse does not show that a
-// controller wants this node, fact note §7.6, and is not recorded).
+// controller wants this node, and is not recorded).
 func (rec *reachRecorder) queryLocked(e mdns.ResponderEvent) {
 	for idx, f := range rec.fabrics {
 		if f.instance == "" {

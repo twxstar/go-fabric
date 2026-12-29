@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package udp
 
@@ -9,16 +9,18 @@ import (
 	"net"
 
 	"golang.org/x/net/ipv6"
+
+	"thingfabric.dev/go-fabric/internal/netiface"
 )
 
 // ErrNoMulticastInterface is returned by [Listener.JoinGroup] when not one
 // interface accepted the membership.
 var ErrNoMulticastInterface = errors.New("udp: no interface joined the multicast group")
 
-// multicastInterfaces lists the interfaces a membership is added on: every
-// interface that is up and multicast-capable. Mirrors matter.js
-// NodeJsNetwork.getMembershipMulticastInterfaces for an IPv6 socket that
-// is not bound to one interface.
+// multicastInterfaces lists where a membership is added: on all interfaces of
+// the host that can take one. Mirrors matter.js
+// NodeJsNetwork.getMembershipMulticastInterfaces for an IPv6 socket that is
+// not bound to one interface.
 var multicastInterfaces = func() []net.Interface {
 	ifaces, err := net.Interfaces()
 	if err != nil {
@@ -33,6 +35,15 @@ var multicastInterfaces = func() []net.Interface {
 	return out
 }
 
+// groupInterfaces are the interfaces group messages run over now: of
+// multicastInterfaces those the listener is held to ([Config].Interfaces).
+func (l *Listener) groupInterfaces() []net.Interface {
+	if l.interfaces == nil {
+		return multicastInterfaces()
+	}
+	return netiface.Select(*l.interfaces, multicastInterfaces())
+}
+
 // multicastMember is the optional multicast surface of a socket that is
 // no kernel socket — the in-memory socket of fabrictest's network, handed
 // in through [NewFromConn]. [Listener.JoinGroup],
@@ -42,7 +53,7 @@ var multicastInterfaces = func() []net.Interface {
 // MockUdpSocket hands the membership to the host's MockNetwork. A datagram
 // to a group goes to the network's router for every host that takes its
 // destination: MockUdpSocket.send
-// (packages/general/src/net/mock/MockUdpSocket.ts:87-97 at effbe2151) with
+// (packages/general/src/net/mock/MockUdpSocket.ts:87-97 at 2fc8945be) with
 // MockNetwork.shouldReceive (MockNetwork.ts:67-69).
 type multicastMember interface {
 	JoinGroup(group net.IP) error
@@ -51,7 +62,8 @@ type multicastMember interface {
 }
 
 // JoinGroup makes the listener's socket a member of the IPv6 multicast
-// group on every up, multicast-capable interface, so group messages sent
+// group on every up, multicast-capable interface — with [Config].Interfaces
+// on those of them — so group messages sent
 // to it on the listener's port arrive through [Listener.Serve]. A failure
 // on one interface does not stop the others; the call fails only when no
 // interface joined. Mirrors matter.js NodeJsUdpSocket.addMembership, which
@@ -89,7 +101,7 @@ func (l *Listener) membership(group net.IP, join bool) error {
 		done    int
 		lastErr error
 	)
-	for _, ifi := range multicastInterfaces() {
+	for _, ifi := range l.groupInterfaces() {
 		var err error
 		if join {
 			err = pc.JoinGroup(&ifi, addr)
@@ -118,8 +130,8 @@ func (l *Listener) membership(group net.IP, join bool) error {
 // IPV6_MULTICAST_IF on Windows, which applies no control message, #741). It fails only when no interface took the datagram
 // ([ErrNoMulticastInterface]) — matter.js GroupSession.create fails the
 // same way when its transports hold no UDP interface for the multicast
-// address (packages/protocol/src/session/GroupSession.ts:187-191 at
-// db91886c; it throws PairRetransmissionLimitReachedError, "IPv6 interface
+// address (packages/protocol/src/session/GroupSession.ts:194-198 at
+// 2fc8945be; it throws PairRetransmissionLimitReachedError, "IPv6 interface
 // not initialized").
 // matter.js sends on one interface — the configured, the observed or the
 // default one (packages/nodejs/src/net/NodeJsUdpSocket.ts:298-325); a
@@ -144,7 +156,7 @@ func (l *Listener) SendMulticast(group net.IP, port int, payload []byte) error {
 	if !ok {
 		return fmt.Errorf("%w: %v: not a kernel socket", ErrNoMulticastInterface, group)
 	}
-	done, lastErr := l.mcast.sendAll(ipv6.NewPacketConn(uc), multicastInterfaces(), payload, &net.UDPAddr{IP: group, Port: port})
+	done, lastErr := l.mcast.sendAll(ipv6.NewPacketConn(uc), l.groupInterfaces(), payload, &net.UDPAddr{IP: group, Port: port})
 	if done == 0 {
 		if lastErr == nil {
 			return fmt.Errorf("%w: %v", ErrNoMulticastInterface, group)

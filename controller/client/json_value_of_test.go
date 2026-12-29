@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package client_test
 
@@ -16,7 +16,7 @@ import (
 // ProvideOfferResponse renders through ValueOf and DecodeJSON as a
 // response read off the wire does — keyed by matter.js's property names
 // (webRtcSessionId, the spelling of matterjs-server
-// docs/websockets_api.md:1881 at 0bd06f2) in the name form, by field id in
+// docs/websockets_api.md:1984 at 9df552b) in the name form, by field id in
 // the tag form, an explicit null kept and an absent field left out.
 func TestValueOfRendersAGeneratedResponse(t *testing.T) {
 	t.Parallel()

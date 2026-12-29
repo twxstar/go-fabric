@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020 Project CHIP Authors, Apache-2.0.
 
 package im
 
@@ -51,7 +51,10 @@ func buildReadRequestWithEventFilters(t *testing.T, filters []EventMinimumNumber
 // UnmarshalReadRequestTLV's EventFilters path with a single filter that
 // carries a NodeID.
 //
-// Mirrors chip src/app/ReadHandler.cpp ProcessEventFilters.
+// The two fields are nodeId and eventMin of matter.js
+// packages/types/src/protocol/types/TlvEventFilter.ts:16-17 at 2fc8945be;
+// connectedhomeip's ReadHandler::ProcessEventFilters
+// (src/app/ReadHandler.cpp:591-610 at 043d5633) reads EventMin alone.
 func TestReadEventFilterArray_SingleFilter(t *testing.T) {
 	t.Parallel()
 	want := EventMinimumNumber{
@@ -139,9 +142,9 @@ func TestReadEventFilterArray_MultipleFilters(t *testing.T) {
 var eventFilterWireFixture = []byte{0x15, 0x36, 0x02, 0x15, 0x24, 0x01, 0x28, 0x18, 0x18, 0x28, 0x03, 0x18}
 
 // TestReadEventFilterArray_DecodesPeerWireLayout decodes the literal
-// fixture above. Before the tag numbers were corrected, EventMin (real
-// context tag 1) landed in NodeID and EventMin stayed 0, so every
-// filtered read replayed the whole event buffer.
+// fixture above. With the two tag numbers swapped, EventMin (context tag 1)
+// would land in NodeID and stay 0, and a filtered read would answer the
+// whole event buffer.
 func TestReadEventFilterArray_DecodesPeerWireLayout(t *testing.T) {
 	t.Parallel()
 	req, err := UnmarshalReadRequestTLV(tlv.NewDecoder(eventFilterWireFixture))
@@ -225,57 +228,67 @@ func TestConcreteEventPath_WildcardHelpers(t *testing.T) {
 	}
 }
 
-// TestUnmarshalReadRequest_ScalarEventFiltersFieldIsSkipped pins the
-// malformed-but-non-fatal contract: a controller that encodes
-// EventFilters as a scalar instead of an array must have the field
-// skipped, leaving the remaining ReadRequest fields decodable. Skipping
-// it as if it were a container consumes the enclosing struct's
-// EndContainer and rejects the whole request.
-func TestUnmarshalReadRequest_ScalarEventFiltersFieldIsSkipped(t *testing.T) {
+// TestEventFiltersOfAnotherTypeRefuseTheRequest: EventFilters sent as
+// something other than an array refuses a ReadRequest and a SubscribeRequest,
+// as the other arrays of the two do; served as no filter, the client would
+// get the events it asked to leave out. matter.js's array decoder refuses
+// another type as well (packages/types/src/tlv/TlvArray.ts:80-81 at
+// 2fc8945be).
+func TestEventFiltersOfAnotherTypeRefuseTheRequest(t *testing.T) {
 	t.Parallel()
-	enc := tlv.NewEncoder()
-	enc.StartStruct(tlv.AnonymousTag())
-	enc.PutUint(tlv.ContextTag(tagReadReqEventFilters), 1) // scalar, not an array
-	enc.PutBool(tlv.ContextTag(tagReadReqFabricFiltered), true)
-	if err := enc.EndContainer(); err != nil {
-		t.Fatalf("EndContainer ReadRequest: %v", err)
-	}
-	wire, err := enc.Bytes()
-	if err != nil {
-		t.Fatalf("Bytes: %v", err)
-	}
-
-	req, err := UnmarshalReadRequestTLV(tlv.NewDecoder(wire))
-	if err != nil {
-		t.Fatalf("UnmarshalReadRequestTLV: %v", err)
-	}
-	if len(req.EventFilters) != 0 {
-		t.Errorf("EventFilters: got %d entries, want 0", len(req.EventFilters))
-	}
-	if !req.FabricFiltered {
-		t.Error("FabricFiltered: got false — the field after the malformed one was not decoded")
+	for name, put := range map[string]func(*tlv.Encoder, uint8){
+		"unsigned integer": func(enc *tlv.Encoder, tag uint8) { enc.PutUint(tlv.ContextTag(tag), 1) },
+		"structure": func(enc *tlv.Encoder, tag uint8) {
+			enc.StartStruct(tlv.ContextTag(tag))
+			enc.PutUint(tlv.ContextTag(1), 7)
+			_ = enc.EndContainer()
+		},
+		"list": func(enc *tlv.Encoder, tag uint8) { enc.StartList(tlv.ContextTag(tag)); _ = enc.EndContainer() },
+	} {
+		message := func(tag, filtered uint8, before func(*tlv.Encoder)) *tlv.Decoder {
+			enc := tlv.NewEncoder()
+			enc.StartStruct(tlv.AnonymousTag())
+			before(enc)
+			put(enc, tag)
+			enc.PutBool(tlv.ContextTag(filtered), true)
+			_ = enc.EndContainer()
+			wire, err := enc.Bytes()
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			return tlv.NewDecoder(wire)
+		}
+		if req, err := UnmarshalReadRequestTLV(message(tagReadReqEventFilters, tagReadReqFabricFiltered, func(*tlv.Encoder) {})); !errors.Is(err, ErrInvalidReadRequest) {
+			t.Errorf("ReadRequest with EventFilters as %s: %+v, %v; want ErrInvalidReadRequest", name, req, err)
+		}
+		if req, err := UnmarshalSubscribeRequestTLV(message(tagSubReqEventFilters, tagSubReqFabricFiltered, func(enc *tlv.Encoder) {
+			enc.PutBool(tlv.ContextTag(tagSubReqKeepSubscriptions), false)
+			enc.PutUint(tlv.ContextTag(tagSubReqMinIntervalFloor), 0)
+			enc.PutUint(tlv.ContextTag(tagSubReqMaxIntervalCeiling), 60)
+		})); !errors.Is(err, ErrInvalidSubscribeRequest) {
+			t.Errorf("SubscribeRequest with EventFilters as %s: %+v, %v; want ErrInvalidSubscribeRequest", name, req, err)
+		}
 	}
 }
 
 // TestReadEventFilterArray_WrongTypeElementRefusesTheRequest: an
 // EventFilters element that is not a structure — here a nested Array
 // ahead of a well-formed EventFilterIB, and a scalar — refuses the
-// request, as matter.js and connectedhomeip do ([errFilterElement];
-// review II, F-db021da0-48). It used to be skipped.
+// request, as matter.js and connectedhomeip do ([errFilterElement]).
 func TestReadEventFilterArray_WrongTypeElementRefusesTheRequest(t *testing.T) {
 	t.Parallel()
 	enc := tlv.NewEncoder()
 	enc.StartStruct(tlv.AnonymousTag())
 	enc.StartArray(tlv.ContextTag(tagReadReqEventFilters))
-	// Unknown/forward-compat container element: a nested Array with
-	// content the receiver has no schema for.
+	// An element of another type: a nested Array where an EventFilterIB
+	// structure belongs.
 	enc.StartArray(tlv.AnonymousTag())
 	enc.PutUint(tlv.AnonymousTag(), 1)
 	enc.PutUint(tlv.AnonymousTag(), 2)
 	if err := enc.EndContainer(); err != nil {
 		t.Fatalf("EndContainer nested array: %v", err)
 	}
-	// A well-formed EventFilterIB right after the unknown element.
+	// A well-formed EventFilterIB right after it.
 	enc.StartStruct(tlv.AnonymousTag())
 	enc.PutUint(tlv.ContextTag(1), 40) // EventMin
 	if err := enc.EndContainer(); err != nil {
@@ -312,40 +325,9 @@ func TestReadEventFilterArray_WrongTypeElementRefusesTheRequest(t *testing.T) {
 	}
 }
 
-// TestUnmarshalSubscribeRequest_ScalarEventFiltersFieldIsSkipped is the
-// SubscribeRequest twin of the ReadRequest case above.
-func TestUnmarshalSubscribeRequest_ScalarEventFiltersFieldIsSkipped(t *testing.T) {
-	t.Parallel()
-	enc := tlv.NewEncoder()
-	enc.StartStruct(tlv.AnonymousTag())
-	enc.PutBool(tlv.ContextTag(tagSubReqKeepSubscriptions), false)
-	enc.PutUint(tlv.ContextTag(tagSubReqMinIntervalFloor), 0)
-	enc.PutUint(tlv.ContextTag(tagSubReqMaxIntervalCeiling), 60)
-	enc.PutUint(tlv.ContextTag(tagSubReqEventFilters), 1) // scalar, not an array
-	enc.PutBool(tlv.ContextTag(tagSubReqFabricFiltered), true)
-	if err := enc.EndContainer(); err != nil {
-		t.Fatalf("EndContainer SubscribeRequest: %v", err)
-	}
-	wire, err := enc.Bytes()
-	if err != nil {
-		t.Fatalf("Bytes: %v", err)
-	}
-
-	req, err := UnmarshalSubscribeRequestTLV(tlv.NewDecoder(wire))
-	if err != nil {
-		t.Fatalf("UnmarshalSubscribeRequestTLV: %v", err)
-	}
-	if len(req.EventFilters) != 0 {
-		t.Errorf("EventFilters: got %d entries, want 0", len(req.EventFilters))
-	}
-	if !req.FabricFiltered {
-		t.Error("FabricFiltered: got false — the field after the malformed one was not decoded")
-	}
-}
-
-// TestFilterArraysRefuseAWrongTypeElement (review II, F-db021da0-48): an
-// element of the EventFilters or DataVersionFilters array that is not a
-// structure refuses the ReadRequest and the SubscribeRequest alike.
+// TestFilterArraysRefuseAWrongTypeElement: an element of the
+// EventFilters or DataVersionFilters array that is not a structure
+// refuses the ReadRequest and the SubscribeRequest alike.
 func TestFilterArraysRefuseAWrongTypeElement(t *testing.T) {
 	t.Parallel()
 	wire := func(arrayTag, fabricFilteredTag uint8, maxInterval bool) []byte {

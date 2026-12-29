@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of the chunked-write hold cases of matter.js
-// packages/node/test/endpoint/server/InteractionProtocolTest.ts at db91886c
-// (:1615-1926, #4768): an attribute a chunked write holds is answered BUSY
+// packages/node/test/endpoint/server/InteractionProtocolTest.ts at 2fc8945be
+// (:1619-1973): an attribute a chunked write holds is answered BUSY
 // to another exchange's concrete write and skipped by its wildcard write;
 // the hold moves with the chunk and lasts until the chunk's writes are done;
-// a write that fits one message holds nothing.
+// a write that fits one message holds nothing. The case of a write request
+// without AttributeDataIBs in that range is in
+// bridge/interaction_protocol_parity_matterjs_test.go.
 //
 // matter.js drives InteractionServer.handleWriteRequest with mocked
 // messengers whose sendWriteResponse / readNextWriteRequest callbacks run
 // the competing exchange; the port drives HandleWrite once per
 // message, one WriteTransaction per exchange over one WriteHolds (what the
 // bridge keeps per exchange, bridge/exchange_routing.go), and runs the
-// competing write from the dispatcher's write hook where matter.js runs it
-// from a $Changing event or between the chunks.
+// competing write between two HandleWrite calls, or from the dispatcher's
+// write hook where matter.js runs it from a $Changing event, beside the
+// first chunk or while a write that fits one message is answered.
 package im
 
 import (
@@ -117,7 +120,7 @@ func TestChunkedWriteHoldParityMatterJS(t *testing.T) {
 	t.Parallel()
 	nodeLabel, location := holdAttr(datatype.AttributeID(holdNodeLabel)), holdAttr(datatype.AttributeID(holdLocation))
 
-	// InteractionProtocolTest.ts:1605-1665.
+	// InteractionProtocolTest.ts:1619-1679.
 	t.Run("answers BUSY to another exchange's write of an attribute while a chunked write holds it", func(t *testing.T) {
 		t.Parallel()
 		d, exchange := newHoldNode()
@@ -134,7 +137,7 @@ func TestChunkedWriteHoldParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// InteractionProtocolTest.ts:1667-1731.
+	// InteractionProtocolTest.ts:1681-1745.
 	t.Run("releases the attribute a chunked write held once the write moves to another attribute", func(t *testing.T) {
 		t.Parallel()
 		d, exchange := newHoldNode()
@@ -150,7 +153,7 @@ func TestChunkedWriteHoldParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// InteractionProtocolTest.ts:1733-1781: between the first chunk's write
+	// InteractionProtocolTest.ts:1790-1838: between the first chunk's write
 	// and its answer another exchange writes the attribute through a
 	// wildcard-endpoint path; the hold makes it skip the attribute, with no
 	// status.
@@ -173,7 +176,7 @@ func TestChunkedWriteHoldParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// InteractionProtocolTest.ts:1783-1823: the competing write overlaps the
+	// InteractionProtocolTest.ts:1840-1880: the competing write overlaps the
 	// first chunk's write — the hold is taken before the value is applied.
 	t.Run("answers BUSY to a write that overlaps another exchange's first chunk of the same attribute", func(t *testing.T) {
 		t.Parallel()
@@ -193,7 +196,7 @@ func TestChunkedWriteHoldParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// InteractionProtocolTest.ts:1825-1877: the second chunk writes nodeLabel
+	// InteractionProtocolTest.ts:1882-1934: the second chunk writes nodeLabel
 	// and moves on to location; nodeLabel stays held until the chunk's
 	// writes are done, so a write fired from nodeLabel's change is BUSY.
 	t.Run("holds an attribute until the writes of its chunk are done when the chunk moves to another one", func(t *testing.T) {
@@ -215,7 +218,7 @@ func TestChunkedWriteHoldParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// InteractionProtocolTest.ts:1879-1916.
+	// InteractionProtocolTest.ts:1936-1973.
 	t.Run("does not hold the attribute of a write that fits one message", func(t *testing.T) {
 		t.Parallel()
 		d, exchange := newHoldNode()

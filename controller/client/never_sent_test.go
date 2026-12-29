@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -16,7 +16,7 @@ import (
 // *PeerUnreachableError once the connection timeout runs out — the
 // request was never sent, which a host tells apart from a request the
 // peer did not answer (matter.js PeerUnreachableError,
-// PeerCommunicationError.ts:28-35 at effbe2151).
+// PeerCommunicationError.ts:28-35 at 2fc8945be).
 func TestInvokeUnreachablePeerIsNeverSent(t *testing.T) {
 	t.Parallel()
 	cp := newClientPair(t, clientPairOptions{})

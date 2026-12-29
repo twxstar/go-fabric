@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -35,14 +35,14 @@ func fillSessionIDsAndTakeOldest(t *testing.T, sessions *operational.Manager) op
 	return taker
 }
 
-// TestCASEResponderWhoseStakeWasTakenOverOpensNoSession (review II,
-// N3-findev-1): a responder handshake whose staked id an allocation at a
-// full table gave to another handshake completes its Sigma3 without a
-// session, and the id stays staked for the handshake that holds it now.
+// TestCASEResponderWhoseStakeWasTakenOverOpensNoSession: a responder
+// handshake whose staked id an allocation at a full table gave to
+// another handshake completes its Sigma3 without a session, and the id
+// stays staked for the handshake that holds it now.
 func TestCASEResponderWhoseStakeWasTakenOverOpensNoSession(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
-	sessions := operational.NewManager(testStore(t))
+	sessions := operational.NewManager()
 	adapter, err := buildCaseAdapter(context.Background(), sessions, fx.ids, nil, slog.New(slog.DiscardHandler), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestCASEResponderWhoseStakeWasTakenOverOpensNoSession(t *testing.T) {
 	if err != nil || reply.Opcode != mrp.SCOpcodeSigma2 {
 		t.Fatalf("Sigma1 answered with opcode %#x, %v; want Sigma2", reply.Opcode, err)
 	}
-	staked := bridgeseam.AdapterOf(adapter).Responder().SessionID()
+	staked := bridgeseam.AdapterOf(adapter).StakedSessionID()
 	sigma3, err := initiator.ProcessSigma2Bytes(sigma2)
 	if err != nil {
 		t.Fatalf("ProcessSigma2: %v", err)
@@ -93,7 +93,7 @@ func TestCASEResponderWhoseStakeWasTakenOverOpensNoSession(t *testing.T) {
 func TestCASEInitiatorWhoseStakeWasTakenOverOpensNoSession(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
-	sessions := operational.NewManager(testStore(t))
+	sessions := operational.NewManager()
 	provider := caseInitiatorProvider(testStore(t), sessions, fx.ids, slog.New(slog.DiscardHandler), nil)
 	init, err := provider(context.Background(), 1, fx.peer.NodeID)
 	if err != nil {
@@ -118,16 +118,16 @@ func TestCASEInitiatorWhoseStakeWasTakenOverOpensNoSession(t *testing.T) {
 	}
 }
 
-// TestAdmitSessionClosesOnlyTheSessionItOpened (review II, decision 159,
-// Fable Q1 record): when the fabric went while the session opened,
-// admitSession closes the session it installed, not whatever holds that
-// session's id by then. The stand-in for the race: inside the open, the
-// installed session is closed (as an eviction would) and its id — the only
-// free one — is staked by another handshake before admitSession closes.
+// TestAdmitSessionClosesOnlyTheSessionItOpened: when the fabric went while
+// the session opened, admitSession closes the session it installed, not
+// whatever holds that session's id by then. The stand-in for the race:
+// inside the open, the installed session is closed (as an eviction would)
+// and its id — the only free one — is staked by another handshake before
+// admitSession closes.
 func TestAdmitSessionClosesOnlyTheSessionItOpened(t *testing.T) {
 	t.Parallel()
 	fx := newCaseFabricFixture(t)
-	sessions := operational.NewManager(testStore(t))
+	sessions := operational.NewManager()
 	var own operational.Stake
 	for range operational.SessionIDSpace {
 		s, err := sessions.AllocateStake()

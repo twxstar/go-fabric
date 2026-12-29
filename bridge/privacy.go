@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -32,12 +32,11 @@ var (
 // this point — its privacy mask is removed on the group path
 // (groups/decode.go). A unicast frame carrying the P bit is invalid and is
 // dropped rather than unmasked and handed to a unicast session, as
-// matter.js does (MessageCodec.ts:250-253, hasPrivacyEnhancements off a
+// matter.js does (MessageCodec.ts:252-255, hasPrivacyEnhancements off a
 // group session is an UnexpectedDataError). A frame without the P bit, or
 // too short to carry the Security Flags, passes: the header decode reports
-// the latter more clearly. Review II, R2-P6-err-0312: the unmask of a
-// group frame this function held could not be reached from the receive
-// path, and went.
+// the latter more clearly. The unmask of a group frame this function held
+// could not be reached from the receive path, and went.
 func refuseUnicastPrivacy(buf []byte) error {
 	if len(buf) < 4 || buf[3]&secFlagPrivacyBit == 0 {
 		return nil

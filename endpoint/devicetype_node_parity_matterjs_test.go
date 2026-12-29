@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint
 
@@ -14,14 +14,18 @@ import (
 )
 
 // Parity with matter.js packages/node/test/endpoint/validation/
-// DeviceTypeConformanceTest.ts at 862ad75f, the node-level twin of the
+// DeviceTypeConformanceTest.ts at 2fc8945be, the node-level twin of the
 // model-level port in devicetype_parity_matterjs_test.go: the same
 // endpoints matter.js adds to a MockServerNode, as fake endpoints judged in
 // the snapshot's model (standardTree, light, nodeTree) or in the stand-in
 // models the TS builds (lightingFeatureModel, ownConformanceModel,
 // singletonModel and the inline ones), each subtest named by its it case.
 // What the assembler decides — the Binding server Base mandates — is in
-// binding_mount_test.go (TestBindingMountParityMatterJS).
+// binding_mount_test.go (TestBindingMountParityMatterJS). The cases without
+// a subtest here are the model-level tests', which
+// script/testparity/register.json lists. "keeps the refused endpoint out of
+// a violation error's own enumerable properties"
+// (validation/DeviceTypeConformanceTest.ts:989) has no Go form.
 
 // Device types and clusters of the cases below.
 const (
@@ -49,7 +53,7 @@ func rainSensor(f *fakeTree, parent *fakeEP, name string, withStateChange bool) 
 }
 
 // lightSwitch is an OnOffLightSwitch carrying Descriptor, the given
-// servers and clients (validation/DeviceTypeConformanceTest.ts:91-98 switchWith).
+// servers and clients (validation/DeviceTypeConformanceTest.ts:95-103 switchWith).
 func lightSwitch(f *fakeTree, parent *fakeEP, name string, servers, clients []datatype.ClusterID) *fakeEP {
 	ep := f.add(name, parent, dtOnOffLightSwch).server(clDescriptor)
 	for _, s := range servers {
@@ -61,9 +65,9 @@ func lightSwitch(f *fakeTree, parent *fakeEP, name string, servers, clients []da
 	return ep.client(clients...)
 }
 
-// lightingFeatureModel is validation/DeviceTypeConformanceTest.ts:183-205: OnOffLight
-// requires OnOff with its Lighting feature under conformance, which may
-// name OnOff's OFFONLY and OnOffLight's condition Wanted.
+// lightingFeatureModel is for the cases on a feature's conformance: OnOffLight
+// wants OnOff's Lighting under the given one
+// (validation/DeviceTypeConformanceTest.ts:190-212 lightingFeatureModel).
 func lightingFeatureModel(c schema.Conformance) *dtLookups {
 	return syntheticModel(
 		&schema.DeviceTypeDefinition{Name: "Base", Classification: "base"},
@@ -74,7 +78,7 @@ func lightingFeatureModel(c schema.Conformance) *dtLookups {
 	)
 }
 
-// singletonModel is validation/DeviceTypeConformanceTest.ts:146-171: RootNode
+// singletonModel is validation/DeviceTypeConformanceTest.ts:155-178: RootNode
 // (classified node unless rootIsNode is false) declares GroupKeyManagement
 // a singleton; BridgedNode (classified node when bridgedNodeIsNode)
 // declares Identify one; OnOffLight lists nothing.
@@ -98,7 +102,7 @@ func singletonModel(rootIsNode, bridgedNodeIsNode bool) *dtLookups {
 	)
 }
 
-// singletonsOf is validation/DeviceTypeConformanceTest.ts:173-177
+// singletonsOf is validation/DeviceTypeConformanceTest.ts:180-184
 // singletonViolationsOf: the misplaced singletons as [deviceType,
 // requirement].
 func singletonsOf(vs []DeviceTypeViolation) []string {
@@ -154,7 +158,7 @@ func TestDeviceTypeConformanceNodeParityMatterJS(t *testing.T) {
 		wantKinds(t, f.check(std, lock))
 	})
 
-	// validation/DeviceTypeConformanceTest.ts:342-354: a feature term disallows in a
+	// validation/DeviceTypeConformanceTest.ts:343-354: a feature term disallows in a
 	// conjunction with a condition, not in a disjunction.
 	t.Run("disallows by a feature term whatever condition it is combined with", func(t *testing.T) {
 		t.Parallel()
@@ -185,7 +189,7 @@ func TestDeviceTypeConformanceNodeParityMatterJS(t *testing.T) {
 	})
 
 	// validation/DeviceTypeConformanceTest.ts:388-399 with ownConformanceModel("O")
-	// (:212-246): OnOff's own definition marks DF, Pending and Pend
+	// (:218-249): OnOff's own definition marks DF, Pending and Pend
 	// optional, not provisional, so OnOffLight's M stands.
 	t.Run("reports a mandatory element its own definition marks optional but not provisional as missing", func(t *testing.T) {
 		t.Parallel()
@@ -239,21 +243,23 @@ func TestDeviceTypeConformanceNodeParityMatterJS(t *testing.T) {
 		wantKinds(t, f.check(std, ep), "missing BooleanState.StateChange")
 	})
 
-	// validation/DeviceTypeConformanceTest.ts:444-451: completeSwitch (:101).
+	// validation/DeviceTypeConformanceTest.ts:444-451: completeSwitch
+	// (`completeSwitch = switchWith(`, validation/DeviceTypeConformanceTest.ts:106).
 	t.Run("accepts mandatory client clusters in the client list", func(t *testing.T) {
 		t.Parallel()
 		f, root := standardTree()
 		wantKinds(t, f.check(std, lightSwitch(f, root, "switch", []datatype.ClusterID{clIdentify, clBinding}, []datatype.ClusterID{clIdentify, clOnOff})))
 	})
 
-	// validation/DeviceTypeConformanceTest.ts:453-460: switchWithoutOnOffClient (:103).
+	// validation/DeviceTypeConformanceTest.ts:453-460: switchWithoutOnOffClient (:108).
 	t.Run("reports a mandatory client cluster missing from the client list", func(t *testing.T) {
 		t.Parallel()
 		f, root := standardTree()
 		wantKinds(t, f.check(std, lightSwitch(f, root, "switch", []datatype.ClusterID{clIdentify, clBinding}, []datatype.ClusterID{clIdentify})), "missing client:OnOff")
 	})
 
-	// validation/DeviceTypeConformanceTest.ts:462-472: switchWithoutIdentify (:105-111).
+	// validation/DeviceTypeConformanceTest.ts:462-472: switchWithoutIdentify
+	// (`switchWithoutIdentify = MutableEndpoint(`, validation/DeviceTypeConformanceTest.ts:110-116).
 	t.Run("reports a cluster missing on both sides once per side", func(t *testing.T) {
 		t.Parallel()
 		f, root := standardTree()
@@ -270,9 +276,8 @@ func TestDeviceTypeConformanceNodeParityMatterJS(t *testing.T) {
 		wantKinds(t, f.check(std, ep))
 	})
 
-	// validation/DeviceTypeConformanceTest.ts:488-504: a light listing BatteryStorage,
-	// whose ElectricalSensor component requires ElectricalPowerMeasurement;
-	// the missing components are reported by count only.
+	// validation/DeviceTypeConformanceTest.ts:488-504: the violations name the
+	// components BatteryStorage misses, not what would have to be on them.
 	t.Run("does not report a component's requirements against the composing endpoint", func(t *testing.T) {
 		t.Parallel()
 		f, root := standardTree()
@@ -311,7 +316,7 @@ func TestDeviceTypeConformanceNodeParityMatterJS(t *testing.T) {
 
 	// validation/DeviceTypeConformanceTest.ts:713-748: an Aggregator's children that
 	// list the bridged node device type are told apart by NodeLabel.
-	// matter.js DeviceTypeConformance.ts:1189-1214 (AGGREGATED and its waiver):
+	// matter.js DeviceTypeConformance.ts:1195-1220 (AGGREGATED and its waiver):
 	// duplicates that do not list it, under the Aggregator or under a
 	// composing parent, owe TagList to Base.
 	t.Run("requires no TagList of an aggregator's bridged devices, which disambiguate by NodeLabel", func(t *testing.T) {
@@ -377,8 +382,8 @@ func TestDeviceTypeConformanceNodeParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// validation/DeviceTypeConformanceTest.ts:785-791: a node without a BLE
-	// radio has CustomNetworkConfig, so RootNode's NetworkCommissioning
+	// validation/DeviceTypeConformanceTest.ts:785-791: a node
+	// commissioned without BLE has CustomNetworkConfig, so RootNode's NetworkCommissioning
 	// ("!CustomNetworkConfig") is not required.
 	t.Run("does not require NetworkCommissioning of a node that does not commission over BLE", func(t *testing.T) {
 		t.Parallel()
@@ -403,7 +408,7 @@ func TestDeviceTypeConformanceNodeParityMatterJS(t *testing.T) {
 		t.Parallel()
 		f, root := nodeTree()
 		root.server(clNetworkComm, "WI")
-		f.node = append(assembledNodeConditions(true)(0), condWiFi)
+		f.node = append(assembledNodeConditions(true)(0), string(schema.ConditionWiFi))
 		wantKinds(t, f.check(std, root))
 	})
 
@@ -413,7 +418,7 @@ func TestDeviceTypeConformanceNodeParityMatterJS(t *testing.T) {
 		t.Parallel()
 		f, root := nodeTree()
 		root.server(clNetworkComm, "WI")
-		f.node = append(f.node, condWiFi)
+		f.node = append(f.node, string(schema.ConditionWiFi))
 		wantKinds(t, f.check(std, root))
 		if slices.Contains(root.order, clWiFiDiag) {
 			t.Fatal("fixture carries WiFiNetworkDiagnostics")
@@ -479,7 +484,7 @@ func TestDeviceTypeConformanceNodeParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// validation/DeviceTypeConformanceTest.ts:898-912: strict mode constructs a light
+	// validation/DeviceTypeConformanceTest.ts:898-912: the node constructs a light
 	// carrying GroupKeyManagement below a BridgedNode that is a node.
 	t.Run("constructs an endpoint carrying an outer singleton below a nested node endpoint", func(t *testing.T) {
 		t.Parallel()
@@ -509,8 +514,8 @@ func TestDeviceTypeConformanceNodeParityMatterJS(t *testing.T) {
 		wantKinds(t, f.check(l, asserter))
 	})
 
-	// validation/DeviceTypeConformanceTest.ts:941-966: OnOffLight's Groups requirement
-	// names a condition only Foreigner declares; undecided, not disallowed.
+	// validation/DeviceTypeConformanceTest.ts:941-966. Foreigner's condition
+	// is no name OnOffLight can use.
 	t.Run("does not treat another device type's condition as known to a requirement", func(t *testing.T) {
 		t.Parallel()
 		l := syntheticModel(

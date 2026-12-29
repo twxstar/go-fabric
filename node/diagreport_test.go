@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2024 Project CHIP Authors, Copyright 2013-2017 Nest Labs, Inc, Apache-2.0.
 
 package node_test
 
@@ -22,9 +22,8 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// The commissionee side's pairing report (concept v14 §D.2, device side):
-// one report per attempt, classified by the matrix of
-// notes/reads/2026-12-14-fact-pairing-report-node.md §4.
+// The commissionee side's pairing report: one report per attempt,
+// classified by the matrix of diagreport.
 
 // awaitDeviceReport waits, moving the site's clock, for a device-side
 // pairing report of dev that want accepts, and returns it.
@@ -103,8 +102,8 @@ func TestNodeDiagnosticReportCommissioned(t *testing.T) {
 }
 
 // TestNodeDiagnosticReportWrongPasscode: a controller with a wrong setup
-// code answers our Pake2 with InvalidParam (fact note §1.3): the report
-// says passcode-attempts.
+// code answers our Pake2 with InvalidParam: the report says
+// passcode-attempts.
 func TestNodeDiagnosticReportWrongPasscode(t *testing.T) {
 	site := fabrictest.NewSite(t, fabrictest.Options{Logger: slog.New(slog.DiscardHandler)})
 	c := site.AddController(fabrictest.ControllerOptions{})
@@ -151,8 +150,10 @@ func paseInvoke(t *testing.T, site *fabrictest.Site, c *fabrictest.Controller, d
 }
 
 // TestNodeDiagnosticReportStoppedAfterAttestation: a controller that
-// disarms the fail-safe after the attestation — a deliberate stop, or
-// after an extension chip's commissioner pattern of asking the user — is
+// disarms the fail-safe after the attestation — at once, or after it
+// extended the fail-safe, as chip's commissioner does while its delegate
+// decides on a failed attestation (ExtendArmFailSafeForDeviceAttestation,
+// CHIPDeviceController.cpp:1808-1839 at 043d5633) — is
 // stopped after attestation, and the allow-uncertified step is offered on
 // the controller's side.
 func TestNodeDiagnosticReportStoppedAfterAttestation(t *testing.T) {
@@ -194,7 +195,7 @@ func TestNodeDiagnosticReportControllerStops(t *testing.T) {
 		want      diagreport.Code
 	}{
 		// The commissioner disarms the fail-safe when its flow fails after
-		// AddNOC: a deliberate stop, not "never operational" (fact note §4).
+		// AddNOC: a deliberate stop, not "never operational".
 		{"Reconnect", false, diagreport.CodeControllerStoppedEarly},
 		{"GeneralCommissioning.Complete", true, diagreport.CodeCommissioningCompleteMissing},
 	} {
@@ -367,7 +368,7 @@ func TestNodeDiagnosticReportLeaksNoSecret(t *testing.T) {
 	if _, err := c.Commission(bleCtx(t), dev, fabrictest.CommissionOptions{Edit: func(o *commissioner.Options) {
 		o.Addresses, o.Channel = nil, ch
 		o.WiFiNetwork = &commissioner.WiFiNetwork{SSID: "lab", Credentials: "hunter2-wifi-psk"}
-		o.OnAttestationFailure = attestation.Accept()
+		o.OnAttestationFailure = attestation.Policy{On: attestation.Accept}
 	}}); err == nil {
 		t.Fatal("a failed join commissioned")
 	}

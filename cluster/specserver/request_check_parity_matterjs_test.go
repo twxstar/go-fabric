@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package specserver_test
 
@@ -43,11 +43,11 @@ func decodeRequest(t *testing.T, clusterID datatype.ClusterID, cmdID datatype.Co
 // TestRequestCheckParityMatterJS holds the request check a definition
 // makes before the server runs to matter.js's: the request schema refuses
 // a field outside its constraint with CONSTRAINT_ERROR
-// (packages/protocol/src/action/server/CommandInvokeResponse.ts:474-488
-// at db91886c), and a server that departs from it says so in the
+// (packages/protocol/src/action/server/CommandInvokeResponse.ts:480-494
+// at 2fc8945be), and a server that departs from it says so in the
 // relaxation table (script/clustergen/relaxed.go) — DoorLock answers
 // INVALID_COMMAND for fifteen commands (onValidationError,
-// DoorLockServer.ts:1494-1516 at db91886c) and leaves the get*Schedule
+// DoorLockServer.ts:1494-1516 at 2fc8945be) and leaves the get*Schedule
 // indexes to the handler (constraint = false, :1518-1526); its other
 // commands are held to the schema as every command is.
 func TestRequestCheckParityMatterJS(t *testing.T) {
@@ -70,15 +70,16 @@ func TestRequestCheckParityMatterJS(t *testing.T) {
 		t.Errorf("SetUser with an 11-character UserName: %v, want INVALID_COMMAND", err)
 	}
 	// DoorLock, a command without configuration: the schema holds it, a
-	// SigningKey of 31 bytes against "32" is CONSTRAINT_ERROR (the
-	// cluster-wide skip of db021da0 is gone at db91886c).
+	// SigningKey of 31 bytes against "32" is CONSTRAINT_ERROR (matter.js
+	// exempts single commands and fields only, by onValidationError and
+	// constraint = false, DoorLockServer.ts:1498-1526 at 2fc8945be).
 	if _, err := decodeRequest(t, lockdef.ClusterID, lockdef.CmdSetAliroReaderConfig, lockdef.SetAliroReaderConfigRequest{
 		SigningKey: make([]byte, 31), VerificationKey: make([]byte, 65), GroupIdentifier: make([]byte, 16),
 	}); status(err) != contract.StatusConstraintError {
 		t.Errorf("SetAliroReaderConfig with a 31-byte SigningKey: %v, want CONSTRAINT_ERROR", err)
 	}
 	// DoorLock, a get*Schedule index: 0 reaches the server, which answers
-	// it in its response (DoorLockServer.ts:1518-1526 at db91886c); the
+	// it in its response (DoorLockServer.ts:1518-1526 at 2fc8945be); the
 	// type's width still holds.
 	if _, err := decodeRequest(t, lockdef.ClusterID, lockdef.CmdGetHolidaySchedule, lockdef.GetHolidayScheduleRequest{HolidayIndex: 0}); err != nil {
 		t.Errorf("GetHolidaySchedule index 0: %v, want it decoded", err)
@@ -161,13 +162,13 @@ func userRequest(mod func(*lockdef.SetUserRequest)) lockdef.SetUserRequest {
 	return r
 }
 
-// TestDoorLockRefusalKindsParityMatterJS (F-db021da0-20): DoorLock's
-// refusal commands answer INVALID_COMMAND for a value over its bound and a
-// missing mandatory field, as matter.js answers the fifteen's validation
-// errors with StatusResponseError("Invalid field value",
-// Status.InvalidCommand)
+// TestDoorLockRefusalKindsParityMatterJS: SetWeekDaySchedule, one of
+// DoorLock's fifteen refusal commands, answers INVALID_COMMAND for a value
+// over its bound and a missing
+// mandatory field, as matter.js answers the fifteen's validation errors
+// with StatusResponseError("Invalid field value", Status.InvalidCommand)
 // (packages/node/src/behaviors/door-lock/DoorLockServer.ts:1494-1516 at
-// db91886c). Compared kind by kind with matter.js's validator; a
+// 2fc8945be). Compared kind by kind with matter.js's validator; a
 // per-field run against matter.js was not made.
 func TestDoorLockRefusalKindsParityMatterJS(t *testing.T) {
 	t.Parallel()
@@ -177,9 +178,9 @@ func TestDoorLockRefusalKindsParityMatterJS(t *testing.T) {
 		{"SetWeekDaySchedule StartHour 24", lockdef.CmdSetWeekDaySchedule, weekDayRequest(func(r *lockdef.SetWeekDayScheduleRequest) {
 			r.StartHour = 24
 		})},
-		// A mandatory field missing (conformance;
-		// packages/node/src/behavior/state/validation/ValueValidator.ts:146,
-		// read by 6a's reference read, not re-read).
+		// A mandatory field missing: a ConformanceError of the model
+		// validator (requireValue, conformance-compiler.ts:716-720 at
+		// 2fc8945be).
 		{"SetWeekDaySchedule without EndMinute", lockdef.CmdSetWeekDaySchedule, rawRequest(func(enc *tlv.Encoder, tag tlv.Tag) {
 			enc.StartStruct(tag)
 			spec.PutUint[uint8](enc, tlv.ContextTag(0), 1)
@@ -193,22 +194,20 @@ func TestDoorLockRefusalKindsParityMatterJS(t *testing.T) {
 	})
 }
 
-// TestDoorLockRequestGateRefusalKindsParityMatterJS (F-db021da0-20): the
-// three kinds matter.js's model validator refuses before the handler — an
-// enum value that is no member
-// (packages/node/src/behavior/state/validation/ValueValidator.ts:174-181),
-// a member outside the field's member list (OperationType "add, modify",
+// TestDoorLockRequestGateRefusalKindsParityMatterJS: the three kinds matter.js's model
+// validator refuses before the handler — an enum value that is no member
+// (packages/node/src/behavior/state/validation/ValueValidator.ts:174-181), a member
+// outside the field's member list (OperationType "add, modify",
 // door-lock-cluster.element.ts:428; the names become member ids,
-// EncodedConstraint.ts:205-212, :236-241, and a list constraint fails when
-// every part fails, Constraint.ts:172-191, :207-209), and a bit no member
-// defines
-// (packages/node/src/behavior/state/validation/ValueValidator.ts:210-226, :306-310;
+// EncodedConstraint.ts:205-212, :238-241, and a list constraint fails when every part
+// fails, Constraint.ts:172-191, :207-209), and a bit no member defines
+// (packages/node/src/behavior/state/validation/ValueValidator.ts:211-227, :306-310;
 // DaysMaskBitmap, door-lock-cluster.element.ts:581-588) — answer INVALID_COMMAND for the
-// fifteen refusal commands (DoorLockServer.ts:1494-1516 at db91886c). The
-// decoder passes them (decision 64's split: types and constraints at the
-// decoder, conformance and enums at the gate); the server's request gate
-// (Elements.CheckRequest, answered with the command's stated Refusal)
-// refuses them before any handler. A valid request of each command passes.
+// fifteen refusal commands (DoorLockServer.ts:1494-1516 at 2fc8945be). The decoder
+// passes them (the split: types and constraints at the decoder, conformance and enums at
+// the gate); the server's request gate (Elements.CheckRequest, answered with the
+// command's stated Refusal) refuses them before any handler. Two of the fifteen are
+// run, SetUser and SetWeekDaySchedule; a valid request of each passes.
 func TestDoorLockRequestGateRefusalKindsParityMatterJS(t *testing.T) {
 	t.Parallel()
 	inst, err := specserver.NewElements(lockdef.Definition, specserver.Selection{
@@ -271,8 +270,7 @@ func TestDoorLockRequestGateRefusalKindsParityMatterJS(t *testing.T) {
 
 // TestRelaxedAttributeIsHeldToItsWidth: a written value of an attribute
 // the relaxation table relaxes is held to its type's width only — the
-// server judges the rest (LaundryWasherControls NumberOfRinses, owner
-// decision 69).
+// server judges the rest (LaundryWasherControls NumberOfRinses).
 func TestRelaxedAttributeIsHeldToItsWidth(t *testing.T) {
 	t.Parallel()
 	inst, err := specserver.NewElements(lwc.Definition, specserver.Selection{Features: uint32(lwc.FeatureRinse)})

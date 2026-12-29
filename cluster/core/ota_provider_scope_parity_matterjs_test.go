@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core
 
@@ -20,9 +20,9 @@ import (
 // The provider lets a requestor read only the image it offered: matter.js
 // packages/node/test/behaviors/ota/OtaTest.ts "refuses a requestor that …
 // after an offer" and "downloads the offered image to two requestors at
-// the same time" (at effbe2151), ported by meaning. The offer registers
+// the same time" (at 2fc8945be), ported by meaning. The offer registers
 // the peer for the offered file and ReceiveInit only
-// (OtaSoftwareUpdateProviderServer.ts:252-307 at effbe2151).
+// (OtaSoftwareUpdateProviderServer.ts:252-307 at 2fc8945be).
 
 // otaRequestorTransfer runs a whole BDX transfer of the requestor peer on
 // a new exchange against the provider's responder.
@@ -40,7 +40,7 @@ func otaRequestorTransfer(t *testing.T, f *otaFixture, peer bdx.Peer, upload boo
 		}
 	}()
 	defer func() { <-done }()
-	m := bdx.NewMessenger(req, 5*time.Second)
+	m := bdx.NewMessenger(req, nil, 5*time.Second)
 	if upload {
 		local := bytes.Repeat([]byte{0x55}, 1024)
 		n := uint64(len(local))
@@ -91,7 +91,7 @@ func TestOTAProviderRefusesARequestorAfterAnOfferParity(t *testing.T) {
 			if got.Len() != 0 {
 				t.Fatalf("the requestor received %d bytes", got.Len())
 			}
-			// The requestor's own download of the offered image still works.
+			// The offered image is still there for the requestor.
 			got.Reset()
 			if err := otaRequestorTransfer(t, f, peer, false, offered, &got); err != nil {
 				t.Fatalf("the offered image: %v", err)

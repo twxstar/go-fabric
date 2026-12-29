@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package peer
 
@@ -52,13 +52,13 @@ func attemptsAt(c *connection, addr string) int {
 	defer c.mu.Unlock()
 	ap := addressOf(udpAddr(addr)).AddrPort()
 	n := 0
-	for k := range c.attempts {
+	for k := range c.candidates.attempts.Keys() {
 		if k.ap == ap {
 			n++
 		}
 	}
-	for _, x := range c.pending {
-		if x.addr.AddrPort() == ap {
+	for k := range c.candidates.queue.Keys() {
+		if k.ap == ap {
 			n++
 		}
 	}
@@ -69,15 +69,14 @@ func attemptsAt(c *connection, addr string) int {
 func hintedCount(c *connection) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return len(c.hinted)
+	return c.candidates.hinted()
 }
 
-// TestHintAddressesBounded (review II, R2-P0-bound-E01): one connection
-// process takes at most MaxHintedAddresses hinted addresses — in one call
-// or over many, as a commissionee that reports other addresses on every
-// probe would have it — and says once that it passed some over. The
-// addresses it took stay queued; a known one is still a repeat, not an
-// overflow.
+// TestHintAddressesBounded: one connection process takes at most
+// MaxHintedAddresses hinted addresses — in one call or over many, as a
+// commissionee that reports other addresses on every probe would have it
+// — and says once that it passed some over. The addresses it took stay
+// queued; a known one is still a repeat, not an overflow.
 func TestHintAddressesBounded(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -113,7 +112,7 @@ func TestHintAddressesBounded(t *testing.T) {
 			t.Fatalf("the process holds %d hinted addresses, want %d", got, MaxHintedAddresses)
 		}
 		c.mu.Lock()
-		queued := len(c.pending) + len(c.attempts)
+		queued := c.candidates.queue.Len() + c.candidates.attempts.Len()
 		c.mu.Unlock()
 		if queued > MaxHintedAddresses {
 			t.Fatalf("%d targets pending or attempted, want at most %d", queued, MaxHintedAddresses)
@@ -128,11 +127,10 @@ func TestHintAddressesBounded(t *testing.T) {
 	})
 }
 
-// TestHintAddressesUnicastOnly (review II, R2-P0-bound-E01): an address
-// that names no single host — unspecified, multicast, the IPv4 limited
-// broadcast and the reserved range it lies in, IPv4 "this network" — is
-// not queued, in either family and IPv4-mapped; a unicast address beside
-// them is.
+// TestHintAddressesUnicastOnly: an address that names no single host —
+// unspecified, multicast, the IPv4 limited broadcast and the reserved
+// range it lies in, IPv4 "this network" — is not queued, in either
+// family and IPv4-mapped; a unicast address beside them is.
 func TestHintAddressesUnicastOnly(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -290,21 +288,26 @@ func TestHintAddressesDiscoveredFirst(t *testing.T) {
 }
 
 // TestHintAddressesBesideOnce: the stagger exemption behind a hinted
-// attempt is one-shot. A hinted attempt H is in flight; the first
-// discovered address D1 starts beside it at once; D1 is withdrawn (its
-// attempt deleted, H alone in flight again); the next discovered address
-// D2 waits out DelayBeforeNextAddress from D1's start.
+// attempt is one-shot. A hinted attempt H1 is in flight; the first
+// discovered address D1 starts beside it at once; a second hinted address
+// H2 follows DelayBeforeNextAddress later; D1 is withdrawn, so hinted
+// attempts alone are in flight again; the next discovered address D2 waits
+// out DelayBeforeNextAddress from H2's start, the latest.
 func TestHintAddressesBesideOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
+		const second = "[fd00::8]:5540"
 		h := newHarness(t, withoutRetention)
 		p, _ := h.set.For(testAddr)
 		connectAsync(p, ConnectOptions{ConnectionTimeout: -1})
 		eventually(t, "the process", func() bool { return process(p) != nil && p.status.IsResolving() })
-		p.HintAddresses(netip.MustParseAddrPort(addr9))
+		p.HintAddresses(netip.MustParseAddrPort(addr9), netip.MustParseAddrPort(second))
 		h.sigma1(t, addr9)
 		h.announceAddrs(t, "fd00::1")
 		h.sigma1(t, addr1)
+		h.clock.waitTimer(t, 45*time.Second)
+		h.clock.Advance(45 * time.Second)
+		h.sigma1(t, second)
 		h.expire(t, "fd00::1")
 		eventually(t, "D1 deleted", func() bool { return attemptOf(p, addr1) == nil })
 		h.clock.Advance(10 * time.Second)
@@ -316,8 +319,8 @@ func TestHintAddressesBesideOnce(t *testing.T) {
 		h.noSigma1(t, addr2)
 		h.clock.Advance(time.Millisecond)
 		h.sigma1(t, addr2)
-		if attemptOf(p, addr9) == nil {
-			t.Fatal("the hinted attempt ended")
+		if attemptOf(p, addr9) == nil || attemptOf(p, second) == nil {
+			t.Fatal("a hinted attempt ended")
 		}
 		p.Close(context.Background())
 	})

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -40,7 +40,7 @@ import (
 // TestNoAttributeReadableBelowItsReadPrivilege), the two servers no
 // device type mounts that hold fabric-scoped lists, Messages and
 // EcosystemInformation, and host servers for the lists no server of the
-// node serves at this composition (scopeStubs) — on a node commissioned
+// node serves at this composition (scopeStubTopology) — on a node commissioned
 // into fabric 1. For every fabric-scoped list attribute whose entry struct
 // has a fabric-sensitive field, and every list whose own access is
 // fabric-sensitive (spectest.FabricSensitiveLists of the generated
@@ -50,7 +50,7 @@ import (
 // of the model on a request) unfiltered as fabric 2 and as a session
 // without a fabric, and holds the wire bytes — the bridge's writer with
 // the read's scope applied (im.MaskFabricScoped) — to what matter.js
-// serves at db021da0 (spectest.CheckWithheld): an entry of another fabric
+// serves at 2fc8945be (spectest.CheckWithheld): an entry of another fabric
 // carries its other fields and FabricIndex, and none of its
 // fabric-sensitive fields; a fabric-sensitive list carries the reader's
 // entries alone. The attributes it cannot give an entry of fabric 1 are
@@ -59,8 +59,8 @@ import (
 //
 // The model's ten lists with fabric-sensitive entry fields and its six
 // fabric-sensitive lists (parity/schema.json) are all walked: AccessControl's
-// Arl (no ARL feature) and the six through a host server each, which
-// returns two fabrics' entries whole as a host's own server may.
+// Arl (no ARL feature) and the six lists through host servers, which
+// return two fabrics' entries whole as a host's own server may.
 func TestFabricSensitiveFieldsWithheldFromOtherFabrics(t *testing.T) {
 	t.Parallel()
 	site := quietSite(t)
@@ -295,7 +295,7 @@ func joinGroupcast(ep datatype.EndpointNumber, srv contract.ClusterServer) error
 
 // readAs is srv's attr at endpoint ep as a read of a session of fabric
 // (0: a session without a fabric) receives it, stamped as the bridge
-// stamps a read (bridge/receive_dispatch.go, im.WithFabricFilter): the
+// stamps a read (contract.WithSubject, the Subject's FabricFiltered): the
 // dispatcher's result written by the bridge's writer
 // (bridge.AttributeValueTLV) with the result's scope applied
 // (im.MaskFabricScoped), as an attribute report's encoder applies it.
@@ -374,9 +374,9 @@ func (s scopeStubSource) MatterClusterServers() []contract.ClusterServer {
 	return []contract.ClusterServer{s.srv}
 }
 
-// scopeStubTopology serves, one per endpoint, AccessControl's Arl (no
-// server of the node holds the ARL feature) and the six lists whose own
-// access is fabric-sensitive.
+// scopeStubTopology serves, one server per endpoint, AccessControl's Arl
+// (no server of the node holds the ARL feature) and the six lists whose
+// own access is fabric-sensitive, which stand on five clusters.
 func scopeStubTopology() *endpoint.Topology {
 	stubs := []scopeStub{
 		{0x001F, []datatype.AttributeID{0x0006}},         // AccessControl.Arl

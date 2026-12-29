@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller
 
@@ -39,13 +39,11 @@ import (
 // Subscriptions 0 (the controller's subscriptions are kept by peer).
 //
 // It reads the peer set's clone of its peers and each peer's clone of its
-// sessions, so it holds no lock across the peers, and asks the DNS-SD
-// cache for each peer's names: it must not be called from a callback the
-// cache runs (an [Controller.OnDiagnosticEvent] function among them).
+// sessions, so it holds no lock across the peers.
 //
 // matter.js exposes the same state as live sets — PeerSet.peers
-// (packages/protocol/src/peer/PeerSet.ts:218 at effbe2151) and
-// SessionManager.sessions (session/SessionManager.ts:383) — and serves a
+// (packages/protocol/src/peer/PeerSet.ts:218 at 2fc8945be) and
+// SessionManager.sessions (session/SessionManager.ts:391) — and serves a
 // host no snapshot of it (BD-Matter-ControllerDiagnostics). Once Close has
 // begun it is the zero value.
 func (c *Controller) SessionDiagnostics() SessionDiagnostics {
@@ -155,14 +153,13 @@ func (c *Controller) DiagnosticEvents() []DiagnosticEvent {
 
 // OnDiagnosticEvent registers fn for every event the controller records
 // from now on. fn runs inline, on the goroutine that recorded the event —
-// the receive path, a peer's worker, the DNS-SD cache's goroutine — after
-// the trace stored it and outside its lock: it must not block, may read
-// [Controller.DiagnosticEvents], and must not call
-// [Controller.SessionDiagnostics] or [Controller.DiagnoseMDNS], which
-// wait for the DNS-SD cache that records the discovery events. There is
-// no queued variant: the controller keeps no ordered callback queue (the
-// node's OnDiagnosticEventAsync runs on one). It returns the unsubscribe
-// function; once Close has begun it registers nothing.
+// the receive path, a peer's worker, for a discovery event the one that
+// delivers the DNS-SD cache's packets and callbacks — after the trace
+// stored it and outside its lock: it must not block and may read
+// [Controller.DiagnosticEvents]. There is no queued variant: the controller
+// keeps no ordered callback queue (the node's OnDiagnosticEventAsync runs on
+// one). It returns the unsubscribe function; once Close has begun it registers
+// nothing.
 //
 // ctx is the context of the work that recorded the event, without its
 // cancellation: a pairing's for its steps and its outcome, a node
@@ -200,7 +197,7 @@ func (c *Controller) startTrace() {
 // an operational record's target, a device's DebugText in an error): a
 // control character or an invalid byte in one is escaped here, the one
 // boundary every event passes, so a host's view shows it rather than acts
-// on it (review II, R2-P6-sec-2311).
+// on it.
 func (c *Controller) record(ctx context.Context, kind diagevent.Kind, severity diagevent.Severity, message string, detail map[string]string) {
 	for k, v := range detail {
 		detail[k] = printable(v)
@@ -260,8 +257,8 @@ func codeStart(pc PairingCode) map[string]string {
 	return map[string]string{"code_kind": kind, "discriminator": strconv.Itoa(int(pc.Discriminator))}
 }
 
-// deviceStart is the detail of "Pairing started." for
-// [Controller.PairDiscovered]: the device's long discriminator, and its
+// deviceStart is the detail of "Pairing started." for a [Discovered]
+// target: the device's long discriminator, and its
 // instance id when it has one.
 func deviceStart(d client.Device) map[string]string {
 	detail := map[string]string{"discriminator": strconv.Itoa(int(d.D))}
@@ -491,10 +488,10 @@ func (c *Controller) unwatchICD(n *client.Node) {
 }
 
 // unwatchDeletedICD stops watching the node with local id that left the
-// registry: a node Forget or Erase deleted fires no Decommissioned (review
-// II, R2-P1-ctl-05). The registry no longer holds it when its Deleted hook
-// runs, and a node created since may hold the id, so the watch is found by
-// its id among the watched nodes the registry does not hold under it.
+// registry: a node Forget or Erase deleted fires no Decommissioned. The
+// registry no longer holds it when its Deleted hook runs, and a node
+// created since may hold the id, so the watch is found by its id among the
+// watched nodes the registry does not hold under it.
 func (c *Controller) unwatchDeletedICD(id string) {
 	current := c.nodeByID(id)
 	c.icdMu.Lock()
@@ -538,11 +535,11 @@ const operationalSuffix = "._matter._tcp.local"
 // watchDiscovery records the operational records of our fabric's nodes
 // appearing and disappearing in the DNS-SD cache, and the border routers
 // the registry adds and removes. It returns the function that stops both.
-// The watch runs on the cache's goroutine and only records.
+// The watch's callback only records.
 func (c *Controller) watchDiscovery() func() {
 	cfid := c.fabric.Identity.CompressedFabricID
 	prefix := strings.ToUpper(hex.EncodeToString(cfid[:])) + "-"
-	seen := map[string]bool{} // the cache goroutine's alone
+	seen := map[string]bool{} // the watch's callback alone uses it, one call at a time
 	stopNames := c.names.Watch([]string{operationalSuffix}, func(st discovery.NameState) {
 		instance, _, _ := strings.Cut(st.QName, ".")
 		upper := strings.ToUpper(instance)
@@ -608,21 +605,19 @@ func (c *Controller) traceOTAStatus(ctx context.Context, ev OTAUpdateEvent) {
 // commissioned through its advertisement — and the browse-side
 // [mdns.CodeNoOperationalNames] when a commissioned node waits for device
 // discovery and the DNS-SD cache holds none of the commissioned nodes'
-// operational records. The controller has no interface allow-list (the
-// node's MDNSResponder.Interfaces), so mdns.DiagnoseInterfaces is not called.
+// operational records. The names of [Config].Interfaces need no finding: New
+// refuses one the host does not have.
 // Errors come first, the order otherwise stable — the order of
-// node.Node.DiagnoseMDNS. It asks the DNS-SD cache: it must not be called
-// from a callback the cache runs.
+// node.Node.DiagnoseMDNS.
 func (c *Controller) DiagnoseMDNS() []MDNSFinding {
 	out, names, ok := c.diagnoseAdvertised()
 	if !ok {
 		return nil
 	}
-	// The browse waits for the DNS-SD cache's goroutine, whose observers
-	// may call a gated accessor: it runs after the gate is released, or a
-	// Close waiting for the write lock would hold their read locks behind
-	// this one (review II, R2-P2-dr-ctl-01). A cache that Close closed
-	// meanwhile answers with no names.
+	// The gate is not held across the reads of the DNS-SD cache and the
+	// nodes: a Close waiting for its write lock would keep every other
+	// reader behind this call. A cache that Close closed meanwhile answers
+	// with no names.
 	if reg := c.registry.Load(); reg != nil && names != nil {
 		out = append(out, c.diagnoseBrowse(names, reg.Commissioned())...)
 	}

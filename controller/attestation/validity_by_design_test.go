@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package attestation_test
 
@@ -16,21 +16,20 @@ import (
 // its own notAfter and a PAI that has expired since the DAC was issued
 // pass — the current time is not part of the verdict when the Context
 // carries no clock. With one, a DAC past its notAfter is an error finding
-// (TestStricterDeviceChecksAreErrorFindings; review II, R2-P6-par-1805,
-// owner decision 193), which the commissioner, which sets its clock,
-// hands to its policy.
+// (TestStricterDeviceChecksAreErrorFindings), which the commissioner, which
+// sets its clock, hands to its policy.
 //
 // matter.js's validator checks "Certificate validity at DAC's notBefore
 // timestamp": the DAC's notBefore against the PAI's and the PAA's
 // notBefore and notAfter, a notAfter of 0 being none, and no clock
 // (packages/protocol/src/certificate/DeviceAttestationValidator.ts:440-466
-// at effbe2151). connectedhomeip refuses the expired DAC where it has a
+// at 2fc8945be). connectedhomeip refuses the expired DAC where it has a
 // clock (src/credentials/attestation_verifier/
-// DefaultDeviceAttestationVerifier.cpp:638-641 at 6170af84, kDacExpired);
+// DefaultDeviceAttestationVerifier.cpp:650-653 at 043d5633, kDacExpired);
 // the row records why this module stays with matter.js.
 //
-// Every date below lies before the day this test was written
-// (2026-11-13), so "expired" holds on any clock the test runs under.
+// Every date below lies before 2026-11-13, so "expired" holds on any
+// clock the test runs under.
 func TestAttestationValidityAtDacNotBefore(t *testing.T) {
 	t.Parallel()
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
@@ -63,11 +62,11 @@ func TestAttestationValidityAtDacNotBefore(t *testing.T) {
 	})
 	// The control: the same fixture is refused as soon as the DAC's
 	// notBefore — the one instant the rule looks at — leaves the PAI's
-	// period (DeviceAttestationValidator.ts:449-454 at effbe2151).
+	// period (DeviceAttestationValidator.ts:449-454 at 2fc8945be).
 	t.Run("control: a DAC issued after the PAI's notAfter is refused", func(t *testing.T) {
 		t.Parallel()
 		s := defaultSpec()
 		s.paiNotAfter = day(2024, 6, 1) // before the DAC's notBefore, 2025-01-01
-		davReject(t, newFixture(t, s, defaultCD()), attestation.CertificateExpired, `DAC notBefore \(\d+\) is after PAI notAfter \(\d+\)`)
+		davReject(t, newFixture(t, s, defaultCD()), attestation.CertificateExpired, `The DAC begins \(\d+\) when its PAI has ended \(\d+\)`)
 	})
 }

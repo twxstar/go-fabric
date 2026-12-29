@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package main is the matter.js test-porting register: which of matter.js's
 // test files at the schema pin this module has ported to Go tests, which it
@@ -57,7 +57,7 @@
 // # The second register: matterjs-server
 //
 // matterjs-server (github.com/matter-js/matterjs-server), matter.js's own
-// server on top of it, is the behaviour source of what this module ports
+// server on top of it, is the behaviour source of what this module has
 // from it ahead of matter.js (notes/parity/by_design.md, the Ahead of
 // matter.js register). Its register has the same three artefacts —
 // matterjsserver_tests.json, matterjsserver_register.json and
@@ -81,11 +81,10 @@
 // in-memory model classes, byte readers and writers, hand-written codecs the
 // Go standard library replaces); joint-fabric — Joint
 // Fabric, deferred; device-ble-thread — device-side BLE or Thread, out of
-// scope until milestone 7; test-infrastructure — tests of matter.js's own test
-// helpers.
+// scope for now; test-infrastructure — tests of matter.js's own test helpers.
 //
 // left is the per-case counterpart of an exclusion: an it case of a ported or
-// partial file that leaves missing without a port, with one of the five
+// partial file that leaves missing without a port, with one of the six
 // classes above or by-design (the Go behaviour deliberately differs; the
 // reason names the notes/parity/by_design.md entry) or skip (an existing
 // t.Skip subtest of the Go port names the case and its reason). A case is
@@ -144,7 +143,7 @@ const (
 
 // matterjsServerCommit is the matterjs-server commit the module's ports of
 // it follow; its citations name the same commit (script/citecheck).
-const matterjsServerCommit = "0bd06f222a3d51415980022c5f207705de57b8aa"
+const matterjsServerCommit = "9df552b14ab837cdc2480477dee1aeaa57225ae7"
 
 // snapshotRoots are the matter.js test trees the register covers.
 var snapshotRoots = []string{
@@ -159,24 +158,38 @@ var snapshotRoots = []string{
 }
 
 // serverSnapshotRoots are the matterjs-server test files the module ports
-// or classifies: its network topology's (issue 380) and its camera stream
-// management's (phase 37, issue 410). A root is a file here, not a tree.
+// or classifies: its network topology's (issue 380), its camera stream
+// management's (issue 410), two of its custom clusters', the test cluster's
+// and the extension registry's (issues 859 and 863), and those of its time
+// service and its pollers (issues 892 and 893). Those of the vendors'
+// definitions belong to the host that has the definitions.
+// A root is a file here, not a tree.
 var serverSnapshotRoots = []string{
+	"packages/custom-clusters/test/ClusterExtensionTest.ts",
+	"packages/custom-clusters/test/UnitTestingClusterTest.ts",
 	"packages/ws-client/test/TopologyUtilsTest.ts",
 	"packages/ws-controller/test/CameraCommandsTest.ts",
 	"packages/ws-controller/test/CameraErrorsTest.ts",
 	"packages/ws-controller/test/CameraStreamManagerTest.ts",
 	"packages/ws-controller/test/CameraVideoAllocateTest.ts",
 	"packages/ws-controller/test/CameraWireContractTest.ts",
+	"packages/ws-controller/test/CustomClusterPollerTest.ts",
+	"packages/ws-controller/test/HostTimeZoneTest.ts",
+	"packages/ws-controller/test/LongIdleTimeTest.ts",
 	"packages/ws-controller/test/MatterCameraDeviceIoTest.ts",
 	"packages/ws-controller/test/MatterControllerCameraStreamsTest.ts",
 	"packages/ws-controller/test/NetworkTopologyServiceTest.ts",
+	"packages/ws-controller/test/NodeProcessorTest.ts",
 	"packages/ws-controller/test/OverlayPolicyTest.ts",
 	"packages/ws-controller/test/SdpConstraintsTest.ts",
 	"packages/ws-controller/test/SessionRegistryClientKeyTest.ts",
 	"packages/ws-controller/test/SnapshotPolicyTest.ts",
 	"packages/ws-controller/test/StartingSessionSignallingTest.ts",
 	"packages/ws-controller/test/StreamPolicyTest.ts",
+	"packages/ws-controller/test/ThreadDetailsPollerTest.ts",
+	"packages/ws-controller/test/ThreadDiagnosticsServiceTest.ts",
+	"packages/ws-controller/test/TimeSyncCommandsTest.ts",
+	"packages/ws-controller/test/TimeSyncManagerTest.ts",
 	"packages/ws-controller/test/VideoWindowSearchTest.ts",
 	"packages/ws-controller/test/WebRtcCallbackBridgeTest.ts",
 	"packages/ws-controller/test/WebRtcProviderArgumentsTest.ts",
@@ -345,8 +358,8 @@ func buildSnapshot(matterjs, commit string, roots []string) (*Snapshot, error) {
 
 // noUnnamedTests fails when a .ts file under the roots that the snapshot
 // leaves out by its name (not *Test.ts) holds a top-level describe: a test
-// file the register would never see (R2-P6-test-2811). At the pin none
-// does — the one other .ts file that calls describe,
+// file the register would never see. At the pin none does — the one other
+// .ts file that calls describe,
 // packages/node/test/behavior/state/validation/validation-test-utils.ts,
 // calls it inside a helper its *Test.ts callers run.
 func noUnnamedTests(matterjs string, others []SnapshotFile) error {

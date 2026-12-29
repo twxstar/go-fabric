@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns
 
@@ -15,10 +15,10 @@ import (
 const (
 	// recordTTL is the TTL of every record the responder publishes, in
 	// seconds: matter.js builds each one with DEFAULT_MDNS_TTL (matter.js
-	// packages/general/src/codec/DnsCodec.ts:20 at db91886c) — PTR, SRV,
+	// packages/general/src/codec/DnsCodec.ts:20 at 2fc8945be) — PTR, SRV,
 	// TXT, A and AAAA alike, the TXT record included where chip keeps 4500 s
-	// (concept v12 §D.2: matter.js before chip). A node that vanishes without
-	// its goodbyes leaves a commissioner's cache within two minutes.
+	// (matter.js before chip). A node that vanishes without its goodbyes
+	// leaves a commissioner's cache within two minutes.
 	recordTTL = 120
 	// classCacheFlush is the top bit of the class field: cache-flush in a
 	// response record (RFC 6762 §10.2), unicast-response in a question
@@ -78,7 +78,7 @@ func namesOf(svc Service, host string) serviceNames {
 // interface — what an announcement carries and what a query is answered
 // from. Mirrors matter.js
 // packages/protocol/src/advertisement/mdns/MdnsAdvertisement.ts:155-185
-// (#recordsFor) at db91886c: the PTR records, the SRV record (priority 0,
+// (#recordsFor) at 2fc8945be: the PTR records, the SRV record (priority 0,
 // weight 0, the port, the host as target), the TXT record and one A or
 // AAAA record per address of the interface, IPv6 before IPv4 and then in
 // selection-preference order (:167-178). The unique types — SRV, TXT, A,
@@ -118,7 +118,7 @@ func recordSet(svc Service, names serviceNames, txt []string, addrs []net.IP) []
 	if len(txt) == 0 {
 		// RFC 6763 §6.1: an empty TXT record is a single zero byte
 		// (matter.js DnsCodec.ts:477-483 encodeTxtRecord and
-		// DnsCodecTest.ts:347 at db91886c).
+		// DnsCodecTest.ts:347 at 2fc8945be).
 		txt = []string{""}
 	}
 	out = append(out, &dns.TXT{Hdr: unique(names.instance, dns.TypeTXT), Txt: txt})
@@ -127,7 +127,7 @@ func recordSet(svc Service, names serviceNames, txt []string, addrs []net.IP) []
 
 // addressRecords are the A/AAAA records of host for addrs: IPv6 first,
 // then IPv4, stably sorted by [SelectionPreference]
-// (MdnsAdvertisement.ts:167-178 at db91886c), each with the cache-flush bit.
+// (MdnsAdvertisement.ts:167-178 at 2fc8945be), each with the cache-flush bit.
 func addressRecords(host string, addrs []net.IP) []dns.RR {
 	v6 := make([]netip.Addr, 0, len(addrs))
 	var v4 []netip.Addr

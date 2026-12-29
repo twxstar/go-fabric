@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -42,14 +42,13 @@ func chunkedWriteTestChunk(t *testing.T, b *Bridge, n *memnet.Network, exchange 
 	return rproto.Opcode, contract.StatusSuccess
 }
 
-// TestChunkedWritesOfOneSessionAreBounded (review II, R2-P1-req-03, owner
-// decision 30): a chunked write holds the attribute of its last chunk
-// until its final chunk — taken before the ACL check, as matter.js takes
-// it — so the number of chunked writes one session may have open is
-// bounded. The write that would open one more is answered Busy before
-// anything is held or written; the further chunks of an open write and a
-// write that ends in its first chunk are not refused, and a finished write
-// frees its place.
+// TestChunkedWritesOfOneSessionAreBounded: a chunked write holds the
+// attribute of its last chunk until its final chunk — taken before the ACL
+// check, as matter.js takes it — so the number of chunked writes one
+// session may have open is bounded. The write that would open one more is
+// answered Busy before anything is held or written; the further chunks of
+// an open write and a write that ends in its first chunk are not refused,
+// and a finished write frees its place.
 func TestChunkedWritesOfOneSessionAreBounded(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -87,15 +86,15 @@ func TestChunkedWritesOfOneSessionAreBounded(t *testing.T) {
 	})
 }
 
-// TestClosedSessionReleasesItsChunkedWrites (review II, R2-P1-dr-req-02): a
-// session's open chunked writes end with the session — on SessionClosed
-// and on a peer-loss eviction, where its chunk waits and timed deadlines
-// go — so the attributes they held are writable from another session at
-// once, not only after writeTxTTL, and a session given the same id starts
-// with none open. A chunk whose handling overlapped the close gives back
-// what it took when it ends. matter.js releases the holds when
-// handleWriteRequest leaves its scope (InteractionServer.ts:465-474 at
-// db91886c), which the session's force-close ends.
+// TestClosedSessionReleasesItsChunkedWrites: a session's open chunked
+// writes end with the session — on SessionClosed and on a peer-loss
+// eviction, where its chunk waits and timed deadlines go — so the
+// attributes they held are writable from another session at once, not only
+// after writeTxTTL, and a session given the same id starts with none open.
+// A chunk whose handling overlapped the close gives back what it took when
+// it ends. matter.js releases the holds when handleWriteRequest leaves its
+// scope (InteractionServer.ts:465-474 at 2fc8945be), which the session's
+// force-close ends.
 func TestClosedSessionReleasesItsChunkedWrites(t *testing.T) {
 	t.Parallel()
 	attr := func(i uint32) im.ConcreteAttributePath {
@@ -123,7 +122,7 @@ func TestClosedSessionReleasesItsChunkedWrites(t *testing.T) {
 						MoreChunkedMessages: more,
 						Writes:              []im.AttributeWrite{{Path: p, Value: im.AttributeValue{Value: "x"}}},
 					}).Response
-					b.routing.endWriteChunk(key, tx, more)
+					b.routing.endWriteChunk(key, tx, more, monoOf(now))
 					if len(resp.Responses) != 1 {
 						t.Fatalf("responses %+v, want one", resp.Responses)
 					}
@@ -144,7 +143,7 @@ func TestClosedSessionReleasesItsChunkedWrites(t *testing.T) {
 					MoreChunkedMessages: true,
 					Writes:              []im.AttributeWrite{{Path: attr(100), Value: im.AttributeValue{Value: "x"}}},
 				})
-				b.routing.endWriteChunk(late, lateTx, true)
+				b.routing.endWriteChunk(late, lateTx, true, monoOf(now))
 
 				for i := range uint32(maxChunkedWritesPerSession) {
 					if s, _ := write(mrp.ExchangeKey{SessionID: other, ExchangeID: datatype.ExchangeID(0x100 + i)}, attr(i), false); s != contract.StatusSuccess {

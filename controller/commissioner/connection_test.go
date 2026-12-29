@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package commissioner
 
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -43,6 +44,9 @@ type connectionHarness struct {
 	done  chan struct{}
 	// giveUp is connectionConfig.giveUp; set before start.
 	giveUp func(*exchange.Session, error)
+	// changes and dialable are the fields of connectionConfig; set before start.
+	changes  chan discovery.AddressChange
+	dialable func(netip.Addr) bool
 
 	mu     sync.Mutex
 	result connectionResult
@@ -67,8 +71,13 @@ func newConnectionHarness(t *testing.T) *connectionHarness {
 
 // start runs connectPASE with the devices in the background.
 func (h *connectionHarness) start(ctx context.Context, timeout time.Duration, devices ...*candidate) {
+	var changes func(context.Context) <-chan discovery.AddressChange
+	if h.changes != nil {
+		changes = func(context.Context) <-chan discovery.AddressChange { return h.changes }
+	}
 	go func() {
 		res, err := connectPASE(ctx, connectionConfig{
+			addressChanges: changes, dialable: h.dialable,
 			devices: devices, timeout: timeout, clock: h.clock, log: discard(), giveUp: h.giveUp,
 			establish: func(actx context.Context, addr *net.UDPAddr, c *candidate, onPBKDF func()) (*exchange.Session, error) {
 				call := &attemptCall{ctx: actx, addr: addr.String(), device: c.identifier, onPBKDF: onPBKDF, result: make(chan attemptResult, 1)}
@@ -169,8 +178,8 @@ func cancelled(t *testing.T, c *attemptCall) {
 }
 
 // TestConnectionStaggerAndWinner: the second address starts only once the
-// first attempt is DelayBeforeNextAddress old (:106-113); the winner
-// returns at once and cancels the other attempt (:158-161).
+// first attempt is DelayBeforeNextAddress old (CommissioningConnection.ts:107-114); the winner
+// returns at once and cancels the other attempt (:160-163).
 func TestConnectionStaggerAndWinner(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -197,13 +206,12 @@ func TestConnectionStaggerAndWinner(t *testing.T) {
 }
 
 // TestConnectionHoldingResponder: an attempt that received the
-// PBKDFParamResponse holds back the next launch (:97, :127-133) — for at
+// PBKDFParamResponse holds back the next launch (CommissioningConnection.ts:98, :128-134) — for at
 // most DelayBeforeNextAddress from its hold; after it the next address
 // starts while the holding attempt runs on, so a responder that answers
 // PBKDFParamResponse and never Pake2 does not hold the device's other
 // addresses for the whole budget (the module's bound, ahead of matter.js,
-// whose hold has none: review II, R2-P6-fsm-1806). A late success after
-// the winner is closed (:137-157).
+// whose hold has none). A late success after the winner is closed (:138-159).
 func TestConnectionHoldingResponder(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -232,9 +240,8 @@ func TestConnectionHoldingResponder(t *testing.T) {
 // TestConnectionPasscodeMismatchEndsTheAddress: a wrong passcode ends that
 // address only — the device's next address is tried, and the mismatch is
 // the result only when no address is left (connectedhomeip's rule, ahead
-// of matter.js, which drops the device: review II, R2-P6-fsm-1806). A
-// responder at one address of the device — a spoofed one — therefore no
-// longer decides for the device.
+// of matter.js, which drops the device). A responder at one address of the
+// device — a spoofed one — therefore does not decide for the device.
 func TestConnectionPasscodeMismatchEndsTheAddress(t *testing.T) {
 	t.Parallel()
 	t.Run("the device's next address wins", func(t *testing.T) {
@@ -279,13 +286,13 @@ func TestConnectionPasscodeMismatchEndsTheAddress(t *testing.T) {
 	})
 }
 
-// TestConnectionLosingGiveUpHoldsTheRun (review II, R2-P3-rr-ctl-05): a
-// session established after the run was decided — here by the budget —
-// is given up (connectionConfig.giveUp, the commissioner's disarm), and a
-// run without a winner returns only once the give-up has returned, so
-// its devices are free when Commission returns. (The test's other half,
-// the next address launched beside the give-up, needed a device dropped
-// for a wrong passcode; no device is dropped since R2-P6-fsm-1806.)
+// TestConnectionLosingGiveUpHoldsTheRun: a session established after the
+// run was decided — here by the budget — is given up
+// (connectionConfig.giveUp, the commissioner's disarm), and a run without
+// a winner returns only once the give-up has returned, so its devices are
+// free when Commission returns. (That the next address launches beside
+// the give-up is not tested: it takes a device dropped for a wrong
+// passcode, and no device is dropped.)
 func TestConnectionLosingGiveUpHoldsTheRun(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -323,8 +330,8 @@ func TestConnectionLosingGiveUpHoldsTheRun(t *testing.T) {
 }
 
 // TestConnectionBudget: the budget's end without a retryable error is a
-// PairRetransmissionLimitReachedError (:226-233); with one, that error
-// around it (:234-238); an external cancellation is returned as is.
+// PairRetransmissionLimitReachedError (CommissioningConnection.ts:230-237); with one, that error
+// around it (:238-243); an external cancellation is returned as is.
 func TestConnectionBudget(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -364,9 +371,9 @@ func TestConnectionBudget(t *testing.T) {
 }
 
 // TestConnectionErrorClasses: other unexpected data is the non-retryable
-// error while the other addresses still run (:171-177); any other error
-// aborts the whole connection (:183-187); no candidates at all is a
-// PairRetransmissionLimitReachedError (:239).
+// error while the other addresses still run (CommissioningConnection.ts:173-179); any other error
+// aborts the whole connection (:187-191); no candidates at all is a
+// PairRetransmissionLimitReachedError (:244).
 func TestConnectionErrorClasses(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -402,7 +409,7 @@ func TestConnectionErrorClasses(t *testing.T) {
 }
 
 // TestAddressesToCandidates: the distinct addresses by desirability; one
-// candidate with a device identifier, else one per address (:547-566).
+// candidate with a device identifier, else one per address (ControllerCommissioner.ts:623-642).
 func TestAddressesToCandidates(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

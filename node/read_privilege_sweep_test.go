@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -28,7 +28,7 @@ import (
 // im.AttributeReadPrivilegeProvider every read and subscription report
 // asks) to the attribute's read privilege in parity/schema.json, matter.js
 // at the pin: no attribute is readable below it, whatever its server
-// forwards (review II, R2-P3-admin-02).
+// forwards.
 func TestNoAttributeReadableBelowItsReadPrivilege(t *testing.T) {
 	t.Parallel()
 	level := map[string]datatype.Privilege{"V": datatype.PrivilegeView, "O": datatype.PrivilegeOperate, "M": datatype.PrivilegeManage, "A": datatype.PrivilegeAdminister}
@@ -99,7 +99,7 @@ func TestNoAttributeReadableBelowItsReadPrivilege(t *testing.T) {
 			}
 		}
 	}
-	// The attributes the finding named are among those walked.
+	// Attributes the data model reads above View are among those walked.
 	for _, key := range []string{"0x0046/0x0003", "0x0046/0x0004", "0x0030/0x0005", "0x0030/0x0009", "0x001F/0x0000"} {
 		if !elevated[key] {
 			t.Errorf("attribute %s above View was not walked", key)

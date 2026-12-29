@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package filter_test
 
@@ -9,8 +9,8 @@ import (
 	"thingfabric.dev/go-fabric/cluster/filter"
 )
 
-// TestServerForwardsTheLifecycle (decision A35): the server starts and
-// closes the specserver.Server it wraps.
+// TestServerForwardsTheLifecycle: the server starts and closes the
+// specserver.Server it wraps.
 func TestServerForwardsTheLifecycle(t *testing.T) {
 	t.Parallel()
 	srv, err := filter.NewHepaFilterMonitoring(filter.Config{})

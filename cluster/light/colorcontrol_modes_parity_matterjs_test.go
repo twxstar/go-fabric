@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2026 Project CHIP Authors, Apache-2.0.
 
 package light_test
 
@@ -142,7 +142,7 @@ func read(t *testing.T, srv *light.ColorControlServer, attr datatype.AttributeID
 
 // TestHueTransitionsDownwardsWithQuietReports ports matter.js
 // ColorControlServerTest "transitions cyclic hue downwards with correct
-// events" (at effbe2151): from hue 128, MoveToHue 129 Down over 6 s
+// events" (at 2fc8945be): from hue 128, MoveToHue 129 Down over 6 s
 // travels 254 the long way round, about 42 a second; CurrentHue reports at
 // most once a second and its last value at the end, RemainingTime 60 then
 // 0.
@@ -185,10 +185,11 @@ func TestHueTransitionsDownwardsWithQuietReports(t *testing.T) {
 	})
 }
 
-// TestRemainingTimeOnStops ports matter.js ColorControlServerTest
+// TestRemainingTimeOnStops ports cases of matter.js ColorControlServerTest
 // "ColorControl stop": StopMoveStep and MoveColor with both rates 0 report
 // RemainingTime 0 once, however many transitions they end; a command that
-// switches the mode reports only the new remaining time.
+// switches the mode reports only the new remaining time. The row of the
+// immediate move is this module's own.
 func TestRemainingTimeOnStops(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -217,11 +218,12 @@ func TestRemainingTimeOnStops(t *testing.T) {
 			invoke(t, srv, ccdef.CmdMoveToColorTemperature, ccdef.MoveToColorTemperatureRequest{ColorTemperatureMireds: 370, TransitionTime: 100})
 			invoke(t, srv, ccdef.CmdStopMoveStep, ccdef.StopMoveStepRequest{})
 		}, []uint64{100, 0}},
-		// R2-P6-fsm-1402: an immediate move ends the running transition as
-		// a cancel does, as connectedhomeip's level cluster
-		// (LevelControlCluster.cpp:351, :731-735, :701-706 at 6170af84: 0,
-		// reportable for a transition of 1 s or longer — 10 s here);
-		// matter.js's replace reports nothing.
+		// An immediate move ends the running transition as a cancel does, as
+		// connectedhomeip's level cluster (LevelControlCluster.cpp:351,
+		// :731-735, :701-706 at 043d5633: 0, reportable for a transition of 1 s
+		// or longer — 10 s here). matter.js reports 0 as well, at the end of
+		// the command's transaction (#reportCommandEnd, Transitions.ts:215-221
+		// at 2fc8945be).
 		{"an immediate move replaces a running one", allColorFeatures, func(t *testing.T, srv *light.ColorControlServer) {
 			t.Helper()
 			invoke(t, srv, ccdef.CmdMoveToColorTemperature, ccdef.MoveToColorTemperatureRequest{ColorTemperatureMireds: 370, TransitionTime: 100})
@@ -254,7 +256,7 @@ func TestRemainingTimeOnStops(t *testing.T) {
 
 // TestStopMoveStepLeavesTheColorLoop ports "stops the saturation, reports
 // zero and keeps a color loop running on StopMoveStep" (ColorControlServerTest.ts
-// at effbe2151): the loop survives StopMoveStep; RemainingTime reports 0,
+// at 2fc8945be): the loop survives StopMoveStep; RemainingTime reports 0,
 // as the loop has no end.
 func TestStopMoveStepLeavesTheColorLoop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -304,10 +306,9 @@ func TestRemainingTimeOfAHueTransition(t *testing.T) {
 
 // TestXYCommands: MoveToColor, MoveColor and StepColor as matter.js runs
 // them on the engine — MoveToColor reads part-way and ends at its target,
-// MoveColor moves at its rates to the bound in their direction, StepColor
-// steps from the current x / y, both step sizes 0 are INVALID_COMMAND
-// before the ExecuteIfOff gate; every value reaches the ColorWriter in the
-// XY mode.
+// which reaches the ColorWriter in the XY mode, MoveColor moves at its rates
+// to the bound in their direction, StepColor steps from the current x / y,
+// both step sizes 0 are INVALID_COMMAND.
 func TestXYCommands(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := colorLight(t, ccdef.FeatureXy|ccdef.FeatureColorTemperature, true)
@@ -358,7 +359,8 @@ func TestXYCommands(t *testing.T) {
 }
 
 // TestHueAndSaturationCommands: the hue and saturation commands at once
-// (transitions not managed), with the hue's direction and wrap rules.
+// (transitions not managed), with the hue's wrap on a step, and the statuses
+// of fields out of range.
 func TestHueAndSaturationCommands(t *testing.T) {
 	t.Parallel()
 	srv := colorLight(t, allColorFeatures, false)
@@ -383,7 +385,7 @@ func TestHueAndSaturationCommands(t *testing.T) {
 	// Move and the unmanaged engine: MoveHue has no end value, so the hue
 	// is left alone; MoveSaturation moves to the bound in its direction,
 	// which an unmanaged light takes at once (ColorControlServer.ts
-	// :714-722 at effbe2151).
+	// :714-722 at 2fc8945be).
 	invoke(t, srv, ccdef.CmdMoveHue, ccdef.MoveHueRequest{MoveMode: ccdef.MoveModeUp, Rate: 10})
 	invoke(t, srv, ccdef.CmdMoveSaturation, ccdef.MoveSaturationRequest{MoveMode: ccdef.MoveModeDown, Rate: 10})
 	if read(t, srv, ccdef.AttrCurrentHue) != 77 || read(t, srv, ccdef.AttrCurrentSaturation) != 0 {
@@ -420,8 +422,8 @@ func TestHueAndSaturationCommands(t *testing.T) {
 
 // TestEnhancedHueCommands: the enhanced commands switch EnhancedColorMode
 // to the enhanced hue and ColorMode to hue and saturation; a plain hue
-// command afterwards leaves EnhancedColorMode enhanced, as matter.js's
-// setColorMode finds ColorMode unchanged.
+// command afterwards sets both to hue and saturation, as matter.js's
+// #setHueColorMode (ColorControlServer.ts:1223-1229 at 2fc8945be).
 func TestEnhancedHueCommands(t *testing.T) {
 	t.Parallel()
 	srv := colorLight(t, allColorFeatures, false)
@@ -440,14 +442,15 @@ func TestEnhancedHueCommands(t *testing.T) {
 	}
 	// A hue command takes the plain hue and saturation mode, the hue the
 	// enhanced hue's upper 8 bits first (#setHueColorMode(false),
-	// setEnhancedColorMode, ColorControlServer.ts:1223-1230, :1535 at
-	// effbe2151).
+	// setEnhancedColorMode, ColorControlServer.ts:1223-1229, :1535 at
+	// 2fc8945be).
 	invoke(t, srv, ccdef.CmdMoveToHue, ccdef.MoveToHueRequest{Hue: 5})
 	if read(t, srv, ccdef.AttrEnhancedColorMode) != 0 || read(t, srv, ccdef.AttrCurrentHue) != 5 {
 		t.Error("MoveToHue left the enhanced mode")
 	}
 	// The enhanced mode again derives the enhanced hue from the hue
-	// (#deriveEnhancedHue, :1942-1946): StepHue by 1 from 5 << 8.
+	// (#deriveEnhancedHue, ColorControlServer.ts:1942-1946): StepHue by 1
+	// from 5 << 8.
 	invoke(t, srv, ccdef.CmdEnhancedStepHue, ccdef.EnhancedStepHueRequest{StepMode: ccdef.StepModeUp, StepSize: 1})
 	if h := read(t, srv, ccdef.AttrEnhancedCurrentHue); h != 5<<8+1 {
 		t.Errorf("EnhancedStepHue after the switch = %d, want %d", h, 5<<8+1)
@@ -455,8 +458,8 @@ func TestEnhancedHueCommands(t *testing.T) {
 }
 
 // TestColorLoopSet: activating keeps the current enhanced hue and starts
-// from the start hue or the current one; a changed time restarts a running
-// loop; deactivating restores the kept hue.
+// from the start hue; a changed time leaves the loop active; deactivating
+// restores the kept hue.
 func TestColorLoopSet(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := colorLight(t, allColorFeatures, true)
@@ -493,13 +496,13 @@ func TestColorLoopSet(t *testing.T) {
 	})
 }
 
-// TestColorLoopTimeZeroTurnsOnceASecond (R2-P6-fsm-1412): a loop started
-// with ColorLoopTime 0 moves the hue, one turn a second, as
-// connectedhomeip guards the zero ("loopTimeSec = (timeSec == 0) ? 1u :
-// timeSec", ColorControlCluster.cpp:913 at 6170af84); the attribute keeps
+// TestColorLoopTimeZeroTurnsOnceASecond: a loop started with ColorLoopTime
+// 0 moves the hue, one turn a second, as connectedhomeip takes a zero time
+// for one second (loopTimeSec, ColorControlCluster.cpp:913 at 043d5633,
+// BD-chip-ColorControl-LoopTimeZero); the attribute keeps
 // reading 0. matter.js divides by `colorLoopTime`
-// (ColorControlServer.ts:1208 at db91886c), with ColorLoopActive set
-// Active before it (:1156), over a hue that does not move — the
+// (ColorControlServer.ts:1301 at 2fc8945be), with ColorLoopActive set
+// Active before it (:1186), over a hue that does not move — the
 // divergence this test pins.
 func TestColorLoopTimeZeroTurnsOnceASecond(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -525,7 +528,7 @@ func TestColorLoopTimeZeroTurnsOnceASecond(t *testing.T) {
 
 // TestColorModeSwitchConverts: a command of another mode converts the
 // current colour into the new mode's attributes by matter.js's conversions
-// (switchColorMode), and stops what moved in the old mode.
+// (switchColorMode), without a write of its own.
 func TestColorModeSwitchConverts(t *testing.T) {
 	t.Parallel()
 	srv := colorLight(t, allColorFeatures, false)
@@ -546,7 +549,7 @@ func TestColorModeSwitchConverts(t *testing.T) {
 		t.Errorf("XY → CT gives %d, want %v", m, want)
 	}
 	// CT → HS through x/y; StepSaturation by 1 switches the mode (a Stop
-	// no longer does, ColorControlServer.ts:692-703 at effbe2151).
+	// does not: moveSaturation, ColorControlServer.ts:692-703 at 2fc8945be).
 	h, s, ok := ccdef.MiredsToHSV(float64(read(t, srv, ccdef.AttrColorTemperatureMireds)))
 	invoke(t, srv, ccdef.CmdStepSaturation, ccdef.StepSaturationRequest{StepMode: ccdef.StepModeUp, StepSize: 1})
 	if !ok || read(t, srv, ccdef.AttrCurrentHue) != uint64(jsRound(h*254/360)) || read(t, srv, ccdef.AttrCurrentSaturation) != uint64(jsRound(s*254))+1 {
@@ -562,7 +565,7 @@ func TestColorModeSwitchConverts(t *testing.T) {
 	}
 	// The switch converts the attributes without the writer: the device
 	// keeps its colour (matter.js switchColorMode changes state only,
-	// ColorControlServer.ts:1560-1648 at effbe2151; issue #79). The step
+	// ColorControlServer.ts:1560-1648 at 2fc8945be; issue #79). The step
 	// is the one write.
 	if n := len(sink.colors) - writes; n != 1 {
 		t.Errorf("the mode switch and the step wrote %d colours, want the step's 1", n)
@@ -570,7 +573,7 @@ func TestColorModeSwitchConverts(t *testing.T) {
 	if read(t, srv, ccdef.AttrColorMode) != uint64(light.ColorModeXY) {
 		t.Error("the mode did not switch to XY")
 	}
-	// XY → HS through xyToHsv (ColorControlServer.ts:1599 at effbe2151).
+	// XY → HS through xyToHsv (ColorControlServer.ts:1599 at 2fc8945be).
 	x, y := read(t, srv, ccdef.AttrCurrentX), read(t, srv, ccdef.AttrCurrentY)
 	ch, cs := ccdef.XYToHSV(float64(x)/65536, float64(y)/65536)
 	invoke(t, srv, ccdef.CmdStepSaturation, ccdef.StepSaturationRequest{StepMode: ccdef.StepModeDown, StepSize: 1})
@@ -580,7 +583,7 @@ func TestColorModeSwitchConverts(t *testing.T) {
 }
 
 // TestColorWriterRefusal: a ColorWriter error fails the command and keeps
-// every attribute, the colour mode included.
+// CurrentX and the colour mode.
 func TestColorWriterRefusal(t *testing.T) {
 	t.Parallel()
 	srv := colorLight(t, allColorFeatures, false)
@@ -598,9 +601,9 @@ func TestColorWriterRefusal(t *testing.T) {
 	}
 }
 
-// TestNewCommandsExecuteIfOff: every command of the new features runs the
-// ExecuteIfOff gate: off without the option it changes nothing; the
-// override runs it.
+// TestNewCommandsExecuteIfOff: the "move to" commands of hue, saturation and
+// x/y, StepColor and ColorLoopSet run the ExecuteIfOff gate: off without the
+// option they change nothing; the override runs MoveToColor.
 func TestNewCommandsExecuteIfOff(t *testing.T) {
 	t.Parallel()
 	o := &onOff{}
@@ -648,7 +651,7 @@ func TestSyncColorTemperatureOnlyInCTMode(t *testing.T) {
 
 // TestSceneRecall: MatterApplySceneValues recalls each mode's values,
 // switches to the scene's mode and restarts a colour loop
-// (ColorControlServer.ts #applySceneValues :1973-2012 at effbe2151); a
+// (ColorControlServer.ts #applySceneValues :1973-2012 at 2fc8945be); a
 // hue and saturation scene moves the saturation alone, and a scene
 // without a mode is in the hue and saturation mode, which a CT-only light
 // does not support.
@@ -697,7 +700,7 @@ func jsRound(v float64) float64 {
 // TestXYToHueSaturationConvertsTheColour pins the XY → hue and saturation
 // switch on one known colour: the x/y of full green (hue 120°, saturation
 // 1) switches back to CurrentHue 85 (120° of 254) and a saturation near
-// 254 (xyToHsv, ColorControlServer.ts:1599 at effbe2151).
+// 254 (xyToHsv, ColorControlServer.ts:1599 at 2fc8945be).
 func TestXYToHueSaturationConvertsTheColour(t *testing.T) {
 	t.Parallel()
 	gx, gy := ccdef.HSVToXY(120, 1)
@@ -715,13 +718,14 @@ func TestXYToHueSaturationConvertsTheColour(t *testing.T) {
 	}
 }
 
-// TestRemainingTimeReportsAtCommandTime is TC-CC-2.2 steps 36-39 on the
-// server: MoveToColorTemperature over 10 s, 5 s later another over 15 s.
-// RemainingTime is reported three times — 100 and 150 at the instant of
-// each command, with that value, and 0 at the end — as matter.js
-// Transitions.start / #updateRemainingTime emit it (a command's remaining
-// time of at least a second that differs by more than one from the last
-// reported one). Neither the transition's 100 ms steps nor the colour
+// TestRemainingTimeReportsAtCommandTime is steps 36-39 of
+// connectedhomeip's TC-CC-2.2 on the server: MoveToColorTemperature over
+// 10 s, 5 s later another over 15 s. RemainingTime is reported three times —
+// 100 and 150 at the instant of each command, with that value, and 0 at the
+// end — as matter.js Transitions.start / #updateRemainingTime emit it (a
+// command's remaining time of at least a second that differs by more than a
+// second from the last reported one, and after a reported 0 one of more than
+// a second). Neither the transition's 100 ms steps nor the colour
 // temperature's quieter reports move or add a RemainingTime report.
 func TestRemainingTimeReportsAtCommandTime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

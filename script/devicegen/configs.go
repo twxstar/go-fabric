@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package main
 
 // configs are the kit servers' configuration structs a device's default
-// server fills from its declaration's Initial (review finding #124): each
-// listed field takes the value of the attribute it names, converted to
-// the field's type, and the attribute leaves Initial. The generator
-// writes one function per struct (device/configfill_gen.go); a field
-// that names no attribute of a listed cluster is a generator error, and
-// the compiler holds each field to the struct. Hand-written: which
-// fields a kit server takes as configuration is the server's decision.
+// server fills from its declaration's Initial: each listed field takes
+// the value of the attribute it names, converted to the field's type, and
+// the attribute leaves Initial. The generator writes one function per
+// struct (device/configfill_gen.go); a field that names no attribute of a
+// listed cluster is a generator error, and the compiler holds each field
+// to the struct. Hand-written: which fields a kit server takes as
+// configuration is the server's decision.
 var configs = []configFill{
 	{
 		fn: "fillAlarmInitial", typ: "alarmInitial", imp: "", alias: "",

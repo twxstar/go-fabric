@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -56,7 +56,7 @@ func (n *Node) fabricStateServers(ts ...*endpoint.Topology) []contract.FabricSco
 // root, the Aggregator and every endpoint of the served topology drops
 // what it holds for fabricIndex (matter.js limitNodeDataToAllowedFabrics
 // on fabrics.events.deleting, node/server/ServerEnvironment.ts:188-196 at
-// db91886c). An endpoint absent now is reconciled when it joins
+// 2fc8945be). An endpoint absent now is reconciled when it joins
 // ([Node.reconcileFabricState]), and every server present when a fabric
 // is added drops what it holds for the new fabric's index before the
 // fabric is announced (observedFabricInstalled), so an index handed out
@@ -67,9 +67,8 @@ func (n *Node) fabricStateServers(ts ...*endpoint.Topology) []contract.FabricSco
 //
 // It walks the topology the node observed last and the one the bridge
 // serves: they differ while a snapshot the bridge goes on to refuse has
-// been observed, and the bridge then keeps serving the topology it had
-// (review II, R2-P2-dr-node-03). The binding manager reads the observed
-// one only.
+// been observed, and the bridge then keeps serving the topology it had.
+// The binding manager reads the observed one only.
 func (n *Node) dropFabricState(ctx context.Context, fabricIndex datatype.FabricIndex) {
 	var served *endpoint.Topology
 	if n.br != nil {
@@ -90,7 +89,7 @@ func (n *Node) dropFabricState(ctx context.Context, fabricIndex datatype.FabricI
 // before the bridge serves t, at start and whenever the topology is
 // assembled again. Mirrors matter.js
 // limitEndpointAttributeDataToAllowedFabrics when an endpoint initialises
-// (node/server/ServerEndpointInitializer.ts:129-136 at effbe2151), which
+// (node/server/ServerEndpointInitializer.ts:129-136 at 2fc8945be), which
 // skips a node without fabrics; this module also reconciles that case, as
 // it does not erase the node when its last fabric goes
 // (BD-Matter-LastFabricReopenWithoutErase).

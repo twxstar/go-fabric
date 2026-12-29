@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package wrapseam_test
 
@@ -24,10 +24,9 @@ func serverOf(t *testing.T, id uint32) *specserver.Server {
 	return srv
 }
 
-// TestOfBindsAServerOfItsClusterOnly (review finding #102): a server of
-// the typed server's cluster is bound, nil stays nil, and a server of
-// another cluster is refused — by Of with specserver.ErrWrongCluster, by
-// Wrap with a panic.
+// TestOfBindsAServerOfItsClusterOnly: a server of the typed server's
+// cluster is bound, nil stays nil, and a server of another cluster is
+// refused — by Of with specserver.ErrWrongCluster, by Wrap with a panic.
 func TestOfBindsAServerOfItsClusterOnly(t *testing.T) {
 	t.Parallel()
 	if s, err := wrapseam.Of[onoffdef.Server](nil, nil); s != nil || err != nil {

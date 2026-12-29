@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge_test
 
@@ -123,27 +123,24 @@ func TestStartRefusesAMissingRequiredPort(t *testing.T) {
 	})
 }
 
-// TestStartRequiresTheSessionDescriptorResolver pins decision A55 and
-// finding A-1 of the PR 2 review in the one capability that replaced the
-// fabric, subject and PASE resolvers (#719): the session lookup must
-// describe a session. Start refuses a lookup that cannot — an
-// OperationalSessionLookup not built by its constructor, a lookup
-// without DescriptorFor — with ErrSessionDescriptorResolverMissing, an
-// ErrPortMissing, before it binds a socket; the helper's lookup describes
+// TestTheSessionLookupDescribesSessions (#719): the session lookup must
+// describe a session, which [bridge.SessionLookup] makes a condition of the
+// attach. An OperationalSessionLookup without a session table is refused there,
+// with ErrSessionLookupMissing, and leaves no lookup attached, so Start refuses
+// the bridge before it binds a socket; the helper's lookup describes
 // sessions, and a CASE read on it is served.
-func TestStartRequiresTheSessionDescriptorResolver(t *testing.T) {
+func TestTheSessionLookupDescribesSessions(t *testing.T) {
 	t.Parallel()
-	for name, lookup := range map[string]bridge.SessionLookup{
-		"the zero adapter":               &bridge.OperationalSessionLookup{},
-		"a lookup without DescriptorFor": lookupOnly{},
+	for name, lookup := range map[string]*bridge.OperationalSessionLookup{
+		"the zero lookup": {}, "a lookup over no manager": bridge.NewOperationalSessionLookup(nil),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := newPortRig(t)
-			if err := r.b.AttachSessionLookup(lookup); err != nil {
-				t.Fatal(err)
+			if err := r.b.AttachSessionLookup(lookup); !errors.Is(err, bridge.ErrSessionLookupMissing) {
+				t.Errorf("AttachSessionLookup = %v, want ErrSessionLookupMissing", err)
 			}
-			r.refused(t, bridge.ErrSessionDescriptorResolverMissing)
+			r.refused(t, bridge.ErrSessionLookupMissing)
 		})
 	}
 
@@ -182,14 +179,11 @@ func TestStartRequiresTheSessionDescriptorResolver(t *testing.T) {
 	})
 }
 
-// lookupOnly is a session lookup with no capability beyond Lookup.
-type lookupOnly struct{}
-
-func (lookupOnly) Lookup(datatype.SessionID) (*channel.Session, bool) { return nil, false }
-
 // describedAs describes one session with a fixed descriptor and knows no
 // other.
 type describedAs struct {
+	*bridge.OperationalSessionLookup // nil: knows no session
+
 	id datatype.SessionID
 	d  bridge.SessionDescriptor
 }
@@ -200,11 +194,10 @@ func (l describedAs) DescriptorFor(id datatype.SessionID) (bridge.SessionDescrip
 	return l.d, id == l.id
 }
 
-// TestSessionSubjectRefusesAnUnresolvableFabric pins the other half of
-// A-1: a session whose descriptor names FabricIndexUnresolvable has no
-// subject, PASE or not — not a PASE subject on FabricIndexUnresolvable,
-// which the fail-safe would take as its owner and every fabric-scoped
-// server as a fabric.
+// TestSessionSubjectRefusesAnUnresolvableFabric: a session whose
+// descriptor names FabricIndexUnresolvable has no subject, PASE or not
+// — not a PASE subject on FabricIndexUnresolvable, which the fail-safe
+// would take as its owner and every fabric-scoped server as a fabric.
 func TestSessionSubjectRefusesAnUnresolvableFabric(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []datatype.AuthMode{datatype.AuthModePASE, datatype.AuthModeCASE} {
@@ -224,9 +217,8 @@ func TestSessionSubjectRefusesAnUnresolvableFabric(t *testing.T) {
 }
 
 // TestSessionSubjectRefusesASessionTheResolverDoesNotKnow pins the low of
-// the F1 read (notes/review/fact-f1-f3.md §2) on the one descriptor: a
-// session the resolver does not know has no subject — not the PASE
-// subject of a session before AddNOC.
+// the F1 read on the one descriptor: a session the resolver does not know
+// has no subject — not the PASE subject of a session before AddNOC.
 func TestSessionSubjectRefusesASessionTheResolverDoesNotKnow(t *testing.T) {
 	t.Parallel()
 	b, err := bridge.New(emptySnapshotter, mdns.NewNoop(), bridge.Config{Listen: "127.0.0.1:0"}, nil)
@@ -340,11 +332,11 @@ func TestARefusedStartLeavesThePortsAttachable(t *testing.T) {
 	}
 }
 
-// TestCommissioningWindowIsFixedFromStart (Fable W6 H2): the commissioning
-// window is optional, but from Start on it is fixed as a required port
-// is — neither detached nor replaced — so GeneralCommissioning's CASE-steal
-// guard, the end of the window after CommissioningComplete and the
-// attempt count keep reading the window the node wired.
+// TestCommissioningWindowIsFixedFromStart: the commissioning window is
+// optional, but from Start on it is fixed as a required port is — neither
+// detached nor replaced — so GeneralCommissioning's CASE-steal guard, the
+// end of the window after CommissioningComplete and the attempt count keep
+// reading the window the node wired.
 func TestCommissioningWindowIsFixedFromStart(t *testing.T) {
 	t.Parallel()
 	r := newPortRig(t)
@@ -365,13 +357,13 @@ func TestCommissioningWindowIsFixedFromStart(t *testing.T) {
 	}
 }
 
-// TestStartRefusesARootGeneralCommissioningTheSnapshotPublished pins
-// finding A-3 of the PR 2 review: a GeneralCommissioning server the
-// snapshot puts on the root, not AttachRootClusters, holds no
-// commissioning-sessions port of the bridge — its fail-safe would close no
-// PASE session — and Start refuses the topology with
-// ErrRootGeneralCommissioningUnattached, an ErrPortMissing, before it binds
-// a socket. The same server attached through AttachRootClusters starts.
+// TestStartRefusesARootGeneralCommissioningTheSnapshotPublished: a
+// GeneralCommissioning server the snapshot puts on the root, not
+// AttachRootClusters, holds no commissioning-sessions port of the bridge —
+// its fail-safe would close no PASE session — and Start refuses the
+// topology with ErrRootGeneralCommissioningUnattached, an ErrPortMissing,
+// before it binds a socket. The same server attached through
+// AttachRootClusters starts.
 func TestStartRefusesARootGeneralCommissioningTheSnapshotPublished(t *testing.T) {
 	t.Parallel()
 	for _, attach := range []bool{false, true} {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -20,11 +20,11 @@ import (
 // The Basic feature (BC): served only behind the switch of
 // core.AdministratorCommissioningConfig. matter.js serves it only through
 // AdministratorCommissioningServer.with("Basic")
-// (AdministratorCommissioningServer.ts:59-61 at effbe2151). With it,
+// (AdministratorCommissioningServer.ts:59-61 at 2fc8945be). With it,
 // OpenBasicCommissioningWindow (:115-127) opens the controller's window as
 // a basic one with the command's timeout and the admin fabric, and without
 // a PAKE verifier (DeviceCommissioner.allowBasicCommissioning builds the
-// PASE server from the node's own passcode, DeviceCommissioner.ts:130-137).
+// PASE server from the node's own passcode, DeviceCommissioner.ts:129-136).
 
 func newBasicAdmComm() *core.AdministratorCommissioning {
 	return core.NewAdministratorCommissioningForTest(core.AdministratorCommissioningConfig{BasicCommissioning: true, FailSafeArmed: neverArmed})
@@ -56,7 +56,7 @@ func TestAdmComm_Basic_OpenBasicWindow_ForwardsABasicWindow(t *testing.T) {
 		t.Fatalf("OpenBasicCommissioningWindow: %v", err)
 	}
 	got := ctrl.capturedParams
-	if ctrl.openWindowCalls != 1 || !got.IsBasicWindow || got.CommissioningTimeoutSeconds != 180 ||
+	if ctrl.openWindowCalls != 1 || got.Kind != core.WindowKindBasic || got.CommissioningTimeoutSeconds != 180 ||
 		got.AdminFabricIndex != 3 || got.AdminVendorID != 0xFFF1 || len(got.PAKEPasscodeVerifier) != 0 {
 		t.Fatalf("OpenWindow called %d times with %+v; want one basic window of 180 s for fabric 3, vendor 0xFFF1, no verifier", ctrl.openWindowCalls, got)
 	}
@@ -72,7 +72,7 @@ func TestAdmComm_Basic_OpenBasicWindow_GatesLikeTheEnhancedCommand(t *testing.T)
 		t.Errorf("over PASE: %v, want ErrAdmCommPakeParameter", err)
 	}
 	// An administrator's open enhanced window: Busy
-	// (AdministratorCommissioningServerTest.ts:458-464 at effbe2151).
+	// (AdministratorCommissioningServerTest.ts:458-464 at 2fc8945be).
 	ac = newBasicAdmComm()
 	ac.SetControllerForTest(&fakeWindowController{snapshot: core.WindowStatusSnapshot{Status: admdef.CommissioningWindowStatusEnhancedWindowOpen, AdminFabricIndex: 2}})
 	if _, err := ac.MatterInvoke(contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, FabricFiltered: true}), admCommCmdOpenBasicWindow, req); !errors.Is(err, core.ErrAdmCommBusy) {

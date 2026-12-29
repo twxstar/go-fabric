@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// Structure: parallel to packages/protocol/src/peer/PeerSet.ts (matter.js) — pin lifts are followed function by function.
 
 package peer
 
@@ -29,7 +31,7 @@ import (
 type ErrorHandler func(err error) (delay time.Duration, replace bool, fatal error)
 
 // Context is what a [Set] works with — matter.js PeerSetContext
-// (PeerSet.ts:43-51) and Peer.Context (Peer.ts:677-681): its
+// (PeerSet.ts:43-51) and Peer.Context (Peer.ts:693-697): its
 // collaborators only; the set's and its peers' events are observed with
 // the On… registrations (observer.go). Exchanges, Names and Fabrics are
 // required.
@@ -41,7 +43,7 @@ type Context struct {
 	// Names is the DNS-SD cache a peer's operational service lives on.
 	Names *discovery.Names
 	// Fabrics returns our side of the fabric of a peer address — matter.js
-	// SessionManager.fabricFor (session/SessionManager.ts:496-501).
+	// SessionManager.fabricFor (session/SessionManager.ts:504-509).
 	Fabrics func(exchange.PeerAddress) (handshake.Fabric, bool)
 	// Resumption keeps the CASE resumption records; nil keeps none.
 	Resumption handshake.ResumptionStore
@@ -63,7 +65,7 @@ type Context struct {
 
 	// DialTCP opens a TCP connection for a connection attempt over TCP;
 	// nil is no TCP interface — an attempt over TCP fails as a network
-	// error (PeerSet.ts:284-288 at effbe2151).
+	// error (PeerSet.ts:285-288 at 2fc8945be).
 	DialTCP DialTCP
 	// TransportPreference is the transport preference each new peer takes
 	// (PeerSet.ts:151-157, :178-180): [route.TransportTCP] or UDP.
@@ -71,13 +73,18 @@ type Context struct {
 	// Networks are the network profiles that throttle the peers'
 	// connections and exchanges and pad their MRP backoff; nil is
 	// NewNetworkProfiles over the defaults on Clock (matter.js PeerSet's
-	// env.get(NetworkProfiles), PeerSet.ts:212 at effbe2151).
+	// env.get(NetworkProfiles), PeerSet.ts:212 at 2fc8945be).
 	Networks *NetworkProfiles
+	// Interfaces, when non-empty, are the names of the host's interfaces the
+	// peers are reached over: an IPv6 link-local address of another interface
+	// is not dialled, whether discovery, the store or a hint names it. For any
+	// other address the routing table decides.
+	Interfaces []string
 }
 
 // Set manages the peers on our fabrics and their operational connections.
 // It is matter.js PeerSet (packages/protocol/src/peer/PeerSet.ts:56-339 at
-// db91886c), without group lookups. It is safe for concurrent use.
+// 2fc8945be), without group lookups. It is safe for concurrent use.
 type Set struct {
 	ctx   Context
 	log   *slog.Logger
@@ -128,7 +135,7 @@ func NewSet(c Context) (*Set, error) {
 
 // Initiated reports a session a connection process of the set opened —
 // a CASE session we initiated, not one the peer opened towards us
-// (the armer's session isInitiator, RebootResubscribeArmer.ts:140-143).
+// (the armer's session isInitiator, RebootResubscribeArmer.ts:150-153).
 func (s *Set) Initiated(x *exchange.Session) bool {
 	_, ok := s.initiated.Load(x)
 	return ok
@@ -216,11 +223,13 @@ func (s *Set) Size() int {
 var ErrNoFabric = errors.New("peer: no fabric")
 
 // AddKnownPeer adds the peer d describes, or updates the known peer: its
-// operational address and CATs replace the peer's when d gives them, its
+// operational address replaces the peer's when d gives one, its
 // discovery data fills only what the peer does not know, its reported
 // session parameters only when the peer has none. Mirrors matter.js
-// PeerSet.addKnownPeer (PeerSet.ts:306-338).
+// PeerSet.addKnownPeer (PeerSet.ts:306-338) but for the CATs it replaces
+// too, which a Descriptor does not hold.
 func (s *Set) AddKnownPeer(d Descriptor) (*Peer, error) {
+	d.OperationalAddress = located(d.OperationalAddress)
 	if p := s.Get(d.Address); p != nil {
 		p.mergeKnown(d)
 		return p, nil
@@ -261,8 +270,8 @@ func (s *Set) AddKnownPeer(d Descriptor) (*Peer, error) {
 // fabric we do not have is ignored (nil). Mirrors matter.js
 // PeerSet.#adoptSession (PeerSet.ts:113-125) with operationalAddressOf
 // (:341-350, the UDP branch). The connection process adopts the session
-// its CASE handshake established; stage 2's commissioning adopts its
-// first CASE session the same way.
+// its CASE handshake established; commissioning adopts its first CASE
+// session the same way.
 func (s *Set) Adopt(session *exchange.Session) *Peer {
 	if session == nil || !session.IsSecure() || session.FabricIndex() == 0 || session.IsClosed() {
 		return nil
@@ -282,8 +291,8 @@ func (s *Set) Adopt(session *exchange.Session) *Peer {
 // [ErrNotConnectable], which the process handles as any other error — it
 // waits Timing.DelayAfterUnhandledError and retries — so Connect returns
 // an [*UnreachableError] at its timeout, unless the set's [ErrorHandler]
-// ends the process with a fatal error (review II, R2-P6-err-2106).
-// Mirrors matter.js PeerSet.disconnect (PeerSet.ts:253-262).
+// ends the process with a fatal error. Mirrors matter.js
+// PeerSet.disconnect (PeerSet.ts:253-262).
 func (s *Set) Disconnect(ctx context.Context) {
 	s.mu.Lock()
 	s.disconnected = true

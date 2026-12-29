@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2022 Project CHIP Authors, Apache-2.0.
 
 package sigma
 
 import (
 	"bytes"
 	"crypto/ecdh"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"testing"
 
@@ -26,6 +28,9 @@ func newStubStore() *stubResumptionStore {
 func (s *stubResumptionStore) put(rec *ResumptionRecord) {
 	s.records[string(rec.ResumptionID)] = rec
 }
+
+// ClaimResumptionID grants every claim.
+func (*stubResumptionStore) ClaimResumptionID([]byte) (func(), bool) { return func() {}, true }
 
 func (s *stubResumptionStore) GetByID(id []byte) (*ResumptionRecord, error) {
 	rec, ok := s.records[string(id)]
@@ -114,8 +119,7 @@ func TestSigma_Resume_RoundTrip(t *testing.T) {
 
 	respID := newTestIdentity(t, 0xBBBB, 1, fabricIPK())
 	v := testVerifier{}
-	responder := NewResponder(respID, v, 0x2001)
-	responder.SetResumptionStore(store)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: v, SessionID: 0x2001, Resumption: store})
 
 	result, err := responder.ProcessSigma1(sigma1Bytes)
 	if err != nil {
@@ -140,7 +144,7 @@ func TestSigma_Resume_RoundTrip(t *testing.T) {
 	}
 	// ResumeKeys must be non-zero.
 	var zeroKeys SessionKeys
-	if result.ResumeKeys == zeroKeys {
+	if result.Established.Keys == zeroKeys {
 		t.Fatal("ResumeKeys are all-zero after resume")
 	}
 	// Sigma3 must NOT be expected (Sigma2Resume is non-nil, not Sigma2).
@@ -173,8 +177,7 @@ func TestSigma_Resume_BadMIC_FallsBackToFullSigma(t *testing.T) {
 
 	respID := newTestIdentity(t, 0xBBBB, 1, fabricIPK())
 	v := testVerifier{}
-	responder := NewResponder(respID, v, 0x2001)
-	responder.SetResumptionStore(store)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: v, SessionID: 0x2001, Resumption: store})
 
 	result, err := responder.ProcessSigma1(sigma1Bytes)
 	if err != nil {
@@ -206,8 +209,7 @@ func TestSigma_Resume_UnknownResumptionID_FallsBackToFullSigma(t *testing.T) {
 
 	respID := newTestIdentity(t, 0xBBBB, 1, fabricIPK())
 	v := testVerifier{}
-	responder := NewResponder(respID, v, 0x2001)
-	responder.SetResumptionStore(store)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: v, SessionID: 0x2001, Resumption: store})
 
 	result, err := responder.ProcessSigma1(sigma1Bytes)
 	if err != nil {
@@ -229,8 +231,8 @@ func TestSigma_Resume_NoStore_FallsBackToFullSigma(t *testing.T) {
 
 	respID := newTestIdentity(t, 0xBBBB, 1, fabricIPK())
 	v := testVerifier{}
-	responder := NewResponder(respID, v, 0x2001)
-	// No SetResumptionStore call.
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: v, SessionID: 0x2001})
+	// No resumption store.
 
 	result, err := responder.ProcessSigma1(sigma1Bytes)
 	if err != nil {
@@ -244,10 +246,10 @@ func TestSigma_Resume_NoStore_FallsBackToFullSigma(t *testing.T) {
 	}
 }
 
-// TestSigma_Resume_ProcessSigma1Compat verifies that the legacy
-// ProcessSigma1 (without resume) still produces a valid Sigma2 when
-// called directly, guaranteeing backward compatibility for callers
-// that don't use ProcessSigma1.
+// TestSigma_Resume_ProcessSigma1Compat verifies that ProcessSigma1 on a
+// responder without resumption records produces a valid Sigma2 for a
+// Sigma1 without resumption fields, and that the full handshake
+// completes with matching keys.
 func TestSigma_Resume_ProcessSigma1Compat(t *testing.T) {
 	ipk := fabricIPK()
 	initID := newTestIdentity(t, 0xAAAA, 1, ipk)
@@ -255,7 +257,7 @@ func TestSigma_Resume_ProcessSigma1Compat(t *testing.T) {
 	v := testVerifier{}
 
 	initiator := newFixtureInitiator(t, initID, v, 0x1001)
-	responder := NewResponder(respID, v, 0x2001)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: v, SessionID: 0x2001})
 
 	s1, err := initiator.GenerateSigma1()
 	if err != nil {
@@ -285,8 +287,8 @@ func TestSigma_Resume_ProcessSigma1Compat(t *testing.T) {
 // fresh resumption id Sigma2_Resume issued — as copies. Mutating them
 // leaves the responder's state, the Sigma2_Resume reply and the record the
 // step resumed from unchanged: a host that persists or zeroes the value
-// cannot reach into the responder (R5-sec-5101). The full handshake's
-// value is held to the same property by TestProcessSigma3EstablishedReturnsTheStepsSession.
+// cannot reach into the responder. The full handshake's value is held to the same property
+// by TestProcessSigma3EstablishedReturnsTheStepsSession.
 func TestSigma_Resume_EstablishedValueIsNotAliased(t *testing.T) {
 	t.Parallel()
 	sigma1Bytes, sharedSecret, rid := buildValidSigma1WithResume(t)
@@ -294,8 +296,7 @@ func TestSigma_Resume_EstablishedValueIsNotAliased(t *testing.T) {
 	store := newStubStore()
 	store.put(record)
 
-	responder := NewResponder(newTestIdentity(t, 0xBBBB, 1, fabricIPK()), testVerifier{}, 0x2001)
-	responder.SetResumptionStore(store)
+	responder := NewResponder(ResponderConfig{Identity: newTestIdentity(t, 0xBBBB, 1, fabricIPK()), Verifier: testVerifier{}, SessionID: 0x2001, Resumption: store})
 	result, err := responder.ProcessSigma1(sigma1Bytes)
 	if err != nil {
 		t.Fatalf("ProcessSigma1: %v", err)
@@ -357,8 +358,7 @@ func TestSigma_Resume_AdoptsPeerSessionState(t *testing.T) {
 
 	respID := newTestIdentity(t, 0xBBBB, 1, fabricIPK())
 	v := testVerifier{}
-	responder := NewResponder(respID, v, 0x2001)
-	responder.SetResumptionStore(store)
+	responder := NewResponder(ResponderConfig{Identity: respID, Verifier: v, SessionID: 0x2001, Resumption: store})
 
 	result, err := responder.ProcessSigma1(sigma1Bytes)
 	if err != nil {
@@ -400,21 +400,19 @@ func TestSigma_Resume_AdoptsPeerSessionState(t *testing.T) {
 	if !ok {
 		t.Fatal("SessionKeys() ok=false after a successful resume")
 	}
-	if keys != result.ResumeKeys {
-		t.Error("SessionKeys() does not match result.ResumeKeys")
+	if keys != result.Established.Keys {
+		t.Error("SessionKeys() does not match result.Established.Keys")
 	}
 
-	if _, _, ok := responder.SessionIdentity(); !ok {
+	if _, _, ok := responder.identityForTest(); !ok {
 		t.Error("SessionIdentity() ok=false after a successful resume")
 	}
 }
 
-// stubFabricIndexResolver implements both [IdentityResolver] and
-// [FabricIndexResolver] for exercising the resume path's optional
-// fabric-lookup branch. ResolveSigma1Destination always misses — the
-// resume path never calls it (there is no DestinationID on a resuming
-// Sigma1), so it stands in only to satisfy the [IdentityResolver]
-// embedding [FabricIndexResolver] extends.
+// stubFabricIndexResolver implements [IdentityResolver] for exercising the
+// resume path's fabric lookup ([IdentityResolver.ResolveFabricIndex]): it
+// knows one fabric index, and answers every Sigma1 destination with that
+// fabric's identity.
 type stubFabricIndexResolver struct {
 	identity    *Identity
 	verifier    PeerVerifier
@@ -429,6 +427,8 @@ func (s stubFabricIndexResolver) ResolveSigma1Destination(_ [32]byte, _ [RandomS
 	return s.identity, s.verifier, true
 }
 
+func (stubFabricIndexResolver) CommitResolution() {}
+
 func (s stubFabricIndexResolver) ResolveFabricIndex(fabricIndex datatype.FabricIndex) (*Identity, PeerVerifier, bool) {
 	if fabricIndex != s.fabricIndex {
 		return nil, nil, false
@@ -437,11 +437,10 @@ func (s stubFabricIndexResolver) ResolveFabricIndex(fabricIndex datatype.FabricI
 }
 
 // TestSigma_Resume_FabricIndexResolver_SelectsRecordFabric verifies
-// that when the wired [IdentityResolver] also implements
-// [FabricIndexResolver], tryResume looks up the identity by the
-// resumption record's FabricIndex (not the responder's
-// constructor-time baseline identity) and the resumed session reports
-// that fabric via SessionIdentity.
+// that with an [IdentityResolver] wired, tryResume looks up the identity
+// by the resumption record's FabricIndex through ResolveFabricIndex (not
+// the responder's constructor-time baseline identity) and the resumed
+// session reports that fabric via SessionIdentity.
 func TestSigma_Resume_FabricIndexResolver_SelectsRecordFabric(t *testing.T) {
 	sigma1Bytes, sharedSecret, rid := buildValidSigma1WithResume(t)
 
@@ -458,12 +457,14 @@ func TestSigma_Resume_FabricIndexResolver_SelectsRecordFabric(t *testing.T) {
 
 	respID := newTestIdentity(t, 0xBBBB, 1, fabricIPK())
 	v := testVerifier{}
-	responder := NewResponder(respID, v, 0x2001)
-	responder.SetResumptionStore(store)
-	responder.SetIdentityResolver(stubFabricIndexResolver{
-		identity:    fabricIdentity,
-		verifier:    v,
-		fabricIndex: wantFabricIndex,
+	responder := NewResponder(ResponderConfig{
+		Identity: respID, Verifier: v, SessionID: 0x2001,
+		Resumption: store,
+		Resolver: stubFabricIndexResolver{
+			identity:    fabricIdentity,
+			verifier:    v,
+			fabricIndex: wantFabricIndex,
+		},
 	})
 
 	result, err := responder.ProcessSigma1(sigma1Bytes)
@@ -474,7 +475,7 @@ func TestSigma_Resume_FabricIndexResolver_SelectsRecordFabric(t *testing.T) {
 		t.Fatal("expected Sigma2_Resume path but got Full Sigma")
 	}
 
-	gotFabricIndex, _, ok := responder.SessionIdentity()
+	gotFabricIndex, _, ok := responder.identityForTest()
 	if !ok {
 		t.Fatal("SessionIdentity() ok=false after resume")
 	}
@@ -484,7 +485,7 @@ func TestSigma_Resume_FabricIndexResolver_SelectsRecordFabric(t *testing.T) {
 }
 
 // TestSigma_Resume_FabricIndexResolver_MissFallsToFullSigma verifies
-// that a FabricIndexResolver miss (the record names a fabric that no
+// that a ResolveFabricIndex miss (the record names a fabric that no
 // longer has an installed identity) makes the whole resume attempt
 // fall through to Full Sigma, exactly like an unknown resumption id.
 func TestSigma_Resume_FabricIndexResolver_MissFallsToFullSigma(t *testing.T) {
@@ -501,14 +502,16 @@ func TestSigma_Resume_FabricIndexResolver_MissFallsToFullSigma(t *testing.T) {
 
 	respID := newTestIdentity(t, 0xBBBB, 1, fabricIPK())
 	v := testVerifier{}
-	responder := NewResponder(respID, v, 0x2001)
-	responder.SetResumptionStore(store)
 	// The resolver only knows about a DIFFERENT fabric index than the
 	// one the record names, so ResolveFabricIndex(recordFabricIndex) misses.
-	responder.SetIdentityResolver(stubFabricIndexResolver{
-		identity:    newTestIdentity(t, 0xDDDD, 3, fabricIPK()),
-		verifier:    v,
-		fabricIndex: recordFabricIndex + 1,
+	responder := NewResponder(ResponderConfig{
+		Identity: respID, Verifier: v, SessionID: 0x2001,
+		Resumption: store,
+		Resolver: stubFabricIndexResolver{
+			identity:    newTestIdentity(t, 0xDDDD, 3, fabricIPK()),
+			verifier:    v,
+			fabricIndex: recordFabricIndex + 1,
+		},
 	})
 
 	result, err := responder.ProcessSigma1(sigma1Bytes)
@@ -523,128 +526,59 @@ func TestSigma_Resume_FabricIndexResolver_MissFallsToFullSigma(t *testing.T) {
 	}
 }
 
-// stubIdentityOnlyResolver implements [IdentityResolver] but
-// deliberately NOT [FabricIndexResolver] — the single-fabric / legacy
-// resolver shape that predates the resume-time fabric lookup.
-type stubIdentityOnlyResolver struct {
+// oneIdentityResolver answers every destination with one identity, and the
+// fabric index that identity has.
+type oneIdentityResolver struct {
 	identity *Identity
 	verifier PeerVerifier
 }
 
-func (s stubIdentityOnlyResolver) ResolveSigma1Destination(_ [32]byte, _ [RandomSize]byte) (*Identity, PeerVerifier, bool) {
+func (s oneIdentityResolver) ResolveSigma1Destination(_ [32]byte, _ [RandomSize]byte) (*Identity, PeerVerifier, bool) {
 	return s.identity, s.verifier, true
 }
 
-// TestSigma_Resume_IdentityResolverWithoutFabricLookup_KeepsBaseline
-// verifies that an IdentityResolver which does not also implement
-// FabricIndexResolver leaves the responder's constructor-time
-// baseline identity untouched and the resume still succeeds — the
-// type-asserted lookup in tryResume is purely additive.
-func TestSigma_Resume_IdentityResolverWithoutFabricLookup_KeepsBaseline(t *testing.T) {
-	sigma1Bytes, sharedSecret, rid := buildValidSigma1WithResume(t)
-
-	store := newStubStore()
-	store.put(&ResumptionRecord{
-		SharedSecret: sharedSecret,
-		ResumptionID: rid,
-	})
-
-	respID := newTestIdentity(t, 0xBBBB, 1, fabricIPK())
-	v := testVerifier{}
-	responder := NewResponder(respID, v, 0x2001)
-	responder.SetResumptionStore(store)
-	responder.SetIdentityResolver(stubIdentityOnlyResolver{identity: respID, verifier: v})
-
-	result, err := responder.ProcessSigma1(sigma1Bytes)
-	if err != nil {
-		t.Fatalf("ProcessSigma1: %v", err)
-	}
-	if !result.IsResume() {
-		t.Fatal("expected Sigma2_Resume path but got Full Sigma")
-	}
+func (s oneIdentityResolver) ResolveFabricIndex(index datatype.FabricIndex) (*Identity, PeerVerifier, bool) {
+	return s.identity, s.verifier, s.identity == nil || s.identity.FabricIndex == index
 }
 
-// TestResumptionSaltUsesLocalResumptionID pins the session-key derivation
-// during Sigma2_Resume against a fixed input vector, locking the salt
-// construction at Matter §3.6.2.2 / matter.js CaseServer.ts:165:
-//
-//	secureSessionSalt = initiatorRandom ‖ peerResumptionId
-//
-// The "local vs peer resumption ID" distinction only matters for KDFSR2
-// (the sigma2ResumeMIC key) which uses the FRESHLY-generated local ID.
-// The session-key derivation (HKDFInfoSessionResumptionKeys) uses the
-// PEER's ID (the one carried in Sigma1 tag 6), matching both matter.js
-// and chip CASESession.cpp:622-628. This test verifies the derived key
-// bytes are stable across refactors.
-func TestResumptionSaltUsesLocalResumptionID(t *testing.T) {
+func (oneIdentityResolver) CommitResolution() {}
+
+// TestSigma_Resume_SessionKeysTakeThePeersResumptionID: the session keys of a
+// resumed session are derived with the resumption id the peer sent in its
+// Sigma1 (tag 6), not the fresh one the responder answers with — that one
+// salts the MIC of the Sigma2_Resume alone. Mirrors matter.js's
+// secureSessionSalt, initiatorRandom ‖ peerResumptionId (CaseServer.ts:185);
+// chip takes the id the same way (mResumeResumptionId,
+// CASESession.cpp:654-667). The keys expected are derived here with the
+// standard library.
+func TestSigma_Resume_SessionKeysTakeThePeersResumptionID(t *testing.T) {
 	t.Parallel()
-
-	// Fixed-input vector derived from matter.js CaseServer.ts KDF path.
-	// All values are deterministic so the test is self-contained.
-	sharedSecret := make([]byte, 32)
-	for i := range sharedSecret {
-		sharedSecret[i] = byte(i + 1)
+	sigma1Bytes, sharedSecret, peerID := buildValidSigma1WithResume(t)
+	store := newStubStore()
+	store.put(&ResumptionRecord{SharedSecret: sharedSecret, ResumptionID: peerID})
+	responder := NewResponder(ResponderConfig{Identity: newTestIdentity(t, 0xBBBB, 1, fabricIPK()), Verifier: testVerifier{}, SessionID: 0x2001, Resumption: store})
+	result, err := responder.ProcessSigma1(sigma1Bytes)
+	if err != nil || !result.IsResume() {
+		t.Fatalf("ProcessSigma1: resumed %v, %v", err == nil && result.IsResume(), err)
 	}
-	peerResumptionID := make([]byte, ResumptionIDSize)
-	for i := range peerResumptionID {
-		peerResumptionID[i] = byte(0xA0 + i)
-	}
-	var initiatorRandom [RandomSize]byte
-	for i := range initiatorRandom {
-		initiatorRandom[i] = byte(0x10 + i)
-	}
-
-	// Derive using the same algorithm as tryResume (protocol.go:540-550):
-	// salt = initiatorRandom ‖ peerResumptionID (the PEER's, not local).
-	keySalt := make([]byte, 0, RandomSize+ResumptionIDSize)
-	keySalt = append(keySalt, initiatorRandom[:]...)
-	keySalt = append(keySalt, peerResumptionID...)
-	finalMat, err := hkdfDerive(sharedSecret, keySalt, HKDFInfoSessionResumptionKeys, FinalKeyMaterialSize)
+	sigma1, err := UnmarshalSigma1(sigma1Bytes)
 	if err != nil {
-		t.Fatalf("hkdfDerive: %v", err)
+		t.Fatal(err)
 	}
-
-	// Verify the result is non-zero and stable (48 bytes of key material).
-	var zeroMat [FinalKeyMaterialSize]byte
-	if bytes.Equal(finalMat, zeroMat[:]) {
-		t.Fatal("derived key material is all-zero — hkdfDerive produced no output")
+	keysWith := func(id []byte) SessionKeys {
+		salt := append(append([]byte(nil), sigma1.InitiatorRandom[:]...), id...)
+		mat, err := hkdf.Key(sha256.New, sharedSecret, salt, "SessionResumptionKeys", 48)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var keys SessionKeys
+		copy(keys.I2RKey[:], mat[:16])
+		copy(keys.R2IKey[:], mat[16:32])
+		copy(keys.AttestationChallenge[:], mat[32:])
+		return keys
 	}
-	if len(finalMat) != FinalKeyMaterialSize {
-		t.Fatalf("finalMat length=%d, want %d", len(finalMat), FinalKeyMaterialSize)
-	}
-
-	// Verify a different salt (using a FAKE local ID instead of peer ID)
-	// produces different key material — proving the salt contents matter.
-	localFakeID := make([]byte, ResumptionIDSize)
-	for i := range localFakeID {
-		localFakeID[i] = byte(0xB0 + i) // differs from peerResumptionID
-	}
-	altSalt := make([]byte, 0, RandomSize+ResumptionIDSize)
-	altSalt = append(altSalt, initiatorRandom[:]...)
-	altSalt = append(altSalt, localFakeID...)
-	altMat, err := hkdfDerive(sharedSecret, altSalt, HKDFInfoSessionResumptionKeys, FinalKeyMaterialSize)
-	if err != nil {
-		t.Fatalf("hkdfDerive alt: %v", err)
-	}
-	if bytes.Equal(finalMat, altMat) {
-		t.Fatal("salt using peer ID vs local ID produced the same key — KDF not sensitive to salt")
-	}
-
-	// Pin I2R/R2I/AttestationChallenge splits: first 16 bytes, next 16, last 16.
-	// Ensure the split boundaries are correct (matching protocol.go:547-550).
-	var keys SessionKeys
-	copy(keys.I2RKey[:], finalMat[0:SessionKeySize])
-	copy(keys.R2IKey[:], finalMat[SessionKeySize:2*SessionKeySize])
-	copy(keys.AttestationChallenge[:], finalMat[2*SessionKeySize:3*SessionKeySize])
-
-	if !bytes.Equal(keys.I2RKey[:], finalMat[0:SessionKeySize]) {
-		t.Fatal("I2RKey slice mismatch")
-	}
-	if !bytes.Equal(keys.R2IKey[:], finalMat[SessionKeySize:2*SessionKeySize]) {
-		t.Fatal("R2IKey slice mismatch")
-	}
-	if !bytes.Equal(keys.AttestationChallenge[:], finalMat[2*SessionKeySize:3*SessionKeySize]) {
-		t.Fatal("AttestationChallenge slice mismatch")
+	if got := result.Established.Keys; got != keysWith(peerID) {
+		t.Errorf("session keys %x, want those of the peer's resumption id; those of the fresh id: %v", got, got == keysWith(result.Sigma2Resume.ResumptionID))
 	}
 }
 
@@ -655,7 +589,9 @@ func TestResumptionSaltUsesLocalResumptionID(t *testing.T) {
 // question that cannot be settled without a live controller: reusing the
 // id risks conflating the peer's old message counters with the new
 // session, renewing it burns an id per MRP retransmit of the resume
-// Sigma1. Today the responder reuses it. The resumption step's
+// Sigma1. The responder keeps the id it holds, and takes a fresh one only
+// when it has none or an earlier handshake on it finished ([ResumeInfo]).
+// The resumption step's
 // [Established.Resume] ([ResumeInfo]) is what makes that choice visible in an operator report instead of only in the
 // source, so the two ids and the resumption ids it carries are the
 // contract — not an incidental detail.
@@ -665,8 +601,7 @@ func TestSigma_Resume_ResumeInfoRecordsWhatTheFastPathDid(t *testing.T) {
 	store := newStubStore()
 	store.put(&ResumptionRecord{SharedSecret: sharedSecret, ResumptionID: rid})
 
-	responder := NewResponder(newTestIdentity(t, 0xBBBB, 1, fabricIPK()), testVerifier{}, 0x2001)
-	responder.SetResumptionStore(store)
+	responder := NewResponder(ResponderConfig{Identity: newTestIdentity(t, 0xBBBB, 1, fabricIPK()), Verifier: testVerifier{}, SessionID: 0x2001, Resumption: store})
 
 	if info := responder.resumeInfoForTest(); info.Resumed {
 		t.Fatal("a responder that has processed nothing must not report a resume")
@@ -708,9 +643,9 @@ func TestSigma_Resume_ResumeInfoRecordsWhatTheFastPathDid(t *testing.T) {
 }
 
 // TestSigma_Resume_ResumeInfoClearedByAFullHandshake pins that the
-// resume record describes the session the responder holds NOW. Apple
-// Home grafts a second CASE session onto an exchange that already
-// carried one, so a responder that resumed can go on to run a full
+// resume record describes the session the responder holds NOW. A second
+// handshake can arrive at a Responder that already ran one,
+// so a responder that resumed can go on to run a full
 // Sigma1; reporting the stale resume there would tell an operator the
 // current session was resumed when it was not.
 func TestSigma_Resume_ResumeInfoClearedByAFullHandshake(t *testing.T) {
@@ -719,8 +654,7 @@ func TestSigma_Resume_ResumeInfoClearedByAFullHandshake(t *testing.T) {
 	store.put(&ResumptionRecord{SharedSecret: sharedSecret, ResumptionID: rid})
 
 	ipk := fabricIPK()
-	responder := NewResponder(newTestIdentity(t, 0xBBBB, 1, ipk), testVerifier{}, 0x2001)
-	responder.SetResumptionStore(store)
+	responder := NewResponder(ResponderConfig{Identity: newTestIdentity(t, 0xBBBB, 1, ipk), Verifier: testVerifier{}, SessionID: 0x2001, Resumption: store})
 
 	if _, err := responder.ProcessSigma1(sigma1Bytes); err != nil {
 		t.Fatalf("ProcessSigma1: %v", err)

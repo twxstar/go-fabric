@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -7,6 +7,7 @@ import (
 	"context"
 	"runtime"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -52,12 +53,11 @@ func (p *pausingACLPort) ListACL(ctx context.Context, fabricIndex datatype.Fabri
 	return acl, err
 }
 
-// TestLocalACLEntryTakesTheACLWriteLock (review II, R2-P6-sec-2401): the
-// node's own ACL entries — the WebRtcTransportRequestor's and the OTA
-// provider's — are read, compared and stored under the AccessControl
-// server's write lock (AccessControl.EnsureEntry), so a controller's ACL write of the same fabric
-// runs before or after them as a whole; the controller's entry is in the
-// fabric's ACL at the end, beside the node's when the node's ran first.
+// TestLocalACLEntryTakesTheACLWriteLock: the node's own ACL entries — the
+// WebRtcTransportRequestor's and the OTA provider's — are read, compared and stored under the
+// AccessControl server's write lock (AccessControl.EnsureEntry), so a controller's ACL write of
+// the same fabric runs before or after them as a whole; the controller's entry is in the fabric's
+// ACL at the end, beside the node's when the node's ran first.
 func TestLocalACLEntryTakesTheACLWriteLock(t *testing.T) {
 	t.Parallel()
 	for _, site := range []string{"requestor", "ota provider"} {
@@ -110,4 +110,17 @@ func TestLocalACLEntryTakesTheACLWriteLock(t *testing.T) {
 			}
 		})
 	}
+}
+
+// blockedIn reports whether a goroutine waits for a mutex inside fn, read
+// from the goroutines' stacks.
+func blockedIn(fn string) bool {
+	buf := make([]byte, 1<<20)
+	stacks := string(buf[:runtime.Stack(buf, true)])
+	for _, g := range strings.Split(stacks, "\n\n") {
+		if strings.Contains(g, "sync.(*Mutex).Lock") && strings.Contains(g, fn) {
+			return true
+		}
+	}
+	return false
 }

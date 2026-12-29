@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint
 
@@ -15,7 +15,7 @@ import (
 
 // The shared support of the ports of matter.js's device-type validation
 // service tests (packages/node/test/endpoint/validation/
-// validation-helpers.ts at 862ad75f): fake trees standing in for a node's
+// validation-helpers.ts at 2fc8945be): fake trees standing in for a node's
 // endpoints, and a service that judges each state of a tree as one
 // reassembly — the Go validator judges the whole tree once per Start or
 // Reassemble (ADR 0016), where matter.js judges what each construction
@@ -38,7 +38,7 @@ const (
 
 // nodeTree is a fake node whose root serves what RootNode mandates, so it
 // conforms as matter.js's MockServerNode root does (createNode,
-// validation-helpers.ts:71-77).
+// validation-helpers.ts:71-73).
 func nodeTree() (*fakeTree, *fakeEP) {
 	f, root := standardTree()
 	root.server(clDescriptor).server(clAccessControl, "AUX").server(clBasicInfo).server(clGeneralComm).
@@ -61,7 +61,7 @@ func tempSensor(f *fakeTree, parent *fakeEP, name string) *fakeEP {
 }
 
 // fridgeOf is a Refrigerator with cabinets TemperatureControlledCabinets
-// (validation-helpers.ts:191-213 addRefrigerator).
+// (validation-helpers.ts:191-206 addRefrigerator).
 func fridgeOf(f *fakeTree, parent *fakeEP, name string, n int) (fridge *fakeEP, cabinets []*fakeEP) {
 	fridge = f.add(name, parent, dtRefrigerator).server(clDescriptor)
 	cabinets = make([]*fakeEP, 0, n)
@@ -71,7 +71,7 @@ func fridgeOf(f *fakeTree, parent *fakeEP, name string, n int) (fridge *fakeEP, 
 	return fridge, cabinets
 }
 
-// cabinetOf is a TemperatureControlledCabinet (validation-helpers.ts:215-228
+// cabinetOf is a TemperatureControlledCabinet (validation-helpers.ts:215-225
 // CabinetDevice, addCabinet).
 func cabinetOf(f *fakeTree, parent *fakeEP, name string) *fakeEP {
 	return f.add(name, parent, dtCabinet).server(clDescriptor).server(clTempControl, "TN")
@@ -155,7 +155,7 @@ func (s *service) verdictOf() []DeviceTypeViolation {
 // pass judges the tree as one reassembly and returns what is logged — one
 // line per endpoint with new violations, as matter.js logs "Endpoint …
 // violates device type requirements" once per endpoint
-// (DeviceTypeConformanceService.ts:433-436) — and the refusal.
+// (DeviceTypeConformanceService.ts:440-443) — and the refusal.
 func (s *service) pass() (logged []string, err error) {
 	shape := treeShape{parent: map[datatype.EndpointNumber]datatype.EndpointNumber{}}
 	for _, ep := range s.f.order() {

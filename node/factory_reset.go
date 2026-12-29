@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -58,7 +58,7 @@ import (
 // without resetting anything. Mirrors matter.js
 // ServerNode.erase / eraseWithMutex (packages/node/src/node/ServerNode.ts:
 // 159-200: go offline, reset, erase the storage, come back online if the
-// node was) and resetStorage (:242-256, peers first, then the sessions,
+// node was) and resetStorage (:243-258, peers first, then the sessions,
 // fabrics, occurrences, credentials and the node store); the node that
 // comes back is a new one here (BD-Matter-FactoryResetEndsTheNode).
 func (n *Node) FactoryReset(ctx context.Context) error {
@@ -74,9 +74,8 @@ func (n *Node) FactoryReset(ctx context.Context) error {
 		}
 		for i := range recs {
 			idx := recs[i].FabricIndex
-			// A host call (concept v15 K1): the removal runs entered, so
-			// a request's values on ctx take no share in it; the wait
-			// above keeps the caller's cancellation.
+			// A host call: the removal runs entered, so a request's values on ctx
+			// take no share in it; the wait above keeps the caller's cancellation.
 			if err := n.root.OperationalCredentials.RemoveFabric(hostcall.Enter(ctx), idx); err != nil && !errors.Is(err, store.ErrFabricNotFound) {
 				errs = append(errs, fmt.Errorf("node: factory reset: remove fabric %d: %w", idx, err))
 			}
@@ -87,8 +86,7 @@ func (n *Node) FactoryReset(ctx context.Context) error {
 		if err != nil {
 			// The bridge did not stop: it still serves on the store, so
 			// nothing is erased or closed under it. The node stays
-			// stoppable; a later FactoryReset or Stop finishes the work
-			// (review II, R2-P1-rw-03).
+			// stoppable; a later FactoryReset or Stop finishes the work.
 			return errors.Join(append(errs, err)...)
 		}
 	}
@@ -129,7 +127,7 @@ func (n *Node) eraseStores(ctx context.Context) error {
 	// A scrub that did not finish (store.ErrScrubIncomplete) follows a
 	// committed erase: the rows are gone, so the fresh UniqueID is pinned
 	// as after a complete one, and the error says only the bytes may
-	// remain (review II, R2-P1-dr-rest-02).
+	// remain.
 	eraseErr := st.Erase(ctx)
 	if eraseErr != nil {
 		errs = append(errs, fmt.Errorf("node: factory reset: erase the store: %w", eraseErr))
@@ -151,8 +149,8 @@ func (n *Node) eraseStores(ctx context.Context) error {
 // DeriveUniqueID's shape — in the erased store, so the node that comes back
 // serves another one (persisted.uniqueID reads a stored pin first). matter.js
 // draws one when the erased state holds none (BasicInformationServer.ts:89-91,
-// createUniqueId :161-170 at db91886c), so its reset node serves a new
-// UniqueID (testing/node-helpers.ts:164-165). With UniqueID rotation on the
+// createUniqueId :161-170 at 2fc8945be), so its reset node serves a new
+// UniqueID (testing/node-helpers.ts:171-172). With UniqueID rotation on the
 // pin is never read, and none is written.
 func (n *Node) pinFreshUniqueID(ctx context.Context, st Settings) error {
 	if n.persisted.salt != ([16]byte{}) {
@@ -170,7 +168,7 @@ func (n *Node) pinFreshUniqueID(ctx context.Context, st Settings) error {
 // numbers as a fresh install. Mirrors matter.js
 // packages/node/src/storage/server/ServerNodeStore.ts erase (:137-142),
 // which erases the endpoint stores, and ServerEndpointStores.ts erase
-// (:63-80 at db91886c): storage.clearAll(), a fresh holder map, #nextNumber = 1.
+// (:63-80 at 2fc8945be): storage.clearAll(), a fresh holder map, #nextNumber = 1.
 func eraseEndpointRecords(ctx context.Context, s EndpointStore) error {
 	if err := s.EraseEndpoints(ctx); err != nil {
 		return fmt.Errorf("node: factory reset: erase endpoints: %w", err)

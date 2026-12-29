@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package channel_test
 
@@ -20,8 +20,8 @@ import (
 // and matter.js runs the CTR cipher across all of it
 // (MessagePrivacy.ts:53-56). The second block is AES over the same
 // counter block with the counter at 2 — the AES-CCM counter layout —
-// and the first block equals [channel.PrivacyMask], so callers that
-// still ask for one block get what they got before.
+// and the first block equals [channel.PrivacyMask], the one-block form
+// of the same stream.
 func TestPrivacyKeystream_CoversTheWholeProtectedRegion(t *testing.T) {
 	t.Parallel()
 	key := bytes.Repeat([]byte{0x2A}, channel.PrivacyKeySize)

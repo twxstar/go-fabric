@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package cli
 
@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,9 +23,9 @@ import (
 	gkmdef "thingfabric.dev/go-fabric/cluster/spec/groupkeymanagement"
 	groupsdef "thingfabric.dev/go-fabric/cluster/spec/groups"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/datatype"
-	"thingfabric.dev/go-fabric/groups"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/store"
 )
@@ -35,10 +36,10 @@ const epochStartTime0 = 1_110_000
 
 // groupRecord is what the database keeps of a group "group create" made.
 // It carries no key: the epoch key lives once, in the controller's own key
-// set (Controller.SetGroupKey, table matter_group_keys), which
+// set (Groups.Set, table matter_group_keys), which
 // Config.Sealer seals; a copy here, under a setting key the sealed store
-// does not seal, would keep the secret in clear beside it
-// (R2-P6-store-2603). groupEpochKey reads it from there.
+// does not seal, would keep the secret in clear beside it. groupEpochKey
+// reads it from there.
 type groupRecord struct {
 	GroupID   datatype.GroupID          `json:"groupId"`
 	KeySetID  uint16                    `json:"keySetId"`
@@ -46,9 +47,8 @@ type groupRecord struct {
 	Endpoints []datatype.EndpointNumber `json:"endpoints"`
 }
 
-// legacyEpochKeyField is the field a record written before
-// R2-P6-store-2603 carried the epoch key in; loadGroup rewrites such a
-// record without it.
+// legacyEpochKeyField is the field a record written earlier carried the
+// epoch key in; loadGroup rewrites such a record without it.
 const legacyEpochKeyField = "epochKey"
 
 func groupKey(id datatype.GroupID) string { return groupKeyPref + strconv.Itoa(int(id)) }
@@ -87,7 +87,7 @@ func saveGroup(ctx context.Context, s *stack, g groupRecord) error {
 }
 
 // groupEpochKey is the epoch key of g's key set, read from the
-// controller's own key set, the one copy (R2-P6-store-2603).
+// controller's own key set, the one copy.
 func groupEpochKey(ctx context.Context, s *stack, g groupRecord) ([]byte, error) {
 	ks, err := s.settings.GetGroupKeySet(ctx, s.fabric.FabricIndex, g.KeySetID)
 	if err != nil {
@@ -114,9 +114,10 @@ func keySetWrite(keySet uint16, key []byte) gkmdef.KeySetWriteRequest {
 
 // joinGroup is Groupcast JoinGroup: the group on endpoints under the key
 // set, with the auxiliary ACL entry for a member — none for a sender-only
-// node. node/groupsend_live_test.go's joinGroup, in the generated request
-// type.
-func joinGroup(group datatype.GroupID, keySet uint16, endpoints []datatype.EndpointNumber, aux bool) groupcastdef.JoinGroupRequest {
+// node — and on the address policy names, which the request always states: a
+// node that is not told takes the shared one. node/groupsend_live_test.go's
+// joinGroup, in the generated request type.
+func joinGroup(group datatype.GroupID, keySet uint16, endpoints []datatype.EndpointNumber, aux bool, policy controller.GroupAddressPolicy) groupcastdef.JoinGroupRequest {
 	req := groupcastdef.JoinGroupRequest{GroupId: group, Endpoints: endpoints, KeySetId: keySet}
 	if req.Endpoints == nil {
 		req.Endpoints = []datatype.EndpointNumber{}
@@ -124,8 +125,65 @@ func joinGroup(group datatype.GroupID, keySet uint16, endpoints []datatype.Endpo
 	if aux {
 		req.UseAuxiliaryAcl = new(true)
 	}
+	req.McastAddrPolicy = new(groupcastdef.MulticastAddrPolicyPerGroup)
+	if policy == controller.GroupAddressIANA {
+		req.McastAddrPolicy = new(groupcastdef.MulticastAddrPolicyIanaAddr)
+	}
 	return req
 }
+
+// member is a node "group create" makes a member of the group.
+type member struct {
+	id   uint64
+	node *client.Node
+	// groupcast is whether the node serves Groupcast, perGroup whether that
+	// has the PerGroupAddr feature. A node without Groupcast listens on the
+	// group's own address and on no other.
+	groupcast, perGroup bool
+}
+
+// canListenOn reports whether m can listen on the address policy names.
+func (m member) canListenOn(policy controller.GroupAddressPolicy) bool {
+	if policy == controller.GroupAddressIANA {
+		return m.groupcast
+	}
+	return !m.groupcast || m.perGroup
+}
+
+// groupAddress is the address policy for --address arg: the one asked for, or,
+// for auto, the group's own unless a member cannot listen on that. An address a
+// member cannot listen on is an error: the group would not reach it, and no
+// answer would say so.
+func groupAddress(arg string, members []member) (controller.GroupAddressPolicy, error) {
+	policy := controller.GroupAddressPerGroup
+	switch arg {
+	case addressIANA:
+		policy = controller.GroupAddressIANA
+	case addressAuto:
+		if slices.ContainsFunc(members, func(m member) bool { return !m.canListenOn(policy) }) {
+			policy = controller.GroupAddressIANA
+		}
+	}
+	for _, m := range members {
+		switch {
+		case m.canListenOn(policy):
+		case !m.groupcast && arg == addressAuto:
+			return 0, fmt.Errorf("node %d serves no Groupcast and listens on the group's own address only, which another member cannot: they share no address", m.id)
+		case !m.groupcast:
+			return 0, fmt.Errorf("node %d serves no Groupcast: its groups are on their own address, not on --address %s", m.id, arg)
+		default:
+			return 0, fmt.Errorf("node %d has Groupcast without the PerGroupAddr feature: it listens on the shared address only (--address iana)", m.id)
+		}
+	}
+	return policy, nil
+}
+
+// The values of --address.
+const (
+	addressAuto  = "auto"
+	addressGroup = "group"
+	addressIANA  = "iana"
+)
 
 // invoker is what a command is invoked through: a node.
 type invoker interface {
@@ -178,16 +236,18 @@ func parseList[T ~uint16 | ~uint64](s string, bits int) ([]T, error) {
 // cmdGroupCreate provisions a group: the key set and the group's
 // membership on every node (GroupKeyManagement KeySetWrite, Groupcast
 // JoinGroup with the auxiliary ACL entry on the endpoints — or, on a node
-// whose ServerList lacks Groupcast, legacyJoin), and the key set in the
-// controller's own tables, as the sender (Controller.SetGroupKey) — the
-// provisioning of TestLiveGroupSend (node/groupsend_live_test.go).
+// whose ServerList lacks Groupcast, legacyJoin), and the group with its key
+// set and address policy in the controller's own tables, as the sender
+// (Groups.Set) — the provisioning of TestLiveGroupSend
+// (node/groupsend_live_test.go).
 func cmdGroupCreate(e *env, args []string) error {
-	var keyArg, nodesArg, epsArg, keySetArg string
+	var keyArg, nodesArg, epsArg, keySetArg, addressArg string
 	pos, err := parseArgs(e, "group create", args, func(fs *flag.FlagSet) {
 		fs.StringVar(&keyArg, "key", "random", "the 16-byte epoch key in hex, or random")
 		fs.StringVar(&nodesArg, "nodes", "", "the member nodes, comma-separated")
 		fs.StringVar(&epsArg, "endpoints", "", "the endpoints of each member, comma-separated")
 		fs.StringVar(&keySetArg, "keyset", "", "the key set id (default the group id)")
+		fs.StringVar(&addressArg, "address", addressAuto, "the multicast address the members listen on: group (the group's own), iana (FF05::FA, Groupcast members only) or auto (the group's own, or iana when a member has no other)")
 	})
 	if err != nil {
 		return err
@@ -207,6 +267,9 @@ func cmdGroupCreate(e *env, args []string) error {
 		}
 		g.KeySetID = ks
 	}
+	if !slices.Contains([]string{addressAuto, addressGroup, addressIANA}, addressArg) {
+		return fmt.Errorf("--address %q: want auto, group or iana", addressArg)
+	}
 	key := make([]byte, 16)
 	if keyArg == "random" {
 		_, _ = rand.Read(key)
@@ -222,21 +285,30 @@ func cmdGroupCreate(e *env, args []string) error {
 	return withStack(e, func(s *stack) error {
 		ctx, cancel := e.timeoutCtx()
 		defer cancel()
+		members := make([]member, 0, len(g.Nodes))
 		for _, id := range g.Nodes {
-			n, _, err := s.node(strconv.FormatUint(id, 10))
-			if err != nil {
+			m := member{id: id}
+			var err error
+			if m.node, _, err = s.node(strconv.FormatUint(id, 10)); err != nil {
 				return err
 			}
+			if m.groupcast, m.perGroup, err = groupcastOf(ctx, m.node); err != nil {
+				return fmt.Errorf("node %d: %w", id, err)
+			}
+			members = append(members, m)
+		}
+		policy, err := groupAddress(addressArg, members)
+		if err != nil {
+			return err
+		}
+		for _, m := range members {
+			id, n := m.id, m.node
 			if err := invokeOK(ctx, n, keySetWrite(g.KeySetID, key)); err != nil {
 				return fmt.Errorf("node %d KeySetWrite: %w", id, err)
 			}
-			hasGroupcast, err := servesGroupcast(ctx, n)
-			if err != nil {
-				return fmt.Errorf("node %d ServerList: %w", id, err)
-			}
 			how := "Groupcast"
-			if hasGroupcast {
-				if err := invokeOK(ctx, n, joinGroup(g.GroupID, g.KeySetID, g.Endpoints, true)); err != nil {
+			if m.groupcast {
+				if err := invokeOK(ctx, n, joinGroup(g.GroupID, g.KeySetID, g.Endpoints, true, policy)); err != nil {
 					return fmt.Errorf("node %d JoinGroup: %w", id, err)
 				}
 			} else {
@@ -248,23 +320,23 @@ func cmdGroupCreate(e *env, args []string) error {
 			e.printf("node %d joined group %d on endpoints %v (%s)\n", id, g.GroupID, g.Endpoints, how)
 		}
 		// The controller keeps the key set itself: it is the sender.
-		if err := s.ctl.SetGroupKey(ctx, store.GroupKeySet{
-			GroupKeySetID: g.KeySetID, SecurityPolicy: store.SecurityPolicyTrustFirst, EpochKey0: key, EpochStart0: epochStartTime0,
-		}, g.GroupID); err != nil {
+		if err := s.ctl.Groups().Set(ctx, controller.Group{
+			ID:            g.GroupID,
+			KeySet:        controller.GroupKeySet{GroupKeySetID: g.KeySetID, EpochKey0: key, EpochStart0: epochStartTime0},
+			AddressPolicy: policy,
+		}); err != nil {
 			return fmt.Errorf("the controller's key set: %w", err)
 		}
 		if err := saveGroup(ctx, s, g); err != nil {
 			return err
 		}
-		e.printf("group %d created with key set %d\n", g.GroupID, g.KeySetID)
+		e.printf("group %d created with key set %d, address %s\n", g.GroupID, g.KeySetID, policy)
 		return nil
 	})
 }
 
 // cmdGroupSend sends a group command from the controller, as RootNodeID:
-// the controller's groups.Manager.Sender for the group
-// (Controller.Groups), its Invoke — TestLiveGroupSend's send
-// (node/groupsend_live_test.go).
+// Groups.Invoke — TestLiveGroupSend's send (node/groupsend_live_test.go).
 func cmdGroupSend(e *env, args []string) error {
 	pos, err := parseArgs(e, "group send", args, nil)
 	if err != nil {
@@ -295,17 +367,38 @@ func cmdGroupSend(e *env, args []string) error {
 	return withStack(e, func(s *stack) error {
 		ctx, cancel := e.timeoutCtx()
 		defer cancel()
-		sender, err := s.ctl.Groups().Sender(ctx, s.ctl.Fabric().FabricIndex, datatype.GroupID(gid))
-		if err != nil {
+		req.Fields = fields
+		err := s.ctl.Groups().Invoke(ctx, datatype.GroupID(gid), req, controller.GroupRequestOptions{})
+		if errors.Is(err, controller.ErrGroupNoKey) {
 			return fmt.Errorf("group %d: %w (group create keeps the controller's key set)", gid, err)
 		}
-		req.Fields = fields
-		if err := sender.Invoke(ctx, req, groups.RequestOptions{}); err != nil {
+		if err != nil {
 			return fmt.Errorf("group send: %w", err)
 		}
-		e.printf("sent to group %d from node %d\n", gid, sender.NodeID())
+		e.printf("sent to group %d from node %d\n", gid, s.ctl.Fabric().RootNodeID)
 		return nil
 	})
+}
+
+// groupcastOf reports whether n serves Groupcast, and with the PerGroupAddr
+// feature.
+func groupcastOf(ctx context.Context, n *client.Node) (served, perGroup bool, err error) {
+	if served, err = servesGroupcast(ctx, n); err != nil {
+		return false, false, fmt.Errorf("ServerList: %w", err)
+	}
+	if !served {
+		return false, false, nil
+	}
+	path := im.ConcreteAttributePath{Endpoint: 0, Cluster: groupcastdef.ClusterID, Attribute: spec.AttrFeatureMap, HasEndpoint: true, HasCluster: true, HasAttribute: true}
+	rep, err := n.Read(ctx, client.ReadRequest{Attributes: []im.ConcreteAttributePath{path}, IncludeKnownVersions: true})
+	if err != nil {
+		return false, false, fmt.Errorf("the FeatureMap of Groupcast: %w", err)
+	}
+	v, ok := rep.Value(0, groupcastdef.ClusterID, spec.AttrFeatureMap)
+	if !ok {
+		return false, false, errors.New("the FeatureMap of Groupcast is not answered")
+	}
+	return true, v.El.Uint&uint64(groupcastdef.FeaturePerGroup) != 0, nil
 }
 
 // servesGroupcast reports whether the root's Descriptor ServerList names
@@ -328,21 +421,10 @@ func servesGroupcast(ctx context.Context, n *client.Node) (bool, error) {
 	return false, nil
 }
 
-// legacyJoin provisions a node without Groupcast the way chip's
-// TestGroupMessaging.yaml does at the harness pin (src/app/tests/suites/
-// TestGroupMessaging.yaml:84-211, the IsLegacyGroupsRevision steps): after
-// the KeySetWrite (TrustFirst, :84-102) the GroupKeyMap entry group →
-// key set (:122-132), Groups AddGroup on each endpoint (:134-168), and an
-// ACL entry for the group (:188-211). The ACL entry here is narrower than
-// the YAML's "any group can manage": AuthMode Group granting the group
-// Operate on the member endpoints. Its subject is the bare group id — the
-// wire form chip stores (src/app/server/AclStorage.cpp:162-171 converts
-// the internal 0xFFFFFFFFFFFF0000|group node id to GroupIdFromNodeId) and
-// the one cluster/core's AccessControl accepts (0x0001..0xFFFF).
 // addGroupOK judges an AddGroup answer: an AddGroupResponse whose Status
 // (context tag 0) is Success, for the group asked — decoded by tag
-// (groupsdef.AddGroupResponse.DecodeTLV), not by the members' position
-// (R2-P6-wire-2609); TestGroupMessaging.yaml:145-150 expects Status 0.
+// (groupsdef.AddGroupResponse.DecodeTLV), not by the members' position;
+// TestGroupMessaging.yaml:145-150 expects Status 0.
 func addGroupOK(res interaction.Result, groupID datatype.GroupID) error {
 	if !res.HasFields || res.Command != groupsdef.CmdAddGroupResponse {
 		return fmt.Errorf("no AddGroupResponse (status %s, command 0x%02X)", res.Status, res.Command)
@@ -360,6 +442,17 @@ func addGroupOK(res interaction.Result, groupID datatype.GroupID) error {
 	return nil
 }
 
+// legacyJoin provisions a node without Groupcast the way chip's
+// TestGroupMessaging.yaml does at 043d5633 (src/app/tests/suites/TestGroupMessaging.yaml:84-211, the IsLegacyGroupsRevision steps): after
+// the KeySetWrite (TrustFirst, TestGroupMessaging.yaml:84-102) the GroupKeyMap entry group →
+// key set (TestGroupMessaging.yaml:122-132), Groups AddGroup on each endpoint
+// (TestGroupMessaging.yaml:134-168), and an ACL entry for the group
+// (TestGroupMessaging.yaml:188-211). The ACL entry here is narrower than
+// the YAML's "any group can manage": AuthMode Group granting the group
+// Operate on the member endpoints. Its subject is the bare group id — the
+// wire form chip stores (src/app/server/AclStorage.cpp:162-171 converts
+// the internal 0xFFFFFFFFFFFF0000|group node id to GroupIdFromNodeId) and
+// the one cluster/core's AccessControl accepts (0x0001..0xFFFF).
 func legacyJoin(ctx context.Context, n *client.Node, g groupRecord) error {
 	gid := uint64(g.GroupID)
 	if err := appendEntry(ctx, n, listPath(0, gkmdef.ClusterID),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package measurement_test
 
@@ -37,9 +37,9 @@ func (lowBattery) MatterPowerSourceSelection() contract.PowerSourceSelection {
 // TestPowerSourceProjectionWired: a source whose selection is Wired
 // materialises the Wired PowerSource — FeatureMap WIRED, WiredCurrentType
 // from the selection (AC for the zero value, matter.js's default,
-// PowerSourceServer.ts:57-61 at effbe2151), Description "Mains power", no
+// PowerSourceServer.ts:57-61 at 2fc8945be), Description "Mains power", no
 // battery attribute, EndpointList its endpoint; a source stating the zero
-// selection stays the battery it was.
+// selection is a battery.
 func TestPowerSourceProjectionWired(t *testing.T) {
 	t.Parallel()
 	mc := contract.MeasurementContext{EndpointID: 7}
@@ -91,10 +91,8 @@ func (b replaceableBattery) MatterPowerSourceSelection() contract.PowerSourceSel
 	return contract.PowerSourceSelection{BatteryReplaceability: b.r}
 }
 
-// TestPowerSourceBatteryReplaceability holds R2-P6-doc-1465 (decision
-// 141): BatReplaceability is the host's statement on its selection, user
-// replaceable when it states none — the value every battery was served
-// with before.
+// TestPowerSourceBatteryReplaceability: BatReplaceability is the host's
+// statement on its selection, user replaceable when it states none.
 func TestPowerSourceBatteryReplaceability(t *testing.T) {
 	t.Parallel()
 	mc := contract.MeasurementContext{EndpointID: 7}
@@ -118,10 +116,10 @@ func TestPowerSourceBatteryReplaceability(t *testing.T) {
 	}
 }
 
-// TestNewPowerSourceReplaceability holds review finding #170: the public
-// constructor takes the battery's replaceability, so a host building the
-// server itself serves what the materializer would; a wired supply has no
-// battery attribute to serve it on.
+// TestNewPowerSourceReplaceability: the public constructor takes the
+// battery's replaceability, so a host building the server itself serves
+// what the materializer would; a wired supply has no battery attribute to
+// serve it on.
 func TestNewPowerSourceReplaceability(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())

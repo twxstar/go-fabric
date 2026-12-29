@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package surface_test
 
@@ -17,9 +17,9 @@ import (
 // absent withholds the endpoint with a cluster element Evaluate makes up,
 // and that element carries the features' provenance, so the withheld
 // report marshals. Before, the made-up element had Provenance 0 and
-// Report.MarshalJSON failed with "no name for surface.Provenance 0"
-// (review II, R2-P6-err-1361). Every level below the newest and every
-// cluster feature the level does not know is tried.
+// Report.MarshalJSON failed with "no name for surface.Provenance 0". Every
+// level below the newest and every cluster feature the level does not know
+// is tried.
 func TestWithheldSynthesisedClusterMarshals(t *testing.T) {
 	t.Parallel()
 	levels := schema.Levels()

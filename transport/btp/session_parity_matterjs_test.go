@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package btp
 
 // A port of matter.js packages/protocol/test/ble/BtpSessionHandlerTest.ts
-// at 0ceb202d, case by case and in its order. MockTime is fakeClock; a
+// at 2fc8945be, case by case and in its order. MockTime is fakeClock; a
 // matter.js write callback that stays pending is a Go write that blocks on
-// a channel, with the call that issued it on its own goroutine.
+// a channel, with the call that issued it on its own goroutine. Not here:
+// "characterization: rejects a handshake request that cannot be decoded
+// without writing a response"; the ATT_MTU derivation case is
+// TestBtpConsts.
 
 import (
 	"bytes"
@@ -58,20 +61,19 @@ func TestBtpSessionHandshake(t *testing.T) {
 }
 
 func TestBtpSessionNoSharedVersion(t *testing.T) {
-	disconnected := false
 	_, err := NewPeripheral(100, unhex(t, "656c05000000000006"), Callbacks{
 		Write:      func([]byte) error { t.Error("Should not be called"); return nil },
-		Disconnect: func() error { disconnected = true; return nil },
+		Disconnect: noDisconnect(t), // the caller's
 		Message:    noMessage(t),
 	}, Options{TimeSource: newFakeClock()})
-	wantProtocolError(t, err, "No supported BTP version found in 5")
-	if !disconnected {
-		t.Fatal("not disconnected")
+	wantProtocolError(t, err, "no BTP version in common, the central has 5")
+	if !errors.Is(err, ErrVersion) {
+		t.Errorf("%v is no ErrVersion", err)
 	}
 }
 
 // TestBtpSessionCentralHandshakeRefusals ports the central cases of
-// BtpSessionHandlerTest.ts matter.js 16c5548d6 added (at effbe2151): a
+// BtpSessionHandlerTest.ts matter.js 16c5548d6 added (at 2fc8945be): a
 // response selecting window 0 or a segment size below the minimum is
 // refused with a ProtocolError and the factory does not disconnect (the
 // caller closes); the minimum segment size itself is accepted.
@@ -87,7 +89,7 @@ func TestBtpSessionCentralHandshakeRefusals(t *testing.T) {
 	t.Run("rejects a handshake response with selected window size 0 and leaves closing to the caller", func(t *testing.T) {
 		calls := 0
 		s, err := central(t, "656c04f40000", &calls)
-		wantProtocolError(t, err, "BTP handshake response has a selected window size of 0")
+		wantProtocolError(t, err, "the handshake response leaves no window")
 		if s != nil || calls != 0 {
 			t.Fatalf("session %v, %d disconnects; want none of either", s, calls)
 		}
@@ -95,7 +97,7 @@ func TestBtpSessionCentralHandshakeRefusals(t *testing.T) {
 	t.Run("rejects a handshake response with a segment size below the minimum and leaves closing to the caller", func(t *testing.T) {
 		calls := 0
 		s, err := central(t, "656c04050004", &calls)
-		wantProtocolError(t, err, "BTP handshake response selects segment size 5, below the minimum of 6")
+		wantProtocolError(t, err, "the handshake response has segment size 5, the least is 6")
 		if s != nil || calls != 0 {
 			t.Fatalf("session %v, %d disconnects; want none of either", s, calls)
 		}
@@ -206,7 +208,7 @@ func TestBtpSessionReceivedMoreThanFragmentSize(t *testing.T) {
 func TestBtpSessionEmptyMessage(t *testing.T) {
 	f := newMMH(t)
 	var fe *FlowError
-	if err := f.s.Send(nil); !errors.As(err, &fe) || fe.Message != "BTP packet must not be empty" {
+	if err := f.s.Send(nil); !errors.As(err, &fe) || fe.Message != "an empty message cannot be sent" {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -252,8 +254,10 @@ func TestBtpSessionSendAckTimeout(t *testing.T) {
 	var handled, written []byte
 	f.message = func(b []byte) error {
 		handled = b
-		// matter.js arms a 5 s mock timer that sends a reply; the send-ack
-		// timer (5 s) fires first, at the same instant.
+		// matter.js creates a 5 s mock timer that would send a reply and never
+		// starts it (MockTime.getTimer, BtpSessionHandlerTest.ts:420-422);
+		// here it runs, and the send-ack timer (5 s) fires first, at the
+		// same instant.
 		f.clock.AfterFunc(SendAckTimeout, func() { _ = f.s.Send(unhex(t, "090807060504030201")) })
 		return nil
 	}
@@ -300,7 +304,7 @@ func TestBtpSessionLengthMismatch(t *testing.T) {
 }
 
 // getSequenceNumber is the helper of BtpSessionHandlerTest.ts:1571-1577 at
-// effbe2151.
+// 2fc8945be.
 func getSequenceNumber(n int) uint8 {
 	n++
 	if n > 255 {
@@ -404,7 +408,7 @@ func TestBtpSessionAbortPaths(t *testing.T) {
 		name    string
 		packets [][]byte
 	}{
-		// §4.19.4.6: a received sequence number must be the previous + 1.
+		// §4.19.4.6: this one skips a sequence number.
 		{"sequence-number increment violation", [][]byte{mustEncode(t, Packet{
 			Header:  Header{HasAckNumber: true, IsEndingSegment: true, IsBeginningSegment: true},
 			Payload: Payload{AckNumber: u8(0), SequenceNumber: 5, MessageLength: u16(3), SegmentPayload: unhex(t, "010203")},
@@ -511,7 +515,7 @@ func TestBtpSessionReservesLastWindowSlot(t *testing.T) {
 	_ = c.Close()
 }
 
-// continuing is the "continuing" builder of BtpSessionHandlerTest.ts:821-836.
+// continuing is the "continuing" builder of BtpSessionHandlerTest.ts:866-881.
 func continuing(t *testing.T, seq uint8) []byte {
 	t.Helper()
 	p := Packet{Header: Header{IsContinuingSegment: seq != 0, IsBeginningSegment: seq == 0}, Payload: Payload{SequenceNumber: seq, SegmentPayload: unhex(t, "0102")}}
@@ -596,7 +600,7 @@ func TestBtpSessionWriteErrorWhenCloseFailsToo(t *testing.T) {
 func TestBtpSessionRejectsSmallSegmentSize(t *testing.T) {
 	// matter.js also refuses NaN; Go's int has none.
 	_, err := NewCentral(unhex(t, "656c04f40005"), Callbacks{}, MinimumATTMTU-1, Options{})
-	if err == nil || !strings.Contains(err.Error(), "at least 20") {
+	if err == nil || !strings.Contains(err.Error(), "the least segment size is 20") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -714,7 +718,7 @@ func TestBtpSessionNoStandaloneAckWhileDataWriteInFlight(t *testing.T) {
 
 // pair wires a peripheral and a central back to back, each write the
 // other's HandleIncoming — the in-memory GATT pair of the matter.js
-// cases at :1051-1110 and :1112-1155.
+// cases at BtpSessionHandlerTest.ts:1102-1158 and :1163-1206.
 type pair struct {
 	peripheral, central *Session
 	received            [][]byte
@@ -903,7 +907,7 @@ func TestBtpSessionNoAckForMessageWhoseHandlerClosed(t *testing.T) {
 	rec := &recorder{}
 	var c *Session
 	var err error
-	// A window of 3 runs low with the first received packet.
+	// With 3 slots the first packet already calls for an ack.
 	c, err = NewCentral(EncodeHandshakeResponse(HandshakeResponse{Version: 4, ATTMTU: 244, WindowSize: 3}), Callbacks{
 		Write:      func(b []byte) error { rec.add(b); return nil },
 		Disconnect: func() error { return nil },
@@ -950,7 +954,7 @@ func TestBtpSessionNothingWrittenAfterCloseDuringStandaloneAck(t *testing.T) {
 		t.Fatalf("writes %d", rec.len())
 	}
 	c.mu.Lock()
-	running := c.ackReceiveTimer.running
+	running := c.ackReceived.running()
 	c.mu.Unlock()
 	if running {
 		t.Fatal("ack timer still running")
@@ -1078,7 +1082,7 @@ func TestBtpSessionKeepsOfferedSegmentSize(t *testing.T) {
 	_ = f.s.Close()
 }
 
-// TestBtpSessionRefusesAMessageAboveTheDatagramBound (TM R5 5a.5): a
+// TestBtpSessionRefusesAMessageAboveTheDatagramBound: a
 // beginning segment that declares a message above udp.MaxDatagramSize ends
 // the session before anything is reassembled; one at the bound is taken.
 func TestBtpSessionRefusesAMessageAboveTheDatagramBound(t *testing.T) {

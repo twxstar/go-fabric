@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spake2_test
 
@@ -76,22 +76,21 @@ func encodeWire(t *testing.T, asList bool, members ...wireMember) []byte {
 // TestPASEDecodersAreStrictAboutShape holds the shape checks of the PASE
 // decoders a device runs on what a commissioner sends — PBKDFParamRequest,
 // Pake1, Pake3 — and of Pake2 and PBKDFParamResponse: the top level must
-// be a structure (a list with the same members is refused); a context
+// be a structure (a list with the same members is refused, shown for all but
+// PBKDFParamResponse); a context
 // member of a tag the message does not declare is skipped rather than
-// merged into a field (R2-P5-tmut-16); and a member whose tag is not
-// context-specific — anonymous, common-profile or fully-qualified,
-// numbered like a field or not, before or after the declared members, at
-// the top level or inside the nested PBKDFParameters — is refused, as
-// matter.js's TlvObject decode throws for it
-// (packages/types/src/tlv/TlvObject.ts:212-214 at db91886c; an implicit
-// tag matter.js's codec already throws for, TlvCodec.ts:169-171), while inside
-// a skipped unknown member the tag forms are not looked at
-// (packages/types/src/tlv/TlvAny.ts:87-90; an implicit-profile tag is
-// refused by the tlv decoder wherever it stands) (R2-P5 Fable F1). A
-// PBKDFParamRequest needs all four of its mandatory members — matter.js's
-// TlvPbkdfParamRequest declares tags 1-4 TlvFields
-// (packages/protocol/src/session/pase/PaseMessages.ts:70-73 at db91886c) —
-// so one without PasscodeID or HasPBKDFParameters is refused.
+// merged into a field; and a member whose tag is not context-specific —
+// anonymous, common-profile or fully-qualified, numbered like a field or not,
+// before or after the declared members, at the top level or inside the nested
+// PBKDFParameters — is refused, as matter.js's TlvObject decode throws for it
+// (packages/types/src/tlv/TlvObject.ts:212-214 at 2fc8945be; an implicit tag
+// matter.js's codec already throws for, TlvCodec.ts:169-171), while inside a
+// skipped unknown member the tag forms are not looked at
+// (packages/types/src/tlv/TlvAny.ts:94-97; an implicit-profile tag is refused
+// by the tlv decoder wherever it stands). A PBKDFParamRequest needs all four
+// of its mandatory members — matter.js's TlvPbkdfParamRequest declares tags
+// 1-4 TlvFields (packages/protocol/src/session/pase/PaseMessages.ts:70-73 at
+// 2fc8945be) — so one without PasscodeID or HasPBKDFParameters is refused.
 func TestPASEDecodersAreStrictAboutShape(t *testing.T) {
 	t.Parallel()
 	b := func(n int) []byte { return bytes.Repeat([]byte{0x5A}, n) }
@@ -130,8 +129,8 @@ func TestPASEDecodersAreStrictAboutShape(t *testing.T) {
 		{"PBKDFParamRequest without PasscodeID and HasPBKDFParameters", request, false, []wireMember{random, session}, false},
 	}
 
-	// Every tag form other than context-specific, at every declared
-	// position (R2-P5 Fable F1).
+	// Every tag form other than context-specific, before and after the
+	// declared members.
 	pbkdfParams := func(nested ...wireMember) wireMember {
 		return wireMember{tag: ctx(4), structure: true, nested: nested}
 	}
@@ -205,7 +204,7 @@ func TestPASEDecodersAreStrictAboutShape(t *testing.T) {
 // would mask into the bounds — matter.js's TlvPbkdfParamResponse makes
 // ResponderSessionID a mandatory TlvUInt16 and Iterations a bounded
 // TlvUInt32 (packages/protocol/src/session/pase/PaseMessages.ts:85,
-// :89-92 at db91886c). The well-formed response decodes (the control).
+// :89-92 at 2fc8945be). The well-formed response decodes (the control).
 func TestPBKDFParamResponseFieldsAreTyped(t *testing.T) {
 	t.Parallel()
 	random := bytes.Repeat([]byte{0x5A}, spake2.PBKDFRandomSize)
@@ -253,7 +252,7 @@ func TestPBKDFParamResponseFieldsAreTyped(t *testing.T) {
 
 // TestPASEDecodersSkipUnknownMembersWholeAndKeepTheLast holds the member
 // walk of every PASE decoder against matter.js's TlvObject decode
-// (packages/types/src/tlv/TlvObject.ts at db91886c): a context-tagged
+// (packages/types/src/tlv/TlvObject.ts at 2fc8945be): a context-tagged
 // member the message does not declare is skipped whole, containers included
 // (:216-219), so the members of an unknown structure never count as the
 // message's own fields and its end never ends the message; a declared
@@ -262,8 +261,7 @@ func TestPBKDFParamResponseFieldsAreTyped(t *testing.T) {
 // member is decoded through its type as it is read (:222), so a mistyped
 // first occurrence is refused even when a later one is well formed.
 // PBKDFParamResponse's PBKDFParameters (tag 4) and ResponderSessionParams
-// (tag 5) are structures, as the request's tag 5 (R2-P5 DR5a-code-01,
-// DR5a-code-05, Fable D2).
+// (tag 5) are structures, as the request's tag 5.
 func TestPASEDecodersSkipUnknownMembersWholeAndKeepTheLast(t *testing.T) {
 	t.Parallel()
 	b := func(n int, v byte) []byte { return bytes.Repeat([]byte{v}, n) }
@@ -322,7 +320,7 @@ func TestPASEDecodersSkipUnknownMembersWholeAndKeepTheLast(t *testing.T) {
 		members []wireMember
 		want    string // "" when the message is refused
 	}{
-		// DR5a-code-01 / Fable F1: an unknown container is skipped whole.
+		// An unknown container is skipped whole.
 		{
 			"request: tags 2-4 only inside an unknown tag-9 structure", request,
 			[]wireMember{random, {tag: ctx(9), structure: true, nested: inner}},
@@ -344,7 +342,7 @@ func TestPASEDecodersSkipUnknownMembersWholeAndKeepTheLast(t *testing.T) {
 			"request: a profile-tagged structure holding tag 2", request,
 			with(wellFormed, wireMember{tag: profile, structure: true, nested: inner[:1]}), "",
 		},
-		// Fable D2: a repeated member keeps its last occurrence.
+		// A repeated member keeps its last occurrence.
 		{
 			"request: two 16-byte InitiatorRandom members", request,
 			with([]wireMember{{tag: ctx(1), octets: b(16, 0x5A)}, {tag: ctx(1), octets: b(16, 0xA5)}}, session42, passcode, hasParams), "",

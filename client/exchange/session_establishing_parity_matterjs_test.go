@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package exchange
 
-// Ports of matter.js at effbe2151 (#4882) against the controller's Manager:
+// Ports of matter.js at 2fc8945be (matter.js #4882) against the controller's Manager:
 // the CASE responder session's establishing state and peer loss by
 // registration order (packages/protocol/test/session/SessionManagerTest.ts,
 // describes "session supersession" and "peer loss by registration order"),
@@ -14,7 +14,8 @@ package exchange
 // matter.js's established view (SessionManager.sessions) has no list on the
 // Go Manager: the per-peer cap is its one consumer here, and the peer set's
 // adoption is the CASE server's OnSession after the establishment
-// (client/handshake). Supersession is not modelled on the Manager.
+// (client/handshake). Supersession is not modelled on the Manager. Six of
+// the seventeen consumers SessionViewsTest.ts lists are here.
 
 import (
 	"context"
@@ -168,8 +169,8 @@ func TestSessionManagerEstablishing(t *testing.T) {
 			s, _ := newResponderSession(t, m, 0x0150+uint16(i), false)
 			sessions = append(sessions, s)
 		}
-		// Registered at the clock's earliest reading so far: the least
-		// recently used of all, if it were counted.
+		// Its timestamp is set to the zero time below: the least recently
+		// used of all, if it were counted.
 		establishing, _ := newResponderSession(t, m, 0x015A, true)
 		establishing.mu.Lock()
 		establishing.timestamp = time.Time{}
@@ -279,8 +280,9 @@ func sessionViews(t *testing.T) (m *Manager, conn *fakeConn, established, establ
 	return m, conn, established, establishing, p
 }
 
-// seen is the members of the fixture's pair, established first as
-// SessionViewsTest's expectation lists them, that are in got.
+// seen is the members of the fixture's pair, the establishing one first as
+// SessionViewsTest lists them (`both: [establishing, established]`,
+// SessionViewsTest.ts:342), that are in got.
 func seen(established, establishing *Session, got []*Session) []*Session {
 	var out []*Session
 	for _, s := range []*Session{establishing, established} {
@@ -319,7 +321,7 @@ func TestSessionViews(t *testing.T) {
 		m, _, established, establishing, p := sessionViews(t)
 		both(t, established, establishing, []*Session{m.Session(establishing.ID()), m.Session(established.ID())})
 		// The establishing session's messages are processed, not held
-		// (NodeSession.ts:223-225 at effbe2151).
+		// (NodeSession.ts:230-232 at 2fc8945be).
 		served := make(chan uint16, 1)
 		m.SetProtocolHandler(im.InteractionModelProtocolID, func(_ *Exchange, first *Message) { served <- uint16(first.ExchangeID) })
 		p.send(t, establishing.ID(), message.ProtocolHeader{Initiator: true, ExchangeID: 0x0333, ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeStatusResponse}, []byte{0x15, 0x18})
@@ -387,7 +389,7 @@ func TestFabricSessionsForPeer(t *testing.T) {
 		// SessionsFor of each peer (node.closeClientFabricSessions,
 		// client/peer.Peer.Close); an establishing responder session is
 		// among them, as it is in matter.js's fabric session set
-		// (NodeSession.ts:166, Fabric.ts:493-496 at effbe2151), and it is
+		// (NodeSession.ts:173, Fabric.ts:493-497 at 2fc8945be), and it is
 		// then never established.
 		m, _, _ := newTestManager(t, Config{})
 		establishing, _ := newResponderSession(t, m, 0x0401, true)

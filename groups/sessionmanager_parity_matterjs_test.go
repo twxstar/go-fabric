@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2023 Project CHIP Authors, Apache-2.0.
 
 package groups
 
 // A port of matter.js packages/protocol/test/session/SessionManagerTest.ts at
-// 862ad75f: describe "group data message counter" — the node-global group
+// 2fc8945be: describe "group data message counter" — the node-global group
 // data counter and the group message reception state a key set's removal
-// or rewrite forgets. The unicast session cases live in
+// or rewrite forgets. Not ported: "closes the counter it replaces when
+// cleared" and "seeds the global counter above legacy per-key counters and
+// clears them (Q-02 migration)". The unicast session cases live in
 // secure/operational/sessionmanager_parity_matterjs_test.go, the local
 // parameter cases in client/exchange/sessionmanager_parity_matterjs_test.go.
 
@@ -20,13 +22,13 @@ import (
 	"thingfabric.dev/go-fabric/store"
 )
 
-// sessionManagerEpochA / B are the epoch keys of SessionManagerTest.ts:607, :670-671.
+// sessionManagerEpochA / B are the epoch keys of SessionManagerTest.ts:1010-1011.
 var (
 	sessionManagerEpochA = []byte{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f}
 	sessionManagerEpochB = []byte{0x0f, 0x0e, 0x0d, 0x0c, 0x0b, 0x0a, 0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, 0x00}
 )
 
-// sessionManagerKeySet is keySet() of SessionManagerTest.ts:592-602.
+// sessionManagerKeySet is keySet() of SessionManagerTest.ts:926-936.
 func sessionManagerKeySet(id uint16, epochKey []byte) store.GroupKeySet {
 	return store.GroupKeySet{GroupKeySetID: id, EpochKey0: epochKey, EpochStart0: 1}
 }
@@ -48,7 +50,9 @@ func sessionManagerReload(t *testing.T, m *Manager) {
 	}
 }
 
-// sessionManagerOperationalKey is keySets.get(…).operationalEpochKey0.
+// sessionManagerOperationalKey is keySets.get(…).operationalEpochKey0, for
+// the compressed fabric id of connectedhomeip's
+// src/crypto/tests/TestChipCryptoPAL.cpp:2644 at 043d5633.
 func sessionManagerOperationalKey(t *testing.T, epochKey []byte) []byte {
 	t.Helper()
 	compressed := [8]byte{}
@@ -60,8 +64,8 @@ func sessionManagerOperationalKey(t *testing.T, epochKey []byte) []byte {
 	return k
 }
 
-// sessionManagerGroups is groupFabric() of SessionManagerTest.ts:472-490 on
-// a manager with a counter store and a transport: fabric 1, node id 1.
+// sessionManagerGroups is testFabric() of SessionManagerTest.ts:51-70 with a
+// counter store: fabric 1, node id 1.
 func sessionManagerGroups(t *testing.T) (*Manager, *memStore) {
 	t.Helper()
 	st := newMemStore()
@@ -82,7 +86,7 @@ func sessionManagerGroups(t *testing.T) (*Manager, *memStore) {
 func TestSessionManagerGroupDataMessageCounter(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	const source uint64 = 2 // SessionManagerTest.ts:612
+	const source uint64 = 2 // `source`, SessionManagerTest.ts:950
 
 	next := func(t *testing.T, m *Manager) uint32 {
 		t.Helper()

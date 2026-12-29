@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -31,8 +31,8 @@ func (h exitLog) Handle(_ context.Context, r slog.Record) error {
 func (h exitLog) WithAttrs([]slog.Attr) slog.Handler { return h }
 func (h exitLog) WithGroup(string) slog.Handler      { return h }
 
-// TestServeExitIsLogged (R2-P6-test-2519 b): a socket whose serve ends
-// before Close stopped it — closed under the controller here — is said
+// TestServeExitIsLogged: a socket whose serve ends before Close stopped
+// it — closed under the controller here — is said
 // (matter.udp.serve.exit, as the bridge says it), not seen only as the
 // timeouts that follow.
 func TestServeExitIsLogged(t *testing.T) {

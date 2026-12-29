@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package operational
 
 // White-box tests for the StartReaper background sweep — the production
-// activation path (daemon wiring calls StartReaper with
-// [SessionIdleTimeout] / a 60 s poll; the bridge's receive and seal
-// chokepoints refresh MarkActiveRx / MarkActiveTx). Mirrors matter.js
-// packages/protocol/src/session/Session.ts activity timestamps; the
+// activation path (node/security.go calls StartReaper with
+// [SessionIdleTimeout] and a one-minute poll; the bridge's receive and
+// seal chokepoints refresh MarkActiveRx / MarkActiveTx). The reaper is
+// this module's own: matter.js has none (BD-Matter-IdleSessionReaper).
+// The two activity stamps it reads follow matter.js's notifyActivity
+// (Session.ts:142-148 at 2fc8945be); the
 // graceful farewell semantics of the sweep itself are pinned in
 // manager_close_parity_test.go.
 //
@@ -42,7 +44,7 @@ const (
 func newReaperManager(t *testing.T) (*Manager, *clocktest.Fake, *closeRecorder) {
 	t.Helper()
 	clk := clocktest.New(time.UnixMilli(1_700_000_000_000))
-	m := NewManager(newMinimalFakeStore())
+	m := NewManager()
 	m.SetClock(clk)
 	rec := &closeRecorder{}
 	rec.wire(m)
@@ -141,16 +143,15 @@ func TestStartReaper_ActiveSessionSurvivesSweeps(t *testing.T) {
 }
 
 // TestReapIdleTakesANeverUsedSessionAfterTheTimeout pins the idle clock
-// of a session that never carried a message (review II, W1-sec-06): it
-// starts at the session's creation, so the session survives every sweep
-// inside one idle timeout — commissioning may still be in flight — and is
-// reaped by the first sweep past it, with the close cascade of any other
-// idle session. Before, a zero last-activity time exempted the session
-// for good.
+// of a session that never carried a message: it starts at the session's
+// creation, so the session survives every sweep inside one idle timeout —
+// commissioning may still be in flight — and is reaped by the first sweep
+// past it, with the close cascade of any other idle session. A zero
+// last-activity time that exempted the session for good would fail here.
 func TestReapIdleTakesANeverUsedSessionAfterTheTimeout(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.UnixMilli(1_700_000_000_000))
-	m := NewManager(newMinimalFakeStore())
+	m := NewManager()
 	m.SetClock(clk)
 	rec := &closeRecorder{}
 	rec.wire(m)
@@ -176,14 +177,41 @@ func TestReapIdleTakesANeverUsedSessionAfterTheTimeout(t *testing.T) {
 	}
 }
 
-// TestStopReaperWaitsForTheReaper pins the reaper's owner (G1-14, ADR
-// 0026 principle 5): StopReaper returns once the goroutine returned —
-// its deferred ticker Stop has run, so nothing is armed on the clock —
-// is idempotent, and a second StartReaper while one runs starts none.
+// TestReapIdleIgnoresAWallClockStep: a clock set forward past the idle
+// timeout and the placeholder TTL ages nothing — no session is closed and no
+// handshake loses its id; the monotonic reading does. The clock's Now
+// carries no monotonic part, as an injected one's may not.
+func TestReapIdleIgnoresAWallClockStep(t *testing.T) {
+	t.Parallel()
+	clk := clocktest.New(time.UnixMilli(1_700_000_000_000))
+	m := NewManager()
+	m.SetClock(clk)
+	openReaperSession(t, m, 0xB0B)                // never carried a message
+	openReaperSession(t, m, 0xB0C).MarkActiveRx() // carried one
+	if _, err := m.AllocateStake(); err != nil {
+		t.Fatal(err)
+	}
+
+	clk.StepWall(24 * time.Hour)
+	m.reapIdle(reaperTestIdle)
+	if n := m.Active(); n != 3 {
+		t.Fatalf("Active() = %d after the wall clock was set forward, want all 3", n)
+	}
+	clk.Advance(max(reaperTestIdle, PlaceholderIDTTL) + time.Second)
+	m.reapIdle(reaperTestIdle)
+	if n := m.Active(); n != 0 {
+		t.Fatalf("Active() = %d after the timeouts elapsed, want 0", n)
+	}
+}
+
+// TestStopReaperWaitsForTheReaper pins the reaper's owner (ADR 0026
+// principle 5): StopReaper returns once the goroutine returned — its
+// deferred ticker Stop has run, so nothing is armed on the clock — is
+// idempotent, and a second StartReaper while one runs starts none.
 func TestStopReaperWaitsForTheReaper(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.UnixMilli(1_700_000_000_000))
-	m := NewManager(newMinimalFakeStore())
+	m := NewManager()
 	m.SetClock(clk)
 	m.StopReaper() // safe without a reaper
 
@@ -208,28 +236,27 @@ func TestStopReaperWaitsForTheReaper(t *testing.T) {
 	}
 }
 
-// TestReapIdleAsksTheExemptionOutsideTheLock pins the reap exemption
-// (review II, R2-P2-sess-02, owner decision 43): an idle session the
-// exemption spares stays, one it does not spare is reaped in the same
-// sweep, and the exemption runs outside the manager's lock — it may call
-// back into the manager.
+// TestReapIdleAsksTheExemptionOutsideTheLock pins the reap exemption: an
+// idle session the exemption spares stays, one it does not spare is
+// reaped in the same sweep, and the exemption runs outside the manager's
+// lock — it may call back into the manager.
 func TestReapIdleAsksTheExemptionOutsideTheLock(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.UnixMilli(1_700_000_000_000))
-	m := NewManager(newMinimalFakeStore())
+	m := NewManager()
 	m.SetClock(clk)
-	rec := &closeRecorder{}
-	rec.wire(m)
 	spared := openReaperSession(t, m, 0xB0B)
 	reaped := openReaperSession(t, m, 0xB0C)
 	var asked []datatype.SessionID
-	m.SetReapExemption(func(id datatype.SessionID) bool {
+	subscribed := true
+	rec := &closeRecorder{keepsIdle: func(id datatype.SessionID) bool {
 		asked = append(asked, id)
 		if _, err := m.Get(id); err != nil { // re-enters the manager
 			t.Errorf("Get(%d) inside the exemption: %v", id, err)
 		}
-		return id == spared.sessionID
-	})
+		return subscribed && id == spared.sessionID
+	}}
+	rec.wire(m)
 
 	clk.Advance(reaperTestIdle + time.Second)
 	m.reapIdle(reaperTestIdle)
@@ -248,7 +275,7 @@ func TestReapIdleAsksTheExemptionOutsideTheLock(t *testing.T) {
 	}
 
 	// Without the exemption the next sweep takes it.
-	m.SetReapExemption(nil)
+	subscribed = false
 	m.reapIdle(reaperTestIdle)
 	if _, err := m.Get(spared.sessionID); err == nil {
 		t.Fatal("the idle session survived a sweep without the exemption")

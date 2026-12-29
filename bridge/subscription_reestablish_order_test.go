@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -16,14 +16,14 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/secure/operational"
 	"thingfabric.dev/go-fabric/transport/message"
 )
 
 // savedOrderStore is a [SubscriptionStore] that returns its rows least
-// recently saved first, the order store.ServerSubscriptions documents
-// for LoadServerSubscriptions and the SQL store implements (ORDER BY
-// updated_at).
+// recently saved first, the order the SQL store's LoadServerSubscriptions
+// returns (ORDER BY save_seq, then updated_at and subscription_id).
 type savedOrderStore struct {
 	mu    sync.Mutex
 	order []uint32
@@ -83,10 +83,7 @@ func (s *savedOrderStore) saved() []uint32 {
 }
 
 // awaitSaved waits with settle until the store holds exactly want in that
-// order; the failure names what it held. F-b25ed960-C7, closed in #654:
-// the wall-clock wait this replaced timed out three times in CI
-// (TestReestablishStopsWithTheBridge) and never locally; it settles on
-// bubble time now.
+// order; the failure names what it held.
 func (s *savedOrderStore) awaitSaved(t *testing.T, want ...uint32) {
 	t.Helper()
 	defer func() {
@@ -123,12 +120,11 @@ func subscribeAgainOverCASE(t *testing.T, ctrl *fakeController) uint32 {
 }
 
 // TestReestablishTriesTheNewestFirst: a peer's former subscriptions are
-// re-established newest first, so an older row the peer no longer knows —
-// left by a session that closed while the node ran — cannot end the
+// re-established newest first, so an older row the peer no longer knows
+// cannot end the
 // peer's loop before its live subscription was tried. Mirrors matter.js
-// SubscriptionsServer.ts:323-325 at db91886c (`peerSubscriptions.reverse()`)
-// and :356-360 (InvalidSubscription ends the peer's loop). Review II,
-// R2-P2-sess-01.
+// SubscriptionsServer.ts:323-325 at 2fc8945be (`peerSubscriptions.reverse()`)
+// and :356-360 (InvalidSubscription ends the peer's loop).
 func TestReestablishTriesTheNewestFirst(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		fab := newResumeFabric(t)
@@ -140,12 +136,7 @@ func TestReestablishTriesTheNewestFirst(t *testing.T) {
 
 		subA := subscribeOverCASE(t, run1, ctrl)
 		settle(t, "A persisted", func() bool { return slices.Equal(st.saved(), []uint32{subA}) })
-		// The session closes while the node runs; A's row stays.
-		if err := run1.sessions.Close(datatype.SessionID(resumeDeviceSIDRun)); err != nil {
-			t.Fatal(err)
-		}
-		settle(t, "A closed", func() bool { _, err := run1.subs.Get(subA); return err != nil })
-		subB := subscribeOverCASE(t, run1, ctrl)
+		subB := subscribeAgainOverCASE(t, ctrl)
 		settle(t, "B persisted", func() bool { return slices.Equal(st.saved(), []uint32{subA, subB}) })
 		run1.stop()
 
@@ -185,7 +176,7 @@ func TestReestablishTriesTheNewestFirst(t *testing.T) {
 // put back into creation order afterwards, which the next restart's
 // newest-first walk depends on. Mirrors matter.js
 // SubscriptionsServer.#restoreCreationOrder (SubscriptionsServer.ts:193-204,
-// called at :371, at db91886c). Review II, R2-P2-sess-01.
+// called at :371, at 2fc8945be).
 func TestReestablishKeepsTheCreationOrder(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		fab := newResumeFabric(t)
@@ -248,18 +239,18 @@ func (h *parkFirstSubscribe) Handle(_ context.Context, r slog.Record) error {
 func (h *parkFirstSubscribe) WithAttrs([]slog.Attr) slog.Handler { return h }
 func (h *parkFirstSubscribe) WithGroup(string) slog.Handler      { return h }
 
-// TestPersistedOrderIsTheActivationOrder (review II P3b-R, candidate 3):
-// a peer's subscriptions are recorded in the order they were activated,
-// whichever handler reaches the store first. A's handler is held between
-// its activation and its record (on its debug log line, which sits
-// there); B subscribes meanwhile on the same session — its handler runs
-// on a goroutine of its own, A's having left the session's order — and
-// its record writes A first. Before, B's handler recorded B alone and A
-// followed once released: [B, A], the reverse of the creation order the
-// newest-first re-establishment rests on. Mirrors matter.js, which
-// appends on ServerSubscription.activate in emission order
+// TestPersistedOrderIsTheActivationOrder: a peer's subscriptions are
+// recorded in the order they were activated, whichever handler reaches
+// the store first. A's handler is held between its activation and its
+// record (on its debug log line, which sits there); B subscribes
+// meanwhile on the same session — its handler runs on a goroutine of its
+// own, A's having left the session's order — and its record writes A
+// first. Were B recorded alone and A once released, the store would hold
+// [B, A], the reverse of the creation order the newest-first
+// re-establishment rests on. Mirrors matter.js, which appends on
+// ServerSubscription.activate in emission order
 // (ServerSubscription.ts:425, SubscriptionsServer.ts:55, :134-166,
-// Reactors.ts:173-175, :276-289, :359-371 at db91886c).
+// Reactors.ts:173-175, :276-289, :359-371 at 2fc8945be).
 func TestPersistedOrderIsTheActivationOrder(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		fab := newResumeFabric(t)
@@ -302,11 +293,10 @@ func TestPersistedOrderIsTheActivationOrder(t *testing.T) {
 	})
 }
 
-// TestReestablishStopsWithTheBridge (review II, Fable read 5b-write F4): a
-// bridge stopped while a former subscription's priming report waits for
-// its first chunk's answer sends no chunk of the peer's remaining
-// records — the wait ends with the bridge's handler context and the
-// peer's loop ends with it.
+// TestReestablishStopsWithTheBridge: a bridge stopped while a former
+// subscription's priming report waits for its first chunk's answer sends
+// no chunk of the peer's remaining records — the wait ends with the
+// bridge's handler context and the peer's loop ends with it.
 func TestReestablishStopsWithTheBridge(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		fab := newResumeFabric(t)
@@ -381,6 +371,40 @@ func TestReestablishStopsWithTheBridge(t *testing.T) {
 		// Not even attempted: one IM message went out, B's first chunk.
 		if n := run2.br.load.imSent.Load() - sentBefore; n != 1 {
 			t.Fatalf("%d IM messages sent during the re-establishment, want B's first chunk alone", n)
+		}
+	})
+}
+
+// TestReestablishedSubscriptionTurnsAnAnnouncementIntoOne: a restarted node
+// announces its fabric over the full schedule, and once a subscription is
+// re-established a further announcement goes out once (matter.js
+// packages/protocol/src/protocol/DeviceAdvertiser.ts:374-384 at 2fc8945be,
+// #advertiseFabric).
+func TestReestablishedSubscriptionTurnsAnAnnouncementIntoOne(t *testing.T) {
+	inBubble(t, func(t *testing.T) {
+		fab := newResumeFabric(t)
+		st := &savedOrderStore{}
+		nw := newTestNet()
+		ctrl := newFakeController(t, nw, fab)
+		run1 := startResumeDevice(t, nw, st, nil)
+		ctrl.setBridge(run1.addr(t))
+		sub := subscribeOverCASE(t, run1, ctrl)
+		settle(t, "the record", func() bool { return slices.Equal(st.saved(), []uint32{sub}) })
+		run1.stop()
+
+		run2 := startResumeDevice(t, nw, st, func(br *Bridge, sessions *operational.Manager) {
+			br.AttachCaseInitiatorProvider(resumeInitiatorProvider(fab, sessions))
+			br.AttachOperationalResolver(staticResolver{addr: ctrl.addr})
+		})
+		ctrl.setBridge(run2.addr(t))
+		if got := run2.br.operationalEvent(1); got != mdns.EventStartup {
+			t.Errorf("before the re-establishment: event %v, want the startup", got)
+		}
+		if res := run2.br.ReestablishFormerSubscriptions(context.Background()); !slices.Equal(res.Reestablished, []uint32{sub}) {
+			t.Fatalf("re-established %v, want [%#x]", res.Reestablished, sub)
+		}
+		if got := run2.br.operationalEvent(1); got != mdns.EventRetransmit {
+			t.Errorf("after the re-establishment: event %v, want the retransmission's", got)
 		}
 	})
 }

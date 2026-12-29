@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller
 
@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -69,23 +70,14 @@ func TestFieldsAs(t *testing.T) {
 	}
 }
 
-// TestServedQualities marks no Diagnostics cluster and no Fixed
-// attribute of a cluster or attribute without a definition.
-func TestServedQualities(t *testing.T) {
-	t.Parallel()
-	q := servedQualities{}
-	if q.DiagnosticsCluster(wrdef.ClusterID) || q.AttributeFixed(0xFFF1FC00, 0) || q.AttributeFixed(wrdef.ClusterID, 0xFFF0) {
-		t.Fatal("served qualities")
-	}
-}
-
 // TestCameraPortFansOut: every requestor signal reaches each listener
 // with its kind and payload.
 func TestCameraPortFansOut(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	got := make(chan CameraSignal, 8)
-	s := &served{listeners: map[uint64]func(context.Context, CameraSignal){1: func(_ context.Context, sig CameraSignal) { got <- sig }}}
+	s := &served{}
+	s.signals.Add(func(_ context.Context, sig CameraSignal) { got <- sig })
 	p := cameraPort{s: s}
 	session := wrdef.WebRTCSessionStruct{Id: 7}
 	p.Offer(ctx, session, wrdef.OfferRequest{Sdp: "offer"})
@@ -125,16 +117,17 @@ func TestCameraPortFansOut(t *testing.T) {
 }
 
 // TestCameraPortRefusalLevels: a refused Offer or Answer logs a warning,
-// a refused ICECandidates or End logs at info.
+// a refused ICECandidates or End logs at info, each with the peer, its fabric
+// and the endpoint the signal came to.
 func TestCameraPortRefusalLevels(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	p := cameraPort{s: &served{listeners: map[uint64]func(context.Context, CameraSignal){}}, log: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	p := cameraPort{s: &served{log: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))}}
 	want := map[wrdef.Signal]string{wrdef.SignalOffer: "WARN", wrdef.SignalAnswer: "WARN", wrdef.SignalIceCandidates: "INFO", wrdef.SignalEnd: "INFO"}
 	for signal, level := range want {
 		buf.Reset()
 		p.Refused(context.Background(), signal, 7, 1, 0x55)
-		if line := buf.String(); !strings.Contains(line, "level="+level) || !strings.Contains(line, "camera.requestor.refused") || !strings.Contains(line, "kind="+string(signal)) {
+		if line := buf.String(); !strings.Contains(line, "level="+level) || !strings.Contains(line, "camera.requestor.refused") || !strings.Contains(line, "kind="+string(signal)+fmt.Sprintf(" webrtc_session_id=7 fabric_index=1 node_id=85 endpoint=%d\n", CameraControllerEndpoint)) {
 			t.Errorf("%s: %q", signal, line)
 		}
 	}

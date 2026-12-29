@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package measurement
 
@@ -11,7 +11,7 @@ package measurement
 // matter.js serves every conformant selection of these clusters as plain
 // state and has no logic for them (packages/node/src/behaviors/air-quality/AirQualityServer.ts:14
 // and packages/node/src/behaviors/carbon-dioxide-concentration-measurement/CarbonDioxideConcentrationMeasurementServer.ts:18
-// at effbe2151 are empty subclasses). The selection's closure and the
+// at 2fc8945be are empty subclasses). The selection's closure and the
 // readings' feature checks follow connectedhomeip, whose server sets the
 // values the application supplies.
 
@@ -44,7 +44,7 @@ const (
 // CriticalLevel imply LevelIndication
 // (src/app/clusters/concentration-measurement-server/ConcentrationMeasurementCluster.cpp:77-89
 // at 043d5633). A window beyond the attribute's maximum is held to it,
-// where the setter refuses one with CONSTRAINT_ERROR (:198): the
+// where the setter refuses one with CONSTRAINT_ERROR (ConcentrationMeasurementCluster.cpp:198): the
 // projection has no caller to refuse.
 func concentrationSelectionOf(src contract.FloatMeasurementSource) contract.ConcentrationSelection {
 	var sel contract.ConcentrationSelection
@@ -92,23 +92,26 @@ type concInstKey struct {
 
 // concInsts holds one instance per cluster and selection; the servers are
 // rebuilt on every dispatch, their instances are not.
-var concInsts sync.Map // concInstKey → *specserver.Elements
+var concInsts = struct {
+	sync.Mutex
+	bound map[concInstKey]*specserver.Elements
+}{bound: map[concInstKey]*specserver.Elements{}}
 
 // concInstance is def bound to the selection's features. Every closed
 // selection is one the definition admits: MED and CRI come with LEV, PEA
 // and AVG with MEA.
 func concInstance(def *spec.Cluster, sel contract.ConcentrationSelection) (*specserver.Elements, error) {
 	key := concInstKey{def.ID, concentrationFeatures(sel)}
-	if v, ok := concInsts.Load(key); ok {
-		if inst, isInst := v.(*specserver.Elements); isInst {
-			return inst, nil
-		}
+	concInsts.Lock()
+	defer concInsts.Unlock()
+	if inst := concInsts.bound[key]; inst != nil {
+		return inst, nil
 	}
 	inst, err := specserver.NewElements(def, specserver.Selection{Features: key.features})
 	if err != nil {
 		return nil, fmt.Errorf("measurement: %w", err)
 	}
-	concInsts.Store(key, inst)
+	concInsts.bound[key] = inst
 	return inst, nil
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021-2025 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -18,18 +18,18 @@ import (
 // A PASE session AddNOC adopted carries the new fabric (AuthModePASE,
 // Fabric X) and is still a PASE session. matter.js asks `session.isPase`
 // in both places these tests cover, not the session's fabric:
-// GeneralCommissioningServer.ts:82-86 at db91886c (the test is :85) and
-// OperationalCredentialsServer.ts:128-130 at db91886c. chip asks the
+// GeneralCommissioningServer.ts:82-86 at 2fc8945be (the test is :85) and
+// OperationalCredentialsServer.ts:128-130 at 2fc8945be. chip asks the
 // subject's AuthMode the same way, GeneralCommissioningCluster.cpp:424-425
-// at 6170af84.
+// at 043d5633.
 
 // adoptedPASE is a PASE session after AddNOC adopted it onto fabric 1.
 func adoptedPASE() contract.Subject {
 	return contract.Subject{AuthMode: datatype.AuthModePASE, Fabric: 1}
 }
 
-// TestArmFailSafeWhileWindowOpenAsksIsPASE: rule (a) keeps an open
-// commissioning window for the PASE commissioner. The adopted PASE
+// TestArmFailSafeWhileWindowOpenAsksIsPASE: an open commissioning window
+// is the PASE commissioner's. The adopted PASE
 // session arms an unarmed fail-safe while a window is open; a CASE
 // session of the same fabric is BusyWithOtherAdmin.
 func TestArmFailSafeWhileWindowOpenAsksIsPASE(t *testing.T) {

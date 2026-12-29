@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridgetest
 
@@ -58,7 +58,7 @@ func lostSessionFixture(t *testing.T, id uint16) (*Session, *exchange.Manager, *
 // whose close still waits for the exchange that observed the loss, counts
 // as closed — a call fails with ErrSessionClosed instead of the exchange
 // manager's refusal arriving raw, the rule matter.js applies in choosing
-// a session (Peer.ts:578-580 at effbe2151) — and an
+// a session (Peer.ts:578-580 at 2fc8945be) — and an
 // exchange.ErrSessionClosed from client/interaction maps onto
 // ErrSessionClosed on a session that is still open
 // (BD-Matter-InitiateRefusedOnPeerLostSession).

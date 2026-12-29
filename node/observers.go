@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -30,7 +30,7 @@ import (
 // observers attach to (packages/protocol/src/fabric/
 // FabricManager.ts:61-68 `#events`); a failing observer is logged and the
 // remaining observers still run (FabricManager.ts:434-440 `unhandled` at
-// db91886c, "Log unhandled errors but do not abort deletion").
+// 2fc8945be, for the deletion of a fabric).
 //
 // They follow the node's one callback rule (ADR 0025 principle 8):
 // [Config].Observers and [Node.Observe] run on the goroutine of the event
@@ -40,23 +40,23 @@ import (
 // so an observer that may block registers with [Node.ObserveAsync], which
 // queues it on the node's callback goroutine.
 //
-// Every hook takes a context first (concept v15 §D, issue #811). A hook
-// for a change a request made — a controller's AddNOC, RemoveFabric,
-// write, command or subscription — gets that request's context without
-// its cancellation (context.WithoutCancel): the hook may read the
-// request's values (the accessing subject among them), and nothing it
-// does ends the request's work. A hook for an event no request made — a
-// session the node re-established, a fail-safe expiry, an assembly
-// change, an owed fabric event delivered at Start — gets the node's run
-// values: [Config].HandlerContext's result without its cancellation. A
-// hook registered with [Node.ObserveAsync] gets the context captured when
-// the event happened, entered (internal/hostcall.Enter): the host's
-// values stay, the module's request values do not.
+// Every hook takes a context first (issue #811). A hook for a change a
+// request made — a controller's AddNOC, RemoveFabric, write, command or
+// subscription — gets that request's context without its cancellation
+// (context.WithoutCancel): the hook may read the request's values (the
+// accessing subject among them), and nothing it does ends the request's
+// work. A hook for an event no request made — a session the node
+// re-established, a fail-safe expiry, an assembly change, an owed fabric
+// event delivered at Start — gets the node's run values:
+// [Config].HandlerContext's result without its cancellation. A hook
+// registered with [Node.ObserveAsync] gets the context captured when the
+// event happened, entered (internal/hostcall.Enter): the host's values
+// stay, the module's request values do not.
 type Observers struct {
 	// OnFabricAdded runs after an AddNOC installed a fabric and the
 	// facade rebuilt the fabric's CASE identity and announced its
 	// operational record. Mirrors matter.js FabricManager `events.added`
-	// (FabricManager.ts:245 at db91886c; review II, R2-P6-doc-2906).
+	// (FabricManager.ts:245 at 2fc8945be).
 	OnFabricAdded func(ctx context.Context, info FabricInfo)
 	// OnFabricRemoved runs after RemoveFabric (or the fail-safe rollback
 	// of an AddNOC) deleted a fabric and the facade's cleanup ran — for a
@@ -69,7 +69,7 @@ type Observers struct {
 	// node is idle — no fail-safe armed and no session left (matter.js
 	// #resetWhenIdle); OnWindowTransition reports that. Mirrors
 	// matter.js FabricManager `events.deleted` (FabricManager.ts:301 at
-	// db91886c).
+	// 2fc8945be).
 	// The removal a fail-safe rollback owes is kept in the store until it
 	// ran (store.OwedFabricEvent), so it reaches the host at least once:
 	// after a crash between the rollback and this hook — or in the
@@ -77,12 +77,12 @@ type Observers struct {
 	// the same removal twice. A hook registered with [Node.ObserveAsync]
 	// counts as run once its queued call ran: the event is acknowledged
 	// behind it on the callback queue, which never drops the hook's call
-	// or the acknowledgement (decisions 600, 615; review II R4-err-4751);
-	// an event delivered to a queue that no longer runs stays owed for the
-	// next Start. One residual: a store upgraded from a release
-	// before schema v8 that went down inside a fail-safe window owes the
-	// removal of that window's AddNOC in memory only — it reaches the host
-	// only if the first process on the upgraded store starts.
+	// or the acknowledgement; an event delivered to a queue that no longer
+	// runs stays owed for the next Start. One residual: a store upgraded
+	// from a release before schema v8 that went down inside a fail-safe
+	// window owes the removal of that window's AddNOC in memory only — it
+	// reaches the host only if the first process on the upgraded store
+	// starts.
 	OnFabricRemoved func(ctx context.Context, info FabricInfo)
 	// OnFabricUpdated runs after an UpdateNOC (or the fail-safe rollback
 	// of one) changed a fabric's operational identity and the facade
@@ -93,7 +93,7 @@ type Observers struct {
 	// FabricManager `events.replaced` (FabricManager.ts:265-278, :430),
 	// which a fabric's persist emits too, and CommissioningServer's
 	// fabricsChanged(index, "updated") (CommissioningServer.ts:118-141 at
-	// db91886c).
+	// 2fc8945be).
 	// The revert a fail-safe rollback of an UpdateNOC owes is delivered at
 	// least once, as OnFabricRemoved's removal is: a host may hear it
 	// twice after a crash.
@@ -116,10 +116,11 @@ type Observers struct {
 	// raised the ConfigurationVersions, bumped the DataVersions, stored
 	// the new surface and recorded the change ([Node.Surface] lists it
 	// under Changed) — once per changed endpoint, with the change. The
-	// announcement is this module's (concept v11 §D, by_design
-	// BD-Matter-SurfaceChange-ConfigurationVersion); matter.js raises the
-	// versions and has no event for it, so a host that mirrors a change
-	// to its own pages (a stream event) observes it here.
+	// announcement is this module's (by_design
+	// BD-Matter-SurfaceChange-ConfigurationVersion); matter.js leaves the
+	// raise to the application and has no event for a surface change, so
+	// a host that mirrors one to its own pages (a stream event) observes
+	// it here.
 	//
 	// It runs after the assembly's locks are released, with no node lock
 	// held, so it may call back into the [Aggregator] (Add, Replace,
@@ -136,31 +137,31 @@ type Observers struct {
 	// controller's subscription — with the session as [Node.SessionDiagnostics]
 	// lists it. A PASE session is not reported. Mirrors matter.js
 	// SessionsBehavior's `opened` event (packages/node/src/behavior/system/
-	// sessions/SessionsBehavior.ts:58-65, declared at :130, at db91886c).
+	// sessions/SessionsBehavior.ts:58-65, declared at :130, at 2fc8945be).
 	OnSessionOpened func(ctx context.Context, session SessionInfo)
 	// OnSessionClosed runs after a session OnSessionOpened reported closed,
-	// with its last state. Mirrors SessionsBehavior's `closed` event
-	// (SessionsBehavior.ts:67-74, :131 at db91886c).
+	// with its last state and no subscription: what it had ended with it,
+	// which OnSubscriptionsChanged does not report. Mirrors SessionsBehavior's `closed` event
+	// (SessionsBehavior.ts:67-74, :131 at 2fc8945be).
 	//
 	// Given in [Config] or through [Node.Observe], the hook runs on the
 	// goroutine of the event; for a session replaced under its id by a new one, that is inside the session table's
-	// establishment order ([thingfabric.dev/go-fabric/secure/operational.Manager.SetOnSessionSuperseded]):
+	// establishment order ([thingfabric.dev/go-fabric/secure/operational.Manager.OnSessionSuperseded]):
 	// it must not block on, or take a lock held across, anything that
-	// establishes a CASE session on this node (F-b25ed960-40).
-	// [Node.ObserveAsync] has no such rule.
+	// establishes a CASE session on this node. [Node.ObserveAsync] has no such rule.
 	OnSessionClosed func(ctx context.Context, session SessionInfo)
 	// OnSubscriptionsChanged runs after a subscription was added to or
 	// closed on a session OnSessionOpened reported, with the session and
-	// its new Subscriptions count. Mirrors SessionsBehavior's
-	// `subscriptionsChanged` event (SessionsBehavior.ts:75-93, :126).
+	// its new Subscriptions count, except when the session itself closes
+	// (OnSessionClosed). Mirrors SessionsBehavior's
+	// `subscriptionsChanged` event (SessionsBehavior.ts:76-95, :132 at 2fc8945be).
 	//
 	// Given in [Config] or through [Node.Observe], the hook runs on the
 	// goroutine of the event; for a subscription moved by a supersession (a newer session of the
 	// same subject), that is inside the session table's
-	// establishment order ([thingfabric.dev/go-fabric/secure/operational.Manager.SetOnSessionSuperseded]):
+	// establishment order ([thingfabric.dev/go-fabric/secure/operational.Manager.OnSessionSuperseded]):
 	// it must not block on, or take a lock held across, anything that
-	// establishes a CASE session on this node (F-b25ed960-40).
-	// [Node.ObserveAsync] has no such rule.
+	// establishes a CASE session on this node. [Node.ObserveAsync] has no such rule.
 	OnSubscriptionsChanged func(ctx context.Context, session SessionInfo)
 	// OnAttributeChanged runs after a cluster server on any endpoint —
 	// the root, the Aggregator, a bridged device or a part — reported an
@@ -176,7 +177,7 @@ type Observers struct {
 	// ChangeNotificationService.change reports each state update with the
 	// endpoint, the behavior, the data version and the property names, no
 	// values (packages/node/src/node/integration/ChangeNotificationService.ts:79-94
-	// at db91886c). This hook is its counterpart, for a host that shows
+	// at 2fc8945be). This hook is its counterpart, for a host that shows
 	// every change.
 	OnAttributeChanged func(ctx context.Context, change AttributeChange)
 	// OnEvent runs after a cluster server on any endpoint emitted an
@@ -187,7 +188,7 @@ type Observers struct {
 	// broadcasts the occurrence node-wide through the
 	// ChangeNotificationService (packages/node/src/behavior/Events.ts:221,
 	// packages/node/src/node/integration/ChangeNotificationService.ts:97-113
-	// at db91886c) — this hook is that broadcast for a host.
+	// at 2fc8945be) — this hook is that broadcast for a host.
 	OnEvent func(ctx context.Context, event Event)
 }
 
@@ -237,7 +238,7 @@ func fabricInfoOf(rec store.FabricRecord) FabricInfo {
 // at any time. matter.js keeps the same state in DeviceCommissioner's
 // window — its status, byAdministrator and its timer
 // (packages/protocol/src/protocol/DeviceCommissioner.ts:378-384,
-// :269-301 #openWindow at db91886c) — and the advertised discriminator
+// :269-301 #openWindow at 2fc8945be) — and the advertised discriminator
 // (`discriminator ?? commissioningConfig.discriminator`, :285).
 type WindowSnapshot struct {
 	// Open reports whether a window is open, whoever opened it.
@@ -279,7 +280,7 @@ type WindowSnapshot struct {
 	// window, read under the same lock as Open, Own, Administrator and
 	// the timing, as matter.js makes a new CommissioningWindow object on
 	// each open (packages/protocol/src/protocol/DeviceCommissioner.ts
-	// :274-299 at db91886c).
+	// :274-299 at 2fc8945be).
 	Generation uint64
 }
 
@@ -294,7 +295,7 @@ const (
 	// ([Config].Commissioning): the one an uncommissioned node opens, or
 	// one the host opened through CommissioningWindow().OpenOwnWindow —
 	// matter.js's window with byAdministrator false
-	// (DeviceCommissioner.ts:269-301 at db91886c).
+	// (DeviceCommissioner.ts:269-301 at 2fc8945be).
 	WindowOwn
 	// WindowBasic is the node's own window [Node.OpenBasicWindow] opened
 	// with the host's credentials (a host extension; see there).
@@ -398,7 +399,7 @@ func (n *Node) eventEmitted(ctx context.Context, rec im.EventRecord) {
 //
 // matter.js's node events are Observables a handler attaches to and
 // detaches from at any time (packages/general/src/util/Observable.ts:55
-// `on`, :70 `off` at db91886c — the FabricManager events of
+// `on`, :70 `off` at 2fc8945be — the FabricManager events of
 // packages/protocol/src/fabric/FabricManager.ts:61-68 among them);
 // Config.Observers is the attach at construction, Observe the attach later.
 func (n *Node) Observe(o Observers) (unsubscribe func()) {
@@ -457,8 +458,8 @@ const (
 
 // queuedHook wraps one hook to run on n's callback goroutine; nil stays
 // nil. The queued call gets the event's ctx entered
-// (internal/hostcall.Enter, concept v15 A15): the queue owns the
-// delivery, the ended request's module values are not kept alive by it.
+// (internal/hostcall.Enter): the queue owns the delivery, the ended
+// request's module values are not kept alive by it.
 func queuedHook[T any](n *Node, event string, fn func(context.Context, T)) func(context.Context, T) {
 	if fn == nil {
 		return nil
@@ -512,8 +513,7 @@ func (n *Node) handlerHook() func(context.Context) context.Context {
 // runValues is the context of a host callback no request caused — a
 // session the node re-established, an owed fabric event, an assembly
 // change, a fail-safe expiry: the handler base, the host's values without
-// a cancellation (concept v15 §D). context.Background() on a node New
-// did not finish.
+// a cancellation. context.Background() on a node New did not finish.
 //
 //nolint:contextcheck // the node's run values, never a caller's: a node New did not finish has none
 func (n *Node) runValues() context.Context {

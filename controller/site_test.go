@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -84,7 +84,7 @@ func sitePairObserved(t *testing.T, topo fabrictest.Topology, edit func(*control
 	defer cancel()
 	var n *client.Node
 	if err := site.Run(ctx, func(ctx context.Context) (err error) {
-		n, err = c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept()})
+		n, err = c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	}); err != nil {
 		t.Fatalf("Pair: %v", err)
@@ -131,7 +131,7 @@ func TestOpenDBAndProductionTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	trust, err := controller.ProductionTrust()
+	trust, err := controller.ProductionTrust(controller.TrustOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

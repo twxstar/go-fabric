@@ -9,9 +9,10 @@
 #   2. this file;
 #   3. the device-generated slice of the endpoint under test
 #      (testdata/pics/ep<N>.txt, written by testdata/gen_pics.py from a
-#      wildcard read with CHIP's own derivation helpers). Every server-side
-#      cluster, attribute, command, feature and event code of every spec
-#      cluster is in it, 0 or 1, together with the derivable MCORE codes.
+#      wildcard read with CHIP's own derivation helpers): the codes of the
+#      server clusters, attributes, commands, features and events the endpoint
+#      has, together with the derivable MCORE codes. The run completes it by a
+#      0 for every other code of these kinds.
 #
 # This file may not set a code the generated slices carry — the suite fails
 # if it does, so a declaration here can never contradict the device. A line
@@ -146,7 +147,7 @@ MCORE.FS=0
 MCORE.UI.FACTORYRESET=0
 MCORE.DT_SW_COMP=0
 
-# --- Device attestation (examples/reference-bridge/wiring.go) ---------------
+# --- Device attestation (examples/reference-bridge/attestation.go) ------------
 # Test DAC chain and a test Certification Declaration without dac_origin
 # fields or firmware information.
 MCORE.DA.CERTDECL_ORIGIN_VENDORID=0

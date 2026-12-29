@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -12,10 +12,10 @@ import (
 // TestPeersCommissionedParity ports matter.js's PeersCommissionedTest
 // (packages/node/test/node/client/PeersCommissionedTest.ts at 862ad75f):
 // Commissioned holds the commissioned node and an operational node a peer
-// address created, never a group node (Peers.ts:416-419 at effbe2151). The
-// Go registry holds no commissionable discoveries — client/discovery
-// reports them without registering a node — so that third exclusion has
-// nothing to exclude here.
+// address created, never a group node (Peers.ts:416-419 at 2fc8945be).
+// matter.js's case also excludes the node of a discovered device that is
+// not commissioned; the registry holds such a node once Registry.ForDevice
+// made it, and that exclusion is not checked here.
 func TestPeersCommissionedParity(t *testing.T) {
 	t.Parallel()
 	cp := newClientPair(t, clientPairOptions{})
@@ -24,11 +24,11 @@ func TestPeersCommissionedParity(t *testing.T) {
 	if !ok {
 		t.Fatal("not commissioned")
 	}
-	group, err := reg.ForAddress(client.PeerAddress{FabricIndex: addr.FabricIndex, NodeID: 0xFFFF_FFFF_FFFF_0001}, "")
+	group, err := reg.ForAddress(t.Context(), client.PeerAddress{FabricIndex: addr.FabricIndex, NodeID: 0xFFFF_FFFF_FFFF_0001}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	operational, err := reg.ForAddress(client.PeerAddress{FabricIndex: addr.FabricIndex, NodeID: 0x99}, "")
+	operational, err := reg.ForAddress(t.Context(), client.PeerAddress{FabricIndex: addr.FabricIndex, NodeID: 0x99}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

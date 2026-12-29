@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -22,14 +22,14 @@ import (
 // MinIntervalFloor (here 10 min) can keep the session silent beyond
 // [operational.SessionIdleTimeout]; an idle session without one is reaped
 // in the same sweep. The bridge wires the exemption when the session
-// registry is attached (review II, R2-P2-sess-02, owner decision 43).
+// registry is attached.
 func TestIdleReaperSparesASessionWithASubscription(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.UnixMilli(1_700_000_000_000))
 	b := newUnstartedBridge(t)
 	subs := subscription.NewManager(subscription.Config{Clock: clk}, nil)
 	b.AttachSubscriptionManager(subs)
-	sessions := operational.NewManager(nopResumptionStore{})
+	sessions := operational.NewManager()
 	sessions.SetClock(clk)
 	b.AttachSessionRegistry(sessions)
 

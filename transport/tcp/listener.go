@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2023 Project CHIP Authors, Apache-2.0.
 
 package tcp
 
@@ -16,7 +16,7 @@ import (
 )
 
 // MatterPort is the IANA-registered Matter port (5540). The TCP
-// listener shares it with UDP (matter.js ServerNetworkRuntime.ts:203-214
+// listener shares it with UDP (matter.js ServerNetworkRuntime.ts:211-232
 // listens on the UDP interface's port).
 const MatterPort = 5540
 
@@ -26,23 +26,22 @@ const MatterPort = 5540
 // (MAX_CONNECTIONS_PER_PEER_IP = 3).
 const MaxConnectionsPerPeerIP = 3
 
-// MaxInboundConnections is the default of [Config].MaxInboundConnections,
-// the inbound connections a listener holds in all — connectedhomeip's CHIP_CONFIG_MAX_ACTIVE_TCP_CONNECTIONS
-// (src/transport/raw/TCPConfig.h:39-46 at 6170af84, "Maximum Number of TCP
-// connections a device can simultaneously have", the pool of the server's
-// and the controller's transport, src/app/server/Server.h:100,
+// MaxInboundConnections is the default of [Config].MaxInboundConnections, the
+// inbound connections a listener holds in all — connectedhomeip's
+// CHIP_CONFIG_MAX_ACTIVE_TCP_CONNECTIONS (src/transport/raw/TCPConfig.h:39-46
+// at 043d5633, the pool of the server's and the controller's transport,
+// src/app/server/Server.h:100,
 // src/controller/CHIPDeviceControllerSystemState.h:74). matter.js caps per
-// peer address only (TcpTransport.ts:27-28, :81 at db91886c). At the cap
+// peer address only (TcpTransport.ts:27-28, :81 at 2fc8945be). At the cap
 // a new connection takes the place of the one that has been idle longest
 // — no message received or sent for the longest time, measured from its
 // accept when it carried none — among those that carried no traffic
 // within [idleGrace] or, having carried none, are older than
-// [reclaimAgeFloor]; without one the new connection is closed (review
-// II, R2-P3-ctl-lan-03, R2-P3-dr-net-02). connectedhomeip reclaims, when
-// out of space, only a connection no message has claimed
-// (src/transport/raw/TCP.cpp:133-163); here a connection that delivered
-// a message is no longer exempt, so a held message does not hold a place
-// for good.
+// [reclaimAgeFloor]; without one the new connection is closed.
+// connectedhomeip reclaims, when out of space, only a connection no message
+// has claimed (src/transport/raw/TCP.cpp:133-163); here a connection that
+// delivered a message is no longer exempt, so a held message does not hold a
+// place for good.
 const MaxInboundConnections = 4
 
 // acceptRetryFirst and acceptRetryMax pace the retry of a failed accept:
@@ -81,7 +80,7 @@ const idleGrace = 5 * time.Minute
 // connections inside it holds every place no session holds, and a new
 // connection is then refused. Module's own: connectedhomeip reclaims a
 // connection no message claimed as soon as its table is full
-// (src/transport/raw/TCP.cpp:133-163 at 6170af84).
+// (src/transport/raw/TCP.cpp:133-163 at 043d5633).
 const reclaimAgeFloor = NewConnectionIdleTimeout / 5
 
 // sessionlessGrace is how long after its accept a connection that carried
@@ -90,11 +89,11 @@ const reclaimAgeFloor = NewConnectionIdleTimeout / 5
 // take before its session exists — the bridge's PASE pairing timeout, the
 // longest of them (60 s). Its frames earn it nothing past that: a party
 // that never establishes a session cannot keep places by sending a frame
-// now and then, which before took two source addresses to hold all four
-// (review II, N3-finnet-4). Module's own. What it does not bound: a party
-// that closes its connections and opens them again within the grace, one
-// frame on each, from two source addresses ([MaxConnectionsPerPeerIP] per
-// address, [MaxInboundConnections] in all) still holds every place; the
+// now and then, which before took two source addresses to hold all four.
+// Module's own. What it does not bound: a party that closes its
+// connections and opens them again within the grace, one frame on each,
+// from two source addresses ([MaxConnectionsPerPeerIP] per address,
+// [MaxInboundConnections] in all) still holds every place; the
 // per-address cap and this grace are the whole bound against it.
 const sessionlessGrace = time.Minute
 
@@ -119,7 +118,7 @@ type Config struct {
 	PreferIPv4 bool
 	// MaxPayloadSize is the largest message a connection sends or
 	// receives, the length prefix not counted (MAX_TCP_MESSAGE_SIZE,
-	// TcpChannel.ts:37-41 at db91886c). Zero means [DefaultMaxPayloadSize].
+	// TcpChannel.ts:37-41 at 2fc8945be). Zero means [DefaultMaxPayloadSize].
 	MaxPayloadSize int
 	// Logger receives the listener's log lines. nil means slog.Default.
 	Logger *slog.Logger
@@ -259,16 +258,16 @@ func (l *Listener) Conns() int {
 // the ordering contract); onClose, when non-nil, runs once per
 // accepted connection after it closed — the disconnect notification
 // matter.js's ExchangeManager subscribes to for session eviction
-// (TcpTransport.ts:216-223, ExchangeManager.ts:605-614). It is safe to
+// (TcpTransport.ts:216-223, ExchangeManager.ts:674-683). It is safe to
 // call Serve at most once.
 //
 // An accept that fails for any reason other than the listener's close —
 // the process out of descriptors (EMFILE, ENFILE), a connection aborted
 // in the backlog — is logged (matter.tcp.accept_error) and retried after
 // a wait on the listener's clock, 5 ms doubling to 1 s as net/http's
-// Server.Serve waits, so a transient failure does not end the service
-// (review II, R2-P3-ctl-lan-04, R2-P3-lan-dev-05). Serve returns nil once
-// the listener is closed or ctx ends; an error only when it cannot start.
+// Server.Serve waits, so a transient failure does not end the service.
+// Serve returns nil once the listener is closed or ctx ends; an error
+// only when it cannot start.
 func (l *Listener) Serve(ctx context.Context, handler Handler, onClose func(*Conn)) error {
 	if handler == nil {
 		return errors.New("tcp: nil handler")
@@ -345,7 +344,7 @@ func (l *Listener) accept(nc net.Conn, handler Handler, onClose func(*Conn)) {
 		l.mu.Unlock()
 		l.logger.Warn("matter.tcp.reject",
 			slog.String("conn", c.String()),
-			slog.String("reason", "too many connections from this IP"))
+			slog.String("reason", "the peer's address has its share of connections"))
 		c.close(nil)
 		return
 	}

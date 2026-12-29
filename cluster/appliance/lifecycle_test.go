@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package appliance_test
 
@@ -13,8 +13,8 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 )
 
-// TestWrappersForwardTheLifecycle (decision A35): the three servers start
-// and close the specserver.Server they wrap.
+// TestWrappersForwardTheLifecycle: the three servers start and close the
+// specserver.Server they wrap.
 func TestWrappersForwardTheLifecycle(t *testing.T) {
 	t.Parallel()
 	dryer, err := appliance.NewLaundryDryerControls(appliance.DryerConfig{SupportedDrynessLevels: []ldc.DrynessLevelEnum{ldc.DrynessLevelLow}})

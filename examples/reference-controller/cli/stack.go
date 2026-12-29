@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package cli
 
@@ -75,7 +75,7 @@ type stack struct {
 	images *softwareupdate.Images
 	// restore undoes what a command changed on a node for its run; close
 	// runs it, so every return of the command — an error after the
-	// change included — undoes it (R2-C2-err-2651).
+	// change included — undoes it.
 	restore []func()
 }
 
@@ -156,24 +156,21 @@ func openStack(e *env) (_ *stack, err error) {
 	if s.certs != nil {
 		online = s.certs
 	}
-	trust, err := attestation.Trust(mode, snap, online)
+	trust, err := attestation.Trust(mode, snap, online, attestation.TrustOptions{Logger: e.log})
 	if err != nil {
 		return nil, fmt.Errorf("--trust: %w", err)
 	}
-	// The socket is this tool's, for --listen's IPv4 preference;
+	// The socket is this tool's, for --listen's IPv4 preference, so it is
+	// held to --interface here;
 	// controller.New serves it and closes it.
-	l, err := udp.New(udp.Config{LocalAddr: e.opts.listen, PreferIPv4: isIPv4Listen(e.opts.listen)})
+	l, err := udp.New(udp.Config{LocalAddr: e.opts.listen, PreferIPv4: isIPv4Listen(e.opts.listen), Interfaces: e.opts.interfaces})
 	if err != nil {
 		return nil, err
-	}
-	openNames := discovery.Open
-	if hooks.names != nil {
-		openNames = hooks.names
 	}
 	cfg := controller.Config{
 		DB: s.db, Attestation: trust, Listener: l,
 		VendorID: fabricVendorID, Label: fabricLabel, CAKey: rootSigner, Sealer: sealer,
-		Logger: e.log, Node: client.Config{Logger: e.log}, ManualStart: true, Names: openNames,
+		Logger: e.log, Node: client.Config{Logger: e.log}, ManualStart: true, Names: hooks.names, Interfaces: e.opts.interfaces,
 	}
 	if e.ownNode {
 		if err := migrateSelfRecord(e.ctx, s.settings); err != nil {
@@ -268,7 +265,8 @@ func openTrust(e *env, settings *store.Store) (*ctldcl.CertificateStore, error) 
 	}
 	return ctldcl.OpenCertificateStore(e.ctx, ctldcl.CertificateOptions{
 		Client: c, FetchTestCertificates: testnet,
-		Store: dcl.SettingStore{Settings: settings, Key: dclTrustKey}, Logger: e.log,
+		Store:    dcl.SettingStore{Settings: settings, Key: dclTrustKey},
+		CRLStore: dcl.DirectoryCRLStore{Path: e.opts.db + ".crls"}, Logger: e.log,
 	})
 }
 
@@ -284,9 +282,9 @@ func attestationPolicy(e *env) (attestation.Policy, error) {
 	}
 	switch mode {
 	case "accept":
-		return attestation.Accept(), nil
+		return attestation.Policy{On: attestation.Accept}, nil
 	case "reject":
-		return attestation.Reject(), nil
+		return attestation.Policy{On: attestation.Reject}, nil
 	case "ask":
 		return attestation.Policy{Decide: func(ctx context.Context, findings []attestation.Finding) (bool, string, error) {
 			for _, f := range findings {

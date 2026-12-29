@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/binding/BindingManagerTest.ts
-// at 862ad75f: the cases that need a commissioned node — the register
+// at 2fc8945be: the cases that need a commissioned node — the register
 // queue before the node is online, two Binding servers sharing one group,
 // the server check against an endpoint with the cluster as a client only,
 // and the fabric replacement. The cases on the manager alone are in
@@ -12,16 +12,17 @@
 // added fabric, calling BindingManager.register with a fake BindingServer;
 // the port commissions the device on fabrictest with the switch under the
 // Aggregator and writes the switch's Binding list locally, as the node's
-// Binding server hands every entry to the manager (BindingServer.ts:
-// 120-157). provisionGroupKey is KeySetWrite and GroupKeyMap on the root's
+// Binding server hands every entry to the manager
+// (manager.register, BindingServer.ts:120-158).
+// provisionGroupKey is KeySetWrite and GroupKeyMap on the root's
 // GroupKeyManagement, locally with the fabric's administrator; the
 // established and removed observers are the node's Bindings().OnEstablished
 // and OnRemoved; a warning is the manager's warn-level log record, its
-// reason matter.js's message; FabricManager.replaceFabric is UpdateNOC with
+// reason this module's text for matter.js's message (binding/reason.go);
+// FabricManager.replaceFabric is UpdateNOC with
 // the same fabric ID and node ID, committed by CommissioningComplete over a
 // new CASE session (UpdateNOC closes the fabric's sessions, as matter.js
-// Fabric.replaced does — bridge.CloseFabricSessionsAfterUpdate), as brief
-// BP ported "fabric is replaced".
+// Fabric.replaced does — bridge.CloseFabricSessionsAfterUpdate).
 package node_test
 
 import (
@@ -106,7 +107,7 @@ func (l *bqLog) records() []bqRecord {
 }
 
 // reasons are the reason attributes of the binding manager's records at
-// level — matter.js's messages of the BindingManager facility.
+// level, in this module's words (binding/reason.go).
 func (l *bqLog) reasons(level slog.Level) []string {
 	var out []string
 	for _, r := range l.records() {
@@ -309,12 +310,12 @@ func (b *bqSwitch) selfBinding(ep datatype.EndpointNumber) bindingdef.TargetStru
 }
 
 // TestBindingManagerNodeParityMatterJS ports the cases of the describe
-// "BindingManager" (BindingManagerTest.ts:109-885) that need a
+// "BindingManager" (BindingManagerTest.ts:109-884) that need a
 // commissioned node.
 func TestBindingManagerNodeParityMatterJS(t *testing.T) {
 	holdSite(t)
 
-	// :118-145. matter.js registers before the node is online and the
+	// BindingManagerTest.ts:118-145. matter.js registers before the node is online and the
 	// queue flushes on its online event (BindingManager.ts:65-78,
 	// :119-129, :230-237); the Go node attaches its Binding servers once it
 	// is online and its CASE identities are loaded (node.Start,
@@ -358,7 +359,7 @@ func TestBindingManagerNodeParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :327-362. Two Binding servers — two switches — bind one group: both
+	// BindingManagerTest.ts:327-362. Two Binding servers — two switches — bind one group: both
 	// resolve to the one group session of the fabric's group, the same
 	// sender (groups.Manager caches it per group and key).
 	t.Run("group kind: two registrations against the same groupId share the same ClientGroup", func(t *testing.T) {
@@ -380,7 +381,7 @@ func TestBindingManagerNodeParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :554-579. The switch declares OnOff as a client; a self-binding to
+	// BindingManagerTest.ts:554-579. The switch declares OnOff as a client; a self-binding to
 	// its OnOff finds no OnOff server (node.nodeTopology.HasServer asks the
 	// endpoint's servers, never its client list).
 	t.Run("kind=server rejects when the endpoint only has the cluster as a client, not a server", func(t *testing.T) {
@@ -389,7 +390,7 @@ func TestBindingManagerNodeParityMatterJS(t *testing.T) {
 		entry := b.selfBinding(b.eps[0])
 		entry.Cluster = new(datatype.ClusterID(0x0006))
 		b.writeBinding(t, 0, entry)
-		b.waitReason(t, slog.LevelWarn, "Self-binding references cluster not installed as server on target endpoint")
+		b.waitReason(t, slog.LevelWarn, "Binding entry names a cluster its endpoint of this node does not serve")
 		if got := h.takeEstablished(); len(got) != 0 {
 			t.Fatalf("established %+v", got)
 		}
@@ -413,12 +414,12 @@ func TestBindingManagerNodeParityMatterJS(t *testing.T) {
 		}
 	}
 
-	// :792-820. The key goes in after the replacement, locally.
+	// BindingManagerTest.ts:792-820. The key goes in after the replacement, locally.
 	t.Run("kind=group resolves on a key provisioned after its fabric was replaced", func(t *testing.T) {
 		b := newBQSwitch(t, bqOptions{})
 		h := observeBindings(b.dev.Node().Bindings())
 		b.writeBinding(t, 0, bindingdef.TargetStruct{Group: new(datatype.GroupID(46))})
-		b.waitReason(t, slog.LevelInfo, "Group binding waits for the fabric to hold a key for the group")
+		b.waitReason(t, slog.LevelInfo, "Binding entry waits for a key of its group")
 		if got := h.takeEstablished(); len(got) != 0 {
 			t.Fatalf("established %+v before the key", got)
 		}
@@ -430,9 +431,8 @@ func TestBindingManagerNodeParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :822-853. "A session established before UpdateNOC still holds the
-	// previous Fabric object", through which matter.js provisions the key.
-	// The Go node keeps one group state per fabric index (groups.Manager)
+	// BindingManagerTest.ts:822-852. matter.js provisions the key through the
+	// Fabric that a session older than the UpdateNOC refers to. The Go node keeps one group state per fabric index (groups.Manager)
 	// and closes the fabric's sessions on UpdateNOC, so nothing holds a
 	// superseded fabric: the key goes in the way an administrator's session
 	// reaches the fabric, KeySetWrite and GroupKeyMap over CASE — the path
@@ -441,7 +441,7 @@ func TestBindingManagerNodeParityMatterJS(t *testing.T) {
 		b := newBQSwitch(t, bqOptions{})
 		h := observeBindings(b.dev.Node().Bindings())
 		b.writeBinding(t, 0, bindingdef.TargetStruct{Group: new(datatype.GroupID(45))})
-		b.waitReason(t, slog.LevelInfo, "Group binding waits for the fabric to hold a key for the group")
+		b.waitReason(t, slog.LevelInfo, "Binding entry waits for a key of its group")
 		replace(t, b)
 		res, err := fabrictest.Invoke(parityCtx(t), b.pair, 0, spec.CustomRequest{Cluster: 0x003F, Command: 0x00, Fields: keySetWrite{id: bqKeySet}})
 		if err != nil || res.Status != contract.StatusSuccess {

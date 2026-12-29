@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2023 Project CHIP Authors, Copyright 2013-2017 Nest Labs, Inc, Apache-2.0.
 
 package spec_test
 
@@ -249,9 +249,9 @@ func TestDecodeRequest(t *testing.T) {
 // TestReadContainerRefusesATaggedArrayElement: an array's elements are
 // anonymous; one with a tag refuses the tree, at any depth, after the
 // container was read through to its end — as matter.js's array schema
-// (packages/types/src/tlv/TlvArray.ts:77-78 at effbe2151) and
-// connectedhomeip's reader (src/lib/core/TLVReader.cpp:873-875 at
-// 6170af84) refuse it.
+// (packages/types/src/tlv/TlvArray.ts:84-85 at 2fc8945be) and
+// connectedhomeip's reader (src/lib/core/TLVReader.cpp:865-867 at
+// 043d5633) refuse it.
 func TestReadContainerRefusesATaggedArrayElement(t *testing.T) {
 	t.Parallel()
 	for name, raw := range map[string][]byte{
@@ -279,7 +279,7 @@ func TestReadContainerRefusesATaggedArrayElement(t *testing.T) {
 		}
 	}
 	// An array of anonymous elements, and a structure's tagged members,
-	// are read as before.
+	// are read.
 	dec := tlv.NewDecoder([]byte{0x15, 0x36, 0x01, 0x04, 0x05, 0x18, 0x24, 0x03, 0x07, 0x18})
 	open, _ := dec.Next()
 	if _, err := spec.ReadContainer(dec, open); err != nil {

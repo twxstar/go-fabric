@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package camera_test
 
@@ -19,9 +19,9 @@ import (
 )
 
 // TestSetAttributesIsOneCommit: one host set of two attributes of a
-// camera server is one commit, one change told (F-db91886c-10).
-// Requestor and Zones take one attribute each (CurrentSessions,
-// Sensitivity): their set is of that one attribute.
+// camera server is one commit, one change told. Requestor and Zones
+// take one attribute each (CurrentSessions, Sensitivity): their set is
+// of that one attribute.
 func TestSetAttributesIsOneCommit(t *testing.T) {
 	t.Parallel()
 	t.Run("AvSettings", func(t *testing.T) {

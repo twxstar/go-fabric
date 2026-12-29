@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package docscheck
 
@@ -12,12 +12,10 @@ import (
 	"testing"
 )
 
-// The published pages cite this repository by symbol, not by line
-// (review II, R2-P6-doc-3001, -3083): a line range drifts with every edit
-// above it, and of the 130 ranges the pages carried at dd17ab06, 91 no
-// longer started or ended on the construct they named — TestCitationsResolve
-// sees only that a range lies inside its file. The symbol form
-// "`file.go` (`Name`, …)" drifts only on a rename, and
+// The published pages cite this repository by symbol, not by line: a line
+// range drifts with every edit above it, and TestCitationsResolve sees only
+// that a range lies inside its file, not that it holds what is named.
+// The symbol form "`file.go` (`Name`, …)" drifts only on a rename, and
 // TestCitedNamesOccurInTheirFile catches that.
 
 // TestPublishedPagesCiteNoLineNumbers: a published page and an ADR cite a
@@ -62,9 +60,8 @@ var citedName = regexp.MustCompile(`^[*&]?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$`)
 // occurs in that file — the last segment of a dotted name, as a word — and
 // a TestX, BenchmarkX or FuzzX is a function of the package's tests. A
 // renamed or removed symbol fails here instead of leaving the page citing
-// what is gone (R2-P6-doc-3003, -3004). An ADR records the tree as it was
-// decided; a name it keeps for that record is cited without the file, or
-// under a dated note.
+// what is gone. An ADR records the tree as it was decided; a name it keeps
+// for that record is cited without the file, or under a dated note.
 func TestCitedNamesOccurInTheirFile(t *testing.T) {
 	checked := 0
 	for _, page := range citingPages(t) {
@@ -139,8 +136,8 @@ func testFuncInDir(t *testing.T, dir, name string) bool {
 }
 
 // citingPages are the pages the two rules above hold: the published pages
-// (docs/ but the history and the unpublished concept papers mkdocs.yml
-// excludes) and the ADRs, which the site publishes too.
+// (docs/ but the unpublished concept papers mkdocs.yml excludes) and the
+// ADRs, which the site publishes too.
 func citingPages(t *testing.T) []string {
 	t.Helper()
 	var out []string

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package main
 
@@ -14,7 +14,7 @@ import (
 )
 
 // TestICDLITFlag: with --icd-lit the node is a LIT-capable ICD that starts
-// in SIT (registration driven, IcdTestInstance.ts:174 at db91886c), the
+// in SIT (registration driven, IcdTestInstance.ts:174 at 2fc8945be), the
 // cadence takes it idle after the active window and wakes it after the
 // idle window (IcdTestEventServer.ts:89-122), and the ICD test event
 // triggers move the Check-In counter by CHIP's amounts and switch the
@@ -110,9 +110,9 @@ type fakeICDModes struct{ idle, active int }
 func (m *fakeICDModes) EnterIdleMode()     { m.idle++ }
 func (m *fakeICDModes) RequestActiveMode() { m.active++ }
 
-// TestICDStaleWindowDoesNothing holds R2-C2-conc-2603 (a): a window's end
-// that fired before a newer window re-armed the timer, or before stop,
-// neither moves the mode machine nor re-arms; the newest window's end does.
+// TestICDStaleWindowDoesNothing: a window's end that fired before a newer
+// window re-armed the timer, or before stop, neither moves the mode machine
+// nor re-arms; the newest window's end does.
 func TestICDStaleWindowDoesNothing(t *testing.T) {
 	var held heldTimers
 	modes := &fakeICDModes{}

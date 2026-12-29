@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/hepa-filter-monitoring/HepaFilterMonitoringServerTest.ts
-// at 862ad75f: "properly types state" and "rejects a condition above 100
+// at 2fc8945be: "properly types state" and "rejects a condition above 100
 // percent"; the construction cases are TestParityMatterJS_FilterServers.
 //
 // matter.js adds an AirPurifierDevice with
 // HepaFilterMonitoringServer.with("Condition") and writes the condition
 // inside an act; the Go form is the server built with the Condition
 // feature and its host-side SetState. matter.js's refusal is a
-// ConstraintError in the aggregate the node's start throws; the Go
-// refusal is the construction's ErrInvalidValue (Condition is a percent).
+// ConstraintError, the cause of the first error in the
+// MatterAggregateError that adding the endpoint throws; the Go refusal is
+// the construction's ErrInvalidValue (Condition is a percent).
 package filter_test
 
 import (
@@ -32,13 +33,15 @@ func conditionConfig(condition uint8) filter.Config {
 	}
 }
 
-// TestHepaFilterMonitoringServerParityMatterJS ports the two cases of the
-// describes "HepaFilterMonitoringServer" (:15-63) and
-// "HepaFilterMonitoringServer condition" (:65-91).
+// TestHepaFilterMonitoringServerParityMatterJS ports "properly types
+// state" of the describe "HepaFilterMonitoringServer"
+// (HepaFilterMonitoringServerTest.ts:15-64) and "rejects a condition above
+// 100 percent" of "HepaFilterMonitoringServer condition"
+// (HepaFilterMonitoringServerTest.ts:66-94).
 func TestHepaFilterMonitoringServerParityMatterJS(t *testing.T) {
 	t.Parallel()
 
-	// :47-62.
+	// "properly types state", HepaFilterMonitoringServerTest.ts:47-63.
 	t.Run("properly types state", func(t *testing.T) {
 		t.Parallel()
 		srv, err := filter.NewHepaFilterMonitoring(conditionConfig(100))
@@ -58,7 +61,7 @@ func TestHepaFilterMonitoringServerParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :83-90.
+	// "rejects a condition above 100 percent", HepaFilterMonitoringServerTest.ts:83-93.
 	t.Run("rejects a condition above 100 percent", func(t *testing.T) {
 		t.Parallel()
 		if _, err := filter.NewHepaFilterMonitoring(conditionConfig(101)); !errors.Is(err, filter.ErrInvalidValue) {

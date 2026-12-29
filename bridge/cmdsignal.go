@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -24,12 +24,11 @@ import (
 )
 
 // The command and composition signals the bridge hands the node's
-// recorders through the pairing sink (internal/pairsignal;
-// notes/reads/2026-12-14-fact-composition-command-report.md §A.4, §B):
-// every answered element of an Invoke or a Write with the status, the
-// layer that created it (the request's [pairsignal.Trace]), the handler's
-// run and the payload's summary — never a value the model marks secret —
-// a Write or an Invoke refused as a whole, and the endpoints a request
+// recorders through the pairing sink (internal/pairsignal): every
+// answered element of an Invoke or a Write with the status, the layer
+// that created it (the request's [pairsignal.Trace]), the handler's run
+// and the payload's summary — never a value the model marks secret — a
+// Write or an Invoke refused as a whole, and the endpoints a request
 // names. Each is a no-op without a recorder.
 
 // commandTrace is ctx carrying a trace the interaction model and the
@@ -49,10 +48,10 @@ const toggleExpect = "!"
 // commandTarget is the attribute a command implies and the value it
 // implies there ([toggleExpect] for the opposite of the value before),
 // false for a command whose effect the module does not name. The table is
-// the module's own per-command knowledge (fact note §E.4: where the
-// target is unknown, no verdict is drawn); the reference servers set the
-// state in the command itself (matter.js
-// packages/node/src/behaviors/on-off/OnOffServer.ts:97-101 at db91886c).
+// the module's own per-command knowledge (where the target is unknown, no
+// verdict is drawn); the reference servers set the state in the command
+// itself (matter.js
+// packages/node/src/behaviors/on-off/OnOffServer.ts:98-102 at 2fc8945be).
 //
 //nolint:unparam // OnOff's OnOff and LevelControl's CurrentLevel are both attribute 0; the table names it per cluster
 func commandTarget(cluster datatype.ClusterID, command datatype.CommandID, fields any) (datatype.AttributeID, string, bool) {
@@ -199,7 +198,7 @@ var errNotEncodable = errors.New("bridge: payload not encodable")
 // payloadSummary is the summary of an encoded payload of cluster by its
 // model: the top-level field names, its size, and — redacted by the model
 // (matter.js isSecret, at any depth: spec.Redact, mirroring
-// packages/model/src/logic/SecretRedaction.ts:13-37, :62-73 at db91886c)
+// packages/model/src/logic/SecretRedaction.ts:13-37, :62-73 at 2fc8945be)
 // and by the module's own list ([diagSecrets]) — its encoded form and its
 // untyped JSON. Without a model only the size is kept: what a value holds
 // cannot be told without one.

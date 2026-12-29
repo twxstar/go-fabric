@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -34,7 +34,7 @@ func (s *refusingCounterStore) SaveICDCounter(ctx context.Context, v uint32) err
 // TestICDCheckInCounterCoveredByTheStore: a Check-In goes out only with a
 // counter the stored value covers — one a restart's boot bump does not
 // hand out again — so a counter that ran past it while the store refused
-// its writes sends no Check-In until a write lands (R2-P2-store-11).
+// its writes sends no Check-In until a write lands.
 func TestICDCheckInCounterCoveredByTheStore(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -59,9 +59,7 @@ func TestICDCheckInCounterCoveredByTheStore(t *testing.T) {
 		// The counter runs past what a restart's bump covers while the
 		// store refuses it.
 		st.refuse.Store(true)
-		if _, err := s.Counter().Advance(icd.BootBump + 1); err != nil {
-			t.Fatal(err)
-		}
+		s.Counter().Advance(icd.BootBump + 1)
 		s.EnterIdleMode()
 		s.RequestActiveMode()
 		icdWaitFor(t, "the pass to finish", func() bool { return !work.Busy() })

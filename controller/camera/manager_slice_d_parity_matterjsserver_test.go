@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package camera
 
@@ -22,8 +22,8 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// sliceDIO is the managerWith camera with an invoke that honours its
-// context, as clientIO's does, so a camera that never answers is given up
+// sliceDIO is the managerWith camera honouring a call's
+// context, as clientIO does, so a camera that never answers is given up
 // when the cleanup budget ends; readHook, when set, replaces the state
 // read (the TS tests that build their own CameraDeviceIo).
 type sliceDIO struct {
@@ -38,33 +38,15 @@ func (s *sliceDIO) readCameraState(ctx context.Context, t target) (*cameraState,
 	return s.fakeIO.readCameraState(ctx, t)
 }
 
-func (s *sliceDIO) invoke(ctx context.Context, call deviceCall) (any, error) {
-	type answer struct {
-		resp any
-		err  error
-	}
-	done := make(chan answer, 1)
-	go func() {
-		resp, err := s.fakeIO.invoke(ctx, call)
-		done <- answer{resp, err}
-	}()
-	select {
-	case a := <-done:
-		return a.resp, a.err
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-}
-
 // sliceDManager is managerWith over sliceDIO; respond also gets the holder,
 // as the TS respond closures reach holder.state.
 func sliceDManager(state *cameraState, respond func(*fakeIO, *recordedInvoke) (any, error)) (*manager, *sliceDIO, *clocktest.Fake) {
-	io := &sliceDIO{fakeIO: &fakeIO{state: state}}
+	io := &sliceDIO{fakeIO: &fakeIO{state: state, cutting: true}}
 	if respond != nil {
 		io.respond = func(r *recordedInvoke) (any, error) { return respond(io.fakeIO, r) }
 	}
 	clk := clocktest.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	return newManager(io, clk, nil), io, clk
+	return newManager(io, io, &heardEvents{}, clk, nil), io, clk
 }
 
 // sliceDGate is a promise resolved once.
@@ -97,7 +79,8 @@ func sliceDAsync(f func()) <-chan struct{} {
 }
 
 // sliceDAdvanceBudget advances clk by the cleanup budget once the budget's
-// timer is armed: settle arms it after it started the give-backs.
+// timer is armed: settle and release arm it before their first give-back
+// or EndSession.
 func sliceDAdvanceBudget(t *testing.T, clk *clocktest.Fake) {
 	t.Helper()
 	sliceDEventually(t, func() bool { return clk.Pending() > 0 })
@@ -191,7 +174,9 @@ func sliceDFeatures(fs ...csdef.Feature) csdef.Feature {
 	return out
 }
 
-// sliceDCodecs is TS preferredVideoCodec's H264 and H265 constants.
+// sliceDH264 and sliceDH265 are the two codecs of the source's
+// describe("preferredVideoCodec") (CameraStreamManagerTest.ts:8034-8173,
+// matterjs-server at 9df552b).
 const (
 	sliceDH264 = csdef.VideoCodecH264
 	sliceDH265 = csdef.VideoCodecHevc
@@ -207,8 +192,8 @@ func sliceDOfferOf(codecs []string, unreadable ...string) *sdpVideoConstraints {
 	return o
 }
 
-// The preferredVideoCodec cases (CameraStreamManagerTest.ts:7817-7956,
-// matterjs-server at 0bd06f2).
+// The preferredVideoCodec cases (CameraStreamManagerTest.ts:8034-8173,
+// matterjs-server at 9df552b).
 func TestSliceDPreferredVideoCodecParityMatterjsServer(t *testing.T) {
 	incompatible := func(t *testing.T, err error) *IncompatibleError {
 		t.Helper()
@@ -305,8 +290,8 @@ func sliceDStream9() allocatedVideoStream {
 	return s
 }
 
-// The device cleanup budget cases (CameraStreamManagerTest.ts:7958-8255,
-// matterjs-server at 0bd06f2). A camera that never answers is a respond
+// The device cleanup budget cases (CameraStreamManagerTest.ts:8175-8472,
+// matterjs-server at 9df552b). A camera that never answers is a respond
 // blocked until the test ends; sliceDIO gives the invoke up when the
 // budget's context ends, as clientIO does.
 func TestSliceDDeviceCleanupBudgetParityMatterjsServer(t *testing.T) {
@@ -332,7 +317,7 @@ func TestSliceDDeviceCleanupBudgetParityMatterjsServer(t *testing.T) {
 		<-entered.ch
 		sliceDAdvanceBudget(t, clk)
 		<-stopping
-		if !m.sessions.peerEnded(datatype.NodeID(tNode), datatype.EndpointNumber(tEndpoint), 42, 0, false) {
+		if !m.sessions.peerEnded(sessionKey{target{datatype.NodeID(tNode), datatype.EndpointNumber(tEndpoint)}, 42}, 0, false) {
 			t.Fatal("session 42 no longer tracked after the abandoned EndSession")
 		}
 	})
@@ -368,7 +353,7 @@ func TestSliceDDeviceCleanupBudgetParityMatterjsServer(t *testing.T) {
 			t.Fatal(err)
 		}
 		otherEnded := sliceDNewGate()
-		m.onEnded = func(e cameraSessionEnded) {
+		heard(m).onEnded = func(e cameraSessionEnded) {
 			if e.nodeID == datatype.NodeID(other) {
 				otherEnded.open()
 			}
@@ -386,7 +371,7 @@ func TestSliceDDeviceCleanupBudgetParityMatterjsServer(t *testing.T) {
 		if len(ended) != 2 {
 			t.Fatalf("EndSession nodes = %v, want two", ended)
 		}
-		if m.sessions.peerEnded(datatype.NodeID(other), datatype.EndpointNumber(tEndpoint), 43, 0, false) {
+		if m.sessions.peerEnded(sessionKey{target{datatype.NodeID(other), datatype.EndpointNumber(tEndpoint)}, 43}, 0, false) {
 			t.Fatal("the answered camera's session is still tracked")
 		}
 	})
@@ -427,7 +412,7 @@ func TestSliceDDeviceCleanupBudgetParityMatterjsServer(t *testing.T) {
 			t.Fatal(err)
 		}
 		answer.open()
-		if !m.sessions.peerEnded(datatype.NodeID(tNode), datatype.EndpointNumber(tEndpoint), 42, 0, false) {
+		if !m.sessions.peerEnded(sessionKey{target{datatype.NodeID(tNode), datatype.EndpointNumber(tEndpoint)}, 42}, 0, false) {
 			t.Fatal("the late EndSession took the session established since")
 		}
 	})
@@ -479,7 +464,7 @@ func TestSliceDDeviceCleanupBudgetParityMatterjsServer(t *testing.T) {
 	})
 	// Go's own case in the place of matterjs-server's "lets an abandoned
 	// deallocate drop a lease that was only reused since, not allocated
-	// again" (CameraStreamManagerTest.ts:8151 at 0bd06f2), which the test
+	// again" (CameraStreamManagerTest.ts:8368 at 9df552b), which the test
 	// register keeps as a by-design left row: there the abandoned
 	// give-back's late answer drops the lease.
 	t.Run("keeps a lease a cut deallocate left until the camera's report no longer names the stream", func(t *testing.T) {
@@ -502,8 +487,6 @@ func TestSliceDDeviceCleanupBudgetParityMatterjsServer(t *testing.T) {
 		<-entered.ch
 		sliceDAdvanceBudget(t, clk)
 		<-starting
-		// The camera has not processed the give-back yet, so it still
-		// reports the stream.
 		io.setState(fixtureState().with(func(s *cameraState) { s.video = []allocatedVideoStream{sliceDStream9()} }))
 		reused, err := m.resolveVideoStream(ctx, sliceDLive(nil))
 		if err != nil {
@@ -512,11 +495,10 @@ func TestSliceDDeviceCleanupBudgetParityMatterjsServer(t *testing.T) {
 		if reused.provenance == ProvenanceAllocated {
 			t.Fatal("provenance = allocated, want a reuse")
 		}
-		// Divergence (review II, R2-P6-conc-2210, decision 207): the
-		// give-back was cut at the budget, not abandoned, so its late answer
-		// reaches no one and the lease stays while the camera still
-		// reports the stream; the camera's report that the stream is gone
-		// drops it (reconcileLeases: the camera named it, then stopped
+		// Divergence: the give-back was cut at the budget, not abandoned, so
+		// its late answer reaches no one and the lease stays while the camera
+		// still reports the stream; the camera's report that the stream is gone
+		// drops it (leases.reconcile: the camera named it, then stopped
 		// naming it).
 		answer.open()
 		if !m.ownsStream(tTarget, StreamVideo, 9) {
@@ -595,8 +577,8 @@ func sliceDPrivacyState(p privacyState) *cameraState {
 	})
 }
 
-// The device features and privacy cases (CameraStreamManagerTest.ts:8257-8794,
-// matterjs-server at 0bd06f2).
+// The cases of describe("device features and privacy")
+// (CameraStreamManagerTest.ts:8474-9010, matterjs-server at 9df552b).
 func TestSliceDDeviceFeaturesAndPrivacyParityMatterjsServer(t *testing.T) {
 	audioOnlyManager := func() (*manager, *sliceDIO) {
 		m, io, _ := sliceDManager(sliceDAudioOnlyState(), func(_ *fakeIO, r *recordedInvoke) (any, error) {
@@ -969,8 +951,8 @@ func sliceDOverlaySnapshot(o overlayBounds) allocatedSnapshotStream {
 
 func sliceDOv(wm, osd overlayFlag) overlayBounds { return overlayBounds{watermark: wm, osd: osd} }
 
-// The overlays cases (CameraStreamManagerTest.ts:8796-9208, matterjs-server
-// at 0bd06f2).
+// The overlays cases (CameraStreamManagerTest.ts:9013-9425, matterjs-server
+// at 9df552b).
 func TestSliceDOverlaysParityMatterjsServer(t *testing.T) {
 	resolve := func(t *testing.T, state *cameraState, hints *videoHints) (*resolvedStream, *sliceDIO, error) {
 		t.Helper()
@@ -1007,8 +989,8 @@ func TestSliceDOverlaysParityMatterjsServer(t *testing.T) {
 		})
 		return m
 	}
-	// restoringManager refuses every ask for capacity, so the scope
-	// restores the victim, and that allocate succeeds.
+	// restoringManager runs a request that fails after an eviction, so the
+	// scope has a victim to restore.
 	restoringManager := func(state *cameraState) (*manager, *sliceDIO) {
 		allocates := 0
 		m, io, _ := sliceDManager(state, func(_ *fakeIO, r *recordedInvoke) (any, error) {
@@ -1274,8 +1256,7 @@ func sliceDJpeg640() allocatedSnapshotStream {
 	}
 }
 
-// sliceDAnswerSnapshotWith5 refuses the 1080p snapshot capability and
-// answers the 640x480 one with stream 5.
+// sliceDAnswerSnapshotWith5 accepts only the 640x480 capability.
 func sliceDAnswerSnapshotWith5(r *recordedInvoke) (any, error) {
 	switch r.command {
 	case cmdCaptureSnapshot:
@@ -1289,8 +1270,9 @@ func sliceDAnswerSnapshotWith5(r *recordedInvoke) (any, error) {
 	return nil, nil
 }
 
-// The allocate-answered-with-an-existing-stream cases
-// (CameraStreamManagerTest.ts:9210-9516, matterjs-server at 0bd06f2).
+// The cases of describe("CameraStreamManager allocate answered with an
+// existing stream") (CameraStreamManagerTest.ts:9427-9729, matterjs-server at
+// 9df552b).
 func TestSliceDAllocateAnsweredWithExistingStreamParityMatterjsServer(t *testing.T) {
 	t.Run("reports a video stream another controller holds as adopted, with the range the camera narrowed it to", func(t *testing.T) {
 		wider := sliceDWider()
@@ -1501,7 +1483,7 @@ func sliceDNarrowedTo(s allocatedVideoStream, f csdef.VideoStreamAllocateRequest
 }
 
 // The allocate-answered-outside-the-caller's-bounds cases
-// (CameraStreamManagerTest.ts:9557-9897, matterjs-server at 0bd06f2).
+// (CameraStreamManagerTest.ts:9774-10118, matterjs-server at 9df552b).
 func TestSliceDAllocateAnsweredOutsideBoundsParityMatterjsServer(t *testing.T) {
 	videoState := func(streams ...allocatedVideoStream) *cameraState {
 		return fixtureState().with(func(s *cameraState) { s.video = streams })
@@ -1566,7 +1548,7 @@ func TestSliceDAllocateAnsweredOutsideBoundsParityMatterjsServer(t *testing.T) {
 		idle.videoStreamID, idle.streamUsage, idle.videoCodec, idle.referenceCount = 3, csdef.StreamUsageRecording, csdef.VideoCodecH264, 0
 		var mu sync.Mutex
 		freed := false
-		m, io, _ := sliceDManager(videoState(idle, sliceDWider()), func(_ *fakeIO, r *recordedInvoke) (any, error) {
+		m, io, _ := sliceDManager(videoState(idle, sliceDWider()).withTwoEncoders(), func(_ *fakeIO, r *recordedInvoke) (any, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			if r.command == cmdVideoStreamDeallocate {
@@ -1744,7 +1726,7 @@ func TestSliceDAllocateAnsweredOutsideBoundsParityMatterjsServer(t *testing.T) {
 	})
 	t.Run("names no device status when its own check refuses the stream the camera answered with", func(t *testing.T) {
 		asked := 0
-		m, _, _ := sliceDManager(videoState(sliceDWider()), func(*fakeIO, *recordedInvoke) (any, error) {
+		m, _, _ := sliceDManager(videoState(sliceDWider()).withTwoEncoders(), func(*fakeIO, *recordedInvoke) (any, error) {
 			asked++
 			if asked == 1 {
 				return nil, statusErr(contract.StatusDynamicConstraintError)
@@ -1914,8 +1896,7 @@ func sliceDStaysFull(answers ...any) (*manager, *sliceDIO, func() int) {
 	return m, io, recordingAllocates
 }
 
-// sliceDServable is SERVABLE_STREAM: within every bound of a live view
-// without hints, kept out of reuse by its bit rate range.
+// sliceDServable is SERVABLE_STREAM: good for the last rung, not for reuse.
 func sliceDServable() allocatedVideoStream {
 	s := sliceDRecordingStream(9)
 	s.minBitRate, s.maxBitRate = 100000, 200000
@@ -1931,8 +1912,8 @@ func sliceDOwnServable(t *testing.T, m *manager, io *sliceDIO) {
 	io.setState(fixtureState().with(func(s *cameraState) { s.video = []allocatedVideoStream{sliceDServable()} }))
 }
 
-// The eviction order cases (CameraStreamManagerTest.ts:9899-10144,
-// matterjs-server at 0bd06f2).
+// The eviction order cases (CameraStreamManagerTest.ts:10120-10365,
+// matterjs-server at 9df552b).
 func TestSliceDEvictionOrderParityMatterjsServer(t *testing.T) {
 	t.Run("frees its own snapshot stream before its own idle video stream", func(t *testing.T) {
 		m, io, firstFreed := sliceDWithoutRoom()
@@ -2080,8 +2061,8 @@ func TestSliceDEvictionOrderParityMatterjsServer(t *testing.T) {
 	})
 }
 
-// The stream-list-read case (CameraStreamManagerTest.ts:10146-10178,
-// matterjs-server at 0bd06f2).
+// The stream-list-read case (CameraStreamManagerTest.ts:10367-10399,
+// matterjs-server at 9df552b).
 func TestSliceDStreamListReadAfterExistingStreamParityMatterjsServer(t *testing.T) {
 	t.Run("continues without audio when the camera's stream list cannot be read after it answered with an existing stream", func(t *testing.T) {
 		existing := allocatedAudioStream{audioStreamID: 4, streamUsage: liveView, channelCount: 2, sampleRate: 48000, bitRate: 64000, bitDepth: 16, referenceCount: 1}
@@ -2101,8 +2082,8 @@ func TestSliceDStreamListReadAfterExistingStreamParityMatterjsServer(t *testing.
 	})
 }
 
-// The deallocate-answered-NOT_FOUND cases (CameraStreamManagerTest.ts:10180-10284,
-// matterjs-server at 0bd06f2).
+// The deallocate-answered-NOT_FOUND cases (CameraStreamManagerTest.ts:10401-10505,
+// matterjs-server at 9df552b).
 func TestSliceDDeallocateNotFoundWhileMakingRoomParityMatterjsServer(t *testing.T) {
 	withGone := func(state *cameraState) (*manager, *sliceDIO, func() []StreamEvicted, func() bool) {
 		gone := false
@@ -2125,7 +2106,7 @@ func TestSliceDDeallocateNotFoundWhileMakingRoomParityMatterjsServer(t *testing.
 			return nil, nil
 		})
 		var evictions []StreamEvicted
-		m.onEvicted = func(e StreamEvicted) { evictions = append(evictions, e) }
+		heard(m).onEvicted = func(e StreamEvicted) { evictions = append(evictions, e) }
 		retriedAsked := func() bool {
 			invokes := io.recorded()
 			freeing := slices.IndexFunc(invokes, func(r recordedInvoke) bool { return strings.HasSuffix(r.command, "StreamDeallocate") })
@@ -2168,8 +2149,8 @@ func TestSliceDDeallocateNotFoundWhileMakingRoomParityMatterjsServer(t *testing.
 	})
 }
 
-// The untracked session end (CameraStreamManagerTest.ts:10360-10369,
-// matterjs-server at 0bd06f2).
+// The untracked session end (CameraStreamManagerTest.ts:10581-10590,
+// matterjs-server at 9df552b).
 func TestSliceDUntrackedSessionEndsParityMatterjsServer(t *testing.T) {
 	t.Run("announces a session it ended for no connection as released, naming no requester", func(t *testing.T) {
 		m, _, _ := sliceDManager(fixtureState(), nil)
@@ -2178,7 +2159,7 @@ func TestSliceDUntrackedSessionEndsParityMatterjsServer(t *testing.T) {
 		if err != nil || !ended {
 			t.Fatalf("= %v, %v; want ended", ended, err)
 		}
-		want := []cameraSessionEnded{{sessionEnd: sessionEnd{cause: endReleased}, nodeID: datatype.NodeID(tNode), endpointID: datatype.EndpointNumber(tEndpoint), webRTCSessionID: 77}}
+		want := []cameraSessionEnded{{sessionEnd: sessionEnd{cause: endReleased}, sessionKey: sessionKey{target{datatype.NodeID(tNode), datatype.EndpointNumber(tEndpoint)}, 77}}}
 		if got := endings(); !slices.Equal(got, want) {
 			t.Fatalf("endings = %+v, want %+v", got, want)
 		}

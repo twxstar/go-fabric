@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behaviors/descriptor/DescriptorServerTest.ts
-// at db91886c: the cases the cluster/core Descriptor parity tests do not
+// at 2fc8945be: the cases the cluster/core Descriptor parity tests do not
 // cover — a removed part, the TagList edits, full-family composition, the
 // hierarchy orders, membership changes that keep the count and the PartsList
-// order (DescriptorServer.ts addTags :122-147, #updatePartsList :213-225,
+// order (DescriptorServer.ts addTags :122-146, #updatePartsList :213-225,
 // #currentPartsListNumbers :227-254, #composesFullFamily :262-270).
 //
 // matter.js builds MockEndpoints and MockServerNodes and reads
@@ -27,7 +27,8 @@
 // The tree is served by a fabrictest device whose host topology
 // (Topology.Snapshotter) is the test's assembler, so the root's and the
 // Aggregator's Descriptors are the node's, with the PartsList providers
-// the node installs (node/root.go attachPartsListProviders).
+// the bridge installs (bridge/bridge_assembly.go
+// installDefaultPartsListProviders).
 package endpoint_test
 
 import (
@@ -234,9 +235,9 @@ func tagsOf(t *testing.T, d *core.Descriptor) []dsTagLabel {
 
 // TestDescriptorServerAddTags ports the four tag-edit cases of "addTags"
 // (DescriptorServerTest.ts:186-238) on a Descriptor with the TagList
-// feature and a TagList of tag(1), createTagged (:193-195). "requires the
-// TagList feature" is cluster/core:TestParityMatterJS_DescriptorServer_TagListGatedByFeatureMap;
-// here AddTags without the feature also fails with ErrTagListNotEnabled.
+// feature and a TagList of tag(1), createTagged (:193-195), and "requires
+// the TagList feature" (DescriptorServerTest.ts:240-245): AddTags without
+// the feature fails with ErrTagListNotEnabled.
 func TestDescriptorServerAddTags(t *testing.T) {
 	t.Parallel()
 	createTagged := func(t *testing.T) *core.Descriptor {
@@ -245,7 +246,9 @@ func TestDescriptorServerAddTags(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		d.EnableTagList(dsTag(1))
+		if err := d.EnableTagList(dsTag(1)); err != nil {
+			t.Fatal(err)
+		}
 		return d
 	}
 	addTags := func(t *testing.T, d *core.Descriptor, tags ...descdef.Semtag) {
@@ -310,8 +313,8 @@ func TestDescriptorServerAddTags(t *testing.T) {
 func TestDescriptorServerComposition(t *testing.T) {
 	t.Parallel()
 
-	// :249-321 — the Aggregator and the bridged node list every
-	// descendant, the light its child.
+	// DescriptorServerTest.ts:249-282 ("lists every descendant for an
+	// aggregator and a bridged node and only children for a light").
 	t.Run("lists every descendant for an aggregator and a bridged node and only children for a light", func(t *testing.T) {
 		t.Parallel()
 		d := newDSTree(t)
@@ -322,7 +325,7 @@ func TestDescriptorServerComposition(t *testing.T) {
 		expectPartsList(t, topo, light, sub)
 	})
 
-	// The aggregator of :323-350, whose device type list changes, is the
+	// The aggregator of DescriptorServerTest.ts:323-350, whose device type list changes, is the
 	// part "composer" here: under it a bridged-node part over a light over
 	// a light, as in createBridgedNodeTree (:284-321).
 	tree := func(composer datatype.DeviceTypeID) endpoint.Spec {
@@ -331,7 +334,7 @@ func TestDescriptorServerComposition(t *testing.T) {
 				dsSpec("node", dsDtBridgedNode, dsSpec("light", dsDtOnOffLight, dsSpec("sublight", dsDtOnOffLight)))))
 	}
 
-	// :323-336
+	// DescriptorServerTest.ts:323-336
 	t.Run("lists every descendant once a full-family device type is added at runtime", func(t *testing.T) {
 		t.Parallel()
 		d := newDSTree(t)
@@ -345,7 +348,7 @@ func TestDescriptorServerComposition(t *testing.T) {
 		expectPartsList(t, topo, composer, node, light, sub)
 	})
 
-	// :338-349
+	// DescriptorServerTest.ts:338-349
 	t.Run("lists only children once the full-family device type is replaced at runtime", func(t *testing.T) {
 		t.Parallel()
 		d := newDSTree(t)
@@ -436,12 +439,12 @@ func TestDescriptorServerIndexedHierarchy(t *testing.T) {
 }
 
 // TestDescriptorServerMembershipChangesThatKeepTheCount ports "updates
-// ${name}" (DescriptorServerTest.ts:522-635 at db91886c; the case is gone at effbe2151): of two children 2 and 3, 3
-// is closed and 4 added; the parent settles on [2, 4], the root on the
-// parent and [2, 4]. matter.js runs four timing windows (the replacement
-// added 14, 20, 29 or 40 microtasks into the close, while the closed child
-// is still a part or after); a Go assembly applies the close and the add in
-// one step, so the two parent types are the cases: the Aggregator (endpoint
+// ${parentType.name} …" (DescriptorServerTest.ts:522-583 at 2fc8945be): of
+// two children 2 and 3, 3 is closed and 4 added; the parent settles on
+// [2, 4], the root on the parent and [2, 4]. matter.js adds the
+// replacement one microtask later into the close on each run, until the
+// removal is listed first; a Go assembly applies the close and the add in
+// one step, so two parent types are the cases: the Aggregator (endpoint
 // 1, as matter.js's parent; the root settles on [1, 2, 4]) and a composed
 // parent, a part listing its children (the root lists it and the
 // Aggregator besides).
@@ -486,7 +489,7 @@ func TestDescriptorServerMembershipChangesThatKeepTheCount(t *testing.T) {
 }
 
 // TestDescriptorServerOrdersPartsListNumerically ports "orders PartsList
-// numerically" (DescriptorServerTest.ts:585-596 at effbe2151): lights numbered 10, 9, 8,
+// numerically" (DescriptorServerTest.ts:585-595 at 2fc8945be): lights numbered 10, 9, 8,
 // 6, 4, 2 and 1 added in that order list [1, 2, 4, 6, 8, 9, 10] on the root.
 // Endpoint 1 is the Go Aggregator, so the lights take the six other
 // numbers, added in matter.js's descending order.

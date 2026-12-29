@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package specserver
 
@@ -14,14 +14,14 @@ type pfGenerated struct{ Level uint16 }
 
 type pfForeign struct{ Level uint16 } // the generated names, by coincidence
 
-// TestPayloadFormIsJudgedByConstructionNotByName (A3 of the P2-H
-// post-read): the request gate and the response check judge a payload in
-// the definition's own generated form — the type its decoder returns — or
-// in the generated form a [DefinitionFormer] gives; a foreign type is not
-// judged, even when its Go field names match the definition's.
+// TestPayloadFormIsJudgedByConstructionNotByName: the request gate and
+// the response check judge a payload in the definition's own generated
+// form — the type its decoder returns — or in the generated form a
+// [DefinitionFormer] gives; a foreign type is not judged, even when its
+// Go field names match the definition's.
 func TestPayloadFormIsJudgedByConstructionNotByName(t *testing.T) {
 	t.Parallel()
-	fields := []spec.Field{{ID: 0, Name: "Level", Type: spec.Type{Kind: spec.KindUint, Bits: 16}, Conformance: spec.Conformance{Op: schema.ConfMandatory}}}
+	fields := []spec.Field{{ID: 0, Name: "Level", Type: spec.Type{Kind: spec.KindUint, Bits: 16}, Conformance: schema.Conformance{Op: schema.ConfMandatory}}}
 	cmd := &spec.Command{ID: 0, Name: "Add", Direction: spec.Request, Fields: fields, Decode: func(spec.Node) (any, error) { return pfGenerated{}, nil }}
 	for _, c := range []struct {
 		name string
@@ -49,7 +49,7 @@ func TestPayloadFormIsJudgedByConstructionNotByName(t *testing.T) {
 // command's payloads unjudged ([spec.Command.Decode]).
 func TestPayloadFormOfAPointerDecoder(t *testing.T) {
 	t.Parallel()
-	fields := []spec.Field{{ID: 0, Name: "Level", Type: spec.Type{Kind: spec.KindUint, Bits: 16}, Conformance: spec.Conformance{Op: schema.ConfMandatory}}}
+	fields := []spec.Field{{ID: 0, Name: "Level", Type: spec.Type{Kind: spec.KindUint, Bits: 16}, Conformance: schema.Conformance{Op: schema.ConfMandatory}}}
 	for _, c := range []struct {
 		name   string
 		decode func(spec.Node) (any, error)

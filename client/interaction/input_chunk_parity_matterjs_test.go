@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction
 
 // A port of matter.js packages/protocol/test/action/client/InputChunkTest.ts at
-// 862ad75f: the controller's parsing of report chunks (path order, tag
+// 2fc8945be: the controller's parsing of report chunks (path order, tag
 // compression, chunked-array tails, events).
 //
 // matter.js InputChunk yields one chunk per value or status in wire order;
@@ -74,7 +74,7 @@ func TestInputChunkAttributes(t *testing.T) {
 		if len(r.Attributes) != 1 || len(r.Statuses) != 0 {
 			t.Fatalf("report %+v", r)
 		}
-		if got := r.Attributes[0]; got.Path != full(0, icBasic, icDataModelRev) || got.Path.HasNode || got.Value.El.Uint != 17 || got.DataVersion != 100 {
+		if got := r.Attributes[0]; got.Path != full(0, icBasic, icDataModelRev) || got.Path.HasNode || got.Value.El.Uint != 17 || *got.DataVersion != 100 {
 			t.Fatalf("attr-value %+v", got)
 		}
 	})
@@ -107,7 +107,7 @@ func TestInputChunkAttributes(t *testing.T) {
 		if len(r) != 2 {
 			t.Fatalf("attributes %+v", r)
 		}
-		if s := r[1]; s.Path != full(0, icBasic, icVendorID) || s.Value.El.Uint != 0xfff1 || s.DataVersion != 200 {
+		if s := r[1]; s.Path != full(0, icBasic, icVendorID) || s.Value.El.Uint != 0xfff1 || *s.DataVersion != 200 {
 			t.Fatalf("second %+v", s)
 		}
 	})
@@ -305,7 +305,7 @@ func TestInputChunkRelaxedIntegerTypeChecks(t *testing.T) {
 	t.Run("decodes a signed-encoded value for an unsigned attribute", func(t *testing.T) {
 		t.Parallel()
 		// Through the wire: the ReportData carries a signed Int32 17 for the
-		// unsigned dataModelRevision (InputChunkTest.ts:650-671).
+		// unsigned dataModelRevision (InputChunkTest.ts:887-907).
 		rd := im.ReportData{Reports: []im.AttributeReport{{Path: full(0, icBasic, icDataModelRev), DataVersion: 1, HasDataVersion: true}}}
 		e := tlv.NewEncoder()
 		rd.MarshalTLV(e, func(e *tlv.Encoder, tag tlv.Tag, _ im.AttributeValue) error { e.PutInt32(tag, 17); return nil })
@@ -326,7 +326,7 @@ func TestInputChunkRelaxedIntegerTypeChecks(t *testing.T) {
 }
 
 // TestInputChunkSuccessStatusDropped ports the three InputChunkTest.ts
-// cases matter.js 902e4bdc7 added (at effbe2151): a SUCCESS attribute
+// cases matter.js 902e4bdc7 added (at 2fc8945be): a SUCCESS attribute
 // status in a report is dropped after its path took part in tag
 // compression and before the open data group is flushed
 // (InputChunk.ts:224-229).

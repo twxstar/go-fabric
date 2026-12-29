@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/node/FailsafeCommissioningTest.ts at
-// 862ad75f: a device whose fail-safe expires during commissioning stays
+// 2fc8945be: a device whose fail-safe expires during commissioning stays
 // commissionable and announces itself again — with only the PASE session up
 // (before AddNOC), and after AddNOC with CommissioningComplete never sent.
 //
@@ -22,13 +22,14 @@
 // provisional fabric is rolled back, the device stays commissionable — its
 // commissionable record is active — and it announces itself again: the
 // closed PASE session starts a new announcement round of the record
-// (node commissioningHost.reannounceAfterPaseClose, as matter.js's
+// (bridge triggerCommissioningReannounce, as matter.js's
 // DeviceAdvertiser does on `sessions.deleted` for a session with `isPase`,
-// packages/protocol/src/protocol/DeviceAdvertiser.ts:131-162 at effbe2151),
-// exactly once in the AddNOC case — the CASE session's close announces
-// nothing (FailsafeCommissioningTest.ts:290-300). The third
+// packages/protocol/src/protocol/DeviceAdvertiser.ts:138-169 at 2fc8945be),
+// exactly once after AddNOC (adSpy.count, FailsafeCommissioningTest.ts:290-299).
+// matter.js shows there too that the CASE session's close announces nothing;
+// the port opens no CASE session and does not show it. The third
 // (the device's initial ACL creation failing during AddNOC) wraps the
-// device's credential store (node.storeOf(Config.Store).Credentials) so that the
+// device's credential store (Config.Store's Credentials port) so that the
 // ReplaceACL of the initial entry fails, and asserts the commissionable
 // record where matter.js awaits the announcement.
 package node_test
@@ -44,6 +45,7 @@ import (
 
 	"thingfabric.dev/go-fabric/client/discovery"
 	"thingfabric.dev/go-fabric/client/exchange"
+	"thingfabric.dev/go-fabric/controller/attestation"
 	"thingfabric.dev/go-fabric/controller/commissioner"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
@@ -61,13 +63,13 @@ type adSpy struct {
 	count int
 }
 
-func (a *adSpy) Publish(ctx context.Context, svc mdns.Service) error {
+func (a *adSpy) Publish(ctx context.Context, svc mdns.Service, event mdns.BroadcastEvent) error {
 	if svc.ServiceType == mdns.ServiceTypeCommissionable {
 		a.mu.Lock()
 		a.count++
 		a.mu.Unlock()
 	}
-	return a.Noop.Publish(ctx, svc)
+	return a.Noop.Publish(ctx, svc, event)
 }
 
 func (a *adSpy) arm() {
@@ -139,7 +141,7 @@ func TestFailsafeCommissioningParity(t *testing.T) {
 		if n := fabrics(t, u); n != 0 || !spy.commissionable() {
 			t.Fatalf("%d fabrics, commissionable %v after the expiry", n, spy.commissionable())
 		}
-		// FailsafeCommissioningTest.ts:175-186: the expiry closes the PASE
+		// FailsafeCommissioningTest.ts:176-186: the expiry closes the PASE
 		// session, and the device announces itself again.
 		if err := site.Eventually(ctx, "the commissionable re-announcement", func() bool { return spy.announced() > 0 }); err != nil {
 			t.Fatal(err)
@@ -153,6 +155,7 @@ func TestFailsafeCommissioningParity(t *testing.T) {
 		err := site.Run(ctx, func(ctx context.Context) error {
 			_, err := u.Controller.Commissioner().Commission(ctx, commissioner.Options{
 				Fabric: u.Controller.Fabric(), Passcode: u.Device.Passcode(), Addresses: []*net.UDPAddr{u.Device.Addr()},
+				OnAttestationFailure: attestation.Policy{On: attestation.AcceptUnjudged},
 				FinalizeCommissioning: func(context.Context, exchange.PeerAddress, *discovery.Device, *sessionparams.Parameters) error {
 					return nil
 				},
@@ -166,8 +169,8 @@ func TestFailsafeCommissioningParity(t *testing.T) {
 			t.Fatalf("%d fabrics, armed %v after AddNOC", n, armed(u))
 		}
 		spy.arm()
-		// The commissioner armed the device's own FailSafeExpiryLengthSeconds,
-		// 900 s (flow.go defaultFailSafe from BasicCommissioningInfo).
+		// The step is longer than MaxCumulativeFailsafeSeconds, 900 s, the most any
+		// arming of the fail-safe can last.
 		if err := site.Step(ctx, 16*time.Minute); err != nil {
 			t.Fatal(err)
 		}
@@ -179,9 +182,10 @@ func TestFailsafeCommissioningParity(t *testing.T) {
 		if !spy.commissionable() {
 			t.Fatal("the device is not commissionable after the rollback")
 		}
-		// FailsafeCommissioningTest.ts:290-300: the PASE session's close
-		// during the rollback announced once; the CASE session's close
-		// (fabric.delete) announced nothing — the count is 1, not 2.
+		// FailsafeCommissioningTest.ts:290-299: the PASE session's close
+		// during the rollback announced once. matter.js's count of 1 also
+		// shows that its CASE session's close announced nothing; here no
+		// CASE session is open.
 		if err := site.Eventually(ctx, "the commissionable re-announcement", func() bool { return spy.announced() > 0 }); err != nil {
 			t.Fatal(err)
 		}
@@ -189,7 +193,7 @@ func TestFailsafeCommissioningParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		if n := spy.announced(); n != 1 {
-			t.Fatalf("%d commissionable announcements after the rollback, want 1 (the CASE close announces nothing)", n)
+			t.Fatalf("%d commissionable announcements after the rollback, want 1", n)
 		}
 	})
 
@@ -199,9 +203,8 @@ func TestFailsafeCommissioningParity(t *testing.T) {
 	// refuses the ReplaceACL AddNOC installs the CaseAdminSubject entry
 	// with): the commissioning fails, no fabric stays, the device stays up
 	// and commissionable. matter.js also awaits a commissioning
-	// announcement (adSpy.announced); that is the re-announcement the two
-	// cases above leave missing, so the subtest asserts the commissionable
-	// record instead and is named for it.
+	// announcement (adSpy.announced, FailsafeCommissioningTest.ts:324-334);
+	// the subtest waits for it and asserts the commissionable record too.
 	t.Run("recovers cleanly and stays commissionable when initial ACL creation fails during addNOC", func(t *testing.T) {
 		t.Parallel()
 		site := quietSite(t)
@@ -217,18 +220,19 @@ func TestFailsafeCommissioningParity(t *testing.T) {
 		err := site.Run(ctx, func(ctx context.Context) error {
 			_, err := u.Controller.Commissioner().Commission(ctx, commissioner.Options{
 				Fabric: u.Controller.Fabric(), Passcode: u.Device.Passcode(), Addresses: []*net.UDPAddr{u.Device.Addr()},
+				OnAttestationFailure: attestation.Policy{On: attestation.AcceptUnjudged},
 			})
 			return err
 		})
 		if err == nil {
 			t.Fatal("the commissioning succeeded without its initial ACL")
 		}
-		// The device answers AddNOC InvalidNOC with the store's error as
-		// its debug text.
-		if !creds.failed() || !strings.Contains(err.Error(), "addNoc") || !strings.Contains(err.Error(), "simulated ACL transaction failure") {
+		// The device answers AddNOC InvalidNOC and names the step; the
+		// store's error stays in its log.
+		if !creds.failed() || !strings.Contains(err.Error(), "addNoc") || !strings.Contains(err.Error(), "ACL entry") || strings.Contains(err.Error(), "simulated ACL transaction failure") {
 			t.Fatalf("commissioning: %v, want AddNOC refused for the initial ACL", err)
 		}
-		if err := site.Settle(ctx); err != nil {
+		if err := site.Eventually(ctx, "the commissionable re-announcement", func() bool { return spy.announced() > 0 }); err != nil {
 			t.Fatal(err)
 		}
 		if n := fabrics(t, u); n != 0 || !u.Device.Running() || !spy.commissionable() {

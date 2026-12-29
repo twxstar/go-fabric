@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package diagrecord
 
@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/cluster/core"
 	"thingfabric.dev/go-fabric/diagreport"
 	"thingfabric.dev/go-fabric/internal/pairsignal"
 )
@@ -100,8 +101,9 @@ func TestOTABookRequestorCases(t *testing.T) {
 			}
 		})
 	}
-	// The download error keeps the bytes the session counted, not the
-	// zero a DownloadError event of matter.js carries.
+	// The download error keeps the bytes the session counted, as matter.js's
+	// does (bytesTransferred, OtaSoftwareUpdateRequestorServer.ts:1022-1025 at
+	// 2fc8945be).
 	b, _, _ := newTestBook(diagreport.OTASideRequestor)
 	b.Sink(pairsignal.Event{Kind: pairsignal.OTARequestorEvent, Cause: "download-error", Version: 2, Bytes: 4096})
 	rec, _, _ := b.Snapshot(OTAKey{}, nil, nil)
@@ -155,11 +157,11 @@ func TestOTABookProviderPeersApart(t *testing.T) {
 		t.Errorf("consent: %q and %q", ra.OTA.Consent, rz.OTA.Consent)
 	}
 	clk.add(time.Minute)
-	b.Status(a, "Downloading", 2)
+	b.Status(a, core.OTAUpdateDownloading, 2)
 	if len(*ended) != 0 {
 		t.Fatal("a running status ended the attempt")
 	}
-	b.Status(a, "Cancelled", 2)
+	b.Status(a, core.OTAUpdateCancelled, 2)
 	if len(*ended) != 1 || (*ended)[0] != a {
 		t.Fatalf("ended %v", *ended)
 	}
@@ -171,7 +173,7 @@ func TestOTABookProviderPeersApart(t *testing.T) {
 
 // TestOTAImageURIKeepsNoCredential: a signed download URL keeps its
 // scheme, host and path; its user info, query and fragment are never
-// recorded, in either variant (wave E review M4).
+// recorded, in either variant.
 func TestOTAImageURIKeepsNoCredential(t *testing.T) {
 	for raw, want := range map[string]string{
 		"https://user:pa55@cdn.example.org/fw/v2.bin?X-Amz-Signature=deadbeef&X-Amz-Credential=AKIA#frag": "https://cdn.example.org/fw/v2.bin",
@@ -196,8 +198,7 @@ func TestOTAImageURIKeepsNoCredential(t *testing.T) {
 
 // TestOTABookRequestorForgetsItsProviderFabric: the requestor's one
 // record names its provider's fabric in the record, not in its key; a
-// removed fabric drops it, another fabric's removal keeps it (wave E
-// review L6).
+// removed fabric drops it, another fabric's removal keeps it.
 func TestOTABookRequestorForgetsItsProviderFabric(t *testing.T) {
 	b := NewOTABook(diagreport.OTASideRequestor, time.Now, nil)
 	b.Sink(pairsignal.Event{Kind: pairsignal.OTARequestorQuery, PeerNodeID: 0x55, FabricIndex: 2, HasStatus: true, Status: 2, Version: 1})
@@ -211,5 +212,59 @@ func TestOTABookRequestorForgetsItsProviderFabric(t *testing.T) {
 	b.Forget(2)
 	if b.Has(OTAKey{}) {
 		t.Error("the provider's fabric's removal kept the record")
+	}
+}
+
+// TestOTABookUnknownRequestorCause: a refusal of the requestor's is the reason of
+// its last query, spelled as the report spells it; an event the book does not know is
+// kept and leaves the reason alone.
+func TestOTABookUnknownRequestorCause(t *testing.T) {
+	t.Parallel()
+	for cause, want := range map[string]string{
+		pairsignal.OTARefusedProtocol:   diagreport.ReasonProtocolRemoved,
+		pairsignal.OTARefusedIncomplete: diagreport.ReasonResponseIncomplete,
+		pairsignal.OTARefusedURINode:    diagreport.ReasonURINodeMismatch,
+		pairsignal.OTARefusedVersion:    diagreport.ReasonVersionNotNewer,
+		pairsignal.OTARefusedNoConsent:  diagreport.ReasonConsentImpossible,
+		"something-new":                 "before",
+	} {
+		p := NewOTABook(diagreport.OTASideRequestor, time.Now, nil).peerLocked(OTAKey{}, time.Now())
+		p.queries.Add(diagreport.OTAQuery{Reason: "before"})
+		p.requestorEvent(pairsignal.Event{Kind: pairsignal.OTARequestorEvent, Cause: cause})
+		if got := p.queries.Items()[0].Reason; got != want {
+			t.Errorf("after %q the query's reason is %q, want %q", cause, got, want)
+		}
+		if ev := p.events.Items(); len(ev) != 1 || ev[0].Kind != cause {
+			t.Errorf("events %+v, want %q", ev, cause)
+		}
+	}
+	if pairsignal.OTAProviderUnreachable != diagreport.ReasonProviderUnreachable {
+		t.Error("the requestor and the report spell an unreachable provider differently")
+	}
+}
+
+// TestOTABookBoundsProducts: a book keeps the lookups of otaProducts products
+// and drops the product first looked up longest ago, whether or not it was
+// looked up again since.
+func TestOTABookBoundsProducts(t *testing.T) {
+	b, _, _ := newTestBook(diagreport.OTASideProvider)
+	vid := uint16(0xFFF1)
+	k := OTAKey{Fabric: 1, Node: 0xA}
+	b.Sink(pairsignal.Event{Kind: pairsignal.OTAQuery, FabricIndex: 1, PeerNodeID: 0xA})
+	lookUp := func(pid uint16) { b.Sink(pairsignal.Event{Kind: pairsignal.OTALookup, VendorID: vid, ProductID: pid}) }
+	kept := func(pid uint16) int {
+		rec, _, _ := b.Snapshot(k, &vid, &pid)
+		return len(rec.Lookups)
+	}
+	for pid := range uint16(otaProducts) {
+		lookUp(pid)
+	}
+	lookUp(0)
+	if n, m := kept(0), kept(1); n != 2 || m != 1 {
+		t.Fatalf("a full book keeps %d lookups of the first product and %d of the second, want 2 and 1", n, m)
+	}
+	lookUp(otaProducts)
+	if n, m, l := kept(0), kept(1), kept(otaProducts); n != 0 || m != 1 || l != 1 {
+		t.Fatalf("past its bound the book keeps %d lookups of the first product, %d of the second, %d of the new one; want 0, 1 and 1", n, m, l)
 	}
 }

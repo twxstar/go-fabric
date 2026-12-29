@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/node/EventReadResponseTest.ts at
-// 862ad75f: event reads against a server node — concrete events with and
+// 2fc8945be: event reads against a server node — concrete events with and
 // without payload, fabric-sensitive filtering, the event filter,
 // non-existent paths, the wildcards, and a remote read past the last event.
 //
@@ -15,15 +15,15 @@
 // the root's BasicInformation, a hand-written Messages server on a bridged
 // endpoint — the module's generated server cannot serve Messages' fabric-
 // scoped list). Event numbers are the Go node's own — its event log holds
-// what booting and commissioning emitted — so the port asserts order and
-// priority where matter.js asserts the mock's numbers 1 and 3, and the
+// what booting and commissioning emitted — so the port asserts a number
+// other than 0 where matter.js asserts the mock's numbers 1 and 3, and the
 // event filter is the StartUp number plus one where matter.js writes 2.
 // matter.js's timestamp normalisation ("within 2 seconds") is a timestamp
 // within 2 s of the site's clock.
 //
 // The Go root serves ReachableChanged (BasicInformation's Reachable is
 // served), so the non-existent event is GeneralDiagnostics'
-// HardwareFaultChange, absent on both roots.
+// HardwareFaultChange, which a root without a fault source does not emit.
 package node_test
 
 import (
@@ -304,7 +304,7 @@ func oneEventStatus(t *testing.T, r *interaction.Report, p im.ConcreteEventPath,
 	}
 }
 
-// countEvents is matter.js countEvents (EventReadResponseTest.ts:481-496).
+// countEvents is matter.js countEvents (EventReadResponseTest.ts:490-503).
 func countEvents(r *interaction.Report) map[uint16]map[uint32]int {
 	out := map[uint16]map[uint32]int{}
 	for i := range r.Events {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package cluster_test
 
@@ -39,14 +39,69 @@ func TestAttributeChangesNotifiesInOrderAndUnsubscribes(t *testing.T) {
 	}
 }
 
+// TestAttributeChangesTellsBothSetsInOneOrder: change and report listeners
+// share one registration order, each sees the changes meant for its set, and
+// a notification reaches the listeners registered when it starts: one that
+// is stopped or added during it still counts as it was.
+func TestAttributeChangesTellsBothSetsInOneOrder(t *testing.T) {
+	t.Parallel()
+	var c cluster.AttributeChanges
+	var got []string
+	var stopLast func()
+	c.OnAttributeChange(nil)() // nobody to tell, nothing to remove
+	c.OnAttributeReport(func(_ context.Context, change contract.Change) {
+		got = append(got, "report1:"+change.Origin.String())
+	})
+	c.OnAttributeChange(func(context.Context, contract.Change) {
+		got = append(got, "change2")
+		stopLast()
+		c.OnAttributeChange(func(context.Context, contract.Change) { got = append(got, "late") })
+	})
+	c.OnAttributeReport(func(context.Context, contract.Change) { got = append(got, "report3") })
+	stopLast = c.OnAttributeChange(func(context.Context, contract.Change) { got = append(got, "change4") })
+	c.ReportFrom(t.Context(), contract.OriginCommand, 1)
+	c.NotifyFrom(t.Context(), contract.OriginCommand, 1)
+	c.ChangedFrom(t.Context(), contract.OriginCommand, 1)
+	want := []string{
+		"report1:" + contract.OriginCommand.String(), "report3",
+		"report1:" + contract.OriginCommand.String(), "change2", "report3", "change4",
+		"change2", "late",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("calls %v, want %v", got, want)
+	}
+}
+
+// TestAttributeChangesContainsAPanic: a listener that panics stops neither
+// the listeners after it nor the change, as every observer of the module
+// (ADR 0025 principle 8).
+func TestAttributeChangesContainsAPanic(t *testing.T) {
+	t.Parallel()
+	var c cluster.AttributeChanges
+	var got []string
+	c.OnAttributeChange(func(context.Context, contract.Change) { panic("a host's listener") })
+	c.OnAttributeReport(func(context.Context, contract.Change) { got = append(got, "report") })
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("the panic reached the notifier: %v", r)
+			}
+		}()
+		c.Notify(t.Context(), 1)
+	}()
+	if !slices.Equal(got, []string{"report"}) {
+		t.Errorf("after a panicking listener: %v, want the report", got)
+	}
+}
+
 // ctxKey is a host value the change's context carries.
 type ctxKey struct{}
 
 // TestAttributeChangesStripsCancellationOnce: every listener gets the
 // change's context with its values and without its cancellation and
 // deadline — stripped at the notify seam, so a cancelled request never
-// keeps a committed change from its listeners (concept v15 §D) — and a
-// nil context arrives as a background one.
+// keeps a committed change from its listeners — and a nil context
+// arrives as a background one.
 func TestAttributeChangesStripsCancellationOnce(t *testing.T) {
 	t.Parallel()
 	var c cluster.AttributeChanges
@@ -126,7 +181,7 @@ func TestQuieterMirrorsMatterJSQuietEvent(t *testing.T) {
 // sets minimumEmitInterval to Seconds(10) on PowerSource's
 // BatPercentRemaining, BatTimeRemaining and BatTimeToFullCharge
 // (packages/node/src/behaviors/power-source/PowerSourceServer.ts:25-34 at
-// db91886c; review II, R2-P4-nv-05b).
+// 2fc8945be).
 func TestQuieterTakesItsInterval(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.Unix(1000, 0))
@@ -201,7 +256,7 @@ func TestQuieterEmitNow(t *testing.T) {
 
 // TestQuieterStop: Stop disarms a held report and drops it without
 // reporting; the throttle stays usable (the quiesce of a server with a
-// quieter attribute, W3-club2-02).
+// quieter attribute).
 func TestQuieterStop(t *testing.T) {
 	t.Parallel()
 	clk := clocktest.New(time.Unix(1000, 0))

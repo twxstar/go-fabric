@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package topology
 
@@ -20,7 +20,7 @@ import (
 )
 
 // The fixtures of matterjs-server's NetworkTopologyServiceTest.ts at
-// 0bd06f22 (packages/ws-controller/test/NetworkTopologyServiceTest.ts:26-36).
+// 9df552b (packages/ws-controller/test/NetworkTopologyServiceTest.ts:26-36).
 const (
 	extPan   = uint64(0x1122334455667788)
 	node1Ext = uint64(0xAABBCCDDEEFF0001)
@@ -35,7 +35,7 @@ const (
 var bssidBytes = []byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66}
 
 // makeBr is the test's makeBr (NetworkTopologyServiceTest.ts:93-106,
-// matterjs-server at 0bd06f22), the registry entry of the border router
+// matterjs-server at 9df552b), the registry entry of the border router
 // node 1 neighbours.
 func makeBr() brdiscovery.Entry {
 	return brdiscovery.Entry{
@@ -54,8 +54,9 @@ func be8(v uint64) []byte {
 	return b
 }
 
-// neighbour is one NeighborTable entry (the test's neighbor, :39-47);
-// rssi nil is null.
+// neighbour is one NeighborTable entry (the test's neighbor,
+// NetworkTopologyServiceTest.ts:39-47, matterjs-server at 9df552b); rssi nil
+// is null.
 func neighbour(ext uint64, rloc uint16, lqi uint8, rssi *int8, rxOn bool) threaddiagdef.NeighborTableStruct {
 	n := threaddiagdef.NeighborTableStruct{ExtAddress: ext, Rloc16: rloc, Lqi: lqi, RxOnWhenIdle: rxOn, LastRssi: spec.Nullable[int8]{Null: true}}
 	if rssi == nil {
@@ -66,7 +67,8 @@ func neighbour(ext uint64, rloc uint16, lqi uint8, rssi *int8, rxOn bool) thread
 	return n
 }
 
-// threadOpts is the test's ThreadNodeOpts (:49-57).
+// threadOpts is the test's ThreadNodeOpts
+// (NetworkTopologyServiceTest.ts:49-57, matterjs-server at 9df552b).
 type threadOpts struct {
 	role        *threaddiagdef.RoutingRoleEnum
 	rloc16      *uint16
@@ -77,8 +79,9 @@ type threadOpts struct {
 	networkName *string
 }
 
-// mkThread is the test's mkThread (:59-70): the Thread feature and the
-// extended PAN id always, the rest when given.
+// mkThread is the test's mkThread (NetworkTopologyServiceTest.ts:59-70,
+// matterjs-server at 9df552b): the Thread feature and the extended PAN id
+// always, the rest when given.
 func mkThread(id uint64, o threadOpts) Image {
 	img := Image{NodeID: datatype.NodeID(id), Available: !o.offline, IsBridge: o.bridge, NetworkFeatures: netcommdef.FeatureThreadNetworkInterface}
 	td := &img.ThreadNetworkDiagnostics
@@ -90,8 +93,9 @@ func mkThread(id uint64, o threadOpts) Image {
 	return img
 }
 
-// mkWifi is the test's mkWifi (:72-87): SSID "MyWiFi" unless noSSID, the
-// BSSID 11:22:33:44:55:66, the RSSI given (nil is null).
+// mkWifi is the test's mkWifi (NetworkTopologyServiceTest.ts:72-87,
+// matterjs-server at 9df552b): SSID "MyWiFi" unless noSSID, the BSSID
+// 11:22:33:44:55:66, the RSSI given (nil is null).
 func mkWifi(id uint64, rssi *int8, noSSID bool) Image {
 	img := Image{NodeID: datatype.NodeID(id), Available: true, NetworkFeatures: netcommdef.FeatureWiFiNetworkInterface}
 	if !noSSID {
@@ -104,9 +108,10 @@ func mkWifi(id uint64, rssi *int8, noSSID bool) Image {
 
 func role(r threaddiagdef.RoutingRoleEnum) *threaddiagdef.RoutingRoleEnum { return &r }
 
-// fullMesh is the test's fullMeshHarness (:215-233): a leader and a
-// router that see each other (node 2 matched by RLOC16), the leader's
-// border-router neighbour, a Wi-Fi station.
+// fullMesh is the test's fullMeshHarness
+// (NetworkTopologyServiceTest.ts:215-233, matterjs-server at 9df552b): a
+// leader and a router that see each other (node 2 matched by RLOC16), the
+// leader's border-router neighbour, a Wi-Fi station.
 func fullMesh() []Image {
 	return []Image{
 		mkThread(1, threadOpts{role: role(threaddiagdef.RoutingRoleLeader), rloc16: ptr[uint16](1024), ext: node1Ext, neighbours: []threaddiagdef.NeighborTableStruct{
@@ -141,7 +146,7 @@ func connection(t Topology, source, target string) (Connection, bool) {
 
 // TestBuildSyntheticMesh ports "maps a synthetic mesh to matter /
 // border_router / wifi_ap wire nodes" (NetworkTopologyServiceTest.ts:235-282,
-// matterjs-server at 0bd06f22): the neighbour the registry knows is its
+// matterjs-server at 9df552b): the neighbour the registry knows is its
 // border_router node, its host name stripped to a label, and node 1's
 // network name is the registry's for its extended PAN id.
 func TestBuildSyntheticMesh(t *testing.T) {
@@ -180,7 +185,7 @@ func TestBuildSyntheticMesh(t *testing.T) {
 // TestBuildThreadPair ports "folds both directions of a Thread link and
 // summarises the strongest" and "links a Matter node to the external
 // Border Router it neighbours" (NetworkTopologyServiceTest.ts:347-368,
-// matterjs-server at 0bd06f22).
+// matterjs-server at 9df552b).
 func TestBuildThreadPair(t *testing.T) {
 	topo := Build(fullMesh(), []brdiscovery.Entry{makeBr()}, at)
 	link, ok := connection(topo, "1", "2")
@@ -205,7 +210,7 @@ func TestBuildThreadPair(t *testing.T) {
 // when the device reports no NetworkCommissioning network" and "names the
 // AP from a later station when the first one reports no network"
 // (NetworkTopologyServiceTest.ts:284-311, :370-388, matterjs-server at
-// 0bd06f22).
+// 9df552b).
 func TestBuildWiFiStar(t *testing.T) {
 	topo := Build(fullMesh(), nil, at)
 	c, ok := connection(topo, "5", apID)
@@ -238,7 +243,7 @@ func TestBuildWiFiStar(t *testing.T) {
 // TestBuildExternals ports "classifies an unmatched neighbour as
 // thread_unknown when no BR matches" and "drops an external whose only
 // neighbour record is a dead link" (NetworkTopologyServiceTest.ts:390-416,
-// matterjs-server at 0bd06f22) and findUnknownDevices' "classifies an
+// matterjs-server at 9df552b) and findUnknownDevices' "classifies an
 // unmatched neighbor as an unknown device" (TopologyUtilsTest.ts:238-246):
 // plus one neighbour two nodes see, which is one external with the first
 // observer's extended PAN id, a router if either saw it rx-on-when-idle,
@@ -283,7 +288,7 @@ func TestBuildExternals(t *testing.T) {
 // TestBuildNodeFlags ports "prefers the node's own Thread network name",
 // "marks an offline node unavailable and passes the bridge flag through"
 // and "emits an unlinked node for an ethernet device"
-// (NetworkTopologyServiceTest.ts:418-444, matterjs-server at 0bd06f22),
+// (NetworkTopologyServiceTest.ts:418-444, matterjs-server at 9df552b),
 // and a node without the clusters, whose network is unknown.
 func TestBuildNodeFlags(t *testing.T) {
 	m := byID(Build([]Image{mkThread(1, threadOpts{networkName: ptr("OwnNet")})}, nil, at))
@@ -306,8 +311,7 @@ func TestBuildNodeFlags(t *testing.T) {
 	}
 }
 
-// TestBuildLikeTheServerPort holds the build to go-fabric-server's
-// TestBuildTopology (controllerapi/topology_internal_test.go:26-87): two
+// TestBuildLikeTheServerPort compares one mixed graph as a whole: two
 // Thread nodes seeing each other by extended address and by RLOC16, an
 // unknown router neighbour, a dead neighbour dropped, a Wi-Fi station
 // with its SSID and addresses, an Ethernet node without links.
@@ -349,7 +353,7 @@ func TestBuildLikeTheServerPort(t *testing.T) {
 
 // TestNetworkTypeAndThresholds ports getNetworkType and
 // getSignalLevelFromLqi (TopologyUtilsTest.ts:48-75, matterjs-server at
-// 0bd06f22) and pins rssiToStrength's -70/-85 boundaries
+// 9df552b) and pins rssiToStrength's -70/-85 boundaries
 // (NetworkTopologyService.ts:517-522) and mapThreadRole
 // (NetworkTopologyService.ts:435-452).
 func TestNetworkTypeAndThresholds(t *testing.T) {
@@ -389,9 +393,12 @@ func TestNetworkTypeAndThresholds(t *testing.T) {
 // TestThreadMatching ports buildExtAddrMap / buildRloc16Map and
 // buildThreadEdgePairs' "merges the two directions" and "does not create
 // self-edges" (TopologyUtilsTest.ts:179-227, matterjs-server at
-// 0bd06f22), and the extended address getThreadExtendedAddress reads
+// 9df552b), and the extended address getThreadExtendedAddress reads
 // (topology-utils.ts:197-222): the Thread interface before the first, the
-// last eight bytes of a longer hardware address, 0 for none.
+// last eight bytes of a longer hardware address, 0 for none. Not ported:
+// "prefers the neighbor-table entry over the route-table entry per
+// direction" (TopologyUtilsTest.ts:204-219, matterjs-server at 9df552b);
+// the build reads no route table.
 func TestThreadMatching(t *testing.T) {
 	one := mkThread(1, threadOpts{rloc16: ptr[uint16](1024), ext: 0xAABBCCDDEEFF0011})
 	m := newThreadMaps([]*Image{&one})
@@ -439,10 +446,10 @@ func TestThreadMatching(t *testing.T) {
 }
 
 // TestWiFiFields ports getWiFiDiagnostics' BSSID and getWiFiSsid
-// (TopologyUtilsTest.ts:578-656, matterjs-server at 0bd06f22): the
+// (TopologyUtilsTest.ts:578-656, matterjs-server at 9df552b): the
 // connected network's id when it is 1 to 32 bytes of UTF-8 without
-// control characters. The two binary cases are checked connected too:
-// there the list's entry is not connected, which alone makes them null.
+// control characters. The two binary cases are connected here: there the
+// list's entry is not marked connected, which alone makes the result null.
 func TestWiFiFields(t *testing.T) {
 	if got := formatBSSID(ptr(bssidBytes)); got != bssidStr {
 		t.Errorf("BSSID %q", got)
@@ -477,7 +484,7 @@ func TestWiFiFields(t *testing.T) {
 // no mDNS hostname", "omits host_name when the mDNS hostname strips to
 // nothing" and "prefers the node's own Thread network name over the Border
 // Router registry" (NetworkTopologyServiceTest.ts:313-345, :418-423,
-// matterjs-server at 0bd06f22), "promotes a neighbor that matches the
+// matterjs-server at 9df552b), "promotes a neighbor that matches the
 // border-router registry" (TopologyUtilsTest.ts:248-262), and an unknown
 // neighbour named by the registry's network for its extended PAN id
 // (topology-utils.ts:592-600, :616-629).
@@ -519,10 +526,10 @@ func TestBuildBorderRouters(t *testing.T) {
 	}
 }
 
-// TestBuildEscapesControlCharacters (review II, R2-P6-sec-2311): the
-// border router's names, which any LAN host publishing a _meshcop record
-// controls, reach the graph with their control characters and invalid
-// bytes escaped; printable names stay as they are.
+// TestBuildEscapesControlCharacters: the border router's names, which
+// any LAN host publishing a _meshcop record controls, reach the graph
+// with their control characters and invalid bytes escaped; printable
+// names stay as they are.
 func TestBuildEscapesControlCharacters(t *testing.T) {
 	t.Parallel()
 	br := makeBr()
@@ -547,12 +554,11 @@ func TestBuildEscapesControlCharacters(t *testing.T) {
 	}
 }
 
-// TestBuildCollidingClaimsResolveToNeither (review II, R2-P6-bound-2362,
-// owner decision 222): an extended address two nodes claim, and an RLOC16
-// two nodes claim, resolve to neither node. A neighbour entry naming the
-// claimed extended address shows as unknown_<ext>; the claimed RLOC16
-// names no node. Before, the later node's claim won, so a node could
-// redirect another node's edges to itself.
+// TestBuildCollidingClaimsResolveToNeither: an extended address two nodes
+// claim, and an RLOC16 two nodes claim, resolve to neither node. A
+// neighbour entry naming the claimed extended address shows as
+// unknown_<ext>; the claimed RLOC16 names no node. If the later claim won,
+// a node could redirect another node's edges to itself.
 func TestBuildCollidingClaimsResolveToNeither(t *testing.T) {
 	t.Parallel()
 	const shared = 0x0A0B0C0D0E0F1011
@@ -576,11 +582,10 @@ func TestBuildCollidingClaimsResolveToNeither(t *testing.T) {
 	}
 }
 
-// TestBuildRloc16ClaimsAreScopedByNetwork (review II, R2-P6-bound-2362,
-// owner decision 237): an RLOC16 is unique only within one Thread network,
-// so two nodes on two networks that hold the same one are both kept — each
-// observer reaches the node of its own network — while two on one network
-// resolve to neither.
+// TestBuildRloc16ClaimsAreScopedByNetwork: an RLOC16 is unique only within
+// one Thread network, so two nodes on two networks that hold the same one
+// are both kept — each observer reaches the node of its own network —
+// while two on one network resolve to neither.
 func TestBuildRloc16ClaimsAreScopedByNetwork(t *testing.T) {
 	t.Parallel()
 	const otherPan = 0x2222222222222222

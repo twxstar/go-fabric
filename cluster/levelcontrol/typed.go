@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package levelcontrol
 
@@ -39,13 +39,13 @@ var (
 // from the port, so it is not the server's to set: [specserver.ErrNotHeld]); a
 // running transition is not stopped — its next step overwrites the value,
 // as matter.js's next step overwrites a state write
-// (packages/node/src/behavior/Transitions.ts:455-534, :537-574); matter.js
+// (packages/node/src/behavior/Transitions.ts:657-749, :755-803 at 2fc8945be); matter.js
 // ends the transition only when the written value equals its target
-// (:659-693 #instrumentProperty), which the engine does not mirror. OnLevel
+// (:926-957 #instrumentProperty), which the engine does not mirror. OnLevel
 // and Options go to the port (the held state of [New]) first — a write the
 // port refuses undoes the port's writes before it, so the set stays all or
-// nothing —, StartUpCurrentLevel is the server's, and MinLevel and
-// MaxLevel accept their fixed values only.
+// nothing —, StartUpCurrentLevel, OnOffTransitionTime and DefaultMoveRate are
+// the server's, and MinLevel and MaxLevel accept their fixed values only.
 // RemainingTime is derived: [specserver.ErrNotHeld].
 //
 // ctx is the host's: the call enters it (internal/hostcall.Enter) — its
@@ -85,7 +85,7 @@ func (s *Server) SetAttributes(ctx context.Context, patch specserver.Patch) erro
 	// differs from before, as the controller's write does
 	// ([Server.MatterWrite]). Mirrors matter.js
 	// packages/node/src/behavior/state/managed/Datasource.ts:1692-1697 at
-	// db91886c (#noteIfChanged notes nothing for an equal value).
+	// 2fc8945be (#noteIfChanged notes nothing for an equal value).
 	changed, err := s.setOnPort(ctx, checked)
 	if err != nil {
 		return err
@@ -96,21 +96,16 @@ func (s *Server) SetAttributes(ctx context.Context, patch specserver.Patch) erro
 		case lvldef.AttrCurrentLevel:
 			s.held.setLevel(setUint8(c.v))
 			level = true
-		case lvldef.AttrStartUpCurrentLevel:
-			next := setUint8(c.v)
-			s.mu.Lock()
-			differs := !equalLevel(s.startUp, next)
-			s.startUp = next
-			s.mu.Unlock()
-			if differs {
+		case lvldef.AttrStartUpCurrentLevel, lvldef.AttrOnOffTransitionTime, lvldef.AttrDefaultMoveRate:
+			if s.setHeldValue(c.id, c.v) {
 				changed = append(changed, c.id)
 			}
 		}
 	}
 	// One set, one commit: the plain attributes and CurrentLevel collect in
 	// tx and reach the listeners as one change when the set closes it, so
-	// the bridge advances the DataVersion once (F-db91886c-10).
-	// CurrentLevel's report still waits for its throttle.
+	// the bridge advances the DataVersion once. CurrentLevel's report still
+	// waits for its throttle.
 	tx := changetx.Begin(ctx, &s.changes)
 	defer tx.Close()
 	if len(changed) > 0 {
@@ -132,8 +127,8 @@ type attrSet struct {
 // setOnPort writes the set's Options and OnLevel to the port and returns
 // the attributes it changed. The port's writes go first in a set, each
 // undone when a later one is refused, so the set is all or nothing over a
-// port as well (R2-P6-api-1410). An undo the port refuses as well leaves
-// its value changed: the error says so, and the change is reported.
+// port as well. An undo the port refuses as well leaves its value
+// changed: the error says so, and the change is reported.
 func (s *Server) setOnPort(ctx context.Context, checked []attrSet) ([]datatype.AttributeID, error) {
 	var changed []datatype.AttributeID
 	var undo []func() error

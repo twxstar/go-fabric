@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package spectest
 
@@ -21,8 +21,8 @@ import (
 // a case whose Want is [contract.OriginControllerWrite] names the
 // attribute it writes — the written attribute reaches the listeners from
 // the write, as the matter.js Datasource queues a change notification
-// on the write's commit (Datasource.ts:1473-1476) — and [Write] builds
-// such a case.
+// on the write's commit (Datasource.ts:1702-1708 at 2fc8945be,
+// #noteIfChanged) — and [Write] builds such a case.
 type OriginCase struct {
 	Name       string
 	Act        func(tb testing.TB, srv contract.ClusterServer)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Copyright 2022-2023 Project CHIP Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2023 Project CHIP Authors, Apache-2.0.
 
 package groups
 
@@ -10,13 +10,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"thingfabric.dev/go-fabric/clock/clocktest"
 	"thingfabric.dev/go-fabric/cluster/spec"
+	groupcastdef "thingfabric.dev/go-fabric/cluster/spec/groupcast"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/store"
@@ -63,6 +66,8 @@ const (
 	senderNodeID   datatype.NodeID   = 0x1B669
 )
 
+// The compressed fabric id of connectedhomeip's
+// src/crypto/tests/TestChipCryptoPAL.cpp:2644 at 043d5633.
 var senderCompressed = [8]byte{0x87, 0xE1, 0xB0, 0x04, 0xE2, 0x35, 0xA1, 0x30}
 
 // senderSetup is a manager on fabric 1 (node id senderNodeID) with key set
@@ -87,8 +92,9 @@ func senderSetup(t *testing.T) (*Manager, *memStore, *fakeTransport) {
 }
 
 // TestSenderKeySelection pins the current-key rules of Groups.currentKeyForId
-// and KeySets.currentKeyForId (Groups.ts:122-133, KeySets.ts:108-135) and the
-// order SessionManager.groupSessionForAddress fails in (:712-744).
+// and KeySets.currentKeyForId (Groups.ts:130-141, KeySets.ts:108-135) and what
+// SessionManager.groupSessionForAddress fails on
+// (SessionManager.ts:862-894).
 func TestSenderKeySelection(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -97,8 +103,8 @@ func TestSenderKeySelection(t *testing.T) {
 	k := func(b byte) []byte { return bytes.Repeat([]byte{b}, 16) }
 
 	m, st, _ := senderSetup(t)
-	// Slot order decides, not start order: slot 1 is in the future, slot 2
-	// started most recently of the started ones, slot 0 earliest.
+	// Slot 1 starts in the future; of the started ones slot 2 is the last and
+	// the newest.
 	st.putKeySet(1, store.GroupKeySet{
 		GroupKeySetID: 5, EpochKey0: k(1), EpochStart0: 10, EpochKey1: k(2), EpochStart1: nowUs + 1,
 		EpochKey2: k(3), EpochStart2: nowUs,
@@ -116,7 +122,7 @@ func TestSenderKeySelection(t *testing.T) {
 	}
 	want, _ := OperationalKey(k(3), senderCompressed)
 	wantSID, _ := SessionID(want)
-	if !bytes.Equal(s.key, want) || s.SessionID() != wantSID || s.KeySetID() != 5 || s.GroupID() != 10 || s.FabricIndex() != 1 || s.NodeID() != senderNodeID {
+	if !bytes.Equal(s.key[:], want) || s.SessionID() != wantSID || s.KeySetID() != 5 || s.GroupID() != 10 || s.FabricIndex() != 1 || s.NodeID() != senderNodeID {
 		t.Errorf("sender %+v, want slot 2 of key set 5", s)
 	}
 	// The start time counts once it is not after now (KeySets.ts:127).
@@ -145,7 +151,8 @@ func TestSenderKeySelection(t *testing.T) {
 	}
 	m.clock = clocktest.New(now)
 
-	// Without a transport there is no interface (GroupSession.ts:144-148);
+	// Without a transport there is no interface (operationalInterface,
+	// GroupSession.ts:194-198);
 	// without a counter store nothing can be numbered.
 	m.SetTransport(nil)
 	if _, err := m.Sender(ctx, 1, 257); !errors.Is(err, ErrNoInterface) {
@@ -177,11 +184,9 @@ func collidingEpochKeys(t *testing.T) (a, b []byte) {
 	return nil, nil
 }
 
-// TestSenderCacheIsKeyedByKey: a cached outbound session is reused for the
-// same fabric, group session id and operational key — and never matched by
-// the session id alone (GroupSession.matches, GroupSession.ts:226-237;
-// SessionManager.ts:725-732). Two key sets whose keys hash to one session
-// id get two sessions.
+// TestSenderCacheIsKeyedByKey: two key sets whose keys hash to one session id
+// get two sessions, as only an equal key finds a cached one
+// (GroupSession.matches, GroupSession.ts:285-291; SessionManager.ts:875-882).
 func TestSenderCacheIsKeyedByKey(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -208,13 +213,13 @@ func TestSenderCacheIsKeyedByKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sb == sa || sb.SessionID() != sa.SessionID() || bytes.Equal(sb.key, sa.key) || sb.KeySetID() != 21 {
+	if sb == sa || sb.SessionID() != sa.SessionID() || bytes.Equal(sb.key[:], sa.key[:]) || sb.KeySetID() != 21 {
 		t.Fatalf("colliding session id reused the other key's session: %p %p", sa, sb)
 	}
 	st.mapGroup(1, 30, 20)
 	_ = m.Reload(ctx, 1)
-	if back, _ := m.Sender(ctx, 1, 30); back != sa {
-		t.Error("returning to the first key did not find its session")
+	if back, err := m.Sender(ctx, 1, 30); err != nil || back == sa || back.key != sa.key {
+		t.Errorf("returning to the first key: %v, want a new session of that key, its first one ended", err)
 	}
 }
 
@@ -231,14 +236,14 @@ func TestSenderDatagramMatchesMatterJS(t *testing.T) {
 	var ran int
 	for _, f := range fixtures {
 		if !f.Privacy {
-			continue // a Sender always sets the P flag (GroupSession.ts:173-179)
+			continue // a Sender always sets the P flag (usePrivacy, GroupSession.ts:227-229)
 		}
 		ran++
 		// The node id is read from the manager's fabric (Sender.liveNodeID).
 		m := &Manager{fabrics: map[datatype.FabricIndex]*fabricGroups{1: {index: 1, nodeID: datatype.NodeID(mustUint(t, f.SourceNodeID))}}}
 		s := &Sender{
 			m: m, fabricIndex: 1, sessionID: f.GroupSessionID, groupID: f.GroupID,
-			key: mustHex(t, f.OperationalKey), privacyKey: mustHex(t, f.PrivacyKey),
+			key: opKey(mustHex(t, f.OperationalKey)), privacyKey: mustHex(t, f.PrivacyKey),
 		}
 		plain := mustHex(t, f.Plaintext)
 		// Plaintext = payload header (6 bytes: flags, opcode, exchange id,
@@ -264,7 +269,7 @@ func TestSenderDatagramMatchesMatterJS(t *testing.T) {
 // address on port 5540 and decodes on the receive side as a group message
 // from this node — P flag, counter of the node-global counter, a new
 // initiator exchange per message, no acknowledgement requested
-// (MessageExchange.ts:660, :719-749).
+// (MessageExchange.ts:706, :752-796).
 func TestSenderSendsTheGroupMessage(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -345,7 +350,7 @@ func TestSenderSendsTheGroupMessage(t *testing.T) {
 }
 
 // TestNextExchangeIDWraps: ExchangeCounter wraps past 0xFFFF to 0
-// (ExchangeManager.ts:736-741).
+// (ExchangeManager.ts:803-817).
 func TestNextExchangeIDWraps(t *testing.T) {
 	t.Parallel()
 	m, _ := NewManager(newMemStore(), nil)
@@ -472,7 +477,7 @@ func TestSenderInvokeAndWrite(t *testing.T) {
 // TestSenderOmitFalseFlags: a group request keeps both flags — its
 // SuppressResponse true, its TimedRequest false — unless OmitFalseFlags
 // forces the false TimedRequest out; SuppressResponse stays (im.RequestFlagsForSending
-// with group set, matter.js InteractionMessenger.ts:1594-1598 at db91886c).
+// with group set, matter.js InteractionMessenger.ts:1647-1651 at 2fc8945be).
 // An own test, not a port: matter.js's group case (ClientGroupTest.ts:49)
 // checks that the caller's request object is not mutated, which has no Go
 // counterpart.
@@ -524,5 +529,299 @@ func TestSenderOmitFalseFlags(t *testing.T) {
 		if tags := topTags(payload); !tags[0] || tags[1] == omit {
 			t.Errorf("write, omit %v: fields %v, want SuppressResponse and TimedRequest %v", omit, tags, !omit)
 		}
+	}
+}
+
+// TestSenderEndsWithItsKey: a kept sender ends when the group no longer has
+// its key — the key set removed or written without it, the group unmapped or
+// mapped to another key set — and stays ended when the key comes back. A new
+// sender has the group's key of now. The next epoch starting, another epoch
+// key written beside it, or another group's change leaves it.
+func TestSenderEndsWithItsKey(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	k := func(b byte) []byte { return bytes.Repeat([]byte{b}, 16) }
+	const set, group = 417, 257
+	original := store.GroupKeySet{GroupKeySetID: set, EpochKey0: k(0xD0), EpochStart0: 1}
+	for name, tc := range map[string]struct {
+		change func(m *Manager, st *memStore)
+		ends   bool
+		none   bool // the group has no key afterwards
+	}{
+		"key set removed": {ends: true, none: true, change: func(_ *Manager, st *memStore) {
+			st.mu.Lock()
+			defer st.mu.Unlock()
+			st.sets[1] = nil
+		}},
+		"key set replaced": {ends: true, change: func(_ *Manager, st *memStore) {
+			st.putKeySet(1, store.GroupKeySet{GroupKeySetID: set, EpochKey0: k(1), EpochStart0: 1})
+		}},
+		"unmapped": {ends: true, none: true, change: func(_ *Manager, st *memStore) {
+			st.mu.Lock()
+			defer st.mu.Unlock()
+			st.maps[1] = nil
+		}},
+		"mapped to another key set": {ends: true, change: func(_ *Manager, st *memStore) {
+			st.putKeySet(1, store.GroupKeySet{GroupKeySetID: 5, EpochKey0: k(1), EpochStart0: 1})
+			st.mapGroup(1, group, 5)
+		}},
+		"next epoch key beside it": {change: func(_ *Manager, st *memStore) {
+			ks := original
+			ks.EpochKey1, ks.EpochStart1 = k(1), 2
+			st.putKeySet(1, ks)
+		}},
+		"another group's key set": {change: func(_ *Manager, st *memStore) {
+			st.putKeySet(1, store.GroupKeySet{GroupKeySetID: 5, EpochKey0: k(1), EpochStart0: 1})
+			st.mapGroup(1, 2, 5)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m, st, tr := senderSetup(t)
+			s, err := m.Sender(ctx, 1, group)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.change(m, st)
+			if err := m.Reload(ctx, 1); err != nil {
+				t.Fatal(err)
+			}
+			err = s.Send(ctx, nil, 1, 8)
+			if !tc.ends {
+				if err != nil {
+					t.Errorf("Send after the change: %v, want the sender to go on", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrSenderEnded) || len(tr.out) != 0 {
+				t.Fatalf("Send after the change: %v with %d datagrams, want ErrSenderEnded and none", err, len(tr.out))
+			}
+			next, err := m.Sender(ctx, 1, group)
+			switch {
+			case tc.none:
+				if !errors.Is(err, ErrNoKey) {
+					t.Errorf("a new sender: %v, want ErrNoKey", err)
+				}
+			case err != nil || next == s || bytes.Equal(next.key[:], s.key[:]):
+				t.Errorf("a new sender: %v, %p after %p; want one with the new key", err, next, s)
+			}
+			st.putKeySet(1, original)
+			st.mapGroup(1, group, set)
+			if err := m.Reload(ctx, 1); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Send(ctx, nil, 1, 8); !errors.Is(err, ErrSenderEnded) {
+				t.Errorf("Send once the key is back: %v, want ErrSenderEnded", err)
+			}
+			if back, err := m.Sender(ctx, 1, group); err != nil || back == s || back.Send(ctx, nil, 1, 8) != nil {
+				t.Errorf("a new sender with the key back: %v", err)
+			}
+		})
+	}
+}
+
+// revokedTransport counts the datagrams that leave after revoked was set.
+type revokedTransport struct {
+	revoked, sent, late atomic.Int64
+}
+
+func (f *revokedTransport) SendMulticast(net.IP, int, []byte) error {
+	f.sent.Add(1)
+	runtime.Gosched() // a removal that does not wait for the send passes here
+	f.late.Add(f.revoked.Load())
+	return nil
+}
+
+// TestSenderEndsBesideSends: senders are asked for and used while the key
+// set is removed. Once the removal returned, no datagram leaves, from a
+// sender kept before it or from one asked for while it ran.
+func TestSenderEndsBesideSends(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for range 50 {
+		m, st, _ := senderSetup(t)
+		tr := &revokedTransport{}
+		m.SetTransport(tr)
+		var (
+			wg      sync.WaitGroup
+			started = make(chan struct{}, 4)
+			stop    = make(chan struct{})
+		)
+		for i := range 4 {
+			wg.Go(func() {
+				kept, err := m.Sender(ctx, 1, 257)
+				if err != nil {
+					t.Error(err)
+				}
+				started <- struct{}{}
+				for last := false; !last; {
+					// Read before the pass, so that each sender makes a
+					// whole one after the removal.
+					select {
+					case <-stop:
+						last = true
+					default:
+					}
+					s := kept
+					if i%2 == 1 {
+						if s, err = m.Sender(ctx, 1, 257); err != nil {
+							if !errors.Is(err, ErrNoKey) {
+								t.Error(err)
+							}
+							s = kept
+						}
+					}
+					if err := s.Send(ctx, nil, 1, 8); err != nil && !errors.Is(err, ErrSenderEnded) {
+						t.Error(err)
+					}
+				}
+			})
+		}
+		for range 4 {
+			<-started
+		}
+		st.mu.Lock()
+		st.sets[1] = nil
+		st.mu.Unlock()
+		if err := m.Reload(ctx, 1); err != nil {
+			t.Fatal(err)
+		}
+		tr.revoked.Store(1)
+		close(stop)
+		wg.Wait()
+		if n := tr.late.Load(); n != 0 {
+			t.Fatalf("%d of %d datagrams left after the key set was removed", n, tr.sent.Load())
+		}
+	}
+}
+
+// TestSenderOfAKeyRemovedMeanwhile: the key set is removed between the
+// read of a new sender's key and its session. The sender returned has a key
+// the group has.
+func TestSenderOfAKeyRemovedMeanwhile(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	m, st, _ := senderSetup(t)
+	fresh := bytes.Repeat([]byte{1}, 16)
+	var once sync.Once
+	m.counterRandom = func() (uint32, error) { // the counter is created between the two
+		once.Do(func() {
+			st.putKeySet(1, store.GroupKeySet{GroupKeySetID: 417, EpochKey0: fresh, EpochStart0: 1})
+			if err := m.Reload(ctx, 1); err != nil {
+				t.Error(err)
+			}
+		})
+		return 1, nil
+	}
+	s, err := m.Sender(ctx, 1, 257)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, _ := OperationalKey(fresh, senderCompressed); !bytes.Equal(s.key[:], want) {
+		t.Error("the sender has the removed key")
+	}
+}
+
+// TestSenderEndsWithItsAddress: a sender ends when the group's policy moves the
+// group to another multicast address — the properties written, removed, or gone
+// with the group's last endpoint — and a new one sends to the address of now.
+// Properties that leave the address leave the sender.
+func TestSenderEndsWithItsAddress(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const group = 257
+	policy := func(p groupcastdef.MulticastAddrPolicyEnum) func(*testing.T, *Manager) {
+		return func(t *testing.T, m *Manager) {
+			t.Helper()
+			if err := m.UpdateGroupProperties(ctx, 1, group, func(g *GroupProperties) { g.McastAddrPolicy = p }); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	iana, perGroup := policy(groupcastdef.MulticastAddrPolicyIanaAddr), policy(groupcastdef.MulticastAddrPolicyPerGroup)
+	own := MulticastAddress(senderFabricID, group)
+	for name, tc := range map[string]struct {
+		before, change func(*testing.T, *Manager)
+		address        net.IP // afterwards
+		stays          bool
+	}{
+		"to the shared address": {change: iana, address: IANAGroupcastAddress},
+		"to its own address":    {before: iana, change: perGroup, address: own},
+		"properties removed": {before: iana, address: own, change: func(t *testing.T, m *Manager) {
+			t.Helper()
+			if err := m.RemoveGroupProperties(ctx, 1, group); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"last endpoint removed": {address: own, before: func(t *testing.T, m *Manager) {
+			t.Helper()
+			iana(t, m)
+			if err := m.AddEndpointForGroup(ctx, 1, group, 1, nil); err != nil {
+				t.Fatal(err)
+			}
+		}, change: func(t *testing.T, m *Manager) {
+			t.Helper()
+			if _, err := m.RemoveEndpoint(ctx, 1, 1, group, false); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"the policy it had": {change: perGroup, address: own, stays: true},
+		"another group's": {address: own, stays: true, change: func(t *testing.T, m *Manager) {
+			t.Helper()
+			if err := m.UpdateGroupProperties(ctx, 1, 2, func(g *GroupProperties) { g.McastAddrPolicy = groupcastdef.MulticastAddrPolicyIanaAddr }); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m, _, tr := senderSetup(t)
+			if tc.before != nil {
+				tc.before(t, m)
+			}
+			s, err := m.Sender(ctx, 1, group)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.change(t, m)
+			if err := s.Send(ctx, nil, 1, 8); tc.stays != (err == nil) || err != nil && !errors.Is(err, ErrSenderEnded) {
+				t.Errorf("Send after the change: %v, want the sender to go on: %v", err, tc.stays)
+			}
+			next, err := m.Sender(ctx, 1, group)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := next.Send(ctx, nil, 1, 8); err != nil {
+				t.Fatal(err)
+			}
+			if got := tr.last(t).group; !got.Equal(tc.address) {
+				t.Errorf("a new sender sends to %s, want %s", got, tc.address)
+			}
+		})
+	}
+}
+
+// TestSenderOfAnAddressChangedMeanwhile: the policy moves the group between the
+// read of a new sender's address and its session. The sender returned has the
+// address of now.
+func TestSenderOfAnAddressChangedMeanwhile(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	m, _, _ := senderSetup(t)
+	var once sync.Once
+	m.counterRandom = func() (uint32, error) { // the counter is created between the two
+		once.Do(func() {
+			if err := m.UpdateGroupProperties(ctx, 1, 257, func(g *GroupProperties) { g.McastAddrPolicy = groupcastdef.MulticastAddrPolicyIanaAddr }); err != nil {
+				t.Error(err)
+			}
+		})
+		return 1, nil
+	}
+	s, err := m.Sender(ctx, 1, 257)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Address().Equal(IANAGroupcastAddress) {
+		t.Errorf("the sender sends to %s, want %s", s.Address(), IANAGroupcastAddress)
 	}
 }

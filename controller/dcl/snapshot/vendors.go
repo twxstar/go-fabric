@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package snapshot
 
@@ -38,7 +38,7 @@ type vendorEntry struct {
 
 // loadVendors reads the vendor list of fsys over the static vendors
 // (dcl.StaticVendors; a ledger record of the same id takes precedence), as
-// #consumeVendorSeed does (DclVendorInfoService.ts:405-445 at effbe2151):
+// #consumeVendorSeed does (DclVendorInfoService.ts:405-445 at 2fc8945be):
 // an entry without a numeric id, without a name or of another kind than
 // production or test stops the list there ([ErrMalformed]; the entries
 // before it are kept). No file is the static vendors alone.
@@ -75,7 +75,7 @@ func (s *Snapshot) loadVendors(fsys fs.FS) error {
 
 // VendorSeed is the snapshot's vendor list as a seed of
 // dcl.VendorInfoService (matter.js DclVendorInfoService's seed option,
-// DclVendorInfoService.ts:405-456 at effbe2151): the ledger's records it
+// DclVendorInfoService.ts:405-456 at 2fc8945be): the ledger's records it
 // was built with, without the static vendors; nil when the snapshot has
 // no vendor list.
 func (s *Snapshot) VendorSeed() *dcl.VendorSeed {
@@ -90,7 +90,7 @@ func (s *Snapshot) VendorSeed() *dcl.VendorSeed {
 // Vendors is every vendor the snapshot knows — the ledger's records it
 // was built with over matter.js's static vendors — in id order: matter.js
 // DclVendorInfoService.vendors (DclVendorInfoService.ts:229-232 at
-// db91886c), offline.
+// 2fc8945be), offline.
 func (s *Snapshot) Vendors() []dcl.VendorInfo {
 	out := make([]dcl.VendorInfo, 0, len(s.vendors))
 	for _, v := range s.vendors {
@@ -101,7 +101,7 @@ func (s *Snapshot) Vendors() []dcl.VendorInfo {
 }
 
 // Vendor is the vendor of id; false when the snapshot knows none —
-// DclVendorInfoService.infoFor (:221-224).
+// DclVendorInfoService.infoFor (DclVendorInfoService.ts:221-224).
 func (s *Snapshot) Vendor(id datatype.VendorID) (dcl.VendorInfo, bool) {
 	v, ok := s.vendors[id]
 	return v, ok

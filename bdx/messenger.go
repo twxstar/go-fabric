@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// Structure: parallel to packages/protocol/src/bdx/BdxMessenger.ts (matter.js) — pin lifts are followed function by function.
 
 package bdx
 
@@ -12,13 +14,14 @@ import (
 	"sync"
 	"time"
 
+	"thingfabric.dev/go-fabric/clock"
 	"thingfabric.dev/go-fabric/transport/mrp"
 )
 
 // TransferIdleTimeout is how long a BDX party waits for the peer's next
 // message.
 //
-// Mirrors matter.js BdxMessenger.ts:37 (`BDX_TRANSFER_IDLE_TIMEOUT =
+// Mirrors matter.js BdxMessenger.ts:38 (`BDX_TRANSFER_IDLE_TIMEOUT =
 // Minutes(5)`, "Minimum time according to Matter spec").
 const TransferIdleTimeout = 5 * time.Minute
 
@@ -34,7 +37,7 @@ type Message struct {
 // implementation's: an implementation sends reliably, acknowledges what it
 // receives and does not hand acknowledgements up as messages.
 //
-// matter.js runs BDX only on a secure session (BdxMessenger.ts:56-58,
+// matter.js runs BDX only on a secure session (BdxMessenger.ts:64-66,
 // "Bdx Protocol requires a secure session"); an implementation offers
 // nothing else.
 type Exchange interface {
@@ -62,7 +65,7 @@ type Exchange interface {
 // exchange without it finishes the transfer at the read.
 //
 // The notifier has matter.js MessageExchange.ReceiveNotifier's shape
-// (MessageExchange.ts:1394 at effbe2151) but a narrower contract: fn sees
+// (MessageExchange.ts:1394 at 2fc8945be) but a narrower contract: fn sees
 // exactly the messages Receive will return, each when it is queued and
 // before Receive can return it — never a duplicate, a standalone
 // acknowledgement, a message the exchange's acknowledgement checks drop or
@@ -81,7 +84,7 @@ type ReceiveNotifier interface {
 // ErrUnexpectedMessage matches the BDX [Error] with [StatusUnexpectedMessage]
 // a transfer ends with when a well-formed message of a type it did not
 // expect at this point arrives; the transfer reports it to the peer.
-// Mirrors matter.js packages/protocol/src/bdx/BdxMessenger.ts:140-145 (at effbe2151).
+// Mirrors matter.js packages/protocol/src/bdx/BdxMessenger.ts:140-145 (at 2fc8945be).
 var ErrUnexpectedMessage = errors.New("bdx: unexpected message")
 
 // ErrPeerMessageMissing is the cause ([context.Cause]) of a receive's own
@@ -89,7 +92,7 @@ var ErrUnexpectedMessage = errors.New("bdx: unexpected message")
 // wait for it ran out. The receiver sets it on the timer it starts for
 // the wait ([Messenger.Next]'s idle timeout), so an [Exchange] tells it
 // from a deadline its caller inherited. Mirrors matter.js
-// packages/protocol/src/protocol/MessageExchange.ts:910-917 at effbe2151
+// packages/protocol/src/protocol/MessageExchange.ts:910-917 at 2fc8945be
 // (#nextMessage: only its own timeout throws PeerMessageMissingError).
 var ErrPeerMessageMissing = errors.New("bdx: no message from the peer before the receive's own timeout")
 
@@ -98,6 +101,7 @@ var ErrPeerMessageMissing = errors.New("bdx: no message from the peer before the
 // Mirrors matter.js packages/protocol/src/bdx/BdxMessenger.ts.
 type Messenger struct {
 	ex      Exchange
+	clock   clock.Clock
 	timeout time.Duration
 
 	// mu guards the cancellation: the reason, whether the BlockEof went
@@ -108,16 +112,14 @@ type Messenger struct {
 	waiting       context.CancelCauseFunc
 }
 
-// Cancel ends the transfer on this exchange with reason: a [Messenger.Next]
-// that waits for a message returns reason at once, and every later read or
-// send of a transfer message returns it. A send already under way is not
-// interrupted, and [Messenger.SendError] still works, so the owner of the
-// transfer can tell the peer why it ended. Only the first call counts, and
-// none once a BlockEof was sent: the peer then has all data, and only its
-// BlockAckEof is outstanding. It is safe to call from any goroutine.
+// Cancel ends the transfer from outside, on any goroutine, for instance when
+// the host stops it: a call in progress in [Messenger.Next] returns reason,
+// and so does every call after it. Only [Messenger.SendError] goes on working,
+// because the peer has yet to be told. A second Cancel, or one after our
+// BlockEof, does nothing.
 //
-// Mirrors matter.js packages/protocol/src/bdx/BdxMessenger.ts:90-108 (at effbe2151)
-// (cancel, cancelReason, #throwIfCancelled).
+// Mirrors matter.js packages/protocol/src/bdx/BdxMessenger.ts:90-108 at
+// 2fc8945be (cancel, cancelReason, #throwIfCancelled).
 func (m *Messenger) Cancel(reason *Error) {
 	if reason == nil {
 		return
@@ -152,13 +154,14 @@ func (m *Messenger) cancelled() error {
 	return r
 }
 
-// NewMessenger returns a messenger over ex waiting timeout for each message
-// of the peer; zero means [TransferIdleTimeout] (BdxMessenger.ts:55).
-func NewMessenger(ex Exchange, timeout time.Duration) *Messenger {
+// NewMessenger returns a messenger over ex waiting timeout on clk for each
+// message of the peer; zero means [TransferIdleTimeout] (BdxMessenger.ts:63),
+// a nil clk [clock.System].
+func NewMessenger(ex Exchange, clk clock.Clock, timeout time.Duration) *Messenger {
 	if timeout <= 0 {
 		timeout = TransferIdleTimeout
 	}
-	return &Messenger{ex: ex, timeout: timeout}
+	return &Messenger{ex: ex, clock: clock.Or(clk), timeout: timeout}
 }
 
 // Exchange is the exchange the messenger runs on.
@@ -174,14 +177,16 @@ func (m *Messenger) MaxPayloadSize() int { return m.ex.MaxPayloadSize() }
 // [Messenger.Cancel] it returns the cancel reason — at once when it waits —
 // unless the message it already has is the peer's failure StatusReport.
 //
-// Mirrors BdxMessenger.ts:114-147 (nextMessage, at effbe2151). A message of
+// Mirrors BdxMessenger.ts:114-147 (nextMessage, at 2fc8945be). A message of
 // another protocol is dropped as matter.js's exchange drops it
-// (MessageExchange.ts:462-466).
+// (MessageExchange.ts:505-509).
 func (m *Messenger) Next(ctx context.Context, expected ...MessageType) (MessageType, Body, error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, m.timeout, ErrPeerMessageMissing)
-	defer cancel()
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
+	// The timer is the innermost context: only its own Err is DeadlineExceeded
+	// on every clock ([clock.WithTimeout]).
+	ctx, cancel := clock.WithTimeoutCause(ctx, m.clock, m.timeout, ErrPeerMessageMissing)
+	defer cancel()
 	m.mu.Lock()
 	if r := m.cancelReason; r != nil {
 		m.mu.Unlock()
@@ -207,8 +212,8 @@ func (m *Messenger) Next(ctx context.Context, expected ...MessageType) (MessageT
 				return 0, nil, err
 			}
 		}
-		// A queued message ends the wait before the cancel is seen; a
-		// peer's error status still wins (BdxMessenger.ts:138-139).
+		// Not checked before the read: what the peer said last may be its own
+		// error (BdxMessenger.ts:138-139).
 		if r := m.cancelled(); r != nil {
 			return 0, nil, r
 		}
@@ -240,7 +245,7 @@ func expectedInfo(expected []MessageType) string {
 }
 
 // statusReportError mirrors BdxMessenger.ts:320-342
-// (throwIfErrorStatusReport, at effbe2151).
+// (throwIfErrorStatusReport, at 2fc8945be).
 func statusReportError(payload []byte, expected []MessageType) error {
 	sr, ok := mrp.DecodeStatusReport(payload)
 	if !ok {
@@ -251,13 +256,13 @@ func statusReportError(payload []byte, expected []MessageType) error {
 	if sr.General != mrp.GeneralStatusSuccess {
 		return &StatusResponseError{
 			GeneralStatus: sr.General, ProtocolStatus: code,
-			Msg: fmt.Sprintf("Received general error status for protocol %d (%s)", sr.ProtocolID, hint),
+			Msg: fmt.Sprintf("status report of protocol %d with a general failure (%s)", sr.ProtocolID, hint),
 		}
 	}
 	if code != StatusSuccess {
 		return &StatusResponseError{
 			GeneralStatus: sr.General, ProtocolStatus: code,
-			Msg: fmt.Sprintf("Received general success status, but protocol status is not Success (%s)", hint),
+			Msg: fmt.Sprintf("status report with general success, but a protocol status of failure (%s)", hint),
 		}
 	}
 	return nil
@@ -265,7 +270,7 @@ func statusReportError(payload []byte, expected []MessageType) error {
 
 // send sends a transfer message; after [Messenger.Cancel] it returns the
 // reason instead. A BlockEof marks the last block sent, after which a
-// cancel does nothing (BdxMessenger.ts:150-155, at effbe2151).
+// cancel does nothing (BdxMessenger.ts:150-155, at 2fc8945be).
 func (m *Messenger) send(ctx context.Context, t MessageType, payload []byte) error {
 	m.mu.Lock()
 	if r := m.cancelReason; r != nil {
@@ -280,7 +285,7 @@ func (m *Messenger) send(ctx context.Context, t MessageType, payload []byte) err
 }
 
 // SendSendInit sends a SendInit and returns the peer's SendAccept
-// (BdxMessenger.ts:162-168 at effbe2151).
+// (BdxMessenger.ts:162-168 at 2fc8945be).
 func (m *Messenger) SendSendInit(ctx context.Context, msg Init) (SendAccept, error) {
 	payload, err := msg.Encode()
 	if err != nil {
@@ -297,7 +302,7 @@ func (m *Messenger) SendSendInit(ctx context.Context, msg Init) (SendAccept, err
 }
 
 // SendReceiveInit sends a ReceiveInit and returns the peer's ReceiveAccept
-// (BdxMessenger.ts:171-177 at effbe2151).
+// (BdxMessenger.ts:171-177 at 2fc8945be).
 func (m *Messenger) SendReceiveInit(ctx context.Context, msg Init) (ReceiveAccept, error) {
 	payload, err := msg.Encode()
 	if err != nil {
@@ -313,7 +318,7 @@ func (m *Messenger) SendReceiveInit(ctx context.Context, msg Init) (ReceiveAccep
 	return as[ReceiveAccept](v)
 }
 
-// SendSendAccept sends a SendAccept (BdxMessenger.ts:180-182 at effbe2151).
+// SendSendAccept sends a SendAccept (BdxMessenger.ts:180-182 at 2fc8945be).
 func (m *Messenger) SendSendAccept(ctx context.Context, msg SendAccept) error {
 	payload, err := msg.Encode()
 	if err != nil {
@@ -322,7 +327,7 @@ func (m *Messenger) SendSendAccept(ctx context.Context, msg SendAccept) error {
 	return m.send(ctx, MessageSendAccept, payload)
 }
 
-// SendReceiveAccept sends a ReceiveAccept (BdxMessenger.ts:185-187 at effbe2151).
+// SendReceiveAccept sends a ReceiveAccept (BdxMessenger.ts:185-187 at 2fc8945be).
 func (m *Messenger) SendReceiveAccept(ctx context.Context, msg ReceiveAccept) error {
 	payload, err := msg.Encode()
 	if err != nil {
@@ -331,38 +336,38 @@ func (m *Messenger) SendReceiveAccept(ctx context.Context, msg ReceiveAccept) er
 	return m.send(ctx, MessageReceiveAccept, payload)
 }
 
-// SendBlock sends a Block (BdxMessenger.ts:139-144).
+// SendBlock sends a Block (BdxMessenger.ts:190-195).
 func (m *Messenger) SendBlock(ctx context.Context, msg Block) error {
 	return m.send(ctx, MessageBlock, msg.Encode())
 }
 
-// SendBlockEOF sends a BlockEof (BdxMessenger.ts:220-225 at effbe2151).
+// SendBlockEOF sends a BlockEof (BdxMessenger.ts:220-225 at 2fc8945be).
 func (m *Messenger) SendBlockEOF(ctx context.Context, msg Block) error {
 	return m.send(ctx, MessageBlockEOF, msg.Encode())
 }
 
-// SendBlockQuery sends a BlockQuery (BdxMessenger.ts:204-209 at effbe2151).
+// SendBlockQuery sends a BlockQuery (BdxMessenger.ts:204-209 at 2fc8945be).
 func (m *Messenger) SendBlockQuery(ctx context.Context, blockCounter uint32) error {
 	return m.send(ctx, MessageBlockQuery, CounterOnly{BlockCounter: blockCounter}.Encode())
 }
 
-// SendBlockQueryWithSkip sends a BlockQueryWithSkip (BdxMessenger.ts:212-217 at effbe2151).
+// SendBlockQueryWithSkip sends a BlockQueryWithSkip (BdxMessenger.ts:212-217 at 2fc8945be).
 func (m *Messenger) SendBlockQueryWithSkip(ctx context.Context, msg BlockQueryWithSkip) error {
 	return m.send(ctx, MessageBlockQueryWithSkip, msg.Encode())
 }
 
-// SendBlockAck sends a BlockAck (BdxMessenger.ts:233-238 at effbe2151).
+// SendBlockAck sends a BlockAck (BdxMessenger.ts:233-238 at 2fc8945be).
 func (m *Messenger) SendBlockAck(ctx context.Context, blockCounter uint32) error {
 	return m.send(ctx, MessageBlockAck, CounterOnly{BlockCounter: blockCounter}.Encode())
 }
 
-// SendBlockAckEOF sends a BlockAckEof (BdxMessenger.ts:241-246 at effbe2151).
+// SendBlockAckEOF sends a BlockAckEof (BdxMessenger.ts:241-246 at 2fc8945be).
 func (m *Messenger) SendBlockAckEOF(ctx context.Context, blockCounter uint32) error {
 	return m.send(ctx, MessageBlockAckEOF, CounterOnly{BlockCounter: blockCounter}.Encode())
 }
 
 // ReadBlock reads the next Block or BlockEof (BdxMessenger.ts:249-251, at
-// effbe2151). The receiving flow validates the block's data
+// 2fc8945be). The receiving flow validates the block's data
 // (InboundFlow.ts:80-131).
 func (m *Messenger) ReadBlock(ctx context.Context) (MessageType, Block, error) {
 	t, v, err := m.Next(ctx, MessageBlock, MessageBlockEOF)
@@ -378,7 +383,7 @@ func (m *Messenger) ReadBlock(ctx context.Context) (MessageType, Block, error) {
 
 // ReadBlockQuery reads the next BlockQuery or BlockQueryWithSkip, consuming
 // a BlockAck before it and holding the query's counter to the one after the
-// acknowledged block (BdxMessenger.ts:212-236). The result is a
+// acknowledged block (BdxMessenger.ts:258-282). The result is a
 // [CounterOnly] or a [BlockQueryWithSkip].
 func (m *Messenger) ReadBlockQuery(ctx context.Context) (MessageType, Body, error) {
 	t, v, err := m.Next(ctx, MessageBlockQuery, MessageBlockQueryWithSkip, MessageBlockAck)
@@ -400,7 +405,7 @@ func (m *Messenger) ReadBlockQuery(ctx context.Context) (MessageType, Body, erro
 	if expectedCounter != nil {
 		got := counterOf(v)
 		if got != *expectedCounter {
-			return 0, nil, newError(StatusBadBlockCounter, "Received BlockQuery with unexpected block counter: %d, expected: %d", got, *expectedCounter)
+			return 0, nil, newError(StatusBadBlockCounter, "BlockQuery has block counter %d, want %d", got, *expectedCounter)
 		}
 	}
 	return t, v, nil
@@ -426,7 +431,7 @@ func counterOf(v Body) uint32 {
 	return 0
 }
 
-// ReadBlockAckEOF reads the next BlockAckEof (BdxMessenger.ts:239-243).
+// ReadBlockAckEOF reads the next BlockAckEof (BdxMessenger.ts:285-289).
 func (m *Messenger) ReadBlockAckEOF(ctx context.Context) (CounterOnly, error) {
 	_, v, err := m.Next(ctx, MessageBlockAckEOF)
 	if err != nil {
@@ -435,7 +440,7 @@ func (m *Messenger) ReadBlockAckEOF(ctx context.Context) (CounterOnly, error) {
 	return as[CounterOnly](v)
 }
 
-// ReadBlockAck reads the next BlockAck (BdxMessenger.ts:246-250).
+// ReadBlockAck reads the next BlockAck (BdxMessenger.ts:292-296).
 func (m *Messenger) ReadBlockAck(ctx context.Context) (CounterOnly, error) {
 	_, v, err := m.Next(ctx, MessageBlockAck)
 	if err != nil {
@@ -444,11 +449,11 @@ func (m *Messenger) ReadBlockAck(ctx context.Context) (CounterOnly, error) {
 	return as[CounterOnly](v)
 }
 
-// SendError sends a failure StatusReport with code (BdxMessenger.ts:299-318 at effbe2151:
+// SendError sends a failure StatusReport with code (BdxMessenger.ts:299-318 at 2fc8945be:
 // general status Failure, on the Secure Channel protocol).
 func (m *Messenger) SendError(ctx context.Context, code StatusCode) error {
 	return m.ex.Send(ctx, SecureChannelProtocolID, OpcodeStatusReport, statusReport(mrp.GeneralStatusFailure, code).Encode())
 }
 
-// Close closes the exchange (BdxMessenger.ts:298-300).
+// Close closes the exchange (BdxMessenger.ts:344-346).
 func (m *Messenger) Close() error { return m.ex.Close() }

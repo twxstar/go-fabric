@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Package chiptool is this module's real-controller guard: it drives the
 // CSA reference commissioner (chip-tool) and the CSA certification test
@@ -36,7 +36,7 @@
 //   - TestGoCertificationCases — the Go-TH leg below (`make chiptool-gocert`,
 //     part of `make chiptool-test`, narrowed with GOFABRIC_GOCERT=IDM,SC/4.2
 //     and -CADMIN leaving a family out; in CI the gocert job of chiptool.yml
-//     runs it in three groups by family, the suite's job skips it);
+//     runs it in four groups, the suite's job skips it);
 //   - TestChipToolBLEWiFi — chip-tool-ble commissions examples/ble-wifi-light
 //     over BLE onto Wi-Fi under chip's BlueZ and wpa_supplicant mocks, with
 //     all-clusters-app-ble as the control (`make chiptool-ble-wifi`,
@@ -53,7 +53,8 @@
 //
 // By default the suite runs chip-tool and the Python harness inside the
 // module's own harness image (ghcr.io/thingfabric/go-fabric-chip, amd64: matter.js's
-// CHIP image plus chip's jf-admin-app, jf-control-app and Push AV server,
+// CHIP image plus chip's jf-admin-app, jf-control-app, all-devices-app,
+// fabric-synchronization apps and Push AV server,
 // internal/chiptool/image), pinned by digest in the Makefile's
 // CHIP_TEST_IMAGE; the CHIP commit it was built from is logged with every
 // run. The container shares the host network and
@@ -78,8 +79,9 @@
 // suite and the Go-TH cases run there; two legs are skipped, each for a
 // measured reason (2026-11-13): the group toggle of TestChipToolSuite/groups
 // never arrives inside the container (the cause is not established), and
-// CAMERA-GO needs Docker inside it. The families and the BLE legs need the
-// harness image. A green run there is a local loop, not the guard: CI is.
+// the Go-TH cases against the harness image (goCertCase.image) need Docker
+// inside it. The families and the BLE legs need the harness image. A green run
+// there is a local loop, not the guard: CI is.
 //
 // `make chiptool-setup` makes a sparse connectedhomeip checkout at
 // ../connectedhomeip — the source AGENTS.md sends you to when chip-tool or a
@@ -95,11 +97,14 @@
 //
 // The PICS is generated from the device: testdata/gen_pics.py reads the
 // commissioned daemon with one wildcard read and writes a slice per endpoint
-// (testdata/pics/ep<N>.txt) with CHIP's own derivation helpers. Each case
-// runs with CHIP's ci-pics-values, the hand declarations a device cannot
-// report (testdata/reference-bridge.pics, which may not touch a generated
-// code), and the slice of the endpoint under test. TC-IDM-10.4 holds every
-// slice against the device.
+// (testdata/pics/ep<N>.txt) with CHIP's own derivation helpers: the codes of
+// what the endpoint has. A code that is not in a slice is 0. Each case runs
+// with CHIP's ci-pics-values, the hand declarations a device cannot report
+// (testdata/reference-bridge.pics, which may not touch a generated code), and
+// the slice of the endpoint under test, completed inside the image by a 0 for
+// every other server-side code so that it overrides ci-pics-values; the
+// completed slice stays with the run. TC-IDM-10.4 holds every slice against
+// the device, TestCommittedSlicesMatchComposition without the harness.
 //
 // The reference daemon offers the out-of-band controls the CHIP cases
 // expect, off by default: a named pipe for CHIP-style JSON commands
@@ -118,10 +123,10 @@
 //
 // # The Go-TH leg
 //
-// matter.js automated 68 certification cases in
+// matter.js has 121 certification cases at 2fc8945be in
 // support/chip-testing/test/cert/TC-*.test.ts, and in most of them its own
 // controller is the DUT and a device app the TH
-// (support/chip-testing/README.md:114-120): the controller halves of the
+// (support/chip-testing/README.md:143-149): the controller halves of the
 // CHIP test plans, which CHIP's harness has as manual cases and the
 // families therefore leave as "manual" rows. gocert_test.go reads those
 // files mirrored: the reference daemon is the DUT, the module's own
@@ -147,33 +152,48 @@
 // endpoint 1; the mirrored step addresses the daemon's first endpoint whose
 // PICS hold, and a substitution of an attribute the daemon does not serve
 // is named at the step. The out-of-band controls of the TS (matter.js's
-// backchannel) are the daemon's app pipe. The leg needs no harness image;
-// its counts are pinned in testdata/chip-cases.golden.json under goCert,
-// and TestCertifiabilityDocument renders those cases as passed, "Go
-// controller as TH, after matter.js TC-X.test.ts". Built with the chiptool
-// tag, the same test holds those entries to the registered ports
-// (goCertCases): an entry no registered port has, or a port without an
-// entry, fails it.
+// backchannel) are the daemon's app pipe. The leg needs no harness image but
+// for the cases named below; its counts are pinned in
+// testdata/chip-cases.golden.json under goCert, and TestCertifiabilityDocument
+// renders those cases as passed, "Go controller as TH, after matter.js
+// TC-X.test.ts". Built with the chiptool tag, the same test holds those entries
+// to the registered ports (goCertCases): an entry no registered port has, or a
+// port without an entry, fails it.
 //
 // The same leg runs cases in matter.js's own direction (goCertCase role
-// roleDUT, phase 29b): the module's controller is the DUT and the daemon
-// the TH device the TS file names, with the flags and app-pipe commands
-// matter.js's TH apps have (--icd-lit for its lit-icd app, --bridge-sim
-// for its bridge test instance and that app's backchannel). A DUT case's
-// PICS are the controller's own declarations (goTHPICS), evaluated as
-// stated, and a code the controller declares nothing about fails the step
-// rather than reading the daemon's value. matter.js proves its DUT by the
-// TH device's log; a DUT step names its evidence instead — the DUT
-// controller's return value or error, a state read on the daemon, or a
-// daemon log line. The onboarding-payload DD cases (gocert_dddut_test.go,
-// payloads built bit by bit in gocert_payload_test.go as matter.js's
-// harness builds them), the ICD client cases (gocert_icd_test.go) and the
-// bridge client case TC-BR-4 (gocert_br_test.go: the DUT's own image of the
-// bridge, client.Node.Endpoints and Cluster.Value, taken before any read
-// and followed on its default subscription alone) run this way; their counts carry role "dut" in the golden file, and
-// TestCertifiabilityDocument renders them under "Controller role", "Go
-// controller as DUT, after matter.js TC-X.test.ts", passed in their family.
-// The cases 29b does not run carry their reason there (controllerRoleCases).
+// roleDUT): the module's controller is the DUT and the daemon the TH device the TS file names, with the flags and
+// app-pipe commands matter.js's TH apps have (--icd-lit for its lit-icd app, --bridge-sim for its bridge test
+// instance and that app's backchannel). A DUT case's PICS are the controller's own declarations (goTHPICS), evaluated
+// as stated, and a code the controller declares nothing about fails the step rather than reading the daemon's value.
+// matter.js proves its DUT by the TH device's log; a DUT step names its evidence instead — the DUT controller's
+// return value or error, a state read on the daemon, or a daemon log line. The onboarding-payload DD cases
+// (gocert_dddut_test.go, payloads built bit by bit in gocert_payload_test.go as matter.js's harness builds them), the
+// ICD client cases (gocert_icd_test.go) and the bridge client case TC-BR-4 (gocert_br_test.go: the DUT's own image of
+// the bridge, client.Node.Endpoints and Cluster.Value, taken before any read and followed on its default subscription
+// alone) run this way; their counts carry role "dut" in the golden file, and TestCertifiabilityDocument renders them
+// under "Controller role", "Go controller as DUT, after matter.js TC-X.test.ts", passed in their family. The cases
+// 29b does not run carry their reason there (controllerRoleCases).
+//
+// Six of the DUT's cases and the WEBRTCR family have chip's own TH, from the
+// harness image (goCertCase.image). TC-DA-1.4 and 1.8 commission its
+// all-clusters app with one certificate set after the other
+// (gocert_da_test.go), TC-DA-1.6 the same app with faults in its CSRResponse.
+// TC-DA-1.9, TC-SC-3.5 and TC-WEBRTCR-2.1 to 2.7 are chip's
+// Python scripts, which start the TH and ask the operator of the DUT what it
+// did (gocert_prompt_test.go, gocert_webrtcr_test.go). The leg answers in the
+// operator's place, and never by default: an answer is an observation of the
+// controller, and a prompt no handler of the case expects, or one that comes
+// too often or not at all, fails it (prompts_test.go). TC-DA-1.3,
+// TC-OPCREDS-3.3, TC-TBRM-3.1 and TC-DGTHREAD-3.4 read the fields of commands
+// off the TH, which the daemon writes with --th-observe (gocert_opcreds_test.go,
+// gocert_thread_test.go).
+//
+// TC-DA-1.6, TC-DD-3.7, TC-SC-2.4 and TC-SC-4.4 have no matter.js file. Their steps are
+// numbered as in connectedhomeip's Test_TC_*.yaml, which holds instructions for
+// an operator and no automation; a step whose criterion the file does not state
+// says so in its note. The TH of TC-SC-2.4 is a scripted PASE responder of the
+// test's own; the one of TC-SC-4.4 is chip's app on a Docker network of its own,
+// where its addresses change and the DUT's do not. Cases that need more than the leg has are rows of chipCasesNotRun.
 //
 // Some of the cases run the device as DUT in matter.js too (goCertCase
 // native): the BDX receiver and SU requestor cases (gocert_bdx_test.go,

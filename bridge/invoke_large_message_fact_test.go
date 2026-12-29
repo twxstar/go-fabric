@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2021 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -47,11 +47,10 @@ func (*bleLikeConn) Remote() net.Addr { return bleAddr{} }
 
 // TestInvokeStatesWhetherTheSessionCarriesLargeMessages: the bridge states
 // the session fact the invoke path's Large Message gate reads
-// ([im.WithLargeMessageSession]) — false over UDP, true over a TCP
+// (contract.Subject.LargeMessage) — false over UDP, true over a TCP
 // connection — so a Large Message command on a UDP session answers
-// InvalidTransportType (review II, R2-P4-imwrite-01; matter.js
-// CommandInvokeResponse.ts:281-285 at effbe2151, connectedhomeip
-// SecureSession.h:163 at 043d5633).
+// InvalidTransportType (matter.js CommandInvokeResponse.ts:287-291 at
+// 2fc8945be, connectedhomeip SecureSession.h:163 at 043d5633).
 func TestInvokeStatesWhetherTheSessionCarriesLargeMessages(t *testing.T) {
 	t.Parallel()
 	path := im.ConcreteCommandPath{Endpoint: 0, Cluster: 0x0006, Command: 0x01}
@@ -65,7 +64,7 @@ func TestInvokeStatesWhetherTheSessionCarriesLargeMessages(t *testing.T) {
 			mustAttachRoot(t, b, []contract.ClusterServer{srv})
 			peerConn := memPeer(t, nw)
 			proto := buildProtocolHeader(im.InteractionModelProtocolID, im.OpcodeInvokeRequest)
-			if err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, encodeTimedTestInvokeRequest(t, false, path)), peerConn.LocalAddr()); err != nil {
+			if err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, encodeTimedTestInvokeRequest(t, false, path)), routeOf(peerConn.LocalAddr())); err != nil {
 				t.Fatalf("dispatch: %v", err)
 			}
 			if got := srv.fact.Load(); got != 0 {
@@ -97,16 +96,16 @@ func TestRouteCarriesLargeMessages(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridgeWithSnapshotter(t, wbEmptySnapshotter)
-		if routeCarriesLargeMessages(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540}) {
+		if carriesLargeMessages(routeOf(&net.UDPAddr{IP: net.IPv6loopback, Port: 5540})) {
 			t.Error("a UDP route carries large messages")
 		}
-		if !routeCarriesLargeMessages(b.routeFor(&fakeConn{})) {
+		if !carriesLargeMessages(b.routeFor(&fakeConn{})) {
 			t.Error("a TCP connection does not carry large messages")
 		}
-		if routeCarriesLargeMessages(b.routeFor(&bleLikeConn{})) {
+		if carriesLargeMessages(b.routeFor(&bleLikeConn{})) {
 			t.Error("a BTP connection carries large messages")
 		}
-		if routeCarriesLargeMessages(nil) {
+		if carriesLargeMessages(nil) {
 			t.Error("no route carries large messages")
 		}
 	})
@@ -129,7 +128,7 @@ func (s *sessionIdentityServer) MatterInvoke(ctx context.Context, cmd datatype.C
 
 // TestInvokeStampsTheSessionIdentity: the bridge names the invoking session
 // both by its registry id and by its identity — the session itself — so a
-// CSR binds to it as to a session of another stack (review II, Fable R2-1).
+// CSR binds to it as to a session of another stack.
 func TestInvokeStampsTheSessionIdentity(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -139,7 +138,7 @@ func TestInvokeStampsTheSessionIdentity(t *testing.T) {
 		mustAttachRoot(t, b, []contract.ClusterServer{srv})
 		peerConn := memPeer(t, nw)
 		proto := buildProtocolHeader(im.InteractionModelProtocolID, im.OpcodeInvokeRequest)
-		if err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, encodeTimedTestInvokeRequest(t, false, path)), peerConn.LocalAddr()); err != nil {
+		if err := b.dispatch(context.Background(), secureTestDatagram(t, b, proto, encodeTimedTestInvokeRequest(t, false, path)), routeOf(peerConn.LocalAddr())); err != nil {
 			t.Fatalf("dispatch: %v", err)
 		}
 		id := uint16(srv.id.Load())

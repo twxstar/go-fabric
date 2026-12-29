@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package softwareupdate
 
@@ -18,10 +18,9 @@ import (
 
 // streamOnlyBlobs is a backend that opts in to [BlobStreamer] on its own
 // type and refuses every whole-slice Put or Get of an image, so a download
-// that buffers the image fails (R2-P5-port-14). A record (.meta) and a
-// provenance record (.origin) are small and still go through Put and Get. Its files live in the embedded
-// MemoryBlobs; it counts its writers' Commits and Aborts, and runs onVerify
-// on the first OpenBlob of a name after its Commit.
+// that buffers the image fails. A record (.meta) and a provenance record (.origin) are small and still
+// go through Put and Get. Its files live in the embedded MemoryBlobs; it counts its writers' Commits and
+// Aborts, and runs onVerify on the first OpenBlob of a name after its Commit.
 type streamOnlyBlobs struct {
 	MemoryBlobs
 	mu              sync.Mutex
@@ -179,23 +178,23 @@ func TestImagesStreamedDownloadRefused(t *testing.T) {
 		aborts  int
 	}{
 		{"the ledger's checksum", func(_ *fetchMock, info UpdateInfo) UpdateInfo {
-			l := *info.ledger
+			l := info.record
 			l.OTAChecksum, l.OTAChecksumType = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", 1
-			info.ledger = &l
+			info.record = l
 			return info
 		}, "checksum", 1, 0},
 		{"the ledger's size", func(_ *fetchMock, info UpdateInfo) UpdateInfo {
-			l := *info.ledger
+			l := info.record
 			l.OTAFileSize++
-			info.ledger = &l
+			info.record = l
 			return info
-		}, "size", 1, 0},
+		}, "bytes", 1, 0},
 		{"the header's version", func(_ *fetchMock, info UpdateInfo) UpdateInfo {
-			info.SoftwareVersion, info.ledger.SoftwareVersion = 4, 4
+			info.SoftwareVersion, info.record.SoftwareVersion = 4, 4
 			return info
 		}, "version", 1, 0},
 		{"a failed fetch", func(f *fetchMock, info UpdateInfo) UpdateInfo {
-			info.ledger.OTAURL = f.url("/missing.bin")
+			info.record.OTAURL = f.url("/missing.bin")
 			return info
 		}, "", 0, 1},
 	} {
@@ -315,7 +314,7 @@ func TestImagesStreamedDownloadUnderTheChecksumRule(t *testing.T) {
 	if err != nil || !bytes.Equal(got, img) {
 		t.Fatalf("served %d bytes (%v), want the image's %d", len(got), err, len(img))
 	}
-	if u, ok := found(imgs.CheckForUpdate(ctx, 0xfff1, 0x8000, 2, CheckOptions{IncludeStored: true})); !ok || u.SoftwareVersion != 3 {
+	if u, ok := found(imgs.CheckForUpdate(ctx, 0xfff1, 0x8000, 2, CheckOptions{Stored: StoredModes(ModeTest, ModeLocal)})); !ok || u.SoftwareVersion != 3 {
 		t.Fatalf("CheckForUpdate with IncludeStored = %+v, %v; want the stored image offered", u, ok)
 	}
 }

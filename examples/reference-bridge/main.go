@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 // Command reference-bridge is a runnable Matter bridge assembled from
 // go-fabric's public API.
@@ -27,11 +27,10 @@
 // health probe (node.Config.Health); it names none of mdns, secure/* or
 // bridge for them, and it lists its endpoints through the facade too
 // (Node.Topology for the banner's count of bridged devices, Node.Endpoints
-// for printTopology). Three things still reach below the facade (review
-// 2026-11 W5-ex-10, R2-P6-doc-2605): the thermostat's preset store
-// (store.NewThermostatPresetStore over Node.Store), the charger's
-// EnergyEvse with its host port (cluster/energy.NewEnergyEvse as the
-// Declare's HostServer).
+// for printTopology). Three things still reach below the facade: the
+// thermostat's preset store (store.NewThermostatPresetStore over
+// Node.Store), the charger's EnergyEvse with its host port
+// (cluster/energy.NewEnergyEvse as the Declare's HostServer).
 //
 // It is not a product. The identity it advertises is the CSA *test*
 // vendor/product pair and the attestation chain is the CSA *test* chain; see
@@ -91,7 +90,7 @@ func main() {
 // flags are the daemon's command line.
 type flags struct {
 	dbPath, listen, tcp, label, salt, logLevel     string
-	appPipe, enableKey, otaDir, dcl                string
+	appPipe, enableKey, otaDir, dcl, thObserve     string
 	attestationDir, metricsExpvar                  string
 	wifiSimSSIDs                                   string
 	otbr, sealKey                                  string
@@ -103,6 +102,7 @@ type flags struct {
 	otaProvider, media, mediaMessages, lightSwitch bool
 	icdLIT, bridgeSim                              bool
 	tlsSim, cameraSim, jointFabricSim              bool
+	fabricSyncSim                                  bool
 	camera                                         cameraOptions
 	icdIdleSeconds, icdActiveMillis                uint
 	thermostatSchedules, metricsAnyAddress         bool
@@ -134,6 +134,7 @@ func parseFlags() flags {
 	flag.BoolVar(&f.ipv4, "ipv4", false, "run the node on IPv4 alone: bind IPv4-only sockets (0.0.0.0:5540) and announce the IPv4 addresses without an AAAA record, for a host whose network has no IPv6. Without it the daemon binds a dual-stack socket and announces IPv6 as well")
 	flag.StringVar(&f.logLevel, "log-level", "info", "debug, info, warn or error")
 	flag.StringVar(&f.appPipe, "app-pipe", "", "TESTING ONLY: named pipe of CHIP-style JSON test commands (button presses, sensor values, …); see control.go")
+	flag.StringVar(&f.thObserve, "th-observe", "", "TESTING ONLY: append the commands served by GeneralCommissioning, OperationalCredentials, ThreadBorderRouterManagement and ThreadNetworkDiagnostics with their fields to this file, one JSON object per line, for the certification cases that prove a controller by what this daemon received; the fields include a fabric's identity protection key and a Thread network's key; see observe.go")
 	flag.StringVar(&f.enableKey, "enable-key", "", "TESTING ONLY: 16-byte hex test enable key that arms GeneralDiagnostics TestEventTrigger, or @file holding it; see control.go")
 	flag.BoolVar(&f.osHostName, "mdns-os-hostname", false, "TESTING ONLY: advertise the OS host name as SRV target instead of the MAC-derived one, for a test host whose LAN interface has no IPv6")
 	flag.StringVar(&f.otaDir, "ota-dir", "", "directory OTA images are downloaded to (default: an \"ota\" directory beside --db)")
@@ -148,13 +149,13 @@ func parseFlags() flags {
 	flag.BoolVar(&f.traceLog, "trace-log", false, "write the node's spans (node.Config.Tracer: the requests it serves, the cluster calls under them, its handshakes) to the log as records at debug level, one per ended span with its name, duration, parent and attributes — shown with --log-level debug; see tracing.go")
 	flag.BoolVar(&f.metricsAnyAddress, "metrics-expvar-any-address", false, "serve --metrics-expvar on an address that is not loopback (\":9090\", a LAN address), where anyone who reaches it reads the counters without authentication")
 	flag.BoolVar(&f.thermostatSchedules, "thermostat-schedules", false, "serve MatterScheduleConfiguration (week programs) on the demo thermostat; off by default until a live ecosystem pairing is verified (issue #273); see fleet_climate.go")
-	flag.BoolVar(&f.tcRequired, "tc-required", false, "TESTING ONLY: serve GeneralCommissioning's TermsAndConditions feature with version 1 and acknowledgement bit 1 required — what the CSA's CGEN cases expect as PIXIT.CGEN.TCRevision / RequiredTCAcknowledgements — and enable the extension "+termsAndConditionsRow+"; a commissioner then has to send SetTCAcknowledgements before CommissioningComplete (chip-tool pairing --tc-acknowledgements 1 --tc-acknowledgements-version 1); see surface.go")
+	flag.BoolVar(&f.tcRequired, "tc-required", false, "TESTING ONLY: serve GeneralCommissioning's TermsAndConditions feature with version 1 and acknowledgement bit 0 (the bitmap 1) required — what the CSA's CGEN cases expect as PIXIT.CGEN.TCRevision / RequiredTCAcknowledgements — and enable the extension "+termsAndConditionsRow+"; a commissioner then has to send SetTCAcknowledgements before CommissioningComplete (chip-tool pairing --tc-acknowledgements 1 --tc-acknowledgements-version 1); see surface.go")
 	flag.BoolVar(&f.timeSyncFull, "timesync-full", false, "serve the root TimeSynchronization with the TimeZone, NTPClient and TimeSyncClient features (node.TimeSynchronizationFeatures) and enable the extension "+timeSyncRow+", for the TIMESYNC certification cases; the node's UTC stays the host clock, offset by SetUTCTime — no time source is simulated and no NTP server runs, so NTPServer is not declared; see timesync.go")
-	flag.BoolVar(&f.unitTesting, "unit-testing", false, "TESTING ONLY: serve CHIP's UnitTesting cluster (0xFFF1FC05; floatSingle, octetString, structAttr, listLongOctetString) on the Aggregator, endpoint 1, as matter.js's all-clusters test app serves it, for the data-type steps of TC-IDM-3.1 and TC-IDM-4.1 and the manufacturer-specific cluster TC-IDM-2.1 looks for; see unit_testing.go")
+	flag.BoolVar(&f.unitTesting, "unit-testing", false, "TESTING ONLY: serve CHIP's UnitTesting cluster (0xFFF1FC05; floatSingle, octetString, structAttr, listLongOctetString) on the Aggregator, endpoint 1, as matter.js's all-clusters test app serves it, for TC-IDM-3.1 and TC-IDM-4.1, whose steps write one attribute per data type, and for TC-IDM-2.1, which looks for a manufacturer-specific cluster; see unit_testing.go")
 	flag.StringVar(&f.extensions, "extensions", "", "comma-separated \"Ahead of matter.js\" register IDs to enable (surface.Policies.Extensions, notes/parity/by_design.md), on the node and every device; an unknown ID stops the daemon with the list of known ones; see surface.go")
 	flag.StringVar(&f.otbr, "otbr", "", "add a ThreadBorderRouter endpoint over the OpenThread Border Router's REST API at this URL (\"http://[fd00::1]:8081\"); off when empty; see otbr.go")
 	flag.BoolVar(&f.media, "media", false, "TESTING ONLY: add a simulated video player (CastingVideoPlayer) and content app (ContentApp) after chip's tv-app, for the media certification families; see media.go")
-	flag.BoolVar(&f.mediaMessages, "media-messages", false, "TESTING ONLY, with --media: add Messages to the video player, as chip's tv-app serves it (tv-app.matter endpoint 1); off by default because connectedhomeip's TC-IDM-10.5 at 6170af84 judges the device type's `[Rev >= v2]` term against a placeholder revision 1 and reports the cluster disallowed (conformance.py EmptyClusterGlobalAttributes), see docs/certifiability.md")
+	flag.BoolVar(&f.mediaMessages, "media-messages", false, "TESTING ONLY, with --media: add Messages to the video player, as chip's tv-app serves it (tv-app.matter endpoint 1); off by default, an option of the composition; connectedhomeip's TC-IDM-10.5 at 043d5633 allows the cluster by the device type's revision (device_conformance_tests.py:423-434), see docs/certifiability.md")
 	flag.BoolVar(&f.icdLIT, "icd-lit", false, "TESTING ONLY: make the node a Long Idle Time ICD after matter.js's lit-icd test app — ICD Management with Check-In, User Active Mode Trigger, LIT and Dynamic SIT/LIT on the root, a fixed idle/active cadence and the ICD test event triggers on TestEventTrigger (needs --enable-key) — for the ICD client certification cases; see icd.go")
 	flag.UintVar(&f.icdIdleSeconds, "icd-idle-mode-duration", defaultICDIdleSeconds, "with --icd-lit: the IdleModeDuration in seconds (the lit-icd app's --icdIdleModeDuration)")
 	flag.UintVar(&f.icdActiveMillis, "icd-active-mode-duration-ms", defaultICDActiveMillis, "with --icd-lit: the ActiveModeDuration in milliseconds (the lit-icd app's --icdActiveModeDurationMs)")
@@ -168,6 +169,7 @@ func parseFlags() flags {
 	flag.BoolVar(&f.camera.testVideoSource, "camera-test-videosrc", false, "TESTING ONLY, with --camera-sim: capture snapshots from a test pattern, as chip's camera-app does with the same switch (without it the simulated camera has no video device); see camera.go")
 	flag.BoolVar(&f.camera.testAudioSource, "camera-test-audiosrc", false, "TESTING ONLY, with --camera-sim: chip's camera-app switch to a test audio source; accepted, nothing observable changes (no audio is captured); see camera.go")
 	flag.BoolVar(&f.jointFabricSim, "jointfabric-sim", false, "TESTING ONLY: add a JointFabricAdministrator endpoint (Joint Fabric Datastore and Administrator) whose member-node synchronisation is simulated, and turn on the node's client stack for its commissioner reach, for the Joint Fabric certification families; see jointfabric.go")
+	flag.BoolVar(&f.fabricSyncSim, "fabric-sync-sim", false, "TESTING ONLY: act as a fabric-synchronizing administrator — CommissionerControl on the Aggregator, and a controller in this process whose nodes are bridged — driven by the app-pipe commands FabricSyncApprove, FabricSyncPairDevice, FabricSyncAddBridge, FabricSyncSyncFrom and FabricSyncRemoveDevice, for the CCTRL, ECOINFO and MCORE_FS certification cases; its fabric lives in memory; see fabric_sync.go")
 	flag.BoolVar(&f.dumpSurface, "dump-surface", false, "print the node's served surface — the assembled effective surface of the root, the Aggregator and every endpoint, the clusters the endpoint assembler mounts included, the surface policies' digest, the selected profiles, the effective level and its origin (explicit, profile <name> or pin) and every decision (package surface) — as JSON on stdout and exit, composed as the other flags say on an in-memory store and assembled by starting the node on a loopback UDP port the system assigns, then stopping it: no mDNS record is published and the --db store is not opened; see surface.go")
 	flag.BoolVar(&f.lightCycle, "light-cycle", true, "TESTING ONLY: switch the Ceiling Light on and off every 5 s, so its state change reaches a subscriber and is persisted across a restart; on by default, --light-cycle=false turns it off; see fleet_lighting.go")
 	flag.Parse()
@@ -212,7 +214,7 @@ func checkFlags(f flags) (passcode uint32, discriminator uint16, err error) {
 		return 0, 0, errors.New("--icd-idle-mode-duration and --icd-active-mode-duration-ms need --icd-lit")
 	}
 	// IdleModeDuration is 1 s to 18 h, ActiveModeDuration at most the idle
-	// duration (node.ICDConfig, Core § 9.17.6).
+	// duration (node.ICDConfig, Core § 9.16.6.1, § 9.16.6.2).
 	if f.icdLIT && (f.icdIdleSeconds < 1 || f.icdIdleSeconds > 64800 || f.icdActiveMillis > f.icdIdleSeconds*1000) {
 		return 0, 0, fmt.Errorf("--icd-idle-mode-duration %d s must be 1 to 64800 and --icd-active-mode-duration-ms %d at most it", f.icdIdleSeconds, f.icdActiveMillis)
 	}
@@ -258,6 +260,15 @@ func run() error { //nolint:funlen // the composition root: one sequential pass,
 
 	if err := serveMetrics(ctx, f.metricsExpvar, f.metricsAnyAddress, logger); err != nil {
 		return fmt.Errorf("--metrics-expvar: %w", err)
+	}
+	if devices.fabricSync != nil {
+		// The simulated administrator's own controller, beside the node.
+		ctrl, stopController, err := openFabricSyncController(ctx, logger)
+		if err != nil {
+			return fmt.Errorf("--fabric-sync-sim: %w", err)
+		}
+		defer stopController()
+		devices.fabricSync.use(ctrl)
 	}
 	if err := n.Start(ctx); err != nil {
 		return err
@@ -329,9 +340,9 @@ func composeOn(ctx context.Context, f flags, logger *slog.Logger, passcode uint3
 	// The node takes --db as the handle the daemon opened (node.StoreDB) and builds its
 	// advertiser: the module's mDNS responder (mdns.NewResponder), which
 	// publishes and answers the subtype records too — the
-	// `_L<discriminator>._sub` browse every commissioner filtering by
-	// discriminator sends (chip-tool's `pairing onnetwork-long`, Apple
-	// Home, Google Home) — or nothing under --advertise=false.
+	// `_L<discriminator>._sub` browse a commissioner filtering by discriminator
+	// sends (chip-tool's `pairing onnetwork-long`; Apple Home's is recorded in
+	// OpenCCU-Loom's CHANGELOG, 0.26.5) — or nothing under --advertise=false.
 	policies, err := surfacePolicies(f)
 	if err != nil {
 		return nil, nil, err
@@ -410,6 +421,9 @@ func composeOn(ctx context.Context, f flags, logger *slog.Logger, passcode uint3
 			}
 		}
 	}
+	if err := applyObserver(&cfg, f, dump, logger); err != nil {
+		return nil, nil, err
+	}
 	if f.media {
 		// The video player and content app (media.go), TESTING ONLY.
 		if devices.media, err = newDemoMedia(ctx, policies, logger, f.mediaMessages); err != nil {
@@ -453,6 +467,7 @@ func composeOn(ctx context.Context, f flags, logger *slog.Logger, passcode uint3
 		devices.jointFabric = newDemoJointFabric(policies, logger)
 		applyJointFabric(&cfg)
 	}
+	applyFabricSync(&cfg, f, devices, logger)
 	if f.tlsSim {
 		// The root's TLS clusters over a software key store (tls.go),
 		// TESTING ONLY.
@@ -544,6 +559,9 @@ func assemble(ctx context.Context, devices *fleet, cfg node.Config, applier *ota
 	if devices.jointFabric != nil {
 		devices.jointFabric.attach(n.Store())
 	}
+	if devices.fabricSync != nil {
+		devices.fabricSync.attach(n)
+	}
 	devices.thermostat.attachStore(store.NewThermostatPresetStore(n.Store(), thermostatStoreKey), n.Store())
 
 	eps, err := devices.endpoints(ctx) //nolint:contextcheck // thermo.NewThermostat takes no context; its PresetStore load runs once, at construction
@@ -589,7 +607,7 @@ func nodeConfig(f flags, passcode uint32, discriminator uint16, tcp node.TCPConf
 			PBKDFIterations: pbkdfIterations(f.iterations), Salt: pbkdfSalt(f.salt),
 			// The Basic feature (BC), as connectedhomeip's all-clusters app
 			// serves it: TC-CADMIN-1.4 and 1.11 exercise
-			// OpenBasicCommissioningWindow (phase 36).
+			// OpenBasicCommissioningWindow.
 			BasicCommissioning: true,
 			// --tc-required: GeneralCommissioning's TermsAndConditions
 			// feature, behind the extension surfacePolicies enables.
@@ -641,14 +659,14 @@ func nodeConfig(f flags, passcode uint32, discriminator uint16, tcp node.TCPConf
 // consents and applies an image in place (ota.go), so the requestor
 // declares CanConsent, and it waits 250 ms after an announcement instead
 // of matter.js's random 1-600 s — the matter.js cert requestor's wait
-// (OtaRequestorTestInstance.ts:65, :327-335) and its canConsent: true
-// (:337-340).
+// (OtaRequestorTestInstance.ts:65, :330-335) and its canConsent: true
+// (:337-340), at 2fc8945be.
 func otaConfig(applier *otaApplier) *node.OTAConfig {
 	ota := &node.OTAConfig{Dir: applier.dir, Applier: applier}
 	if applier.harness {
 		quick := 250 * time.Millisecond
 		ota.CanConsent = true
-		ota.AnnouncedUpdateQueryDelay = &quick
+		ota.AnnouncedUpdateQueryDelay = quick
 	}
 	return ota
 }

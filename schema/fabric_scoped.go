@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package schema
 
@@ -14,8 +14,8 @@ import (
 // Access.Fabric.Scoped on a command (AccessControl.ts:524 `fabricScoped`).
 // A fabric-scoped command invoked on a session with no accessing fabric — a
 // PASE session before AddNOC — answers UNSUPPORTED_ACCESS (matter.js
-// packages/protocol/src/action/server/CommandInvokeResponse.ts:287-290 at
-// db91886c, `limits.fabricScoped && !this.session.fabric`).
+// packages/protocol/src/action/server/CommandInvokeResponse.ts:293-296 at
+// 2fc8945be, `limits.fabricScoped && !this.session.fabric`).
 // fabricScopedInvokePaths (invoke_access_gen.go) is generated from each
 // request command's effective access in parity/schema.json, every cluster
 // of the snapshot.
@@ -29,14 +29,14 @@ func IsFabricScopedInvoke(clusterID datatype.ClusterID, commandID datatype.Comma
 }
 
 // IsFabricScopedWrite reports whether the (cluster, attribute) pair is a
-// writable attribute whose effective access is fabric-scoped ("F") or
-// fabric-sensitive ("S") — matter.js's limits.fabricScoped
-// (packages/protocol/src/action/server/AccessControl.ts:524 at effbe2151:
+// writable attribute with an "F" or an "S" in its effective access —
+// matter.js's limits.fabricScoped
+// (packages/protocol/src/action/server/AccessControl.ts:524 at 2fc8945be:
 // `access.fabric === Access.Fabric.Scoped || access.fabric ===
 // Access.Fabric.Sensitive`) on an attribute with limits.writable. A write to
 // one on a session with no accessing fabric answers UNSUPPORTED_ACCESS
 // (packages/protocol/src/action/server/AttributeWriteResponse.ts:255-258 at
-// db91886c, `limits.fabricScoped && !this.session.fabric`).
+// 2fc8945be, `limits.fabricScoped && !this.session.fabric`).
 // fabricScopedWritePaths (attribute_access_gen.go) is generated from each
 // attribute's effective access in parity/schema.json.
 func IsFabricScopedWrite(clusterID datatype.ClusterID, attributeID datatype.AttributeID) bool {
@@ -45,12 +45,12 @@ func IsFabricScopedWrite(clusterID datatype.ClusterID, attributeID datatype.Attr
 }
 
 // IsFabricScopedRead reports whether the (cluster, attribute) pair is a
-// readable attribute whose effective access is fabric-scoped ("F") or
-// fabric-sensitive ("S") — matter.js's limits.fabricScoped
-// (packages/protocol/src/action/server/AccessControl.ts:524 at effbe2151) on
+// readable attribute with an "F" or an "S" in its effective access —
+// matter.js's limits.fabricScoped
+// (packages/protocol/src/action/server/AccessControl.ts:524 at 2fc8945be) on
 // an attribute with limits.readable: what a request reads of it depends on
 // the accessing fabric (packages/node/src/behavior/state/managed/values/
-// ListManager.ts:608-618 at effbe2151, createProxy). It is the presence of a
+// ListManager.ts:615-625 at 2fc8945be, createProxy). It is the presence of a
 // row in [AttributeFabricScope]'s table.
 func IsFabricScopedRead(clusterID datatype.ClusterID, attributeID datatype.AttributeID) bool {
 	_, ok := attributeFabricScopes[clusterID][attributeID]

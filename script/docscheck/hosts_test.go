@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package docscheck
 
@@ -18,9 +18,8 @@ import (
 // TestPortsHostTableListsEveryHost: the `<cluster>def.Host` table of
 // docs/guides/ports.md names exactly the clusters script/clustergen
 // declares a Host for (the keys of its host maps), so a kit server that
-// gains host inputs is on the page the host reads (review II,
-// R2-P6-doc-3050: Thermostat's SetMeasuredTemperature and SetOccupied were
-// missing).
+// gains host inputs is on the page the host reads (Thermostat's
+// SetMeasuredTemperature and SetOccupied were missing).
 func TestPortsHostTableListsEveryHost(t *testing.T) {
 	want := map[string]bool{}
 	for _, f := range []string{"hosts.go", "hosts_jointfabric.go"} {

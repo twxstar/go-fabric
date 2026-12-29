@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package device_test
 
@@ -89,7 +89,7 @@ func TestIdentifyReachesTheHost(t *testing.T) {
 	mu.Unlock()
 	// An effect other than FinishEffect and StopEffect while identifying
 	// stops the identification first (HandleIdentify with 0), as matter.js
-	// IdentifyServer.ts:triggerEffect at effbe2151.
+	// IdentifyServer.ts:triggerEffect at 2fc8945be.
 	if _, err := fabrictest.Invoke(ctx, pair, ep, identifydef.TriggerEffectRequest{EffectIdentifier: identifydef.EffectIdentifierBlink, EffectVariant: identifydef.EffectVariantDefault}); err != nil {
 		t.Fatal(err)
 	}

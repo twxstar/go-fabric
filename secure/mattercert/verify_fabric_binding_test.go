@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mattercert_test
 
@@ -77,7 +77,7 @@ func runCaseWithRealCerts(t *testing.T, responderFabricID, peerFabricID datatype
 	peerID := &sigma.Identity{NOC: peerNOC, Signer: peerPriv, NodeID: 0xC0FFEE, FabricID: peerFabricID, IPK: ipk}
 
 	initiator := newFixtureInitiator(t, peerID, verifier, 0x1001)
-	responder := sigma.NewResponder(respID, verifier, 0x2001)
+	responder := sigma.NewResponder(sigma.ResponderConfig{Identity: respID, Verifier: verifier, SessionID: 0x2001})
 
 	s1, err := initiator.GenerateSigma1()
 	if err != nil {

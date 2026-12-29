@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package controller_test
 
@@ -41,8 +41,9 @@ func (l *progressLog) lines() []string {
 
 // TestPairProgress: a paired device reports each step started, then
 // succeeded or skipped, in execution order under matter.js's step names
-// (ControllerCommissioningFlow.ts:565-685 at effbe2151) — the discovery
-// and PASE first, the module's own 2.1 and 2.2. An IP device has no
+// (#initializeCommissioningSteps, ControllerCommissioningFlow.ts:565-685 at
+// 2fc8945be) — the discovery and PASE first, the module's own 2.1 and 2.2;
+// 8.3, the terms and conditions, is the module's own too. An IP device has no
 // network steps (:624-654); this device's regulatory configuration is
 // skipped (:1291-1294), time synchronisation always is (:1306-1317), and
 // so is the ACL step, whose standard entry is enough (:1629-1635). The
@@ -55,7 +56,7 @@ func TestPairProgress(t *testing.T) {
 	defer cancel()
 	l := &progressLog{}
 	if err := site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept(), Progress: l.add})
+		_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Progress: l.add})
 		return err
 	}); err != nil {
 		t.Fatalf("Pair: %v", err)
@@ -83,11 +84,11 @@ var pairProgressWant = []string{
 	"21.1 Subscribe started", "21.1 Subscribe succeeded",
 }
 
-// TestPairProgressAttestationFailure: a device whose attestation the
-// default policy rejects — the site's test Certification Declaration —
-// reports OperationalCredentials.DeviceAttestation failed with the error
-// Pair returns, and nothing after it (:438-462): no Subscribe 21.1
-// either.
+// TestPairProgressAttestationFailure: a device whose attestation the default
+// policy rejects — the site's test Certification Declaration — reports
+// OperationalCredentials.DeviceAttestation failed with the error Pair returns.
+// No step follows, not even Subscribe 21.1. In matter.js the error of a step
+// ends the flow as well (ControllerCommissioningFlow.ts:468-494 at 2fc8945be).
 func TestPairProgressAttestationFailure(t *testing.T) {
 	t.Parallel()
 	site, dev, c := siteController(t, fabrictest.Topology{}, nil)
@@ -96,7 +97,7 @@ func TestPairProgressAttestationFailure(t *testing.T) {
 	l := &progressLog{}
 	var pairErr error
 	_ = site.Run(ctx, func(ctx context.Context) error {
-		_, pairErr = c.Pair(ctx, manualCode(t, dev), controller.PairOptions{Progress: l.add})
+		_, pairErr = c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{Progress: l.add})
 		return nil
 	})
 	if pairErr == nil {
@@ -132,7 +133,7 @@ func TestPairProgressSubscribeFailure(t *testing.T) {
 	}
 	var pairErr error
 	_ = site.Run(ctx, func(ctx context.Context) error {
-		_, pairErr = c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Accept(), Progress: progress})
+		_, pairErr = c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Progress: progress})
 		return nil
 	})
 	site.Net().Filter(nil)
@@ -159,7 +160,7 @@ func TestPairProgressByAddress(t *testing.T) {
 	defer cancel()
 	l := &progressLog{}
 	if err := site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{Address: dev.Addr(), OnAttestationFailure: attestation.Accept(), Progress: l.add})
+		_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{Address: dev.Addr(), OnAttestationFailure: attestation.Policy{On: attestation.Accept}, Progress: l.add})
 		return err
 	}); err != nil {
 		t.Fatalf("Pair: %v", err)

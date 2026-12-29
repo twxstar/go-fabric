@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package wpasupplicant
 
@@ -245,10 +245,11 @@ func addNetworkArgs(t *testing.T, b *fakeBus) map[string]dbus.Variant {
 	return nil
 }
 
-// TestConnect: the current network is removed, the network added
-// ({ssid, psk, key_mgmt "SAE WPA-PSK"}), the interface disconnected and
-// the network selected, in that order; "completed" after "associating" is
-// Success.
+// TestConnect: the network is added
+// ({ssid, psk, key_mgmt "SAE WPA-PSK", ieee80211w 1}), the interface
+// disconnected, the new network selected and, once the join has succeeded,
+// the network that was current removed, in that order; "completed" after
+// "associating" is Success.
 func TestConnect(t *testing.T) {
 	t.Parallel()
 	b := newFakeBus()
@@ -280,7 +281,7 @@ func TestConnect(t *testing.T) {
 		}
 	}
 	args := addNetworkArgs(t, b)
-	if len(args) != 3 || args["ssid"].Value() != "lab" || args["psk"].Value() != testCredential || args["key_mgmt"].Value() != "SAE WPA-PSK" {
+	if len(args) != 4 || args["ieee80211w"].Value() != int32(1) || args["ssid"].Value() != "lab" || args["psk"].Value() != testCredential || args["key_mgmt"].Value() != "SAE WPA-PSK" {
 		t.Errorf("AddNetwork %v", args)
 	}
 }
@@ -486,7 +487,7 @@ func TestConnectAssociationStates(t *testing.T) {
 }
 
 // TestConnectStateAtTheBound: at the join's bound the interface's State
-// is read once — "completed" is Success, as connectedhomeip's
+// decides — "completed" is Success, as connectedhomeip's
 // OnWiFiConnectTimeout reports a station connected by then; a "completed"
 // signalled without an association before it whose State no longer reads
 // so is not.
@@ -580,7 +581,7 @@ func TestConnectOpenNetwork(t *testing.T) {
 
 // TestConnectNonUTF8SSID: an SSID that is not valid UTF-8 or holds a NUL
 // goes as a byte array (wpa_supplicant writes it as the hex form of its
-// octets); one that is valid UTF-8 stays a string.
+// octets); one that is valid UTF-8 stays a string (TestConnect).
 func TestConnectNonUTF8SSID(t *testing.T) {
 	t.Parallel()
 	for _, ssid := range [][]byte{{0xff, 0xfe, 'a'}, []byte("la\x00b")} {
@@ -619,7 +620,11 @@ func TestConnectRawPSK(t *testing.T) {
 		if status, debug, _ := d.ConnectNetwork(t.Context(), []byte("lab"), []byte(tc.cred)); status != statusSuccess {
 			t.Fatalf("ConnectNetwork = %d %q", status, debug)
 		}
-		psk := addNetworkArgs(t, b)["psk"].Value()
+		args := addNetworkArgs(t, b)
+		if args["ieee80211w"].Value() != int32(1) || args["key_mgmt"].Value() != "SAE WPA-PSK" {
+			t.Errorf("AddNetwork key_mgmt %v, ieee80211w %v", args["key_mgmt"], args["ieee80211w"])
+		}
+		psk := args["psk"].Value()
 		if tc.bytes {
 			want, _ := hex.DecodeString(raw)
 			if got, ok := psk.([]byte); !ok || !bytes.Equal(got, want) || len(got) != 32 {
@@ -848,7 +853,7 @@ func TestErrName(t *testing.T) {
 
 // TestRefused: only wpa_supplicant's own error reply means AddNetwork was
 // not carried out; the bus daemon's NoReply, a context error, a closed
-// connection and an unreadable answer leave it open (R4-err-4351).
+// connection and an unreadable answer leave it open.
 func TestRefused(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -872,8 +877,7 @@ func TestRefused(t *testing.T) {
 
 // TestUnknownProperty: only the unknown-property error name, as a value or
 // a pointer, is the answer that wpa_supplicant serves no such property;
-// another name, NoReply, a context error and a closed connection are not
-// (decision 637).
+// another name, NoReply, a context error and a closed connection are not.
 func TestUnknownProperty(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -896,8 +900,7 @@ func TestUnknownProperty(t *testing.T) {
 
 // TestScanReadsAfterTheBound: the scan's bound covers the wait for
 // ScanDone, not the reads after it — a ScanDone close to the bound still
-// yields every BSS (run 43137917486: a scan while associated ended at
-// 9.99 s of a 10 s bound).
+// yields every BSS.
 func TestScanReadsAfterTheBound(t *testing.T) {
 	t.Parallel()
 	b := newFakeBus()
@@ -982,7 +985,7 @@ func TestScanFailureLeavesNoWaiter(t *testing.T) {
 // (godbus closes the signal channel) ends the run loop; a scan and a join
 // started afterwards fail at once with UnknownError instead of blocking
 // on the loop that is gone, and a second scan is not refused as "in
-// progress" (review II, R2-P1-drv-02).
+// progress".
 func TestCallsEndWhenTheBusConnectionDrops(t *testing.T) {
 	t.Parallel()
 	b := newFakeBus()
@@ -1031,10 +1034,9 @@ func TestCallsEndWhenTheBusConnectionDrops(t *testing.T) {
 
 // TestScanEndsWithItsContextWhileTheLoopIsBusy: a scan whose hand-over to
 // the run loop cannot complete — the loop is held handling a signal — ends
-// with its context, and the driver scans again once the loop is free
-// (review II, R2-P1-drv-02). The loop waits on nothing of the driver's
-// since core2 item 4, so a logger that blocks on the loop's "interface
-// state" record holds it.
+// with its context, and the driver scans again once the loop is free. The
+// loop waits on nothing of the driver's, so a logger that blocks on the
+// loop's "interface state" record holds it.
 func TestScanEndsWithItsContextWhileTheLoopIsBusy(t *testing.T) {
 	t.Parallel()
 	b := newFakeBus()
@@ -1097,15 +1099,13 @@ func TestScanEndsWithItsContextWhileTheLoopIsBusy(t *testing.T) {
 	}
 }
 
-// TestTheRunLoopKeepsReadingWhileAJoinIsInACall pins core2 item 4
-// (R2-P1-drv-06): a join's State changes are queued for it without the
-// run loop waiting on the join. Before, the loop handed each change over a
-// 16-slot channel and blocked on the 17th while the join was in a bus call
-// of its own (here the DisconnectReason read), so it read no signal and
-// took no scan until the call returned — and on the system bus godbus
-// handed every signal that found its channel full to a goroutine of its
-// own, losing the order the join's "drain by length" relies on
-// (default_handler.go:316-333 at v5.2.4).
+// TestTheRunLoopKeepsReadingWhileAJoinIsInACall: a join's State changes are
+// queued for it without the run loop waiting on the join. A loop that
+// waited would, while the join is in a bus call of its own (here the
+// DisconnectReason read), read no signal and take no scan until the call
+// returned; and godbus hands a signal that finds its channel full to a
+// goroutine of its own (deliver, default_handler.go:316-333 at v5.2.4),
+// which loses the order of the signals the join relies on.
 func TestTheRunLoopKeepsReadingWhileAJoinIsInACall(t *testing.T) {
 	t.Parallel()
 	b := newFakeBus()
@@ -1162,7 +1162,7 @@ func (h *holdingHandler) Handle(ctx context.Context, r slog.Record) error {
 // TestAHandedOverWaitIsNotInstalledAfterItsCallerGaveUp: the run loop takes
 // a scan's waiter or a join's attempt, the caller's context ends before
 // the loop installs it, and the loop installs it afterwards: neither is
-// left registered (review II, R2-P1-drv-02). The test plays the run loop.
+// left registered. The test plays the run loop.
 func TestAHandedOverWaitIsNotInstalledAfterItsCallerGaveUp(t *testing.T) {
 	t.Parallel()
 	b := newFakeBus()
@@ -1237,8 +1237,7 @@ func TestAHandedOverWaitIsNotInstalledAfterItsCallerGaveUp(t *testing.T) {
 // Success leaves wpa_supplicant on the network that was current before
 // it — kept, not removed, while the join runs, and selected again after
 // the network the join added is removed — and a join that succeeds
-// removes the network that was current only then (review II,
-// R2-P3-net-01).
+// removes the network that was current only then.
 func TestAFailedJoinKeepsTheNetworkItWasOn(t *testing.T) {
 	t.Parallel()
 	const working = dbus.ObjectPath("/fi/w1/wpa_supplicant1/Interfaces/0/Networks/7")
@@ -1365,7 +1364,7 @@ func TestCurrentNetworkReportsTheNetworkTheRadioIsOn(t *testing.T) {
 
 // TestAJoinEndsWhenTheBusConnectionDrops: a join that waits for the
 // interface's State when the bus connection is lost ends at once with
-// debugBusGone, not at its timeout (review II, R2-P6-fsm-2019).
+// debugBusGone, not at its timeout.
 func TestAJoinEndsWhenTheBusConnectionDrops(t *testing.T) {
 	t.Parallel()
 	b := newFakeBus()
@@ -1397,7 +1396,7 @@ func TestAJoinEndsWhenTheBusConnectionDrops(t *testing.T) {
 // TestTheDriverWatchesItsInterfaceOnly: the driver subscribes to its
 // interface object's ScanDone and Interface PropertiesChanged once the
 // interface is known, before any call on it — not to the service's whole
-// namespace (review II, R2-P6-bound-2020).
+// namespace.
 func TestTheDriverWatchesItsInterfaceOnly(t *testing.T) {
 	t.Parallel()
 	b := newFakeBus()
@@ -1422,11 +1421,11 @@ func TestTheDriverWatchesItsInterfaceOnly(t *testing.T) {
 	}
 }
 
-// TestNetworksLeftBehindAreRemoved: a network whose RemoveNetwork failed —
-// after a failed join, or the one before a successful join — is removed
-// before the next join and at Close while wpa_supplicant still lists it;
-// and a successful join removes the earlier join's network also when it
-// cannot read the CurrentNetwork (review II, R2-P6-store-2021).
+// TestNetworksLeftBehindAreRemoved: a network whose RemoveNetwork failed
+// after a failed join is removed before the next join and at Close while
+// wpa_supplicant still lists it, but not when its path now names the joined
+// network; and a successful join removes the earlier join's network also
+// when it cannot read the CurrentNetwork.
 func TestNetworksLeftBehindAreRemoved(t *testing.T) {
 	t.Parallel()
 	removes := func(b *fakeBus) []dbus.ObjectPath {
@@ -1563,9 +1562,10 @@ func TestNetworksLeftBehindAreRemoved(t *testing.T) {
 // wpa_supplicant's answer — the join's context ended while the call was in
 // flight, or the bus daemon gave up (NoReply) — may have been carried out.
 // The network it added, with the credential, is removed before the join
-// returns, and one whose removal fails stays owed until Close; an answered
+// returns, or, when the Networks cannot be read then, before the next join or
+// at Close; one whose removal fails stays owed until Close. An answered
 // refusal added nothing, and a network another client added meanwhile is
-// left alone (review II, R4-err-4351).
+// left alone.
 func TestAnAddNetworkNobodyAnsweredIsRemoved(t *testing.T) {
 	t.Parallel()
 	listed := func(b *fakeBus) []dbus.ObjectPath {
@@ -1752,8 +1752,8 @@ func TestAnAddNetworkNobodyAnsweredIsRemoved(t *testing.T) {
 // TestAJoinWithTheNetworksUnreadableSendsNoCredential: when the
 // interface's Networks cannot be read before AddNetwork, an AddNetwork
 // that then went unanswered could not be settled, so the join fails before
-// it — the credential is not sent (review II, R4-err-4351, decision 625).
-// Nothing else of the join runs: no Disconnect, no SelectNetwork.
+// it — the credential is not sent. Nothing else of the join runs: no
+// Disconnect, no SelectNetwork.
 func TestAJoinWithTheNetworksUnreadableSendsNoCredential(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -1799,11 +1799,11 @@ func TestAJoinWithTheNetworksUnreadableSendsNoCredential(t *testing.T) {
 // TestAJoinWithoutANetworksPropertyAddsTheNetwork: a wpa_supplicant that
 // answers the read of the interface's Networks with
 // org.freedesktop.DBus.Error.UnknownProperty — chip's mock, measured in
-// the CHIP harness image (decision 637) — serves no such property, so the
-// join goes on without the list as before decision 625 and says so once at
-// debug; only a stalled or erroring read refuses the join
-// (TestAJoinWithTheNetworksUnreadableSendsNoCredential). Without the list
-// an unanswered AddNetwork cannot be settled: nothing is owed.
+// the CHIP harness image — serves no such property, so the join goes on
+// without the list and says so once at debug; only a stalled or erroring read
+// refuses the join (TestAJoinWithTheNetworksUnreadableSendsNoCredential).
+// Without the list an unanswered AddNetwork cannot be settled: nothing is
+// owed.
 func TestAJoinWithoutANetworksPropertyAddsTheNetwork(t *testing.T) {
 	t.Parallel()
 	noNetworks := func(b *fakeBus) {

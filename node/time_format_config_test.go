@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
@@ -49,11 +49,11 @@ func enumString[T ~uint8](v ...T) string {
 }
 
 // TestTimeFormatConfig: Config.TimeFormat is the root
-// TimeFormatLocalization's start (decision 360, O-3). nil keeps the
-// node's start before the option, 24-hour and [Gregorian]; a stated
-// start is what a controller reads; NoFeatures serves the server without
-// CalendarFormat; a start the server refuses fails New with
-// ErrLocalizationConfig, the node adding no default of its own.
+// TimeFormatLocalization's start. nil starts it at 24-hour and
+// [Gregorian]; a stated start is what a controller
+// reads; NoFeatures serves the server without CalendarFormat; a start
+// the server refuses fails New with ErrLocalizationConfig, the node
+// adding no default of its own.
 func TestTimeFormatConfig(t *testing.T) {
 	t.Parallel()
 	served := map[string]struct {
@@ -152,10 +152,10 @@ func TestTimeFormatConfig(t *testing.T) {
 	}
 }
 
-// TestTimeFormatConfigStoredParityMatterJS ports the second stored-value
-// case of matter.js's describe "TimeFormatLocalizationServer"
-// (packages/node/test/behaviors/time-format-localization/TimeFormatLocalizationServerTest.ts
-// :262-279 at effbe2151), which needs a configured calendar list: the
+// TestTimeFormatConfigStoredParityMatterJS ports "falls back to the
+// first supported calendar when the stored and the detected calendar are
+// not listed" (TimeFormatLocalizationServerTest.ts:262-279 at 2fc8945be),
+// which needs a configured calendar list: the
 // first run lists [Gregorian, Buddhist] and a controller writes Buddhist;
 // the second lists [Chinese, Coptic] and starts at Chinese. matter.js
 // takes the list's first because neither the stored nor the detected

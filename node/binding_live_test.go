@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2021 Project CHIP Authors, Apache-2.0.
 
 package node_test
 
@@ -41,12 +41,13 @@ import (
 	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/tlv"
+	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/route"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
 
 // The node ids of TC-BIND-2.1 (Test_TC_BIND_2_1.yaml at the harness pin
-// 6170af84: the DUT is node 1, TH2 node 2, TH3 node 3, TH1 the commissioner
+// 043d5633: the DUT is node 1, TH2 node 2, TH3 node 3, TH1 the commissioner
 // 112233).
 const (
 	bindFabricID   datatype.FabricID = 0x0000_0000_0000_0B1D
@@ -277,11 +278,10 @@ func attrPath(ep datatype.EndpointNumber, cluster datatype.ClusterID, attribute 
 }
 
 // waitLive polls cond on the wall clock for up to ninety seconds (the OTA
-// transfer of ota_live_test.go is the longest wait). It is the
-// package's one poll: the node tests run real nodes and bridgetest
-// commissioners on UDP loopback sockets (node.Network{Listen:
-// "127.0.0.1:0"}), whose reads no synctest bubble holds and no site
-// paces.
+// transfer of ota_live_test.go is the longest wait). It polls because the
+// tests that call it run real nodes and commissioners on UDP loopback
+// sockets (node.Network{Listen: "127.0.0.1:0"}), whose reads no synctest
+// bubble holds, or wait on work beside a site's clock.
 func waitLive(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(90 * time.Second)
@@ -299,7 +299,7 @@ func onOff(srv *onoff.Server) bool {
 	return b
 }
 
-// TestLiveBinding is TC-BIND-2.1 (Test_TC_BIND_2_1.yaml at 6170af84,
+// TestLiveBinding is TC-BIND-2.1 (Test_TC_BIND_2_1.yaml at 043d5633,
 // steps 2-12) in process: three node.Node commissioned into one fabric by
 // the module's commissioner through client.Registry — the DUT with an
 // OnOffLightSwitch (OnOff client declared) and its client stack, TH2 and
@@ -362,7 +362,7 @@ func TestLiveBinding(t *testing.T) {
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = l.Serve(serveCtx, func(buf []byte, src *net.UDPAddr) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
+		_ = l.ServeOrdered(serveCtx, message.SessionOrderKey, func(buf []byte, src *net.UDPAddr, _ func()) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
 	}()
 	th1MDNS := &injectedMDNS{out: make(chan mdns.QueryResponse, 16)}
 	names := discovery.NewNames(th1MDNS, slog.New(slog.DiscardHandler))
@@ -412,7 +412,6 @@ func TestLiveBinding(t *testing.T) {
 	}
 
 	// Steps 2-4: TH1 commissions the DUT, TH2 and TH3.
-	noSubscribe := false
 	commissioned := map[datatype.NodeID]*client.Node{}
 	for _, id := range []datatype.NodeID{bindDUT, bindTH2, bindTH3} {
 		cn, err := reg.ForDevice(ctx, discovery.Device{
@@ -423,8 +422,8 @@ func TestLiveBinding(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := reg.Commission(ctx, cn, client.CommissionOptions{
-			Options:       commissioner.Options{Passcode: testPasscode, NodeID: id, OnAttestationFailure: attestation.Accept()},
-			AutoSubscribe: &noSubscribe,
+			Options:       commissioner.Options{Passcode: testPasscode, NodeID: id, OnAttestationFailure: attestation.Policy{On: attestation.Accept}},
+			AutoSubscribe: client.AutoSubscribeOff,
 		}); err != nil {
 			t.Fatalf("commissioning node %d: %v", id, err)
 		}
@@ -443,26 +442,15 @@ func TestLiveBinding(t *testing.T) {
 	writeBinding := func(entries ...datatype.NodeID) {
 		t.Helper()
 		list := make(spec.List[bindingdef.TargetStruct], 0, len(entries))
-		local := make([]bindingdef.TargetStruct, 0, len(entries))
 		for _, id := range entries {
 			node, ep, cl := id, targets[id].ep, onoffdef.ClusterID
 			list = append(list, bindingdef.TargetStruct{Node: &node, Endpoint: &ep, Cluster: &cl})
-			local = append(local, bindingdef.TargetStruct{Node: new(id), Endpoint: new(ep), Cluster: new(cl)})
 		}
 		st, err := commissioned[bindDUT].Write(ctx, []interaction.WriteRequest{{
 			Path: attrPath(switchEP, bindingdef.ClusterID, bindingdef.AttrBinding), Value: list,
 		}}, interaction.WriteOptions{DisableListChunking: true})
-		if err == nil && st.Err() == nil {
-			return
-		}
-		// The bridge decodes no Binding write today
-		// (bridge/attribute_value_reader.go has no case for 0x001E, so
-		// the server receives no list): until it does, the entries are
-		// written on the DUT as the bridge would hand them over — on the
-		// session's fabric (report AO, open question 1).
-		t.Logf("Binding write over the wire: %v %v; writing it locally", st, err)
-		if _, err := b.MatterWrite(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: dutFabric}), bindingdef.AttrBinding, local); err != nil {
-			t.Fatal(err)
+		if err != nil || st.Err() != nil {
+			t.Fatalf("Binding write: %+v %v", st, err)
 		}
 	}
 	writeBinding(bindTH2, bindTH3)
@@ -516,10 +504,8 @@ func TestLiveBinding(t *testing.T) {
 		t.Fatalf("TH2 on %v, TH3 on %v", onOff(targets[bindTH2].plug.srv), onOff(targets[bindTH3].plug.srv))
 	}
 
-	// A group entry (TC-BIND-2.2/2.3) up to the group sender, which the
-	// node does not have before brief AN: it waits for the key, and once
-	// TH1 has written a key set and mapped the group, the manager asks for
-	// the group's sender and, finding none, drops the entry.
+	// A group entry (TC-BIND-2.2/2.3) waits for the key of its group; once
+	// TH1 has written a key set and mapped the group, it resolves.
 	const group, keySet = datatype.GroupID(0x0101), uint16(0x01A1)
 	if _, err := b.MatterWrite(contract.WithSubject(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: dutFabric}), bindingdef.AttrBinding, []bindingdef.TargetStruct{
 		{Node: new(bindTH2), Endpoint: new(targets[bindTH2].ep), Cluster: new(onoffdef.ClusterID)}, {Group: new(group)},
@@ -527,7 +513,7 @@ func TestLiveBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitLive(t, "the group entry waiting for its key", func() bool {
-		return dutLog.has("INFO Group binding waits for the fabric to hold a key for the group")
+		return dutLog.has("INFO Binding entry waits for a key of its group")
 	})
 	if res, err := commissioned[bindDUT].Invoke(ctx, 0, spec.CustomRequest{Cluster: 0x003F, Command: 0x00, Fields: keySetWrite{id: keySet}}, interaction.InvokeOptions{}); err != nil || res.Status != contract.StatusSuccess {
 		t.Fatalf("KeySetWrite: %+v %v", res, err)
@@ -537,8 +523,8 @@ func TestLiveBinding(t *testing.T) {
 	}}, interaction.WriteOptions{DisableListChunking: true}); err != nil || st.Err() != nil {
 		t.Fatalf("GroupKeyMap: %+v %v", st, err)
 	}
-	// Since brief AN the node has a group sender: the entry resolves to a
-	// group target once the key is held.
+	// The node has a group sender: the entry resolves to a group target
+	// once the key is held.
 	waitLive(t, "the group entry resolving to the group sender", func() bool {
 		return slices.ContainsFunc(host.resolutions(), func(r binding.Resolution) bool { return r.Kind == binding.KindGroup })
 	})
@@ -552,8 +538,8 @@ func TestLiveBinding(t *testing.T) {
 	}
 
 	// The restart: a new node.New on the DUT's database restores the
-	// switch's Binding list (nonvolatile, binding.element.ts:21-25) before
-	// the binding manager registers it (BindingServer.ts:120-126), so the
+	// switch's Binding list (nonvolatile, binding.element.ts:21-27) before
+	// the binding manager registers it (BindingServer.ts:120-125), so the
 	// host's handler sees both entries established again without a write.
 	restarted := newNode(t, dut.cfg)
 	sw2, err := device.NewOnOffLightSwitch(context.Background(), device.Options{StableKey: endpoint.StringKey("switch"), Name: "switch"})

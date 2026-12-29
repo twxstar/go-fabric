@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package client
 
@@ -10,7 +10,7 @@ import (
 
 // TestFireAnswersANilContext: an observer is told under a non-nil context
 // even when the event's work has none — the background one, as the
-// cluster side's notify seams answer a nil ctx (review #811 LOW-3).
+// cluster side's notify seams answer a nil ctx.
 func TestFireAnswersANilContext(t *testing.T) {
 	t.Parallel()
 	n, _, _ := testNode(t, &MemoryStore{})

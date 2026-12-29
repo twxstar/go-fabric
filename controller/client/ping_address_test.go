@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -14,6 +14,7 @@ import (
 
 	"thingfabric.dev/go-fabric/client/exchange"
 	"thingfabric.dev/go-fabric/client/interaction"
+	"thingfabric.dev/go-fabric/client/peer"
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/datatype"
 )
@@ -35,13 +36,14 @@ func (cp *clientPair) ping(t *testing.T, n *client.Node, addr netip.AddrPort) (t
 	return rtt, perr
 }
 
-// TestPingAddress is the acceptance of issue #398 on a commissioned pair:
-// a ping of the device's address answers, a ping of an address on the
-// in-memory network nobody listens on fails naming it — and neither moves
-// the session's address, the record's addresses or the peer's liveness
-// (matter.js ClientInteraction.probe with addressOverride,
+// TestPingAddress pings by address on a commissioned pair (issue #398): the
+// device's address answers, an address on the in-memory network nobody
+// listens on fails with an error naming it, and an address outside the
+// record is refused. After the failed ping the record's addresses are
+// unchanged, the default subscription is active and the device's address
+// answers again (matter.js ClientInteraction.probe with addressOverride,
 // packages/protocol/src/action/client/ClientInteraction.ts:370-430 at
-// db91886c).
+// 2fc8945be).
 func TestPingAddress(t *testing.T) {
 	t.Parallel()
 	cp := newClientPair(t, clientPairOptions{rootOnly: true})
@@ -52,8 +54,7 @@ func TestPingAddress(t *testing.T) {
 	silent := netip.AddrPortFrom(device.Addr(), device.Port()+1)
 	client.AddRecordAddress(n, silent)
 	before := slices.Clone(n.Record().Addresses)
-	// An address not in the record is refused before anything is sent
-	// (review II, R2-P6-sec-2361, owner decision 236).
+	// An address not in the record is refused before anything is sent.
 	stranger := netip.AddrPortFrom(device.Addr(), device.Port()+2)
 	if _, err := cp.ping(t, n, stranger); !errors.Is(err, client.ErrConfig) {
 		t.Fatalf("ping of an address outside the record: %v, want ErrConfig", err)
@@ -95,7 +96,7 @@ func TestPingAddressRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bare.PingAddress(t.Context(), addr); !errors.Is(err, client.ErrNoSession) || !errors.Is(err, interaction.ErrNoSession) {
+	if _, err := bare.PingAddress(t.Context(), addr); !errors.Is(err, client.ErrNoSession) || !errors.Is(err, peer.ErrNoSession) {
 		t.Fatalf("ping without a session: %v, want ErrNoSession", err)
 	}
 	n := newScriptedNode(t, client.NodeConfig{ID: "peer2"}).node
@@ -109,7 +110,7 @@ func TestPingAddressRefusals(t *testing.T) {
 
 // TestDecommissionProbeParity ports DecommissionTest "probe resolves false
 // on a destroyed node instead of throwing"
-// (packages/node/test/node/DecommissionTest.ts:309-328 at db91886c): the
+// (packages/node/test/node/DecommissionTest.ts:309-328 at 2fc8945be): the
 // decommission completes with RemoveFabric's answer missing, and a late
 // ping of the removed node fails instead of panicking — matter.js's false
 // is the Go error.

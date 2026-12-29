@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -50,14 +50,14 @@ func (r *changeRecorder) take() []bindingChange {
 	return out
 }
 
-// fabricCtx is the context the bridge gives a write on a session of
-// fabric (bridge/receive_dispatch.go writeFabricIndex).
+// fabricCtx is the context of a write on a session of fabric, as the
+// bridge stamps it (bridge/receive_dispatch.go, writeSubject).
 func fabricCtx(fabric datatype.FabricIndex) context.Context {
 	return contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: fabric})
 }
 
 // TestBindingKey pins BindingKey to matter.js BindingManager.entryKey
-// (BindingManager.ts:714-718): fabric/node/group/endpoint/cluster, an
+// (BindingManager.ts:697-701): fabric/node/group/endpoint/cluster, an
 // absent field empty.
 func TestBindingKey(t *testing.T) {
 	t.Parallel()
@@ -141,8 +141,8 @@ func eqChange(a, b bindingChange) bool {
 
 // TestBindingFabricScopedWrite: a write on a session replaces that
 // fabric's entries only, each stamped with the accessing fabric whatever it
-// carried (AttributeWriteResponse.ts:461-467); a session without a fabric
-// is UNSUPPORTED_ACCESS (:246-249); a fabric-filtered read lists the
+// carried (AttributeWriteResponse.ts:477-484); a session without a fabric
+// is UNSUPPORTED_ACCESS (:255-258); a fabric-filtered read lists the
 // accessing fabric's entries, an unfiltered one every fabric's.
 func TestBindingFabricScopedWrite(t *testing.T) {
 	t.Parallel()
@@ -221,7 +221,8 @@ func TestBindingGeneratedValue(t *testing.T) {
 }
 
 // TestBindingRemoveFabric: a removed fabric's entries go and the observers
-// hear it (FabricScopedDataHandler.ts:109-122); another fabric's stay.
+// hear it (computeFabricScopedUpdate, FabricScopedDataHandler.ts:58-72;
+// sanitizeAttributeData, FabricScopedDataHandler.ts:82-97); another fabric's stay.
 func TestBindingRemoveFabric(t *testing.T) {
 	t.Parallel()
 	b := sourcedBinding()
@@ -247,12 +248,11 @@ func TestBindingRemoveFabric(t *testing.T) {
 	}
 }
 
-// TestBindingOrigins is the origin audit of the Binding server (BY-1 Left
-// out, BY-2 §6): a controller's write of the list reaches the attribute
-// listeners — device.Device.OnChanged and the bridge — from
-// OriginControllerWrite, the host's SetAttributes from OriginHostSet, a
-// removed fabric's entries from OriginUnknown; a write of the same list
-// reports nothing.
+// TestBindingOrigins is the origin audit of the Binding server: a
+// controller's write of the list reaches the attribute listeners —
+// device.Device.OnChanged and the bridge — from OriginControllerWrite,
+// the host's SetAttributes from OriginHostSet, a removed fabric's entries
+// from OriginUnknown; a write of the same list reports nothing.
 func TestBindingOrigins(t *testing.T) {
 	t.Parallel()
 	b := sourcedBinding()
@@ -306,4 +306,23 @@ func coreEntries(b interface {
 },
 ) []bindingdef.TargetStruct {
 	return b.Entries()
+}
+
+// TestAPanickingBindingObserverStopsNobody: the write stands and the other
+// observers are told.
+func TestAPanickingBindingObserverStopsNobody(t *testing.T) {
+	t.Parallel()
+	b := mustNew(core.NewBinding(core.BindingConfig{}))
+	b.OnChange(func(context.Context, datatype.FabricIndex, []bindingdef.TargetStruct, []bindingdef.TargetStruct) {
+		panic("observer")
+	})
+	var r changeRecorder
+	b.OnChange(r.fn)
+	entry := bindingdef.TargetStruct{Group: new(datatype.GroupID(1)), FabricIndex: 1}
+	if _, err := b.MatterWrite(contract.WithSubject(context.Background(), contract.InternalSubject()), 0, []bindingdef.TargetStruct{entry}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.take(); len(got) != 1 || coreEntries(b) == nil {
+		t.Errorf("told %+v, entries %+v; want one change", got, coreEntries(b))
+	}
 }

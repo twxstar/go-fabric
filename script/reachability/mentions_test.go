@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -14,7 +14,7 @@ import (
 // TestMentioningFilesReadsTrackedFilesOnly: a copy of the module in an
 // untracked worktree under .claude/ (the state of a checkout with agent
 // worktrees) or an untracked file is no caller; a failing git grep is an
-// error, not "no mention" (R2-P6-test-2807).
+// error, not "no mention".
 func TestMentioningFilesReadsTrackedFilesOnly(t *testing.T) {
 	root := t.TempDir()
 	write := func(rel, body string) {

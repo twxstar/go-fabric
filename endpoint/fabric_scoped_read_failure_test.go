@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package endpoint
 
@@ -9,8 +9,8 @@ package endpoint
 // second read to fall back to: a read that throws ends the interaction in
 // InteractionServerMessenger.handleRequest, whose catch answers
 // Status.Failure for any error that is not a StatusResponseError
-// (packages/protocol/src/interaction/InteractionMessenger.ts:426-460 at
-// db91886c).
+// (packages/protocol/src/interaction/InteractionMessenger.ts:439-473 at
+// 2fc8945be).
 
 import (
 	"context"
@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+
+	opcredsdef "thingfabric.dev/go-fabric/cluster/spec/operationalcredentials"
 
 	acldef "thingfabric.dev/go-fabric/cluster/spec/accesscontrol"
 	gkmdef "thingfabric.dev/go-fabric/cluster/spec/groupkeymanagement"
@@ -207,15 +209,15 @@ func fabricsOfList(t *testing.T, v any) []uint8 {
 		for _, e := range x {
 			out = append(out, uint8(e.FabricIndex))
 		}
-	case []mattercore.GroupInfoMapStruct:
+	case []gkmdef.GroupInfoMapStruct:
 		for _, e := range x {
 			out = append(out, uint8(e.FabricIndex))
 		}
-	case []mattercore.FabricDescriptorStruct:
+	case []opcredsdef.FabricDescriptorStruct:
 		for _, e := range x {
 			out = append(out, uint8(e.FabricIndex))
 		}
-	case []mattercore.NOCStruct:
+	case []opcredsdef.NOCStruct:
 		for _, e := range x {
 			out = append(out, uint8(e.FabricIndex))
 		}
@@ -229,8 +231,7 @@ func fabricsOfList(t *testing.T, v any) []uint8 {
 // store call a request's read of Acl, Extension, GroupKeyMap, GroupTable,
 // Fabrics and NOCs makes, fabric-filtered and not, from fabric 1: each
 // answers FAILURE, and none answers the entries of the request-free read
-// (review II, R2-P4-fr-sec-04: the NOCs read's GetIdentity of each fabric
-// included).
+// (the NOCs read's GetIdentity of each fabric included).
 func TestFabricScopedReadFailureAnswersFailure(t *testing.T) {
 	t.Parallel()
 	st := twoFabricStore(t)

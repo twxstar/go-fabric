@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package client_test
 
@@ -242,7 +242,7 @@ func TestJSONOnASite(t *testing.T) {
 	pair := site.UncommissionedPair(fabrictest.PairOptions{Device: fabrictest.Topology{Bridged: []node.Endpoint{light}}})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	n, err := pair.Controller.CommissionNode(ctx, pair.Device, client.CommissionOptions{})
+	n, err := pair.Controller.CommissionNode(ctx, pair.Device, client.CommissionOptions{OnAttestationFailure: unjudged})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,8 +293,8 @@ func TestJSONOnASite(t *testing.T) {
 
 // TestJSONAccessControlOnASite: the ACL of a commissioned site device
 // reads through DecodeJSON and writes through EncodeJSON — typed by the
-// definition-only AccessControl definition (ADR 0013, amendment of
-// 2026-10-25), served by the hand-written cluster/core server.
+// definition-only AccessControl definition (ADR 0013), served by the
+// hand-written cluster/core server.
 func TestJSONAccessControlOnASite(t *testing.T) {
 	t.Parallel()
 	light, err := device.NewOnOffLight(context.Background(), device.Options{StableKey: device.StringKey("light"), Name: "light"})
@@ -305,7 +305,7 @@ func TestJSONAccessControlOnASite(t *testing.T) {
 	pair := site.UncommissionedPair(fabrictest.PairOptions{Device: fabrictest.Topology{Bridged: []node.Endpoint{light}}})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	n, err := pair.Controller.CommissionNode(ctx, pair.Device, client.CommissionOptions{})
+	n, err := pair.Controller.CommissionNode(ctx, pair.Device, client.CommissionOptions{OnAttestationFailure: unjudged})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,14 +374,13 @@ func TestJSONAccessControlOnASite(t *testing.T) {
 	}
 }
 
-// TestJSONForms: bytes are base64, a 64-bit integer survives in full, an
-// optional non-nullable member given null is left out, an unknown member
-// is refused, an untyped struct is keyed by tag, and a value of the wrong
-// type is ErrJSONValue.
+// TestJSONForms: "<", ">" and "&" are not escaped, bytes are base64, a
+// 64-bit integer survives in full, an untyped struct is keyed by tag, and an
+// unknown member or a value of the wrong type is ErrJSONValue.
 func TestJSONForms(t *testing.T) {
 	t.Parallel()
 	// "<", ">" and "&" render as they are, as JSON.stringify writes them
-	// (matterjs-server), not as json.Marshal's < escapes; no
+	// (matterjs-server), not with json.Marshal's \u003c escapes; no
 	// trailing newline. BasicInformation NodeLabel (0x0028/0x0005) and
 	// the untyped form.
 	for _, c := range []struct {
@@ -401,7 +400,7 @@ func TestJSONForms(t *testing.T) {
 			}
 		}
 	}
-	// BasicInformation UniqueID is a string; OnOff's GlobalSceneControl a bool.
+	// OnOff's GlobalSceneControl is a bool.
 	roundTrip(t, "bool", client.AttributeField(onoffdef.ClusterID, onoffdef.AttrGlobalSceneControl), json.RawMessage(`true`), client.TagBased)
 	// GeneralDiagnostics UpTime is a uint64 (0x0033/0x0002).
 	roundTrip(t, "uint64", client.AttributeField(0x0033, 0x0002), json.RawMessage(`18446744073709551615`), client.TagBased)

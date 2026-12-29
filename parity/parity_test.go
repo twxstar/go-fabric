@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package parity_test
 
@@ -9,8 +9,8 @@ import (
 	"thingfabric.dev/go-fabric/parity"
 )
 
-// TestSchemaJSON verifies that SchemaJSON returns a non-empty byte slice
-// containing valid JSON (the embedded matter.js HEAD schema snapshot).
+// TestSchemaJSON verifies that SchemaJSON (the embedded matter.js schema
+// snapshot) returns bytes that open a JSON object, and a copy each time.
 func TestSchemaJSON(t *testing.T) {
 	t.Parallel()
 	got := parity.SchemaJSON()

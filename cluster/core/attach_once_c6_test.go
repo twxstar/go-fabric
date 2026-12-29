@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -15,7 +15,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestAttachWindowControllerIsOnce (wave v0.36.0, A66): the window the
+// TestAttachWindowControllerIsOnce: the window the
 // AdministratorCommissioning commands open is attached once — nil is
 // refused, the same controller again is a no-op, another one is refused
 // and the first stays.
@@ -54,6 +54,7 @@ func (valueController) CurrentWindow(context.Context) core.WindowStatusSnapshot 
 	return core.WindowStatusSnapshot{}
 }
 func (valueController) OpenWindow(context.Context, core.OpenWindowParams) error { return nil }
+func (valueController) OnWindowChange(func()) (stop func())                     { return func() {} }
 func (valueController) RevokeWindow(context.Context) error                      { return nil }
 
 // valueSessions is a CommissioningSessions port of a type that is not
@@ -66,13 +67,13 @@ func (valueSessions) EndCommissioning()                                         
 func (valueSessions) CommissioningWindowOpen() bool                              { return false }
 func (valueSessions) CloseCommissioningSessions()                                {}
 
-// TestAttachOfANonComparablePortIsRefusedNotPanicking (Fable W6 R1): a
-// second attach of a port of a type that is not comparable is another
-// port — refused, the first stays — instead of a run-time panic on the
-// comparison of the two interface values.
+// TestAttachOfANonComparablePortIsRefusedNotPanicking: a second attach
+// of a port of a type that is not comparable is another port — refused,
+// the first stays — instead of a run-time panic on the comparison of
+// the two interface values.
 func TestAttachOfANonComparablePortIsRefusedNotPanicking(t *testing.T) {
 	t.Parallel()
-	gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{FailSafeContext: core.NewTestFailSafe()})
+	gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{BasicInformation: core.NewTestBasicInformation(), FailSafeContext: core.NewTestFailSafe()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,14 +95,14 @@ func TestAttachOfANonComparablePortIsRefusedNotPanicking(t *testing.T) {
 	}
 }
 
-// TestExpiryClosesTheSessionsWhenTheRolePanics (Fable W6 R3): the role's
+// TestExpiryClosesTheSessionsWhenTheRolePanics: the role's
 // FailSafeExpired runs host code (the node's fail-safe participants); a
 // panic there still closes the fail-safe's PASE sessions before it goes
 // on, so none keeps its implicit Administer past the fail-safe's end.
 func TestExpiryClosesTheSessionsWhenTheRolePanics(t *testing.T) {
 	t.Parallel()
 	role := core.NewTestFailSafe()
-	gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{FailSafeContext: role})
+	gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{BasicInformation: core.NewTestBasicInformation(), FailSafeContext: role})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,13 +129,13 @@ func TestExpiryClosesTheSessionsWhenTheRolePanics(t *testing.T) {
 	}
 }
 
-// TestFailSafeControlCloseEndsTheArms (Fable W6 H3): the fail-safe's
-// close is the control's — the server a host reaches has none — and from
-// it on no arm is taken.
+// TestFailSafeControlCloseEndsTheArms: the fail-safe's close is the
+// control's — the server a host reaches has none — and from it on no arm
+// is taken.
 func TestFailSafeControlCloseEndsTheArms(t *testing.T) {
 	t.Parallel()
 	role := core.NewTestFailSafe()
-	gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{FailSafeContext: role})
+	gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{BasicInformation: core.NewTestBasicInformation(), FailSafeContext: role})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,14 +148,14 @@ func TestFailSafeControlCloseEndsTheArms(t *testing.T) {
 	}
 }
 
-// TestCredentialsAreTheControls (Fable W6 H1): OperationalCredentials'
-// start, commit and rollback of its pending state are reached through
-// the fail-safe's control it was built with, and a control serves one
+// TestCredentialsAreTheControls: OperationalCredentials' start, commit
+// and rollback of its pending state are reached through the fail-safe's
+// control it was built with, and a control serves one
 // OperationalCredentials server.
 func TestCredentialsAreTheControls(t *testing.T) {
 	t.Parallel()
 	role := core.NewTestFailSafe()
-	if _, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{FailSafeContext: role}); err != nil {
+	if _, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{BasicInformation: core.NewTestBasicInformation(), FailSafeContext: role}); err != nil {
 		t.Fatal(err)
 	}
 	ctl := role.Control()

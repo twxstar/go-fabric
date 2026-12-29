@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package subscription_test
 
 // How a subscription reports events, held against matter.js
-// packages/node/src/node/server/ServerSubscription.ts at db021da0 (review
-// II, W2-conc-05 and W2-conc-04). matter.js has no test of its own for
-// these clauses at that commit (ServerSubscriptionTest.ts emits no event),
-// so each case names the source lines it holds:
+// packages/node/src/node/server/ServerSubscription.ts at 2fc8945be.
+// ServerSubscriptionTest.ts covers events where a failed update is sent
+// again (ServerSubscriptionTest.ts:1775-1825); for the other clauses each
+// case names the source lines it holds:
 //
-//   - :401-409 #sendEventUrgently — urgency is the isUrgent flag of a
-//     request path that covers the event, wildcards included; the event's
-//     priority is not read.
-//   - :385-399 #handleAddedEvents — every event is owed (the lowest
-//     outstanding number); only an urgent one calls #prepareDataUpdate.
-//   - :454-478 #prepareDataUpdate — an update waits for
-//     max(lastUpdateTime + minIntervalFloor, deferredUntil).
-//   - :480-485 #startSendInterval — the send interval's pass takes what is
-//     owed.
-//   - :539-555 #sendUpdate — the changed attributes and the owed events
-//     leave in one report; :569-584 a failed one owes both again.
+//   - #sendEventUrgently (ServerSubscription.ts:404-412): urgency is the
+//     isUrgent flag of a request path that covers the event, wildcards
+//     included; the event's priority is not read.
+//   - #handleAddedEvents (ServerSubscription.ts:388-402): every event is
+//     owed (the lowest outstanding number); only an urgent one calls
+//     #prepareDataUpdate.
+//   - #prepareDataUpdate (ServerSubscription.ts:458-482): an update waits
+//     for max(lastUpdateTime + minIntervalFloor, deferredUntil).
+//   - #startSendInterval (ServerSubscription.ts:484-489): the send
+//     interval's pass takes what is owed.
+//   - #sendUpdate (ServerSubscription.ts:538-562): the changed attributes
+//     and the owed events leave in one report; a failed one owes both again
+//     (ServerSubscription.ts:584-585, ServerSubscription.ts:629-644).
 
 import (
 	"context"
@@ -53,15 +55,11 @@ type eventReportBench struct {
 	mu      sync.Mutex
 	now     time.Duration
 	reports []reportCall
-	// filtered makes the event reporter find nothing left to send for the
-	// subscriber, as the bridge's does when its access check drops every
-	// event: it sends nothing and says so.
-	filtered bool
 }
 
 // newEventReportBench subscribes with args. takePaths makes the event
 // reporter take the attribute paths due with its events, as the bridge's
-// does; without it the reporter is one written before the fold.
+// does; without it the paths stay owed.
 func newEventReportBench(t *testing.T, args subscription.SubscribeArgs, takePaths bool) *eventReportBench {
 	t.Helper()
 	b := &eventReportBench{t: t, log: im.NewEventLog(), start: time.Unix(1_800_000_000, 0)}
@@ -71,7 +69,7 @@ func newEventReportBench(t *testing.T, args subscription.SubscribeArgs, takePath
 		b.reports = append(b.reports, reportCall{at: b.now, hook: "attribute", paths: paths})
 	}, nil)
 	b.m.SetEventSource(b.log)
-	subscription.HooksOf(b.m).SetEventsWithPaths(func(_ context.Context, sub *subscription.Subscription, events []im.EventReport, paths []im.ConcreteAttributePath) subscription.ReportOutcome {
+	subscription.HooksOf(b.m).SetEventsWithPaths(func(_ context.Context, sub *subscription.Subscription, events []im.EventReport, paths []im.ConcreteAttributePath) {
 		call := reportCall{hook: "event"}
 		for _, ev := range events {
 			call.events = append(call.events, uint64(ev.Number))
@@ -84,13 +82,7 @@ func newEventReportBench(t *testing.T, args subscription.SubscribeArgs, takePath
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		call.at = b.now
-		outcome := subscription.Sent
-		if b.filtered {
-			call.hook = "event, nothing sent"
-			outcome = subscription.NothingForSubscriber
-		}
 		b.reports = append(b.reports, call)
-		return outcome
 	})
 	sub, err := b.m.Subscribe(args)
 	if err != nil {
@@ -103,7 +95,7 @@ func newEventReportBench(t *testing.T, args subscription.SubscribeArgs, takePath
 
 // emit appends an event to the log and fans it out, as the bridge does.
 func (b *eventReportBench) emit(endpoint datatype.EndpointNumber, cluster datatype.ClusterID, event datatype.EventID, priority im.EventPriority) datatype.EventNumber {
-	n := b.log.AppendRecord(im.EventRecord{Priority: priority, Endpoint: endpoint, Cluster: cluster, EventID: event, Payload: uint8(1)}).Number
+	n := appended(b.log, im.EventRecord{Priority: priority, Endpoint: endpoint, Cluster: cluster, EventID: event, Payload: uint8(1)}).Number
 	b.m.OnEventFired(subscription.EventFiring{Path: mkEventPath(endpoint, cluster, event), Number: n, Priority: priority})
 	return n
 }
@@ -184,7 +176,9 @@ func TestEventReportParityMatterJS(t *testing.T) {
 	t.Parallel()
 	press := mkEventPath(1, switchCluster, initialPress)
 
-	// :401-409 — isUrgent is the only thing read; :385-399 reads no priority.
+	// isUrgent alone decides (#sendEventUrgently, ServerSubscription.ts:404-412);
+	// the event's priority is not read (#handleAddedEvents,
+	// ServerSubscription.ts:388-402).
 	t.Run("a critical event on a path that is not urgent schedules no report", func(t *testing.T) {
 		t.Parallel()
 		b := newEventReportBench(t, eventArgs(false, press), true)
@@ -195,7 +189,8 @@ func TestEventReportParityMatterJS(t *testing.T) {
 		b.wantNone("past the floor: a non-urgent event asks for no report")
 		b.tick(47 * time.Second)
 		b.wantNone("before the send interval")
-		// :480-485 — the send interval's pass takes it.
+		// #startSendInterval (ServerSubscription.ts:484-489): the send
+		// interval's pass takes it.
 		b.tick(48 * time.Second)
 		got := b.wantOne("at the send interval")
 		if got.hook != "event" || !equalNumbers(got.events, uint64(n)) {
@@ -205,7 +200,8 @@ func TestEventReportParityMatterJS(t *testing.T) {
 		b.wantNone("the event report is the report of that interval, no keep-alive follows it")
 	})
 
-	// :454-478 — the update an urgent event asks for waits for the floor.
+	// #prepareDataUpdate (ServerSubscription.ts:458-482): the update an
+	// urgent event asks for waits for the floor.
 	for _, priority := range []im.EventPriority{im.EventPriorityInfo, im.EventPriorityCritical} {
 		name := map[im.EventPriority]string{im.EventPriorityInfo: "info", im.EventPriorityCritical: "critical"}[priority]
 		t.Run("an urgent path's "+name+" event is reported when the floor ends, not before", func(t *testing.T) {
@@ -236,7 +232,8 @@ func TestEventReportParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :405-407 — an undefined field of the request path covers every value.
+	// An undefined field of the request path (reqEndpointId, reqClusterId,
+	// reqEventId, ServerSubscription.ts:408-410) covers every value.
 	t.Run("a wildcard urgent path makes every event it covers urgent", func(t *testing.T) {
 		t.Parallel()
 		b := newEventReportBench(t, eventArgs(false, im.ConcreteEventPath{IsUrgent: true}), true)
@@ -247,8 +244,9 @@ func TestEventReportParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :402 `some` — one urgent path that covers the event is enough, and a
-	// path that does not cover it lends it no urgency.
+	// #sendEventUrgently asks whether some path is urgent
+	// (ServerSubscription.ts:404-412): one urgent path that covers the event
+	// is enough, and a path that does not cover it lends it no urgency.
 	t.Run("urgency is per path", func(t *testing.T) {
 		t.Parallel()
 		other := mkEventPath(2, 0x0045, 0x00)
@@ -256,8 +254,10 @@ func TestEventReportParityMatterJS(t *testing.T) {
 		quiet := b.emit(1, switchCluster, initialPress, im.EventPriorityCritical)
 		b.tick(11 * time.Second)
 		b.wantNone("the urgent path does not cover this event")
-		// :542, :876 — the report reads from the lowest outstanding number,
-		// so the urgent event takes the one owed before it along.
+		// eventsMinNumber (ServerSubscription.ts:546) becomes the read's
+		// eventMin (ServerSubscription.ts:914): the report reads from the
+		// lowest outstanding number, so the urgent event takes the one owed
+		// before it along.
 		loud := b.emit(2, 0x0045, 0x00, im.EventPriorityInfo)
 		b.tick(11*time.Second + 250*time.Millisecond)
 		if got := b.wantOne("the urgent event's report"); !equalNumbers(got.events, uint64(quiet), uint64(loud)) {
@@ -265,7 +265,8 @@ func TestEventReportParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :466 — the deferral is part of `earliest` for an urgent event too.
+	// The deferral is part of `earliest` (ServerSubscription.ts:470) for an
+	// urgent event too.
 	t.Run("an urgent critical event waits for a DelayReportData deferral", func(t *testing.T) {
 		t.Parallel()
 		b := newEventReportBench(t, eventArgs(false, urgent(press)), true)
@@ -279,8 +280,10 @@ func TestEventReportParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :539-555 — one #sendUpdate takes the attribute filter and the events'
-	// minimum number; an attribute change is what starts it here (:380-382).
+	// One #sendUpdate takes the attributeFilter and the eventsMinNumber
+	// (ServerSubscription.ts:543-547); an attribute change is what starts it
+	// here (#addOutstandingAttributes, then #prepareDataUpdate,
+	// ServerSubscription.ts:383-385).
 	t.Run("a non-urgent event leaves with the next attribute report, in the same report", func(t *testing.T) {
 		t.Parallel()
 		attr := mkPath(1, 0x0006, 0x0000)
@@ -315,9 +318,8 @@ func TestEventReportParityMatterJS(t *testing.T) {
 		b.wantNone("the attribute went out with the event, not again a floor later")
 	})
 
-	// An event reporter that does not take the paths keeps what it did
-	// before the fold: the attribute change follows in a report of its own,
-	// a floor later, and is not lost.
+	// An event reporter that does not take the paths leaves the attribute
+	// change to a report of its own, a floor later; it is not lost.
 	t.Run("an event reporter that takes no paths leaves them to the next attribute report", func(t *testing.T) {
 		t.Parallel()
 		attr := mkPath(1, 0x0006, 0x0000)
@@ -336,10 +338,11 @@ func TestEventReportParityMatterJS(t *testing.T) {
 		}
 	})
 
-	// :582-584 puts the number back and schedules nothing (:569-584 never
-	// calls #prepareDataUpdate): the events are owed to the next report
-	// another cause starts — here the send interval's (review II,
-	// F-db021da0-3). They went out a floor after the failed report.
+	// #requeueUpdate puts eventsMinNumber back (ServerSubscription.ts:641-643),
+	// and a failure on the subscription's own session schedules nothing (the
+	// #sendUpdateErrorCounter branch, ServerSubscription.ts:578-609): the events
+	// are owed to the next report another cause starts, here the send
+	// interval's.
 	t.Run("events owed again after a failed report leave with the next report", func(t *testing.T) {
 		t.Parallel()
 		b := newEventReportBench(t, eventArgs(false, press), true)
@@ -357,6 +360,9 @@ func TestEventReportParityMatterJS(t *testing.T) {
 
 	// The events owed when the priming report ends leave with the first
 	// report after the floor, as the attribute changes of that window do.
+	// matter.js sends them at once at activation (#triggerSendUpdate,
+	// ServerSubscription.ts:447-449); the difference is
+	// BD-chip-SubscriptionFloorAfterPriming in notes/parity/by_design.md.
 	t.Run("an event fired while the subscription was priming is reported after the floor", func(t *testing.T) {
 		t.Parallel()
 		args := eventArgs(false, press)

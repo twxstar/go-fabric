@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package dcl
 
@@ -16,7 +16,9 @@ import (
 	"thingfabric.dev/go-fabric/internal/dclguard"
 )
 
-// TestHeld5bDclF6 (review II, 5b-dcl F6).
+// TestHeld5bDclF6: that a request went out through the proxy opens no direct
+// way to the proxy's own address: the next request, which names it as its
+// destination, is refused.
 func TestHeld5bDclF6(t *testing.T) {
 	t.Parallel()
 	var hits atomic.Int32
@@ -39,11 +41,11 @@ func TestHeld5bDclF6(t *testing.T) {
 			return proxyURL, nil
 		},
 	})}}
-	if body, err := s.downloadCRL(t.Context(), "http://crl.example/x.crl", 0); err != nil || string(body) != "crl" {
+	if body, err := newRevocationCache(s).downloadCRL(t.Context(), "http://crl.example/x.crl", 0); err != nil || string(body) != "crl" {
 		t.Fatalf("through the proxy: %q, %v", body, err)
 	}
 	direct := "http://" + net.JoinHostPort("proxy.example", port) + "/x.crl"
-	if _, err := s.downloadCRL(t.Context(), direct, 0); !errors.Is(err, dclguard.ErrDestinationRefused) {
+	if _, err := newRevocationCache(s).downloadCRL(t.Context(), direct, 0); !errors.Is(err, dclguard.ErrDestinationRefused) {
 		t.Fatalf("second request: %v, want the guard's refusal", err)
 	}
 	if n := hits.Load(); n != 1 {
@@ -51,7 +53,8 @@ func TestHeld5bDclF6(t *testing.T) {
 	}
 }
 
-// TestHeld5bDclR8 (review II, 5b-dcl R8, decision 218).
+// TestHeld5bDclR8: a host written in other characters (full-width digits, an
+// umlaut, a zero-width space) is refused before a proxy is asked for it.
 func TestHeld5bDclR8(t *testing.T) {
 	t.Parallel()
 	var asked atomic.Int32
@@ -75,7 +78,7 @@ func TestHeld5bDclR8(t *testing.T) {
 			"http://１２７.０.０.１/x", "http://ｌｏｃａｌｈｏｓｔ。/x", "http://bücher.example/x",
 			"https://bücher.example/x", "http://127.0.0.1\u200b/x",
 		} {
-			if _, err := s.downloadCRL(t.Context(), u, 0); !errors.Is(err, dclguard.ErrDestinationRefused) {
+			if _, err := newRevocationCache(s).downloadCRL(t.Context(), u, 0); !errors.Is(err, dclguard.ErrDestinationRefused) {
 				t.Errorf("%s through a %s proxy: %v, want the guard's refusal", u, scheme, err)
 			}
 		}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -29,11 +29,11 @@ func (s *hookOnOff) MatterInvoke(ctx context.Context, cmd datatype.CommandID, f 
 	return s.sceneOnOff.MatterInvoke(ctx, cmd, f)
 }
 
-// TestScenesRecallOfASceneRemovedDuringTheApplyLeavesItInvalid
-// (R2-C2-conc-1205): a scene removed while its recall applies the values
-// does not become the current, valid scene afterwards — FabricSceneInfo
-// does not name a scene the table no longer holds — for RecallScene and
-// for the OnOff-driven RecallGlobalScene.
+// TestScenesRecallOfASceneRemovedDuringTheApplyLeavesItInvalid: a scene
+// removed while its recall applies the values does not become the
+// current, valid scene afterwards — FabricSceneInfo does not name a
+// scene the table no longer holds — for RecallScene and for the
+// OnOff-driven RecallGlobalScene.
 func TestScenesRecallOfASceneRemovedDuringTheApplyLeavesItInvalid(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -65,12 +65,12 @@ func TestScenesRecallOfASceneRemovedDuringTheApplyLeavesItInvalid(t *testing.T) 
 				ExtensionFieldSetStructs: []scenesdef.ExtensionFieldSetStruct{{ClusterId: 0x0006, AttributeValueList: []scenesdef.AttributeValuePairStruct{
 					{AttributeId: 0, ValueUnsigned8: new(uint8(1))},
 				}}},
-			}).(core.SceneStatusResponse)
+			}).(scenesdef.AddSceneResponse)
 			if add.Status != contract.StatusSuccess {
 				t.Fatalf("AddScene: %v", add.Status)
 			}
 			light.during = func() {
-				if r := invoke(t, s, 0x02, scenesdef.RemoveSceneRequest{GroupId: tc.group, SceneId: tc.scene}).(core.SceneStatusResponse); r.Status != contract.StatusSuccess {
+				if r := invoke(t, s, 0x02, scenesdef.RemoveSceneRequest{GroupId: tc.group, SceneId: tc.scene}).(scenesdef.RemoveSceneResponse); r.Status != contract.StatusSuccess {
 					t.Errorf("RemoveScene during the apply: %v", r.Status)
 				}
 			}
@@ -79,7 +79,7 @@ func TestScenesRecallOfASceneRemovedDuringTheApplyLeavesItInvalid(t *testing.T) 
 				t.Fatal("the recall applied nothing")
 			}
 			v, _ := s.MatterRead(fabric1, 0x0002)
-			for _, si := range v.([]core.SceneInfoStruct) {
+			for _, si := range v.([]scenesdef.SceneInfoStruct) {
 				if si.FabricIndex == 1 && si.SceneValid {
 					t.Errorf("FabricSceneInfo %+v: valid for a scene the table no longer holds", si)
 				}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core
 
@@ -7,14 +7,16 @@ import (
 	"errors"
 	"testing"
 
+	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
+
 	"thingfabric.dev/go-fabric/datatype"
 )
 
 // TestParityMatterJS_BridgedIdentityIsRefused pins matter.js
-// basic-information-validators.ts:32-40 at effbe2151 (validateBasicInfoAttributes,
+// basic-information-validators.ts:32-40 at 2fc8945be (validateBasicInfoAttributes,
 // which the bridged server runs): a vendorId that is set and 0 or above
 // 0xfff4, and a productId of 0, are an ImplementationError — refused, not
-// warned (W2-D5c).
+// warned.
 func TestParityMatterJS_BridgedIdentityIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -37,7 +39,14 @@ func TestParityMatterJS_BridgedIdentityIsRefused(t *testing.T) {
 			t.Errorf("ProductID 0x%04X stated=%v: %v, want ok=%v", c.pid, c.stated, err, c.ok)
 		}
 	}
-	if _, err := NewBridgedDeviceBasicInformation(BridgedConfig{UniqueID: "u", VendorID: 0xFFF5}); !errors.Is(err, ErrBridgedIdentity) {
-		t.Errorf("a server with VendorID 0xFFF5: %v, want ErrBridgedIdentity", err)
+	for name, st := range map[string]bdbidef.Patch{
+		"VendorID 0xFFF5": {VendorId: new(datatype.VendorID(0xFFF5))},
+		"VendorID 0":      {VendorId: new(datatype.VendorID(0))},
+		"ProductID 0":     {ProductId: new(uint16(0))},
+		"no UniqueID":     {UniqueId: new("")},
+	} {
+		if _, err := NewBridgedDeviceBasicInformation(BridgedConfig{UniqueID: "u", Stated: st}); !errors.Is(err, ErrBridgedIdentity) {
+			t.Errorf("a server with %s: %v, want ErrBridgedIdentity", name, err)
+		}
 	}
 }

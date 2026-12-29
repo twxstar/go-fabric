@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package commissioner
 
@@ -20,7 +20,7 @@ import (
 // second commissioning with the same explicit node id is ErrNodeIDConflict
 // before the first has added its peer — before, both passed and two
 // devices got a NOC for one node id. A drawn id skips a held one; the
-// release frees the id (review II, R2-P6-conc-1810).
+// release frees the id.
 func TestNodeIDIsClaimedForTheCommissioning(t *testing.T) {
 	t.Parallel()
 	mgr, err := exchange.NewManager(refusingConn{}, exchange.Config{})
@@ -35,7 +35,7 @@ func TestNodeIDIsClaimedForTheCommissioning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &Commissioner{ctx: Context{Peers: set, Rand: rand.Reader}}
+	c := &Commissioner{cfg: Context{Peers: set, Rand: rand.Reader}}
 
 	const id = 0x42
 	var wg sync.WaitGroup

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package core_test
 
@@ -51,8 +51,8 @@ func (s *bindingStore) stored() []bindingdef.TargetStruct {
 }
 
 // config persists through s; the node's fabric list holds fabrics 1 to 4
-// (a persisted Binding takes a request's write only for a listed fabric,
-// R2-P6-store-1010).
+// (a persisted Binding takes a request's write only for a listed
+// fabric).
 func (s *bindingStore) config() core.BindingConfig {
 	return core.BindingConfig{Load: s.load, Save: s.save, Fabrics: fabricList{1, 2, 3, 4}}
 }
@@ -79,7 +79,7 @@ func TestBindingPersist(t *testing.T) {
 	}
 
 	// The restart: a new server restores the list before an observer
-	// registers (BindingServer.ts:120-126).
+	// registers (BindingServer.ts:120-125).
 	restarted := sourcedBinding()
 	if err := restarted.Persist(context.Background(), st.config()); err != nil {
 		t.Fatal(err)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
@@ -33,7 +33,8 @@ import (
 // and an event's data); bytes are standard base64; integers, enums and
 // bitmaps are JSON numbers, 64-bit ones in full as plain decimals; a list
 // is an array; null is a nullable value's null. matter.js itself hands
-// values to JavaScript as objects and has no JSON form of its own.
+// values to JavaScript as objects; its toJson
+// (packages/general/src/storage/StringifyTools.ts:35-60) is a storage form.
 type (
 	// Value is a decoded TLV value as the role hands it out: an
 	// attribute's value in the image and in a report
@@ -126,7 +127,7 @@ func (f Field) Typed() bool { return f.f != nil }
 // be there, except in a command's fields ([CommandField]), where a
 // mandatory member left out takes the specification's fallback as
 // matter.js's MandatoryDefaultValue computes it
-// (packages/model/src/logic/SelectDefaultValue.ts:78-137 at effbe2151): null
+// (packages/model/src/logic/SelectDefaultValue.ts:78-137 at 2fc8945be): null
 // when nullable, 0 for a number or bitmap, false, "", empty bytes, an empty
 // list, a struct of its members' fallbacks; an enum has none and stays
 // required — so {"level": 128, "transitionTime": 10} is a

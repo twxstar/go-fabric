@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -15,7 +15,7 @@ import (
 // broadcast events resolve a session's fabric through: AnnounceFabric
 // records each fabric's operational instance, WithdrawFabric forgets it,
 // index 0 and an unknown index find nothing (matter.js
-// packages/protocol/src/advertisement/Advertiser.ts:69-75 at effbe2151,
+// packages/protocol/src/advertisement/Advertiser.ts:69-75 at 2fc8945be,
 // advertisementForFabric), and the withdraw of a replaced identity does
 // not drop the identity announced after it.
 func TestOperationalInstanceFor_TracksEachFabricsService(t *testing.T) {

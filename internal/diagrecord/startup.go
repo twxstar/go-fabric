@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagrecord
 
@@ -28,8 +28,7 @@ import (
 // StartRecorder records one start of a role, or a self-test, into a
 // [diagreport.KindStartup] report: the steps with their outcome and
 // duration, the log of the start at debug level, and what the log says of
-// the DNS-SD responder's sockets, joins and publication
-// (notes/reads/2026-12-14-fact-startup-report.md §2, the module's start
+// the DNS-SD responder's sockets, joins and publication (the module's start
 // signals). Both roles share it.
 type StartRecorder struct {
 	hub  *Hub
@@ -155,12 +154,12 @@ func (r *StartRecorder) Observe(e mdns.ResponderEvent) {
 	m := r.body.MDNS
 	for i := range m.Sends {
 		if m.Sends[i].Interface == e.Interface {
-			m.Sends[i].Reach = e.Reach
+			m.Sends[i].Reach = diagreport.SendReach(e.Reach)
 			return
 		}
 	}
 	if len(m.Sends) < maxStartSends {
-		m.Sends = append(m.Sends, diagreport.StartSend{Interface: e.Interface, Reach: e.Reach})
+		m.Sends = append(m.Sends, diagreport.StartSend{Interface: e.Interface, Reach: diagreport.SendReach(e.Reach)})
 	}
 }
 
@@ -389,8 +388,7 @@ func LastKnownGood(ctx context.Context, st store.Settings, key store.SettingKey,
 // the build floor and the last-known-good time — the persisted floor, the
 // newest build time seen on this store. A clock behind it is
 // [diagreport.CodeClockImplausible] — a finding: only "before the
-// release" is decidable from one host (fact note §3, the
-// clock-implausible row; §1.7, the verdict; §4, "Clock floor").
+// release" is decidable from one host.
 func ClockCheck(now, build time.Time, buildSource string, lastKnownGood time.Time) (*diagreport.StartClock, diagreport.Finding) {
 	c := &diagreport.StartClock{Now: now, Floor: build, Source: buildSource}
 	if lastKnownGood.After(build) {

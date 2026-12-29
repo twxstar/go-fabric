@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -42,6 +42,7 @@ import (
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/store"
 	"thingfabric.dev/go-fabric/tlv"
+	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/route"
 	"thingfabric.dev/go-fabric/transport/udp"
 )
@@ -90,7 +91,7 @@ func (f encodable) EncodeTLV(enc *tlv.Encoder, tag tlv.Tag) { f(enc, tag) }
 // multicast destination it was asked for and delivers the datagram to the
 // receiver's unicast address — the bridge takes a group message on any
 // datagram (bridge/receive.go:91-97, isGroupDatagram in
-// bridge/group_messaging.go:237-239 tests only the Security Flags), so the
+// bridge/group_messaging.go:236-238 tests only the Security Flags), so the
 // frame reaches the receive path without the host's multicast routing and
 // without the receiver on port 5540.
 type unicastRedirect struct {
@@ -172,7 +173,7 @@ func TestLiveGroupSend(t *testing.T) {
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = l.Serve(serveCtx, func(buf []byte, src *net.UDPAddr) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
+		_ = l.ServeOrdered(serveCtx, message.SessionOrderKey, func(buf []byte, src *net.UDPAddr, _ func()) { mgr.HandleMessage(buf, route.FromUDPAddr(src)) })
 	}()
 	conn := &groupLiveMDNS{out: make(chan mdns.QueryResponse, 64)}
 	names := discovery.NewNames(conn, log)
@@ -231,7 +232,7 @@ func TestLiveGroupSend(t *testing.T) {
 		}
 		conn.out <- mdns.QueryResponse{Msg: b}
 		res, err := com.Commission(ctx, commissioner.Options{
-			Fabric: fabric, Passcode: groupLivePasscode, NodeID: nodeID, Addresses: []*net.UDPAddr{addr}, OnAttestationFailure: attestation.Accept(),
+			Fabric: fabric, Passcode: groupLivePasscode, NodeID: nodeID, Addresses: []*net.UDPAddr{addr}, OnAttestationFailure: attestation.Policy{On: attestation.Accept},
 		})
 		if err != nil {
 			t.Fatalf("Commission %s: %v", host, err)

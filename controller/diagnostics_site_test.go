@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -139,7 +139,7 @@ func TestControllerPairingFailedInTrace(t *testing.T) {
 	})
 	defer stop()
 	_ = site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{OnAttestationFailure: attestation.Reject()})
+		_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Reject}})
 		if err == nil {
 			t.Error("Pair accepted a test attestation under Reject")
 		}
@@ -266,9 +266,9 @@ func TestControllerPairingRaceStepFailure(t *testing.T) {
 	bleFailed := make(chan struct{})
 	var bleFailedOnce sync.Once
 	if err := site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(ctx, manualCode(t, dev), controller.WithCommissioningEdit(controller.PairOptions{
+		_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.WithCommissioningEdit(controller.PairOptions{
 			BLE: unscannable{bletest.NewCentral()}, WiFi: &commissioner.WiFiNetwork{SSID: "lab", Credentials: "secret12"},
-			OnAttestationFailure: attestation.Accept(),
+			OnAttestationFailure: attestation.Policy{On: attestation.Accept},
 			Progress: func(_ context.Context, st controller.PairingStep) {
 				if st.Name == controller.PairingStepDiscoveryBLE && st.Phase == controller.PairingFailed {
 					bleFailedOnce.Do(func() { close(bleFailed) })
@@ -390,13 +390,13 @@ func TestControllerICDWatchAndGaugeLifecycle(t *testing.T) {
 	}
 }
 
-// TestControllerICDWatchEndsWithTheNodesDeletion (review II, R2-P1-ctl-05):
-// a commissioned node deleted through the registry without a
-// decommission — Forget, or Erase — is no longer watched. The watch is
-// the controller's only per-node state of the trace: two observers on the
-// node's ICD client, no timer and no goroutine; it goes with the node.
-// Before, only the Decommissioned hook ended it, which neither path fires,
-// so the controller kept the node and its observers until Close.
+// TestControllerICDWatchEndsWithTheNodesDeletion: a commissioned node
+// deleted through the registry without a decommission — Forget, or Erase —
+// is no longer watched. The watch is the controller's only per-node state
+// of the trace: two observers on the node's ICD client, no timer and no
+// goroutine; it goes with the node. Before, only the Decommissioned hook
+// ended it, which neither path fires, so the controller kept the node and
+// its observers until Close.
 func TestControllerICDWatchEndsWithTheNodesDeletion(t *testing.T) {
 	t.Parallel()
 	for name, remove := range map[string]func(context.Context, *controller.Controller, *client.Node) error{

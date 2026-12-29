@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node_test
 
-// The node's client stack (review II wave B): it states the node's own
-// session parameters (R2-P5-peer-02), dials TCP when the node takes the TCP
-// client role (R2-P5-peer-01, by meaning matter.js
-// packages/node/test/node/ClientNodeTcpTest.ts against a node's client
-// stack), and resumes with a peer across a restart from the store's one
-// resumption record per peer (R2-P5-port-06, F-db021da0-19).
+// The node's client stack: it states the node's own session parameters,
+// dials TCP when the node takes the TCP client role, and resumes with a
+// peer across a restart from the store's one resumption record per peer.
 
 import (
 	"bytes"
@@ -80,10 +77,10 @@ func (cp *clientPair) connect(t *testing.T, opts peer.ConnectOptions) (*exchange
 // before its handshake returns; the responder saves its own after the
 // establishment, so a connect may return before b's record is in place —
 // in matter.js too, which saves the responder's record only after the
-// Success's acknowledgement wait (CaseServer.ts:331, :356-357 at db91886c)
+// Success's acknowledgement wait (CaseServer.ts:341, :366-367 at 2fc8945be)
 // while the initiator waits for nothing after the Success
-// (CaseClient.ts:336-384). A resumption inside that window falls back to a
-// full CASE (CaseServer.ts:223-230), so a test that resumes or reads b's
+// (CaseClient.ts:338-384). A resumption inside that window falls back to a
+// full CASE (CaseServer.ts:231-239), so a test that resumes or reads b's
 // record waits for it first (#578).
 func (cp *clientPair) awaitResponderRecord(t *testing.T) {
 	t.Helper()
@@ -101,9 +98,9 @@ func (cp *clientPair) awaitResponderRecord(t *testing.T) {
 }
 
 // TestClientStackStatesTheNodesSessionParameters: a CASE the node opens
-// from its client stack states the node's own MRP intervals,
-// MaxPathsPerInvoke and TCP roles — the ones its responder states — as
-// the peer reads them from Sigma1.
+// from its client stack states the node's own MRP intervals and its TCP
+// client role, as the peer reads them from Sigma1; the peer's resumption
+// record keeps the intervals.
 func TestClientStackStatesTheNodesSessionParameters(t *testing.T) {
 	site := tcpSite(t)
 	cp := newClientPair(t, site, func(cfg *node.Config) {
@@ -141,8 +138,8 @@ func TestClientStackStatesTheNodesSessionParameters(t *testing.T) {
 		}
 	}
 	// b's responder keeps a's parameters in its resumption record, the one
-	// record per peer a CASE client resumes from too (review II, Fable P-5;
-	// matter.js CaseServer.ts:352 at db91886c).
+	// record per peer a CASE client resumes from too (matter.js
+	// CaseServer.ts:362 at 2fc8945be).
 	cp.awaitResponderRecord(t)
 	rec, err := cp.b.Node().Store().GetResumptionByPeer(parityCtx(t), cp.bFabric.FabricIndex, cp.aFabric.NodeID)
 	if err != nil {
@@ -155,8 +152,7 @@ func TestClientStackStatesTheNodesSessionParameters(t *testing.T) {
 
 // TestClientStackLargeMessageOverTCP: with the TCP client role a
 // connection that requires TCP — every Large Message invoke — is
-// established over TCP; without it the attempt fails at once
-// (ClientNodeTcpTest.ts by meaning; peer.ErrNoTCP).
+// established over TCP; without it the attempt fails.
 func TestClientStackLargeMessageOverTCP(t *testing.T) {
 	tcp := route.TransportTCP
 	t.Run("client role", func(t *testing.T) {
@@ -206,9 +202,8 @@ func TestClientStackResumesAcrossARestart(t *testing.T) {
 
 // TestResumedSessionKeepsTheRecordsParameters: a resumed session renews the
 // record's id and keeps its session parameters — those of the full
-// handshake — whatever the resuming Sigma1 states (review II, Fable P-5a;
-// matter.js re-saves the old record with the new id, CaseServer.ts:214,
-// :217 at db91886c).
+// handshake — whatever the resuming Sigma1 states (matter.js re-saves the
+// old record with the new id, CaseServer.ts:223, :226 at 2fc8945be).
 func TestResumedSessionKeepsTheRecordsParameters(t *testing.T) {
 	site := quietSite(t)
 	idle := 900 * time.Millisecond
@@ -237,7 +232,7 @@ func TestResumedSessionKeepsTheRecordsParameters(t *testing.T) {
 		t.Fatal("the second session did not resume")
 	}
 	// The resumed session's record is saved after a's Success arrived
-	// (CaseServer.ts:205-217 at db91886c).
+	// (CaseServer.ts:214-226 at 2fc8945be).
 	cp.awaitResponderRecord(t)
 	rec, err := cp.b.Node().Store().GetResumptionByPeer(ctx, cp.bFabric.FabricIndex, cp.aFabric.NodeID)
 	if err != nil {

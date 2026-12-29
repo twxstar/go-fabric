@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client_test
 
@@ -18,15 +18,15 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// TestICDEndToEnd is the bundle's end-to-end proof (brief CH §2.8): a LIT
-// device of this module (node.Config.ICD, idle 30 s, a DSLS device put
-// into LIT before commissioning as IcdClientTest's litOperatingPair) and this module's
+// TestICDEndToEnd runs the ICD path end to end: a LIT device of this
+// module (node.Config.ICD, idle 30 s, a DSLS device put into LIT before
+// commissioning as IcdClientTest's litOperatingPair) and this module's
 // controller on a fabrictest site on the fake clock. The controller
 // commissions it with its sustained default subscription and auto-registers
 // on the LIT peer; the device goes through three idle cycles and the
-// subscription survives them; re-registered under a subject the
-// subscription does not cover, the sleeping peer's read parks and completes
-// on its Check-In; Unregister ends the registration on both sides.
+// subscription survives them; registered anew for a subject without a
+// subscription, the sleeping peer's read parks and completes on its Check-In;
+// Unregister ends the registration on both sides.
 func TestICDEndToEnd(t *testing.T) {
 	const idle = 30 * time.Second
 	p := newICDPair(t, icdPairOptions{cfg: node.ICDConfig{
@@ -65,8 +65,8 @@ func TestICDEndToEnd(t *testing.T) {
 	}
 	// The auto-registration moves the sustained subscription onto a new
 	// underlying one; between the two its id is NoSubscription
-	// (ClientSubscription.ts:34, :104), so the id to hold through the
-	// cycles is read once the peer granted it (#306, coverage job). The
+	// (NO_SUBSCRIPTION, ClientSubscription.ts:109), so the id to hold
+	// through the cycles is read once the peer granted it. The
 	// move runs on the subscription's goroutine after the registration fed
 	// the peer, so until it tore the old one down the old id reads as
 	// granted too: the id is read once the new one holds the peer's
@@ -108,8 +108,8 @@ func TestICDEndToEnd(t *testing.T) {
 		t.Fatalf("%d wakes in three idle cycles", n)
 	}
 
-	// Under a subject the subscription does not cover, the device checks in
-	// and the controller awaits the sleeping peer.
+	// For a subject without a subscription the device sends Check-Ins, and
+	// the controller has a sleeping peer to wait for.
 	if err := p.do(t, func(ctx context.Context) error { return p.icd().Unregister(ctx) }); err != nil {
 		t.Fatal(err)
 	}

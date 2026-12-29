@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // White-box tests for two dormant-capability wirings:
 //
 //   - endpoint.Endpoint.SetReachable: a device-availability flip fires the
-//     §9.13.6 BridgedDeviceBasicInformation ReachableChanged event from the
+//     §9.13.7.2 BridgedDeviceBasicInformation ReachableChanged event from the
 //     endpoint's long-lived server and marks the Reachable attribute.
 //   - Bridge.ForgetSigma1Replied wired through PerExchangeCaseProvider's
 //     evict hook: the TTL reaper cleans up aborted CASE handshakes so the
@@ -77,14 +77,15 @@ func newAssembledDeviceBridge(t *testing.T) (*Bridge, *endpointpkg.Endpoint) {
 }
 
 // TestSetReachable_FiresReachableChanged verifies that a device going
-// unreachable fires the §9.13.6 ReachableChanged event from the bridged
+// unreachable fires the §9.13.7.2 ReachableChanged event from the bridged
 // endpoint's BridgedDeviceBasicInformation server with
 // ReachableNewValue=false at priority info, and that setting the value it
 // already holds fires nothing. Mirrors matter.js
-// BridgedDeviceBasicInformationServer.ts:37, :100-102 at db91886c (the
+// BridgedDeviceBasicInformationServer.ts:37 and
+// BridgedDeviceBasicInformationServer.ts:100-102 at 2fc8945be (the
 // event from the change of the server's own reachable state, payload
 // { reachableNewValue }) and bridged-device-basic-information.element.ts:55
-// (priority info); reachable defaults to true (:129-132).
+// (priority info); reachable defaults to true (BridgedDeviceBasicInformationServer.ts:130-131).
 func TestSetReachable_FiresReachableChanged(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -146,9 +147,8 @@ func (s *reachAttrReporterSpy) report(_ context.Context, _ *subscription.Subscri
 // addition to firing the ReachableChanged event, a reachability flip
 // marks the BridgedDeviceBasicInformation.Reachable ATTRIBUTE (cluster
 // 0x0039, attribute 0x0011) dirty on every subscription covering it —
-// so an attribute-only subscriber (e.g. Google Home, which polls the
-// attribute rather than tracking the event) sees the new value on the
-// next engine tick instead of only on re-subscribe. Mirrors matter.js's
+// so a subscriber to the attribute alone sees the new value on the next
+// engine tick instead of only on re-subscribe. Mirrors matter.js's
 // reactive `reachable` state, where a plain assignment on the
 // BridgedDeviceBasicInformationServer dirties the attribute the same way
 // an explicit write would.
@@ -237,8 +237,8 @@ func TestForgetSigma1Replied_ClearsEntry(t *testing.T) {
 
 // TestPerExchangeCaseProvider_EvictHookForgetsSigma1 verifies the reaper's
 // eviction hook, when wired to Bridge.ForgetSigma1Replied, removes the
-// dedupe entry for the evicted exchange id — closing the aborted-handshake
-// leak the dormant audit flagged.
+// dedupe entry for the evicted exchange id: an aborted handshake leaves
+// none behind.
 func TestPerExchangeCaseProvider_EvictHookForgetsSigma1(t *testing.T) {
 	t.Parallel()
 	b, err := New(
@@ -254,7 +254,7 @@ func TestPerExchangeCaseProvider_EvictHookForgetsSigma1(t *testing.T) {
 	b.sc.putRecord(onExchange(99), sigma1Record{hash: [32]byte{0xCD}})
 	b.mu.Unlock()
 
-	provider := NewPerExchangeCaseProvider(func() *CaseAdapter { return &CaseAdapter{} })
+	provider := NewPerExchangeCaseProvider(func() *CaseAdapter { return NewCaseAdapter(CaseConfig{}) })
 	provider.OnEvict(b.ForgetSigma1Replied)
 	// Allocate an entry for exchange 99, then Reset evicts every entry and
 	// fires the eviction observers for each — exercising the same path the TTL

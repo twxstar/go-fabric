@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package bridge
 
@@ -124,12 +124,11 @@ func (r *failSafeRig) waitClosed(t *testing.T) []datatype.SessionID {
 // GeneralCommissioning expires without a CommissioningComplete, for a host
 // that wired nothing for it — no node facade, no fail-safe-expiry hook.
 // Mirrors matter.js
-// packages/protocol/src/common/FailsafeContext.ts:281-283 at effbe2151
-// (rollback: "1. Terminate any open PASE secure session by clearing any
-// associated Secure Session Context at the Server" → closePaseSession,
-// :191-196). Before, the close was the host's call from its own hook, and a
-// host that did not make it kept the commissioning channel's implicit
-// Administer open (review II, R2-P0-sec-A03, owner decision 9).
+// packages/protocol/src/common/FailsafeContext.ts:281-283 at 2fc8945be
+// (rollback, step 2 of the cleanup in Core §11.10.7.2, numbered 1 there: an
+// open PASE session ends → closePaseSession, :191-196). A host that had to
+// make the close from its own hook, and did not, would keep the
+// commissioning channel's implicit Administer open.
 func TestFailSafeExpiryThroughTheBridgeClosesThePASESessions(t *testing.T) {
 	t.Parallel()
 	t.Run("the timer", func(t *testing.T) {
@@ -184,8 +183,8 @@ func TestFailSafeExpiryThroughTheBridgeClosesThePASESessions(t *testing.T) {
 // session closer on its own: called with the context of an interaction
 // whose response is out — what a fail-safe's timer hands its hooks, the
 // context of the ArmFailSafe that armed it — closes the sessions at once.
-// Before, the close was registered with that interaction's spent
-// after-response list and never ran.
+// A close registered with that interaction's spent after-response list
+// would never run.
 func TestFailSafeExpiredAfterItsInteractionClosesAtOnce(t *testing.T) {
 	t.Parallel()
 	b, mgr, _ := paseCloseBridge(t)
@@ -208,8 +207,7 @@ func TestFailSafeExpiredAfterItsInteractionClosesAtOnce(t *testing.T) {
 // to the bridge closes the PASE sessions when it is revoked, for a host
 // that wired no PaseSessionCloser. Mirrors matter.js
 // packages/node/src/behaviors/administrator-commissioning/AdministratorCommissioningServer.ts:143-147
-// at effbe2151 (revokeCommissioning, "Step 1: Regardless of window state —
-// terminate PASE sessions" → getPaseSession().initiateClose()).
+// at 2fc8945be (revokeCommissioning: getPaseSession().initiateClose()).
 func TestRevokeWindowThroughTheBridgeClosesThePASESessions(t *testing.T) {
 	t.Parallel()
 	t.Run("no closer wired", func(t *testing.T) {
@@ -227,7 +225,7 @@ func TestRevokeWindowThroughTheBridgeClosesThePASESessions(t *testing.T) {
 	t.Run("revoked over the PASE session itself", func(t *testing.T) {
 		t.Parallel()
 		// The close waits for the command's response
-		// (TC-CADMIN-1.10 step 9).
+		// (connectedhomeip's TC-CADMIN-1.10 step 9).
 		b, mgr, _ := paseCloseBridge(t)
 		w := NewDisarmedWindowForTest()
 		b.AttachCommissioningWindow(w)
@@ -263,8 +261,8 @@ func TestRevokeWindowThroughTheBridgeClosesThePASESessions(t *testing.T) {
 	})
 	t.Run("a window that was never attached", func(t *testing.T) {
 		t.Parallel()
-		// Without a bridge there are no sessions to own: the revoke is
-		// what it was.
+		// Without a bridge there are no sessions to own: the revoke
+		// succeeds and closes none.
 		w := NewDisarmedWindowForTest()
 		if err := w.RevokeWindow(context.Background()); err != nil {
 			t.Fatalf("RevokeWindow: %v", err)
@@ -275,7 +273,7 @@ func TestRevokeWindowThroughTheBridgeClosesThePASESessions(t *testing.T) {
 // countingPaseCloser is a host's PaseSessionCloser that closes nothing.
 type countingPaseCloser struct{ calls int }
 
-func (c *countingPaseCloser) ClosePaseSessions(context.Context) error {
+func (c *countingPaseCloser) ClosePaseSessions(context.Context, uint64) ([]datatype.SessionID, error) {
 	c.calls++
-	return nil
+	return nil, nil
 }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package interaction
 
 // The ICD part of the port of matter.js
 // packages/protocol/test/action/client/subscription/SustainedSubscriptionTest.ts
-// at effbe2151 (:341-415, :458-1193): a sustained subscription with a
+// at 2fc8945be (:341-415, :458-1193): a sustained subscription with a
 // wakefulness provider — the timed retry and probe of a peer that needs no
 // awaiting, the parking of a sleeping LIT peer, the hold, the operating-mode
 // recreate, the priority connection and the registration feed. matter.js
@@ -13,9 +13,9 @@ package interaction
 // port does the same through the interaction's attempt seam and a provider
 // that counts its probes, the subscription being Interaction.Subscribe with
 // Sustain. matter.js's `inactive` observable is !Active; its "icdLit"
-// network is ExchangeOptions.Priority; its flush() — macrotask drains — is a
-// wait for the loop's effect, and "nothing happened" a wait for the loop to
-// settle: every case runs in a synctest bubble, and settling is
+// network is ExchangeOptions.Network NetworkICDLit; its flush() — macrotask
+// drains — is a wait for the loop's effect, and "nothing happened" a wait for
+// the loop to settle: every case runs in a synctest bubble, and settling is
 // synctest.Wait — every goroutine of the bubble durably blocked.
 
 import (
@@ -33,6 +33,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/icd"
 	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/internal/interactionseam"
 )
 
 // litTimings are SustainedSubscriptionTest.ts:46-50.
@@ -44,27 +45,25 @@ type icdProvider struct {
 	probes int
 }
 
-func (p *icdProvider) InitiateExchange(context.Context, ExchangeOptions) (*exchange.Exchange, error) {
+func (p *icdProvider) InitiateExchange(context.Context, clientpeer.ExchangeOptions) (*exchange.Exchange, error) {
 	return nil, errors.New("no exchanges")
 }
 
 func (p *icdProvider) PeerAddress() (exchange.PeerAddress, bool) {
 	return exchange.PeerAddress{FabricIndex: 1, NodeID: 1}, true
 }
-func (p *icdProvider) MaximumPeerResponseTime(time.Duration, bool) time.Duration { return 0 }
+
 func (p *icdProvider) VerifyReachability(context.Context) bool {
 	p.mu.Lock()
 	p.probes++
 	p.mu.Unlock()
 	return true
 }
-func (p *icdProvider) ReadPathsSupported() int      { return 9 }
-func (p *icdProvider) SubscribePathsSupported() int { return 3 }
-func (p *icdProvider) Session() *exchange.Session   { return nil }
-func (p *icdProvider) Manager() *exchange.Manager   { return nil }
-func (p *icdProvider) MaxPathsPerInvoke() int       { return 0 }
+func (p *icdProvider) Session() *exchange.Session { return nil }
+func (p *icdProvider) Manager() *exchange.Manager { return nil }
+func (p *icdProvider) Limits() PeerLimits         { return PeerLimits{} }
 
-func (p *icdProvider) Connect(context.Context, ExchangeOptions) error { return nil }
+func (p *icdProvider) Connect(context.Context, clientpeer.ExchangeOptions) error { return nil }
 
 func (p *icdProvider) probeCount() int {
 	p.mu.Lock()
@@ -97,7 +96,7 @@ func newICDRig(t *testing.T, fail func(n int) error) *icdRig {
 	fake := clocktest.New(time.Unix(3_000_000, 0))
 	r := &icdRig{t: t, fake: fake, prov: &icdProvider{}, fail: fail, states: make(chan bool, 64)}
 	r.c = Bind(r.prov, Config{Subscriptions: NewSubscriptions(SubscriptionsConfig{Clock: fake}), Clock: fake, Rand: func() float64 { return 0 }})
-	r.c.attemptHook = func(_ context.Context, req SubscribeRequest, opts ExchangeOptions) (*Subscription, error) {
+	r.c.attemptHook = func(_ context.Context, req SubscribeRequest, opts clientpeer.ExchangeOptions) (*Subscription, error) {
 		r.mu.Lock()
 		r.attempts++
 		n := r.attempts
@@ -110,17 +109,18 @@ func newICDRig(t *testing.T, fail func(n int) error) *icdRig {
 			}
 		}
 		peer, _ := r.prov.PeerAddress()
-		inner := r.c.subs.newSubscription(peer, req, r.c.log)
-		inner.id, inner.maxInterval = uint32(n), 60
-		gate := r.closeGate
-		inner.closed = func() {
+		gate, closed := r.closeGate, req.Closed
+		req.Closed = func(ctx context.Context) {
 			if n == 1 && gate != nil {
 				<-gate
 			}
 			r.mu.Lock()
 			r.closes++
 			r.mu.Unlock()
+			closed(ctx)
 		}
+		inner := r.c.subs.newSubscription(peer, req, r.c.log)
+		inner.id, inner.maxInterval = uint32(n), 60
 		r.mu.Lock()
 		r.last = inner
 		r.mu.Unlock()
@@ -131,12 +131,13 @@ func newICDRig(t *testing.T, fail func(n int) error) *icdRig {
 
 func (r *icdRig) start(w func() *icd.PeerWakefulness, fed func(func(datatype.NodeID)) func()) *Subscription {
 	r.t.Helper()
-	sub, err := r.c.Subscribe(context.Background(), SubscribeRequest{
-		Attributes: []im.ConcreteAttributePath{{}}, Sustain: true, Wakefulness: w, PeerFed: fed,
-		ActiveChanged: func(_ context.Context, v bool) {
-			r.mu.Lock()
-			r.emissions = append(r.emissions, v)
-			r.mu.Unlock()
+	sub, err := r.c.Subscribe(interactionseam.WithNode(context.Background(), interactionseam.SustainNode{Wakefulness: w, PeerFed: fed}), SubscribeRequest{
+		Attributes: []im.ConcreteAttributePath{{}}, Sustain: &SustainOptions{
+			ActiveChanged: func(_ context.Context, v bool) {
+				r.mu.Lock()
+				r.emissions = append(r.emissions, v)
+				r.mu.Unlock()
+			},
 		},
 	})
 	if err != nil {
@@ -188,8 +189,7 @@ func (r *icdRig) lose() {
 // reached cond. Every case runs in a synctest bubble on the rig's fake
 // clock: once every goroutine of the bubble is durably blocked, the loop
 // waits on a fake timer or a channel only the test moves, so a cond that
-// does not hold then never will (issue #383: a wall-clock window here was
-// the flake).
+// does not hold then never will.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	synctest.Wait()
@@ -298,8 +298,7 @@ func TestSustainedSubscriptionICD(t *testing.T) {
 				r.wantActive(true)
 				r.lose()
 				// Lost before it lasted the retry schedule's first interval:
-				// replaced after it, where matter.js replaces at once (review
-				// II, R2-P6-fsm-2110).
+				// replaced after it, where matter.js replaces at once.
 				r.advance(15 * time.Second)
 				r.wantAttempts(2)
 				if r.prov.probeCount() != 1 {
@@ -560,7 +559,7 @@ func TestSustainedSubscriptionICD(t *testing.T) {
 				w.SetRequiresAwait(false)
 				r.wantAttempts(2)
 				r.lose()
-				r.advance(15 * time.Second) // R2-P6-fsm-2110, as above
+				r.advance(15 * time.Second) // as above
 				r.wantAttempts(3)
 				if got := r.networks(); !slices.Equal(got, []bool{true, true, false}) {
 					t.Fatalf("priority %v", got)
@@ -592,8 +591,8 @@ func TestSustainedSubscriptionICD(t *testing.T) {
 				r.wantAttempts(1)
 				r.wantActive(true)
 				r.resetEmissions()
-				// IcdClient's order as one step (F-b25ed960-C6): the flip and
-				// the activity, with no recreate between them.
+				// IcdClient's order as one step: the flip and the activity, with no
+				// recreate between them.
 				w.SetOperatingMode(true, true)
 				r.wantAttempts(2)
 				if got := r.networks(); !got[1] || !r.sub.Active() || r.dips() {

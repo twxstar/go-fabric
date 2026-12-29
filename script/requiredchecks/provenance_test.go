@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package requiredchecks
 
@@ -20,7 +20,7 @@ var provenanceScript = filepath.Join(repoRoot, "script", "release-provenance.sh"
 // the workflow whose job does. release-provenance.sh reads ci.yml's runs
 // only, so it does not check these on a tag; a required check that leaves
 // ci.yml must be named here, or TestProvenanceRequiredCI fails instead of
-// the release check dropping it without a word (review II, RR5a-01).
+// the release check dropping it without a word.
 var requiredOutsideCI = map[string]string{
 	"codeql (go)": "codeql.yml",
 	"chip-tool commissions the reference daemon":               "chiptool.yml",
@@ -38,11 +38,11 @@ var releaseRequiresCI = []string{"test (linux, race)"}
 // ci run are exactly the contexts of required.txt that are jobs of ci.yml,
 // read by the same parser as the rest of this package. A job ci.yml runs
 // but the protection does not require is not among them, so a pending
-// guard cannot block a release before it blocks a merge (review II,
-// DR5a-ci-04). Every other context of required.txt is a job of the
-// workflow [requiredOutsideCI] names for it, and the checks of
-// [releaseRequiresCI] are in the list, so a required check that moves out
-// of ci.yml cannot drop out of the release check unseen (RR5a-01).
+// guard cannot block a release before it blocks a merge. Every other
+// context of required.txt is a job of the workflow [requiredOutsideCI]
+// names for it, and the checks of [releaseRequiresCI] are in the list, so
+// a required check that moves out of ci.yml cannot drop out of the release
+// check unseen.
 func TestProvenanceRequiredCI(t *testing.T) {
 	bash := lookBash(t)
 	out, err := exec.Command(bash, provenanceScript, "--required-ci").Output() //nolint:gosec // the repository's own script
@@ -107,10 +107,9 @@ func TestProvenanceRequiredCI(t *testing.T) {
 // TestProvenanceVerdict runs release-provenance.sh against a scratch
 // repository (a tag on a commit that origin/main contains) with a stub gh
 // that answers each API path with the text the script's --jq would
-// produce. The jq expressions themselves are proven against the real API
-// (fix notes, tags v0.22.1 and v0.22.2); this holds what the script makes
-// of the answers: a pending non-required job does not block (DR5a-ci-04),
-// and an answer that is no count fails closed (DR5a-ci-05).
+// produce. The jq expressions themselves are not run here; this holds what
+// the script makes of the answers: a pending non-required job does not
+// block, and an answer that is no count fails closed.
 func TestProvenanceVerdict(t *testing.T) {
 	t.Parallel()
 	bash := lookBash(t)
@@ -141,8 +140,8 @@ func TestProvenanceVerdict(t *testing.T) {
 		}
 		return strings.Join(lines, "\n") + "\n"
 	}
-	// Jobs of a ci run the protection does not require (none in ci.yml
-	// today; the names are the fixture's own).
+	// Jobs of a ci run the protection does not require; the names are the
+	// fixture's own.
 	pending := []string{"failure\tan advisory job", "failure\tanother advisory job"}
 
 	repo := scratchRepo(t)
@@ -164,8 +163,8 @@ func TestProvenanceVerdict(t *testing.T) {
 		{"run id not a number", map[string]string{"runs": "1\nnull\n"}, 2},
 		{"jobs total_count null", map[string]string{"runs": "1\n7\tcompleted\n", "jobs-7": "null\n" + strings.Join(required, "\n")}, 2},
 		{"gh fails", map[string]string{"runs": "1\n7\tcompleted\n", "fail": ""}, 2},
-		// A tag pushed while the commit's ci run is still going (v0.40.0 on
-		// 4c306e4e5): the check waits for the run and decides on its end. A
+		// A tag pushed while the commit's ci run is still going: the check
+		// waits for the run and decides on its end. A
 		// file name@N answers the Nth reading of the runs.
 		{"in progress, then passed", map[string]string{
 			"runs": "1\n7\tin_progress\n", "jobs-7": without("lint", "none"),
@@ -235,7 +234,7 @@ func TestProvenanceVerdict(t *testing.T) {
 			if got != tc.want {
 				t.Errorf("exit %d, want %d:\n%s", got, tc.want, out)
 			}
-			// The required checks it does not read are named (RR5a-01).
+			// The required checks it does not read are named.
 			for ctx := range requiredOutsideCI {
 				if !strings.Contains(string(out), ctx) {
 					t.Errorf("the output does not name %q, a required check outside ci.yml:\n%s", ctx, out)

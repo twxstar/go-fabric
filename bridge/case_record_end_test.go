@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -27,8 +27,7 @@ func newUnsecuredRigOn(t *testing.T, clk clock.Clock) *unsecuredRig {
 
 // TestResumedHandshakeIsRecordedCompletedAtItsSigma1: a CASE handshake a
 // provider's adapter completes by resumption is recorded as completed at
-// its Sigma1, and the resumption installs one session (review II,
-// R2-P4-fr-sec-02).
+// its Sigma1, and the resumption installs one session.
 func TestResumedHandshakeIsRecordedCompletedAtItsSigma1(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -37,10 +36,12 @@ func TestResumedHandshakeIsRecordedCompletedAtItsSigma1(t *testing.T) {
 		sigma1Bytes, secret, rid := buildResumeSigma1(t)
 		established := 0
 		provider := NewPerExchangeCaseProvider(func() *CaseAdapter {
-			responder := sigma.NewResponder(newCaseTestIdentity(t, 0xBBBB, 1, ipk), caseTestVerifier{}, 0x2001)
-			responder.SetResumptionStore(&fakeResumptionStore{id: rid, secret: secret})
-			a := NewCaseAdapter(responder)
-			a.SetOnEstablished(func(sigma.Established) error { established++; return nil })
+			responder := sigma.ResponderConfig{
+				Identity: newCaseTestIdentity(t, 0xBBBB, 1, ipk), Verifier: caseTestVerifier{}, SessionID: 0x2001,
+				Resumption: &fakeResumptionStore{id: rid, secret: secret},
+			}
+			a := NewCaseAdapter(CaseConfig{Responder: responder})
+			a.setOnEstablished(func(sigma.Established) error { established++; return nil })
 			return a
 		})
 		provider.OnEvict(r.b.ForgetSigma1Replied)
@@ -64,7 +65,7 @@ func TestResumedHandshakeIsRecordedCompletedAtItsSigma1(t *testing.T) {
 // TestHandshakeErrorEndsItsRecord: a Sigma3 the handler fails with an error
 // — here the session's pickup — ends the handshake as a failure report
 // does: the record goes, and once the failure report is acknowledged so
-// does the unsecured window (review II, R2-P4-fr-sec-02).
+// does the unsecured window.
 func TestHandshakeErrorEndsItsRecord(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -73,7 +74,7 @@ func TestHandshakeErrorEndsItsRecord(t *testing.T) {
 		if !ok {
 			t.Fatal("no CASE adapter for the handshake")
 		}
-		a.SetOnEstablished(func(sigma.Established) error { return errors.New("pickup refused") })
+		a.setOnEstablished(func(sigma.Established) error { return errors.New("pickup refused") })
 		if err := c.controller.send(mrp.SCOpcodeSigma3, datatype.ExchangeID(completedCaseExchange), c.sigma3, &c.sigma2Counter); err == nil {
 			t.Fatal("the Sigma3 whose session pickup failed was handled without an error")
 		}

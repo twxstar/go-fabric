@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package exchange
 
@@ -12,7 +12,7 @@ import (
 
 // Fallbacks for session parameters a peer did not report. Mirrors matter.js
 // packages/protocol/src/session/SessionIntervals.ts:45-49 (the intervals)
-// and SessionParameters.ts:147-188 (the rest) at effbe2151.
+// and SessionParameters.ts:147-188 (the rest) at 2fc8945be.
 const (
 	FallbackIdleInterval             uint32 = 500  // ms, SessionIntervals.ts:46
 	FallbackActiveInterval           uint32 = 300  // ms, SessionIntervals.ts:47
@@ -25,9 +25,11 @@ const (
 // Our own revisions, the ones matter.js SessionParameters.defaults
 // (SessionParameters.ts:193-199) takes from packages/model/src/common/Specification.ts.
 const (
-	// localDataModelRevision is Specification.ts:115 DATA_MODEL_REVISION.
+	// localDataModelRevision is Specification.ts:118 DATA_MODEL_REVISION
+	// (at 2fc8945be).
 	localDataModelRevision uint16 = 21
-	// localSpecificationVersion is Specification.ts:110 SPECIFICATION_VERSION.
+	// localSpecificationVersion is Specification.ts:113 SPECIFICATION_VERSION
+	// (at 2fc8945be).
 	localSpecificationVersion uint32 = 0x01060100
 )
 

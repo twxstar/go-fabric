@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
@@ -38,7 +38,7 @@ func invokeResponseWithFields(t *testing.T, put func(enc *tlv.Encoder)) []byte {
 	return b
 }
 
-// TestInvokeResponseFieldsThatDoNotDecodeFailTheResponse (R2-C2-wire-0551):
+// TestInvokeResponseFieldsThatDoNotDecodeFailTheResponse:
 // a command response whose CommandFields is not a structure does not
 // decode; the response is an error, never an entry that reads as a Success
 // without fields. A typed reject of the client's own fields reader fails it
@@ -79,7 +79,7 @@ func TestInvokeResponseFieldsThatDoNotDecodeFailTheResponse(t *testing.T) {
 		})
 	}
 	// The control: a structure the reader takes is a response with fields,
-	// and without a reader the fields are skipped, as before.
+	// and without a reader the fields are skipped.
 	b := invokeResponseWithFields(t, func(enc *tlv.Encoder) {
 		enc.StartStruct(tlv.ContextTag(1))
 		_ = enc.EndContainer()
@@ -96,15 +96,15 @@ func TestInvokeResponseFieldsThatDoNotDecodeFailTheResponse(t *testing.T) {
 	}
 }
 
-// TestInvokeResponseFieldsATypedReaderRejectFailTheResponse
-// (R2-C2-wire-0551, decision 531): a typed reject (a [StatusCodeError]) of
-// the client's fields reader for a structure CommandFields fails the
-// decode with the reader's error, as matter.js's invoke throws from the
-// response's decodeTlv (packages/protocol/src/action/client/
-// ClientInteraction.ts:579 at db91886c, no catch in #invokeSingle) — never
-// an entry that reads as a Success without fields, never a per-command
-// status. It fails every command of the response, the ones that decoded
-// included (#executeBatch rejects them all, :1006-1011).
+// TestInvokeResponseFieldsATypedReaderRejectFailTheResponse:
+// a typed reject (a [StatusCodeError]) of the client's
+// fields reader for a structure CommandFields fails the decode with the
+// reader's error, as matter.js's invoke throws from the response's
+// decodeTlv (packages/protocol/src/action/client/ClientInteraction.ts:580
+// at 2fc8945be, no catch in #invokeSingle) — never an entry that reads as a
+// Success without fields, never a per-command status. It fails every
+// command of the response, the ones that decoded included (#executeBatch
+// rejects them all, :1007-1012).
 func TestInvokeResponseFieldsATypedReaderRejectFailTheResponse(t *testing.T) {
 	t.Parallel()
 	reject := func(_ CommandPath, dec *tlv.Decoder, el tlv.Element) (any, error) {
@@ -170,16 +170,16 @@ func (missingFieldReject) Error() string                     { return "missing m
 func (missingFieldReject) MatterStatusCode() contract.Status { return contract.StatusInvalidCommand }
 func (missingFieldReject) FieldsContainerConsumed() bool     { return true }
 
-// TestInvokeResponseWithoutMandatedFieldsIsDiscarded (decision 535): a
-// command response whose CommandDataIB carries no CommandFields while the
-// client's fields reader refuses {} — a response command with a mandatory
-// field — is discarded, not read as a Success without fields: matter.js
-// logs "Discarding invoke response without mandated payload" and skips the
-// entry when commandFields is undefined and the response schema is not
-// TlvVoid (packages/protocol/src/action/client/ClientInteraction.ts:572-577
-// at db91886c); the command then has no response, which the client reports
-// as NoCommandResponse (:637-665). The other entries stand; a reader that
-// takes {} keeps the entry, as before.
+// TestInvokeResponseWithoutMandatedFieldsIsDiscarded: a command response
+// whose CommandDataIB carries no CommandFields while the client's fields
+// reader refuses {} — a response command with a mandatory field — is
+// discarded, not read as a Success without fields: matter.js logs
+// "Discarding invoke response without mandated payload" and skips the entry
+// when commandFields is undefined and the response schema is not TlvVoid
+// (packages/protocol/src/action/client/ClientInteraction.ts:573-578 at
+// 2fc8945be); the command then has no response, which the client reports as
+// NoCommandResponse (:638-666). The other entries stand; a reader that
+// takes {} keeps the entry.
 func TestInvokeResponseWithoutMandatedFieldsIsDiscarded(t *testing.T) {
 	t.Parallel()
 	// mandatory refuses an empty structure (a missing mandatory field) and
@@ -249,11 +249,10 @@ func TestInvokeResponseWithoutMandatedFieldsIsDiscarded(t *testing.T) {
 	}
 }
 
-// TestConcreteEventPathWithSentinelValuesSelectsNoOtherEvent
-// (R2-C2-wire-0553): a concrete EventPathIB that names endpoint 0xFFFF,
-// cluster 0xFFFFFFFF or event 0xFFFFFFFF names those ids, not "any": it
-// selects no event of another endpoint, cluster or event. The wildcard is
-// the absent field.
+// TestConcreteEventPathWithSentinelValuesSelectsNoOtherEvent: a concrete
+// EventPathIB that names endpoint 0xFFFF, cluster 0xFFFFFFFF or event
+// 0xFFFFFFFF names those ids, not "any": it selects no event of another
+// endpoint, cluster or event. The wildcard is the absent field.
 func TestConcreteEventPathWithSentinelValuesSelectsNoOtherEvent(t *testing.T) {
 	t.Parallel()
 	log := NewEventLog()
@@ -264,7 +263,7 @@ func TestConcreteEventPathWithSentinelValuesSelectsNoOtherEvent(t *testing.T) {
 		{Endpoint: 1, Cluster: 0xFFFFFFFF, Event: 1, HasEndpoint: true, HasCluster: true, HasEvent: true},
 		{Endpoint: 1, Cluster: 0x3B, Event: 0xFFFFFFFF, HasEndpoint: true, HasCluster: true, HasEvent: true},
 	} {
-		if reps := buildEventReports([]ConcreteEventPath{p}, log, nil); len(reps) != 0 {
+		if reps := buildEventReports([]ConcreteEventPath{p}, log, 0); len(reps) != 0 {
 			t.Errorf("concrete path %+v selected %d events, want none", p, len(reps))
 		}
 	}
@@ -278,7 +277,7 @@ func TestConcreteEventPathWithSentinelValuesSelectsNoOtherEvent(t *testing.T) {
 		{ConcreteEventPath{Endpoint: 1, Cluster: 0x3B, HasEndpoint: true, HasCluster: true}, 1},
 		{ConcreteEventPath{}, 2},
 	} {
-		if reps := buildEventReports([]ConcreteEventPath{tc.p}, log, nil); len(reps) != tc.want {
+		if reps := buildEventReports([]ConcreteEventPath{tc.p}, log, 0); len(reps) != tc.want {
 			t.Errorf("wildcard path %+v selected %d events, want %d", tc.p, len(reps), tc.want)
 		}
 	}
@@ -315,10 +314,10 @@ func (d *holdRaceDispatcher) CheckACL(context.Context, contract.Subject, datatyp
 	return contract.StatusSuccess
 }
 
-// TestSingleWriteIsBusyOnAHoldTakenSinceBusyBefore (R2-C2-conc-0554): a
-// write that is not chunked is BUSY, and not applied, on an attribute
-// another interaction took the hold of since busyBefore — as a chunked
-// write in the same position is. It takes no hold itself.
+// TestSingleWriteIsBusyOnAHoldTakenSinceBusyBefore: a write that is not
+// chunked is BUSY, and not applied, on an attribute another interaction
+// took the hold of since busyBefore — as a chunked write in the same
+// position is. It takes no hold itself.
 func TestSingleWriteIsBusyOnAHoldTakenSinceBusyBefore(t *testing.T) {
 	t.Parallel()
 	path := ConcreteAttributePath{Endpoint: 1, Cluster: 6, Attribute: 0x4001, HasEndpoint: true, HasCluster: true, HasAttribute: true}

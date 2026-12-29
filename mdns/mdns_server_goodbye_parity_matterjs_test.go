@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package mdns
 
-// The remaining cases of the describe "Goodbye" of matter.js
-// packages/protocol/test/mdns/MdnsServerTest.ts at effbe2151 (:1715-3164),
+// Cases of the describe "Goodbye" of matter.js
+// packages/protocol/test/mdns/MdnsServerTest.ts at 2fc8945be (:1715-3164),
 // ported by meaning on the goodbye fixture (newGoodbyeFixture: "foo" with
 // operational.b.c.d, "window", both announced, a second passed).
 //
@@ -13,10 +13,11 @@ package mdns
 // flight (holdSend) is ported in its sequential form: the query comes after
 // the send, and the assertion is on what goes out afterwards.
 //
-// matter.js MdnsServer.close() sends no goodbye (MdnsServer.ts:442-452);
-// the responder's Close says goodbye to every service
-// (responder.go:509-510). The cases that close therefore assert that no
-// record with a positive TTL leaves after Close, not a packet count.
+// matter.js's MdnsServer sends no goodbye of its own at its end (#close,
+// MdnsServer.ts:442-452); the responder's Close says goodbye to every
+// service (Responder.Close, publishEverywhereLocked). The cases that close
+// therefore assert that no record with a positive TTL leaves after Close,
+// not a packet count.
 
 import (
 	"log/slog"
@@ -29,7 +30,7 @@ import (
 	"github.com/miekg/dns"
 )
 
-// gbQ is one question of the describe's query (:1837-1846).
+// gbQ is one question of the describe's query (MdnsServerTest.ts:1837-1846).
 type gbQ struct {
 	name  string
 	qtype uint16
@@ -55,7 +56,7 @@ func answersOf(ps []sentPacket) []dns.RR {
 	return out
 }
 
-// warnings is the describe's warnings (:1833-1835): the levels above debug.
+// warnings is the describe's warnings (MdnsServerTest.ts:1833-1835): the levels above debug.
 func warnings(logs logRecorder) []slog.Level {
 	logs.mu.Lock()
 	defer logs.mu.Unlock()
@@ -308,13 +309,12 @@ func TestMdnsServerGoodbyeAnswersAroundWithdrawal(t *testing.T) {
 		w.take()
 		gbQuery(t, r, gbQ{name: gbWindow, qtype: dns.TypeSRV, qu: true})
 		clk.Advance(time.Second)
-		got := w.take()
-		expectStrings(t, "answers", summarize(answersOf(got)), []string{"SRV " + gbWindow + " ttl=120"})
-		for _, p := range got {
-			if p.dst != nil {
-				t.Errorf("answered by unicast to %v, want multicast", p.dst)
-			}
-		}
+		// matter.js sends the multicast alone; the direct copy is this
+		// module's (BD-Matter-MdnsQUAnsweredToSender).
+		multicast, direct := splitSent(w.take())
+		expectStrings(t, "answers", summarize(answersOf(multicast)), []string{"SRV " + gbWindow + " ttl=120"})
+		expectSent(t, direct, 1)
+		expectStrings(t, "direct answers", summarize(answersOf(direct)), []string{"SRV " + gbWindow + " ttl=120"})
 	})
 	t.Run("does not multicast an unchanged record again within a second of a refresh", func(t *testing.T) {
 		t.Parallel()
@@ -360,11 +360,11 @@ func hostRecords(rrs []dns.RR) []dns.RR {
 
 func TestMdnsServerGoodbyeSendFailures(t *testing.T) {
 	t.Parallel()
-	goodbyes := func(m *dns.Msg) reach {
+	goodbyes := func(m *dns.Msg) Reach {
 		if hasGoodbye(m) {
-			return reachFailed
+			return ReachFailed
 		}
-		return reachAll
+		return ReachAll
 	}
 	t.Run("notices failed goodbyes once per outage of the interface", func(t *testing.T) {
 		t.Parallel()
@@ -398,12 +398,12 @@ func TestMdnsServerGoodbyeSendFailures(t *testing.T) {
 		r, w, _ := newGoodbyeFixture(t)
 		logs := withLogs(r)
 		var attempted atomic.Bool
-		w.setFail(func(m *dns.Msg) reach {
+		w.setFail(func(m *dns.Msg) Reach {
 			if hasGoodbye(m) {
 				attempted.Store(true)
-				return reachFailed
+				return ReachFailed
 			}
-			return reachAll
+			return ReachAll
 		})
 		if err := r.Close(); err != nil {
 			t.Fatal(err)
@@ -422,21 +422,21 @@ func TestMdnsServerGoodbyeSendFailures(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newGoodbyeFixture(t)
 		logs := withLogs(r)
-		w.setFail(func(m *dns.Msg) reach {
+		w.setFail(func(m *dns.Msg) Reach {
 			if hasPositive(m) {
-				return reachFailed
+				return ReachFailed
 			}
-			return reachAll
+			return ReachAll
 		})
 		for range 2 {
 			gbQuery(t, r, gbQ{name: gbOperational, qtype: dns.TypeSRV})
 			clk.Advance(2 * time.Second)
 		}
-		w.setFail(func(m *dns.Msg) reach {
+		w.setFail(func(m *dns.Msg) Reach {
 			if slices.ContainsFunc(m.Answer, func(rr dns.RR) bool { return rr.Header().Name == gbOperational }) {
-				return reachFailed
+				return ReachFailed
 			}
-			return reachAll
+			return ReachAll
 		})
 		gbQuery(t, r, gbQ{name: gbOperational, qtype: dns.TypeSRV}, gbQ{name: gbWindow, qtype: dns.TypeSRV})
 		clk.Advance(200 * time.Millisecond)
@@ -452,7 +452,7 @@ func TestMdnsServerGoodbyeSendFailures(t *testing.T) {
 		gbQuery(t, r, gbQ{name: gbWindow, qtype: dns.TypeSRV})
 		w.take()
 		clk.Advance(time.Second)
-		failAll := func(*dns.Msg) reach { return reachFailed }
+		failAll := func(*dns.Msg) Reach { return ReachFailed }
 		w.mu.Lock()
 		w.failUnicast = failAll
 		w.mu.Unlock()
@@ -476,11 +476,11 @@ func TestMdnsServerGoodbyeSendFailures(t *testing.T) {
 		t.Parallel()
 		r, w, _ := newGoodbyeFixture(t)
 		logs := withLogs(r)
-		w.setFail(func(m *dns.Msg) reach {
+		w.setFail(func(m *dns.Msg) Reach {
 			if slices.ContainsFunc(m.Answer, func(rr dns.RR) bool { return rr.Header().Name == gbOperational }) {
-				return reachFailed
+				return ReachFailed
 			}
-			return reachAll
+			return ReachAll
 		})
 		broadcastKey(r)
 		expectSent(t, w.take(), 0)
@@ -492,7 +492,7 @@ func TestMdnsServerGoodbyeSendFailures(t *testing.T) {
 		t.Parallel()
 		r, w, clk := newGoodbyeFixture(t)
 		withLogs(r)
-		w.setFail(func(*dns.Msg) reach { return reachFailed })
+		w.setFail(func(*dns.Msg) Reach { return ReachFailed })
 		gbQuery(t, r, gbQ{name: gbWindow, qtype: dns.TypeSRV})
 		clk.Advance(100 * time.Millisecond)
 		w.setFail(nil)

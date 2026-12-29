@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package sessionparams
 
@@ -43,15 +43,15 @@ const MaxActiveThreshold = 65535 * time.Millisecond
 const maxInterval = time.Duration(math.MaxUint32) * time.Millisecond
 
 // ErrActiveThresholdTooLarge is the refusal of an active threshold above
-// [MaxActiveThreshold]. Mirrors matter.js SessionManager.ts:63-69
+// [MaxActiveThreshold]. Mirrors matter.js SessionManager.ts:71-77
 // (assertActiveThreshold throws an ImplementationError), which the
-// constructor (:305) and the sessionParameters setter (:454-456) call.
+// constructor (:313) and the sessionParameters setter (:462-464) call.
 var ErrActiveThresholdTooLarge = errors.New("sessionparams: active threshold above 65535 ms")
 
 // ErrIntervalNotRepresentable is the refusal of an interval the session
 // parameters cannot carry: negative, not whole milliseconds, or above the
 // uint32 milliseconds of the field. This module's own rule — matter.js
-// leaves the idle and active intervals unbounded (SessionManager.ts:59-62)
+// leaves the idle and active intervals unbounded (SessionManager.ts:67-70)
 // and checks only the active threshold.
 var ErrIntervalNotRepresentable = errors.New("sessionparams: interval not representable")
 

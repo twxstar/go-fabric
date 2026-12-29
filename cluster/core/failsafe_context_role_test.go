@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core_test
 
@@ -13,18 +13,21 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestGeneralCommissioningWithoutARoleIsRefused (#64): the fail-safe's
-// role is a required constructor parameter — without it the constructor
-// fails instead of building a server whose fail-safe rolls nothing back.
-// With one, the role receives the fail-safe's control before the
-// constructor returns, and the control reaches that server's fail-safe.
+// TestGeneralCommissioningWithoutARoleIsRefused: the fail-safe's role is
+// a required constructor parameter — without it the constructor fails
+// instead of building a server whose fail-safe rolls nothing back. With
+// one, the role receives the fail-safe's control before the constructor
+// returns, and the control reaches that server's fail-safe.
 func TestGeneralCommissioningWithoutARoleIsRefused(t *testing.T) {
 	t.Parallel()
-	if _, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{}); err == nil {
+	if _, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{BasicInformation: core.NewTestBasicInformation()}); err == nil {
 		t.Fatal("NewGeneralCommissioning without a FailSafeContext succeeded")
 	}
+	if _, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{FailSafeContext: core.NewTestFailSafe()}); err == nil {
+		t.Fatal("NewGeneralCommissioning without a BasicInformation succeeded")
+	}
 	role := core.NewTestFailSafe()
-	gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{FailSafeContext: role})
+	gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{BasicInformation: core.NewTestBasicInformation(), FailSafeContext: role})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,13 +49,13 @@ func TestGeneralCommissioningWithoutARoleIsRefused(t *testing.T) {
 	}
 }
 
-// TestCommissioningSessionsAreAttachedOnce (#108): the session owner's port
-// is attached once; the same port again is a no-op, another one is
-// refused and the first stays — no later caller detaches the close of the
-// commissioning channel's sessions.
+// TestCommissioningSessionsAreAttachedOnce: the session owner's port is
+// attached once; the same port again is a no-op, another one is refused and
+// the first stays — no later caller detaches the close of the commissioning
+// channel's sessions.
 func TestCommissioningSessionsAreAttachedOnce(t *testing.T) {
 	t.Parallel()
-	gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{FailSafeContext: core.NewTestFailSafe()})
+	gc, err := core.NewGeneralCommissioning(core.GeneralCommissioningConfig{BasicInformation: core.NewTestBasicInformation(), FailSafeContext: core.NewTestFailSafe()})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package attestation_test
 
@@ -87,36 +87,19 @@ func pqcRefused(t *testing.T, der []byte, paa *x509.Certificate) string {
 }
 
 // TestPqcAttestationCertificatesParsingParityMatterJS ports the six
-// PqcAttestationCertificatesTest.ts parsing cases on
-// paiMlDsa44ByPaaMlDsa44 (:194-258 at effbe2151) that matter.js's
-// parseAsn1Certificate refuses on the DER: differing inner and outer
-// signature algorithms (:194-204), an ML-DSA signature of the wrong
-// length (:206-214), an ML-DSA signature algorithm with parameters
-// (:216-232), a signature BIT STRING with unused bits (:234-239), a
-// signature that is not a BIT STRING (:241-251) and a public key BIT
-// STRING with unused bits (:253-258). Go's parser is crypto/x509; what it
+// PqcAttestationCertificatesTest.ts parsing cases (:193-257 at 2fc8945be),
+// five of them on paiMlDsa44ByPaaMlDsa44, in which Pai.fromAsn1 refuses
+// the DER: differing inner and outer
+// signature algorithms (:193-203), an ML-DSA signature of the wrong
+// length (:205-213), an ML-DSA signature algorithm with parameters
+// (:215-231), a signature BIT STRING with unused bits (:233-238), a
+// signature that is not a BIT STRING (:240-250) and a public key BIT
+// STRING with unused bits (:252-257). Go's parser is crypto/x509; what it
 // does not refuse on the structure fails the issuer's verification, so no
 // such certificate is ever accepted.
 func TestPqcAttestationCertificatesParsingParityMatterJS(t *testing.T) {
 	defer forward.Enable(forward.PQCPhase1)()
-	pai, paa := annexH(t, "paiMlDsa44ByPaaMlDsa44"), annexH(t, "paaMlDsa44")
-	if where := pqcRefused(t, pai.Raw, paa); where != "" {
-		t.Fatalf("the Annex H PAI itself is refused: %s", where)
-	}
-	t.Run("rejects differing inner and outer signature algorithms", func(t *testing.T) {
-		h := hex.EncodeToString(pai.Raw)
-		oid := "0609608648016503040311"
-		outer := strings.LastIndex(h, oid)
-		altered := pqcParsingHex(t, h[:outer]+"0609608648016503040312"+h[outer+len(oid):])
-		if where := pqcRefused(t, altered, paa); where == "" {
-			t.Fatal("accepted a certificate whose outer signature algorithm differs from the TBSCertificate's")
-		}
-	})
-	t.Run("rejects an ML-DSA signature of the wrong length", func(t *testing.T) {
-		if where := pqcRefused(t, pqcReplaceSignature(t, pai, make([]byte, 2419)), paa); where == "" {
-			t.Fatal("accepted a 2419-byte ML-DSA-44 signature")
-		}
-	})
+	pqcParsingCases(t, attestation.PQCExample)
 	t.Run("rejects an ML-DSA signature algorithm with parameters", func(t *testing.T) {
 		// A freshly minted ML-DSA-44 PAI whose AlgorithmIdentifier carries
 		// a NULL parameter inside the TBSCertificate and outside, re-signed
@@ -160,6 +143,30 @@ func TestPqcAttestationCertificatesParsingParityMatterJS(t *testing.T) {
 		}
 		if where := pqcRefused(t, signed, paaCert); where == "" {
 			t.Fatal("accepted an ML-DSA signature algorithm carrying parameters")
+		}
+	})
+}
+
+// pqcParsingCases are the cases that alter the certificate itself, over
+// paiMlDsa44ByPaaMlDsa44 of certs, with PQC Phase 1 on.
+func pqcParsingCases(t *testing.T, certs pqcCerts) {
+	t.Helper()
+	pai, paa := certs(t, "paiMlDsa44ByPaaMlDsa44"), certs(t, "paaMlDsa44")
+	if where := pqcRefused(t, pai.Raw, paa); where != "" {
+		t.Fatalf("the PAI itself is refused: %s", where)
+	}
+	t.Run("rejects differing inner and outer signature algorithms", func(t *testing.T) {
+		h := hex.EncodeToString(pai.Raw)
+		oid := "0609608648016503040311"
+		outer := strings.LastIndex(h, oid)
+		altered := pqcParsingHex(t, h[:outer]+"0609608648016503040312"+h[outer+len(oid):])
+		if where := pqcRefused(t, altered, paa); where == "" {
+			t.Fatal("accepted a certificate whose outer signature algorithm differs from the TBSCertificate's")
+		}
+	})
+	t.Run("rejects an ML-DSA signature of the wrong length", func(t *testing.T) {
+		if where := pqcRefused(t, pqcReplaceSignature(t, pai, make([]byte, 2419)), paa); where == "" {
+			t.Fatal("accepted a 2419-byte ML-DSA-44 signature")
 		}
 	})
 	t.Run("rejects an ML-DSA signature BIT STRING with unused bits", func(t *testing.T) {

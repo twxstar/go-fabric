@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package bridge
 
@@ -36,8 +36,8 @@ func (c frozenClock) Monotonic() time.Duration { return time.Hour }
 // creation instant. The loss closes the own session, registered before the
 // exchange took its count, and keeps the later one — the creation time
 // decides nothing. Mirrors matter.js
-// packages/protocol/src/protocol/ExchangeManager.ts:623 at effbe2151 and
-// packages/protocol/src/session/SessionManager.ts:812-838 at effbe2151.
+// packages/protocol/src/protocol/ExchangeManager.ts:623 at 2fc8945be and
+// packages/protocol/src/session/SessionManager.ts:820-846 at 2fc8945be.
 func TestInitiatedPeerLossCutsByRegistrationOrder(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -56,7 +56,7 @@ func TestInitiatedPeerLossCutsByRegistrationOrder(t *testing.T) {
 		if _, err := openAt(dev.sessions, ownSID, true, resumeFabricIndex, datatype.NodeID(resumeDeviceNode), datatype.NodeID(resumeCtrlNode), 0x0F01, nil, peerLossKeys(t)); err != nil {
 			t.Fatal(err)
 		}
-		dev.br.routes.storePeer(ownSID, silent.LocalAddr())
+		dev.br.routes.storePeer(ownSID, routeOf(silent.LocalAddr()))
 		link, ok := dev.br.existingPeerSession(resumeFabricIndex, datatype.NodeID(resumeCtrlNode))
 		if !ok {
 			t.Fatal("no session to reuse")
@@ -119,7 +119,7 @@ func (r *closeOnlyRegistry) CloseAllGraceful(time.Time) int { return 0 }
 
 // TestPeerLossCapabilityOrder: an exchange takes the registration count of
 // a registry that gives one; the loss then cuts by it. A registry without
-// it closes the session alone (coordinator decision C-2).
+// it closes the session alone.
 func TestPeerLossCapabilityOrder(t *testing.T) {
 	t.Parallel()
 	const sid = datatype.SessionID(0x0E10)
@@ -162,16 +162,15 @@ func TestPeerLossCapabilityOrder(t *testing.T) {
 
 // TestInitiatedExchangeReceivePeerLoss ports matter.js
 // packages/protocol/test/protocol/MessageExchangeTest.ts:126-149 at
-// db91886c (describe "peer loss declaration" / "nextMessage()") onto
+// 2fc8945be (describe "peer loss declaration" / "nextMessage()") onto
 // initiatedSecureExchange.Receive: a receive whose deadline passed reports
 // the peer lost only while the peer sent nothing on the exchange. The
 // suppressing-session cases (:151-170) are not ported: no session of the
-// device side suppresses peer loss (coordinator decision C-4). An expired
-// own timer is matter.js's `timeout: Millis(0)` — a deadline whose cause is
+// device side suppresses peer loss. An expired own timer is matter.js's
+// `timeout: Millis(0)` — a deadline whose cause is
 // bdx.ErrPeerMessageMissing; the cases below the two add what the bridge
 // distinguishes: a deadline inherited from further up and a cancellation
-// are no own timeout (review #113), and an exchange the peer opened never
-// reports.
+// are no own timeout, and an exchange the peer opened never reports.
 func TestInitiatedExchangeReceivePeerLoss(t *testing.T) {
 	t.Parallel()
 	const sid = datatype.SessionID(0x0E20)
@@ -247,9 +246,9 @@ func TestInitiatedExchangeReceivePeerLoss(t *testing.T) {
 		t.Parallel()
 		// The caller's context carries a deadline shorter than the
 		// receive's own response timer, and it passes first: the receive
-		// times out, and the peer is not lost — no session closes (review
-		// #113; matter.js reports only an abort whose cause is a peer
-		// error, MessageExchange.ts:886-887 at effbe2151).
+		// times out, and the peer is not lost — no session closes (matter.js
+		// reports only an abort whose cause is a peer error,
+		// MessageExchange.ts:886-887 at 2fc8945be).
 		reg, ex := open(t)
 		fake := clocktest.New(time.UnixMilli(1_700_000_000_000))
 		parent, cancelParent := clock.WithTimeout(context.Background(), fake, time.Second)

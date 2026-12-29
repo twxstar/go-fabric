@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
 // White-box tests for Bridge.subjectReadsNothing (subscribe.go), the
 // decision that ends a subscription whose subject may read none of its
-// paths (review II, R2-P3-admin-03, owner decision 53): it is reached on
-// two consecutive observations of one unchanged ACL, a path that does not
-// exist is no refusal, a failed read of the ACL decides nothing, and the
-// walk over the paths runs only when the fabric's ACL or the served
-// topology changed since the subscription last passed it (review II,
-// R2-P3-dr-dev-01, -04, -05, -06).
+// paths: it is reached on two consecutive observations of one unchanged
+// ACL, a path that does not exist is no refusal, a failed read of the ACL
+// decides nothing, and the walk over the paths runs only when the
+// fabric's ACL or the served topology changed since the subscription last
+// passed it.
 
 import (
 	"context"
@@ -120,7 +119,7 @@ func readsNothingBridge(t *testing.T, acl *switchableACL, srv contract.ClusterSe
 // fabric 1 to paths.
 func readsNothingSubscription(paths ...im.ConcreteAttributePath) (subTarget, *subscription.Subscription) {
 	target := subTarget{subject: contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, NodeID: datatype.NodeID(readsNothingSubject), FabricFiltered: true}}
-	return target, &subscription.Subscription{ID: 7, FabricIndex: 1, AttributePaths: paths}
+	return target, &subscription.Subscription{ID: 7, FabricIndex: 1, AttributePaths: paths, State: &reportState{}}
 }
 
 func rootOnOffPath() im.ConcreteAttributePath {
@@ -280,8 +279,7 @@ func (c *countingLevel) MatterDescribe() contract.ClusterDescription {
 // paths the node serves, not the count of reassemblies: a host that
 // reassembles an unchanged topology between two observations does not keep
 // a subject that reads nothing subscribed, and a reassembly that makes one
-// more of the subscription's paths served starts the count again (review
-// II, R2-P3-rr-dev-03).
+// more of the subscription's paths served starts the count again.
 func TestSubjectReadsNothingIsDecidedAcrossAnUnchangedReassembly(t *testing.T) {
 	t.Parallel()
 	t.Run("an unchanged topology", func(t *testing.T) {
@@ -325,53 +323,5 @@ func TestSubjectReadsNothingIsDecidedAcrossAnUnchangedReassembly(t *testing.T) {
 				t.Fatal("the subject refused every path at two observations of one ACL and one served set of paths is not found to read nothing")
 			}
 		})
-	})
-}
-
-// closingACL is an ACL source whose listing closes a subscription first:
-// the close lands between the reporter's look-up of its target and its
-// subject-access entry.
-type closingACL struct {
-	switchableACL
-	close func()
-}
-
-func (c *closingACL) ListACL(ctx context.Context, fabricIndex datatype.FabricIndex) ([]contract.ACLEntry, error) {
-	if c.close != nil {
-		c.close()
-	}
-	return c.switchableACL.ListACL(ctx, fabricIndex)
-}
-
-// TestSubjectReadsNothingLeavesNoEntryForAClosedSubscription (review II,
-// R2-P6-conc-0512): a subscription closed while its subject's access is
-// judged — after the close released its routing — keeps no subject-access
-// entry, which would otherwise outlive it for the process lifetime.
-func TestSubjectReadsNothingLeavesNoEntryForAClosedSubscription(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		acl := &closingACL{}
-		acl.set(otherAdminEntry(0xA0AD))
-		b := newStartedBridge(t)
-		mustAttachRoot(t, b, []contract.ClusterServer{&countingOnOff{}})
-		b.AttachACLLister(acl)
-		if err := b.Reassemble(t.Context()); err != nil {
-			t.Fatalf("Reassemble: %v", err)
-		}
-		m := subscription.NewManager(subscription.Config{}, nil)
-		b.AttachSubscriptionManager(m)
-		sub, err := m.Subscribe(subscription.SubscribeArgs{
-			FabricIndex: 1, PeerNodeID: datatype.NodeID(readsNothingSubject), SessionID: 0x20, MinIntervalFloor: 1, MaxIntervalCeiling: 60,
-			AttributePaths: []im.ConcreteAttributePath{rootOnOffPath()},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		target := subTarget{subject: contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, NodeID: datatype.NodeID(readsNothingSubject), FabricFiltered: true}}
-		acl.close = func() { _ = m.Close(sub.ID) }
-		_ = b.subjectReadsNothing(t.Context(), b.Dispatcher(), target, sub)
-		if _, ok := b.reports.accessMap().Load(sub.ID); ok {
-			t.Fatal("a closed subscription keeps its subject-access entry")
-		}
 	})
 }

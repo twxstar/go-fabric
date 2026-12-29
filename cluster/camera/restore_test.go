@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from connectedhomeip, Copyright 2025 Project CHIP Authors, Apache-2.0.
 
 package camera_test
 
@@ -16,9 +16,10 @@ import (
 
 // TestAvStreamRestoresTheAllocatedStreams: the allocated streams a store
 // kept come back as AvStreamConfig takes them — the server's own, with
-// their reference counts at 0 (CameraAVStreamManagementCluster.cpp:
-// 1834-1838) — where the host's SetAttributes refuses them; a list the
-// definition refuses restores nothing.
+// their reference counts at 0 (LoadAllocatedStreams,
+// CameraAVStreamManagementCluster.cpp:1946-1950) — where the host's
+// SetAttributes refuses them; a list the definition refuses restores
+// nothing.
 func TestAvStreamRestoresTheAllocatedStreams(t *testing.T) {
 	t.Parallel()
 	a, _ := newChipAvStream(t)
@@ -49,9 +50,9 @@ func TestAvStreamRestoresTheAllocatedStreams(t *testing.T) {
 	}
 }
 
-// TestPushTransportRestoresItsConnections: CurrentConnections a store
-// kept becomes the server's table, as PushTransportConfig.Connections
-// does (LoadCurrentConnections, :2067-2131).
+// TestPushTransportRestoresItsConnections: CurrentConnections a store kept
+// becomes the server's table, as PushTransportConfig.Connections does
+// (LoadCurrentConnections, PushAVStreamTransportLogic.cpp:2302-2364).
 func TestPushTransportRestoresItsConnections(t *testing.T) {
 	t.Parallel()
 	p, _ := newPush(t)
@@ -61,5 +62,25 @@ func TestPushTransportRestoresItsConnections(t *testing.T) {
 	}
 	if got := p.Connections(); len(got) != 1 || got[0].ConnectionId != 9 {
 		t.Fatalf("Connections %+v", got)
+	}
+}
+
+// TestRestorePassesOverAnInvalidViewport: a kept Viewport outside the
+// sensor leaves the configured one and the other kept values are taken
+// (CameraAVStreamManagementCluster.cpp:1482-1505 at 043d5633,
+// TestStartupRejectsInvalidPersistedViewport).
+func TestRestorePassesOverAnInvalidViewport(t *testing.T) {
+	a, _ := newChipAvStream(t)
+	before := readStream[csdef.ViewportStruct](t, a, csdef.AttrViewport)
+	if err := a.RestoreAttributes(context.Background(), specbase.Values{
+		csdef.AttrViewport: csdef.ViewportStruct{X1: 640, Y1: 360, X2: 2560, Y2: 1440}, csdef.AttrMicrophoneMuted: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if vp := readStream[csdef.ViewportStruct](t, a, csdef.AttrViewport); vp != before {
+		t.Errorf("Viewport %+v, want the configured %+v", vp, before)
+	}
+	if !readStream[bool](t, a, csdef.AttrMicrophoneMuted) {
+		t.Error("the other kept values were not taken")
 	}
 }

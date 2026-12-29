@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2024-2025 Project CHIP Authors, Apache-2.0.
 
 // ThermostatSuggestions beyond the matter.js port
 // (thermostat_suggestions_parity_matterjs_test.go) and the chip cases
@@ -62,7 +62,8 @@ func TestSuggestionExpiresOnTheTimer(t *testing.T) {
 
 // TestSuggestionTakesEffectLater pins the timer this server arms for a
 // suggestion whose EffectiveTime lies ahead, which the reference delegate
-// leaves to the next command: it is listed, not current, and becomes
+// leaves to the next re-evaluation, a command's or an expiry's: it is listed,
+// not current, and becomes
 // current — and followed — when its time comes.
 func TestSuggestionTakesEffectLater(t *testing.T) {
 	t.Parallel()
@@ -89,7 +90,7 @@ func TestSuggestionTakesEffectLater(t *testing.T) {
 }
 
 // TestAddRemovesExpiredSuggestionsAfterTheFullCheck pins the order of
-// ThermostatClusterSuggestions.cpp:186-207 at 6170af84: a list full of
+// ThermostatClusterSuggestions.cpp:188-209 at 043d5633: a list full of
 // expired suggestions is RESOURCE_EXHAUSTED — the check runs before the
 // removal —, and an Add on a list with room removes the expired ones.
 func TestAddRemovesExpiredSuggestionsAfterTheFullCheck(t *testing.T) {
@@ -126,10 +127,10 @@ func TestAddRemovesExpiredSuggestionsAfterTheFullCheck(t *testing.T) {
 
 // TestSuggestionUniqueIDs pins the unique ids after the last one issued,
 // modulo 256 and skipping the ids held — matter.js
-// ThermostatServer.ts:2524-2532 at db91886c (#nextSuggestionUniqueId) —
+// ThermostatServer.ts:2505-2513 at 2fc8945be (#nextSuggestionUniqueId) —
 // on the ids this server issued itself: ThermostatSuggestionsTest.ts's
-// "wraps after 255 and skips values in use" starts from stored entries,
-// which the server does not hold (see the register entry).
+// "wraps after 255 and skips values in use" starts from stored entries (its
+// port is in thermostat_suggestions_parity_matterjs_test.go).
 func TestSuggestionUniqueIDs(t *testing.T) {
 	t.Parallel()
 	clk := newSuggestClock()
@@ -157,9 +158,9 @@ func TestSuggestionUniqueIDs(t *testing.T) {
 
 // TestSuggestionUniqueIDSkipsAnExpiredEntryNotYetRemoved pins the next id
 // taken against the list as stored, expired entries included, before the
-// Add removes them — matter.js ThermostatServer.ts:616, :629 at
-// db91886c (addThermostatSuggestion), which prunes only in the
-// re-evaluation (:2421-2424): after the wrap, id 1 is still held by an
+// Add removes them — matter.js ThermostatServer.ts:613, :626 at
+// 2fc8945be (addThermostatSuggestion), which prunes only in the
+// re-evaluation (:2402-2405): after the wrap, id 1 is still held by an
 // expired entry and is skipped.
 func TestSuggestionUniqueIDSkipsAnExpiredEntryNotYetRemoved(t *testing.T) {
 	t.Parallel()
@@ -192,8 +193,8 @@ func TestSuggestionUniqueIDSkipsAnExpiredEntryNotYetRemoved(t *testing.T) {
 
 // TestSetpointOfTheOtherOccupancyIsNoOverride pins that only a setpoint of
 // the occupancy in effect, written in the change that ends the hold, makes
-// the current suggestion an override — matter.js ThermostatServer.ts:795-800
-// at db91886c (#setpointChangedInTransaction): with the thermostat occupied,
+// the current suggestion an override — matter.js ThermostatServer.ts:787-792
+// at 2fc8945be (#setpointChangedInTransaction): with the thermostat occupied,
 // an UnoccupiedHeatingSetpoint written as the hold ends is followed past,
 // and an OccupiedHeatingSetpoint is the override.
 func TestSetpointOfTheOtherOccupancyIsNoOverride(t *testing.T) {
@@ -379,7 +380,7 @@ func TestSuggestionConfiguration(t *testing.T) {
 // are re-evaluated against the new time — a jump past the current
 // suggestion's ExpirationTime removes it and leaves no current one, ahead
 // of connectedhomeip, whose expiration timer runs on the monotonic clock
-// (thermostat-suggestions-delegate-impl.cpp:264-269 at 6170af84) and does
+// (thermostat-suggestions-delegate-impl.cpp:264-269 at 043d5633) and does
 // not see a change of UTC; the server's own timer has not fired.
 func TestSuggestionsFollowAMovedMatterTime(t *testing.T) {
 	t.Parallel()
@@ -455,7 +456,7 @@ func TestAMovedMatterTimeDuringAReevaluationIsKept(t *testing.T) {
 // server's timer fires; a jump back before it takes the current status
 // away again, while the preset it activated stays active (chip never sees
 // the case: its timer is monotonic,
-// thermostat-suggestions-delegate-impl.cpp:264-269 at 6170af84).
+// thermostat-suggestions-delegate-impl.cpp:264-269 at 043d5633).
 func TestSuggestionsFollowAMovedMatterTimeBothWays(t *testing.T) {
 	t.Parallel()
 	clk := newSuggestClock()
@@ -497,11 +498,10 @@ func TestSuggestionsFollowAMovedMatterTimeBothWays(t *testing.T) {
 }
 
 // TestSuggestionsSetAttributes pins the application's write of
-// ThermostatSuggestions (decision 317): held to the attribute's own
-// constraints — at most MaxThermostatSuggestions entries, a PresetHandle
-// of at most 16 bytes — and nothing else, an entry naming no preset
-// included; an equal list is no change; a changed one is announced and
-// re-evaluated.
+// ThermostatSuggestions: held to the attribute's own constraints — at
+// most MaxThermostatSuggestions entries, a PresetHandle of at most 16
+// bytes — and nothing else, an entry naming no preset included; an equal
+// list is no change; a changed one is announced and re-evaluated.
 func TestSuggestionsSetAttributes(t *testing.T) {
 	t.Parallel()
 	clk := newSuggestClock()
@@ -564,10 +564,10 @@ func (m *memSuggestionStore) SaveSuggestions(_ context.Context, list []byte, ove
 	return nil
 }
 
-// TestSuggestionsSurviveARestart pins decision 316: the commands' entries
-// are saved, a server started on the same store serves them again and
-// issues the next id after the largest one; a start without a stored list
-// saves nothing; a re-evaluation that changes nothing saves nothing.
+// TestSuggestionsSurviveARestart: the commands' entries are saved, a
+// server started on the same store serves them again and issues the next
+// id after the largest one; a start without a stored list saves nothing;
+// a re-evaluation that changes nothing saves nothing.
 func TestSuggestionsSurviveARestart(t *testing.T) {
 	t.Parallel()
 	clk := newSuggestClock()

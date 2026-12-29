@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package parity_test
 
@@ -139,8 +139,8 @@ func TestDeviceTypeLayerResolvesEveryRequirement(t *testing.T) {
 }
 
 // OnOffLight (on-off-light.element.ts): OnOff requires LT, Identify the
-// TriggerEffect command, ScenesManagement CopyScene; LevelControl's
-// attributes carry constraints; the GroupcastListenerCond condition
+// TriggerEffect command; LevelControl's CurrentLevel carries a constraint
+// and no conformance; the GroupcastListenerCond condition
 // requirement asserts RootNode's condition on the root.
 func TestDeviceTypeLayerOnOffLight(t *testing.T) {
 	t.Parallel()

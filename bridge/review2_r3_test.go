@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package bridge
 
@@ -27,12 +27,12 @@ type endNotingConn struct {
 func (c *endNotingConn) NoteSessionTraffic() { c.traffic.Add(1) }
 func (c *endNotingConn) NoteSessionsEnded()  { c.ended.Add(1) }
 
-// TestLastSessionEndTellsTheConnection (R3-bound-3402, a regression of the
-// R2-C2-bound-0201 fix): when the last session bound to a connection goes
-// while a handshake keeps the connection open, the bridge tells the
-// connection that it carries no session any more — so the replies it then
-// sends to the peer's unsecured frames do not renew its place at the TCP
-// listener's bound. A connection that still carries a session is not told.
+// TestLastSessionEndTellsTheConnection: when the last session bound to a
+// connection goes while a handshake keeps the connection open, the bridge
+// tells the connection that it carries no session any more — so the
+// replies it then sends to the peer's unsecured frames do not renew its
+// place at the TCP listener's bound. A connection that still carries a
+// session is not told.
 func TestLastSessionEndTellsTheConnection(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -53,15 +53,16 @@ func TestLastSessionEndTellsTheConnection(t *testing.T) {
 	})
 }
 
-// TestBusyPaseRequestsRecordOneRingEventPerClaim (R3-bound-3451): while a
-// PASE claim is held, every PBKDFParamRequest of another handshake is
-// refused as busy; the diagnostics ring records one event for them per
-// claim, so a sender's datagram rate cannot push the ring's older events
-// (a seeded one here) out. A new claim records its own busy event again.
+// TestBusyPaseRequestsRecordOneRingEventPerClaim: while a PASE claim is
+// held, every PBKDFParamRequest of another handshake is refused as busy;
+// the diagnostics ring records one event for them per claim, so a
+// sender's datagram rate cannot push the ring's older events (a seeded
+// one here) out. A new claim records its own busy event again.
 func TestBusyPaseRequestsRecordOneRingEventPerClaim(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
 		b := newStartedBridgeWithSnapshotter(t, wbEmptySnapshotter)
+		b.attachSharedPaseHandler(noopPaseHandler{})
 		ring := diagevent.NewRing(16)
 		b.AttachDiagnosticEvents(ring)
 		ring.Record(context.Background(), diagevent.Event{Kind: diagevent.KindSession, Message: "seeded"})
@@ -79,7 +80,7 @@ func TestBusyPaseRequestsRecordOneRingEventPerClaim(t *testing.T) {
 		}
 		for i := range 300 {
 			hdr := &message.Header{MessageCounter: datatype.MessageCounter(i + 1), HasSourceNodeID: true, SourceNodeID: 0x2222}
-			if err := b.dispatchPase(loopbackSrc(), hdr, scProto(mrp.SCOpcodePBKDFParamRequest, datatype.ExchangeID(100+i), false, 0), nil); err != nil {
+			if err := b.dispatchPase(inbound{src: loopbackSrc(), hdr: hdr, proto: scProto(mrp.SCOpcodePBKDFParamRequest, datatype.ExchangeID(100+i), false, 0)}, nil); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -98,7 +99,7 @@ func TestBusyPaseRequestsRecordOneRingEventPerClaim(t *testing.T) {
 			t.Fatal("the second claim was not taken")
 		}
 		hdr := &message.Header{MessageCounter: 1000, HasSourceNodeID: true, SourceNodeID: 0x2222}
-		if err := b.dispatchPase(loopbackSrc(), hdr, scProto(mrp.SCOpcodePBKDFParamRequest, 999, false, 0), nil); err != nil {
+		if err := b.dispatchPase(inbound{src: loopbackSrc(), hdr: hdr, proto: scProto(mrp.SCOpcodePBKDFParamRequest, 999, false, 0)}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if n := busy(); n != 2 {
@@ -125,12 +126,16 @@ func (h resumedBetweenHandler) establishedSession() (datatype.SessionID, bool) {
 	return h.other, true
 }
 
-// TestSigma3EventNamesTheSessionItsStepEstablished (R3-sec-3404): the
-// route binding and the diagnostics event of a completed Sigma3 use the
-// session id the Sigma3 step established, not one read back from the
-// handler later — a resume of another peer on the shared handler in
-// between would put this Sigma3's peer address under the other session's
-// fabric, where that fabric's RetrieveLogs shows it.
+func (h resumedBetweenHandler) step(stage caseStage, payload []byte) (stepResult, error) {
+	return namingCaseStep(h, stage, payload)
+}
+
+// TestSigma3EventNamesTheSessionItsStepEstablished: the route binding
+// and the diagnostics event of a completed Sigma3 use the session id the
+// Sigma3 step established, not one read back from the handler later — a
+// resume of another peer on the shared handler in between would put this
+// Sigma3's peer address under the other session's fabric, where that
+// fabric's RetrieveLogs shows it.
 func TestSigma3EventNamesTheSessionItsStepEstablished(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -143,11 +148,11 @@ func TestSigma3EventNamesTheSessionItsStepEstablished(t *testing.T) {
 		r.b.mu.Unlock()
 		r.b.attachSharedCaseHandler(resumedBetweenHandler{sid: sid, other: other, reads: new(atomic.Int32)})
 		hdr, proto := r.request(mrp.SCOpcodeSigma1, 0x5009)
-		if err := r.b.dispatchSecureChannel(r.peer.LocalAddr(), hdr, proto, []byte{0x15, 0x18}); err != nil {
+		if err := r.b.dispatchSecureChannel(inbound{src: routeOf(r.peer.LocalAddr()), hdr: hdr, proto: proto}, []byte{0x15, 0x18}); err != nil {
 			t.Fatalf("Sigma1: %v", err)
 		}
 		hdr, proto = r.request(mrp.SCOpcodeSigma3, 0x5009)
-		if err := r.b.dispatchSecureChannel(r.peer.LocalAddr(), hdr, proto, []byte{0x15, 0x18}); err != nil {
+		if err := r.b.dispatchSecureChannel(inbound{src: routeOf(r.peer.LocalAddr()), hdr: hdr, proto: proto}, []byte{0x15, 0x18}); err != nil {
 			t.Fatalf("Sigma3: %v", err)
 		}
 		evs := sessionEvents(ring)
@@ -160,14 +165,14 @@ func TestSigma3EventNamesTheSessionItsStepEstablished(t *testing.T) {
 	})
 }
 
-// TestRemovedFabricsEventsAreNotServedToItsIndexsNextHolder
-// (R3-sec-3403, decision 578): a ring event keeps the fabric index of the
-// session it names. When that fabric is removed and its index is later
-// given to another fabric, the next holder's DiagnosticLogs read must not
-// count the removed fabric's events as its own — the node's reader
-// (node/node.go ringLogs) serves peer and session_id for an event whose
-// fabric_index equals the accessing fabric's. After the removal no held
-// event carries the removed index; another fabric's event keeps its own.
+// TestRemovedFabricsEventsAreNotServedToItsIndexsNextHolder: a ring event
+// keeps the fabric index of the session it names. When that fabric is
+// removed and its index is later given to another fabric, the next
+// holder's DiagnosticLogs read must not count the removed fabric's events
+// as its own — the node's reader (node/node.go ringLogs) serves peer and
+// session_id for an event whose fabric_index equals the accessing
+// fabric's. After the removal no held event carries the removed index;
+// another fabric's event keeps its own.
 func TestRemovedFabricsEventsAreNotServedToItsIndexsNextHolder(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -207,11 +212,11 @@ func TestRemovedFabricsEventsAreNotServedToItsIndexsNextHolder(t *testing.T) {
 	})
 }
 
-// TestFabricEventsRecordedBeforeTheDeferredCloseLeaveTheRing (R3-sec-3403,
-// decision 578): inside RemoveFabric the fabric's sessions close only
-// once the response is out, so an event of one of them — the peer's own
-// CloseSession, a TCP drop — can still be recorded with the removed index
-// after emitFabricRemoved ran. The close forgets the index again.
+// TestFabricEventsRecordedBeforeTheDeferredCloseLeaveTheRing: inside
+// RemoveFabric the fabric's sessions close only once the response is out,
+// so an event of one of them — the peer's own CloseSession, a TCP drop —
+// can still be recorded with the removed index after emitFabricRemoved
+// ran. The close forgets the index again.
 func TestFabricEventsRecordedBeforeTheDeferredCloseLeaveTheRing(t *testing.T) {
 	t.Parallel()
 	b := newUnstartedBridge(t)

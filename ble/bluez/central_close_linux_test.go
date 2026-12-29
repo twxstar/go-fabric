@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 //go:build linux
 
@@ -15,10 +15,10 @@ import (
 )
 
 // TestCloseWaitsForTheC2Delivery: Close returns only once the C2
-// subscriber in flight returned (review #16, ADR 0026 principle 5). In a
-// synctest bubble the second Wait leaves Close either returned — without
-// the central's work count, which the subscriber's flag then shows unset —
-// or durably blocked on that count, released only by the subscriber.
+// subscriber in flight returned (ADR 0026 principle 5). In a synctest
+// bubble the second Wait leaves Close either returned — without the
+// central's work count, which the subscriber's flag then shows unset — or
+// durably blocked on that count, released only by the subscriber.
 func TestCloseWaitsForTheC2Delivery(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, d, c, conn, err := connectTo(t, 247, false)

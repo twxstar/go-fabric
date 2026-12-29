@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package netwatch_test
 
@@ -15,10 +15,13 @@ import (
 	"thingfabric.dev/go-fabric/internal/netwatch"
 )
 
-// The cases of matter.js packages/general/test/net/
-// NetworkInterfaceChangesTest.ts at db91886c that a Go watcher has, ported
-// by meaning: a fake host whose interfaces the test edits, the fake clock
-// for the periodic check.
+// Cases of matter.js's NetworkInterfaceChangesTest.ts
+// (packages/general/test/net) at 2fc8945be, ported by meaning: a fake host
+// whose interfaces the test edits, the fake clock for the periodic check.
+// Not ported: "keeps copies of the details it compares", "does not
+// poll for an observer that is not observant", "closes only after a running
+// check reached its observers", "shares one run between overlapping checks"
+// and "does not poll after close when observed again".
 
 type details struct {
 	mac      string

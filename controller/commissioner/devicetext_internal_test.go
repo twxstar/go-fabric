@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package commissioner
 
@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	gencomm "thingfabric.dev/go-fabric/cluster/spec/generalcommissioning"
+	opcredsdef "thingfabric.dev/go-fabric/cluster/spec/operationalcredentials"
 	"thingfabric.dev/go-fabric/datatype"
 )
 
@@ -16,7 +17,7 @@ import (
 // bytes, at every site that puts it into a message — the
 // GeneralCommissioning and NOC responses and the NetworkCommissioning
 // suffix. Plain printable text keeps the message shape the parity tests
-// pin (review II, R2-P6-sec-1861).
+// pin.
 func TestDeviceTextIsNeutralised(t *testing.T) {
 	t.Parallel()
 	f, _ := newTestFlow(t, func(imRequest) (uint8, []byte, bool) { return 0, nil, false })
@@ -24,7 +25,7 @@ func TestDeviceTextIsNeutralised(t *testing.T) {
 	idx := datatype.FabricIndex(1)
 	for name, msg := range map[string]string{
 		"GeneralCommissioning":   f.ensureGeneralCommissioningSuccess("armFailSafe", gencomm.CommissioningErrorBusyWithOtherAdmin, hostile).Error(),
-		"OperationalCredentials": f.ensureOperationalCredentialsSuccess("addNoc", nocResponse{status: 3, fabricIndex: &idx, debugText: &hostile}).Error(),
+		"OperationalCredentials": f.ensureOperationalCredentialsSuccess(opcredsdef.CmdAddNoc, nocResponse{status: 3, fabricIndex: &idx, debugText: &hostile}).Error(),
 		"NetworkCommissioning":   "x" + debugSuffix(", ", &hostile),
 	} {
 		if strings.ContainsAny(msg, "\n\x1b") {

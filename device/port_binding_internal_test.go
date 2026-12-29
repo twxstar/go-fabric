@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package device
 
@@ -17,11 +17,11 @@ import (
 	"thingfabric.dev/go-fabric/internal/deviceseam"
 )
 
-// TestTariffTimeSourceSubscriptionFollowsTheDevice (R2-P6-store-2515): the
-// CommodityTariff server's subscription on a declared TimeSource is the
-// built device's — one after New, kept while attached, none after the
-// detach (Aggregator.Remove, Replace, Node.Stop), one again when a node
-// adds it back — and a device New refuses leaves none.
+// TestTariffTimeSourceSubscriptionFollowsTheDevice: the CommodityTariff
+// server's subscription on a declared TimeSource is the built device's —
+// one after New, kept while attached, none after the detach
+// (Aggregator.Remove, Replace, Node.Stop), one again when a node adds it
+// back — and a device New refuses leaves none.
 func TestTariffTimeSourceSubscriptionFollowsTheDevice(t *testing.T) {
 	t.Parallel()
 	src := &tariffTime{now: time.Unix(1_700_000_000, 0)}

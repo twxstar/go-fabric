@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package handshake_test
 
@@ -56,7 +56,7 @@ var errLookup = errors.New("test: resumption store unavailable")
 // TestCASEResumptionLookupErrorIsAFullCASE: the CASE client holds a record
 // the node would resume from, but the store cannot answer the lookup — the
 // handshake is a full CASE and the failure is logged, not read silently as
-// no record (review wave B, #7, WB-7).
+// no record.
 func TestCASEResumptionLookupErrorIsAFullCASE(t *testing.T) {
 	t.Parallel()
 	n, addr, fabric := commissionedNode(t, nil)

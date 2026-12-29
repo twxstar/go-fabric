@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // A port of matter.js packages/node/test/behavior/system/commissioning/CommissioningWindowLifetimeTest.ts
-// at 862ad75f: the node's own window restarted and kept across its old
+// at 2fc8945be: the node's own window restarted and kept across its old
 // timer, concurrent administrator windows, a close callback opening the next
 // window, and an administrator's window the node's own does not replace.
 //
@@ -23,18 +23,24 @@
 // TestCommissioningWindow_OpenWindow_Twice_ReturnsBusy,
 // TestWireCommissioned_ArmFailSafeOverCASEWhileWindowOpen and
 // TestCommissioningWindow_RevokeWindow_OnOpenWindow_StatusReturnsToClosed.
+// They hold less than matter.js's cases in three places: the 48 h of an
+// uncommissioned node's window are not run out, the fail-safe over CASE is
+// refused with an administrator's window open, not the node's own, and after
+// the revoke the window status alone is read, not the administrator's fabric
+// and vendor.
 //
-// "replaces a window the node opened itself with an administrator's basic
-// window" is commissioning_window_basic_parity_matterjs_test.go (phase 36:
-// the Basic feature is node.Commissioning.BasicCommissioning).
-// Missing (register): "refuses a window the node opens while an
-// administrator's window is still opening" and "opens no window once the
-// commissioner closes during the open" — js-runtime-only: DeviceCommissioner
-// opens asynchronously (#open awaits the previous window's close), where the
-// Go window opens and closes atomically under its lock, so there is no
-// window still opening; "ignores a close after the commissioner closed" —
-// js-runtime-only: DeviceCommissioner.close ends the commissioner for good,
-// the Go window has no terminal close (it ends with the node, Node.Stop).
+// The case of an administrator's basic window (openBasicCommissioningWindow,
+// CommissioningWindowLifetimeTest.ts:157-175) is in
+// commissioning_window_basic_parity_matterjs_test.go (the Basic feature is
+// node.Commissioning.BasicCommissioning). Missing (register): "refuses a
+// window the node opens while an administrator's window is still opening"
+// and "opens no window once the commissioner closes during the open" —
+// js-runtime-only: DeviceCommissioner opens asynchronously (#open awaits the
+// previous window's close), where the Go window opens and closes atomically
+// under its lock, so there is no window still opening; "ignores a close
+// after the commissioner closed" — js-runtime-only: DeviceCommissioner.close
+// ends the commissioner for good, the Go window has no terminal close (it
+// ends with the node, Node.Stop).
 package node_test
 
 import (
@@ -136,14 +142,14 @@ func openCommissioningWindow(t *testing.T, p *fabrictest.Pair) error {
 	return err
 }
 
-// isBusy is expectBusy (:59-62): FAILURE with the cluster status Busy (2).
+// isBusy is expectBusy (CommissioningWindowLifetimeTest.ts:59-62): FAILURE with the cluster status Busy (2).
 func isBusy(err error) bool {
 	var se *interaction.StatusError
 	return errors.As(err, &se) && se.Status == contract.StatusFailure && se.ClusterStatus != nil && *se.ClusterStatus == 0x02
 }
 
 // TestCommissioningWindowLifetime ports the describe "Commissioning window
-// lifetime" (CommissioningWindowLifetimeTest.ts:73-331) where the earlier
+// lifetime" (CommissioningWindowLifetimeTest.ts:77-332) where the earlier
 // ports and the missing cases leave it.
 func TestCommissioningWindowLifetime(t *testing.T) {
 	holdSite(t)
@@ -236,8 +242,9 @@ func TestCommissioningWindowLifetime(t *testing.T) {
 			reopens int
 		)
 		p := site.CommissionedPair(fabrictest.PairOptions{Device: fabrictest.Topology{Configure: func(cfg *node.Config) {
-			// The window's onClose: the first close opens the next window
-			// (endCommissioning, then allowBasicCommissioning).
+			// The window's onClose: the first close opens the next window.
+			// matter.js's callback calls endCommissioning before that, this
+			// one does not.
 			cfg.Observers.OnWindowTransition = func(_ context.Context, s node.WindowSnapshot) {
 				mu.Lock()
 				armed := dev != nil

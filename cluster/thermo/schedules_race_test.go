@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package thermo_test
 
@@ -30,15 +30,15 @@ func (d *droppingSchedulePort) CommitSchedules(context.Context, []tdef.ScheduleS
 	return nil
 }
 
-// TestSetActiveScheduleRequestDoesNotStoreAHandleDroppedMeanwhile
-// (R2-P6-conc-1510): a schedule the host's SetSchedules dropped while the
-// port switched the device is not stored as the active one; the command
-// answers INVALID_COMMAND, as it does for a handle unknown at the start.
+// TestSetActiveScheduleRequestDoesNotStoreAHandleDroppedMeanwhile: a
+// schedule the host's SetSchedules dropped while the port switched the
+// device is not stored as the active one; the command answers
+// INVALID_COMMAND, as it does for a handle unknown at the start.
 func TestSetActiveScheduleRequestDoesNotStoreAHandleDroppedMeanwhile(t *testing.T) {
 	t.Parallel()
 	port := &droppingSchedulePort{keep: []tdef.ScheduleStruct{builtInSchedule(2)}}
-	// Schedule 1 is not built in: the host may drop it (a built-in
-	// schedule cannot be removed, ThermostatServer.ts:3056-3062 at db91886c).
+	// Schedule 1 is not built in; the host's replace may drop a built-in one
+	// as well (BD-Thermostat-HostSchedules).
 	dropped := builtInSchedule(1)
 	dropped.BuiltIn = spec.ValueOf(false)
 	cfg := mschConfig(withSchedules(dropped, builtInSchedule(2)))

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from grandcat/zeroconf, Copyright 2016 Stefan Smarzly, Copyright 2014 Oleksandr Lobunets, MIT.
 
 package mdns
 
@@ -18,17 +18,24 @@ import (
 
 	"thingfabric.dev/go-fabric/clock"
 	"thingfabric.dev/go-fabric/internal/clockvar"
+	"thingfabric.dev/go-fabric/internal/netiface"
 )
 
 // The responder's sockets: one IPv4 and one IPv6 UDP socket on port 5353,
 // joined to 224.0.0.251 and ff02::fb on every multicast interface, with the
 // interface of each received packet reported (on Windows judged from its
 // source, socket_iface_windows.go) so the answer goes out where
-// the query came in (matter.js answers per interface, MdnsServer.ts:115 and
+// the query came in (matter.js answers per interface, MdnsServer.ts:122 and
 // InterfaceResponder.ts:743-789 (#transmit, the send on its own interface
-// :751) at db91886c). The wildcard multicast bind coexists with the OS
+// :751) at 2fc8945be). The wildcard multicast bind coexists with the OS
 // responder (avahi, mDNSResponder) and with the
 // module's own querier (query_conn.go).
+//
+// The bind to the wildcard multicast address, the join of the group on each
+// interface (bindMcast4, bindMcast6) and listMulticastInterfaces are taken
+// from grandcat/zeroconf connection.go at e4f60f8 (joinUdp4Multicast,
+// joinUdp6Multicast, listMulticastInterfaces; MIT,
+// licenses/LICENSE-grandcat-zeroconf.txt).
 
 var (
 	mdnsGroup4 = &net.UDPAddr{IP: net.IPv4(224, 0, 0, 251), Port: 5353}
@@ -41,6 +48,9 @@ type sockets struct {
 	// clk paces the read-error backoff (the responder's clock).
 	clk     *clockvar.Var
 	exclude func(string) bool
+	// interfaces, when non-empty, are the names of the interfaces the sockets
+	// join and list; empty is every one.
+	interfaces []string
 	// ipv4Only drops the IPv6 addresses from the advertised set: the
 	// records carry no AAAA record, for a deployment whose operational
 	// network is IPv4-only ([Responder.IPv4Only]). Set before the first
@@ -85,7 +95,7 @@ func (s *sockets) err() error {
 // and links joins each interface as it comes (joinNew). matter.js keeps
 // its sockets when a membership fails too: NodeJsUdpSocket.addMembership
 // logs the failure per interface and goes on (NodeJsUdpSocket.ts:189-205
-// at db91886c), and UdpMulticastServer.create fails only when the IPv6
+// at 2fc8945be), and UdpMulticastServer.create fails only when the IPv6
 // socket cannot be created (UdpMulticastServer.ts:70-83).
 func openSockets(exclude func(string) bool, log *slog.Logger, clk *clockvar.Var, handle func([]byte, int, *net.UDPAddr)) (*sockets, error) {
 	return openSocketsOn(listMulticastInterfaces(), exclude, log, clk, handle)
@@ -94,6 +104,15 @@ func openSockets(exclude func(string) bool, log *slog.Logger, clk *clockvar.Var,
 // openSocketsOn is openSockets joining ifaces at open.
 func openSocketsOn(ifaces []net.Interface, exclude func(string) bool, log *slog.Logger, clk *clockvar.Var, handle func([]byte, int, *net.UDPAddr)) (*sockets, error) {
 	s := &sockets{log: log, clk: clk, exclude: exclude, handle: handle}
+	if err := s.open(ifaces); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// open binds the sockets of s, which has its configuration, and joins ifaces.
+func (s *sockets) open(ifaces []net.Interface) error {
+	log := s.log
 	pc4, joined4, err4 := bindMcast4(ifaces)
 	if err4 != nil {
 		log.Debug("mdns.responder.udp4_join_failed", slog.Any("err", err4))
@@ -110,7 +129,7 @@ func openSocketsOn(ifaces []net.Interface, exclude func(string) bool, log *slog.
 		log.Info("mdns.responder.no_interface", slog.String("hint", "no multicast interface is up; the responder joins each one as it comes"))
 	}
 	if s.pc4 == nil && s.pc6 == nil {
-		return nil, fmt.Errorf("bind udp4 and udp6 port 5353: %w / %w", err4, err6)
+		return fmt.Errorf("bind udp4 and udp6 port 5353: %w / %w", err4, err6)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
@@ -121,7 +140,7 @@ func openSocketsOn(ifaces []net.Interface, exclude func(string) bool, log *slog.
 		s.wg.Go(func() { s.serve(ctx, "v6", s.read6) })
 	}
 	log.Info("mdns.responder.started", slog.Bool("ipv4", s.pc4 != nil), slog.Bool("ipv6", s.pc6 != nil))
-	return s, nil
+	return nil
 }
 
 // close ends the receive loops and releases both sockets. Idempotent.
@@ -134,6 +153,13 @@ func (s *sockets) close() error {
 	s.closed = true
 	s.mu.Unlock()
 	s.cancel()
+	// A read in progress ends now, not at its deadline.
+	if s.pc4 != nil {
+		_ = s.pc4.SetReadDeadline(time.Unix(1, 0))
+	}
+	if s.pc6 != nil {
+		_ = s.pc6.SetReadDeadline(time.Unix(1, 0))
+	}
 	s.wg.Wait()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -241,6 +267,7 @@ func (s *sockets) links() []link {
 	if err != nil {
 		return nil
 	}
+	ifaces = netiface.Select(s.interfaces, ifaces)
 	s.joinNew(ifaces)
 	out := make([]link, 0, len(ifaces))
 	for _, ifi := range ifaces {
@@ -322,7 +349,7 @@ func (s *sockets) link(ifIndex int) link {
 
 // linkOf is ifi as a [link]: the advertise policy's addresses, IPv4
 // dropped when no IPv4 socket bound (matter.js MdnsAdvertisement.ts:167-170
-// supportsIpv4 at db91886c), the IPv6 addresses dropped when the
+// supportsIpv4 at 2fc8945be), the IPv6 addresses dropped when the
 // deployment announces IPv4 alone ([Responder.IPv4Only]), and the families
 // of all its addresses.
 func (s *sockets) linkOf(ifi net.Interface) link {
@@ -361,13 +388,13 @@ func (s *sockets) addresses(ifaces []hostIface) []string {
 // IPv4 address and an IPv4 socket bound, the IPv6 group likewise. It
 // reports how far the datagram reached — matter.js UdpMulticastServer.send's
 // reach (packages/general/src/net/dns-sd/MdnsSocket.ts:121-147 at
-// db91886c): none when no family was usable, failed when every family it
+// 2fc8945be): none when no family was usable, failed when every family it
 // tried refused it, with the refusals joined.
-func (s *sockets) multicast(pkt []byte, l link) (reach, error) {
+func (s *sockets) multicast(pkt []byte, l link) (Reach, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.closed {
-		return reachNone, nil
+		return ReachNone, nil
 	}
 	tried, ok := 0, 0
 	var errs []error
@@ -391,20 +418,20 @@ func (s *sockets) multicast(pkt []byte, l link) (reach, error) {
 }
 
 // unicast implements [wire]: the packet goes to dst, the query's source
-// address and port. The responder answers by unicast only a query whose
-// every question carries the QU bit (answer.go); it does not branch on the
+// address and port. The responder answers by unicast only questions that
+// carry the QU bit (answer.go); it does not branch on the
 // source port, so a legacy querier (RFC 6762 §6.7, a source port other
 // than 5353) is not recognised and gets no answer in that section's
 // legacy shape — a query of its without the QU bit is answered by
 // multicast like any other.
-func (s *sockets) unicast(pkt []byte, ifIndex int, dst *net.UDPAddr) (reach, error) {
+func (s *sockets) unicast(pkt []byte, ifIndex int, dst *net.UDPAddr) (Reach, error) {
 	if dst == nil {
-		return reachNone, nil
+		return ReachNone, nil
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.closed {
-		return reachNone, nil
+		return ReachNone, nil
 	}
 	var err error
 	switch {
@@ -413,12 +440,12 @@ func (s *sockets) unicast(pkt []byte, ifIndex int, dst *net.UDPAddr) (reach, err
 	case dst.IP.To4() == nil && s.pc6 != nil:
 		err = s.iface.unicast6(s.pc6, pkt, ifIndex, dst)
 	default:
-		return reachNone, nil
+		return ReachNone, nil
 	}
 	if err != nil {
-		return reachFailed, fmt.Errorf("to %s: %w", dst, err)
+		return ReachFailed, fmt.Errorf("to %s: %w", dst, err)
 	}
-	return reachAll, nil
+	return ReachAll, nil
 }
 
 func isTimeout(err error) bool {
@@ -484,14 +511,13 @@ func parseHostIPs(ips []string) []net.IP {
 // globally-routable IPv6 addresses (an interface's link-local IPv6 only when
 // it has no routable one) from every non-loopback, non-tunnel,
 // multicast-capable interface that is currently UP — excluding container /
-// virtualisation bridges by interface name. Apple iOS Matter daemon
-// iterates the published address list during resolve and aborts on
-// unreachable addresses before trying the next — every IP on every
-// interface (loopback, link-local duplicates, tunnels) made pairing
-// silently time out. Container
-// bridges (docker0, hassio, br-<hex>, veth*, …) pass the flag checks —
-// they are UP and multicast-capable — but their addresses are unroutable
-// from LAN peers, so they are dropped by exclude — nil means
+// virtualisation bridges by interface name. A controller tries the published
+// addresses one after the other (connectedhomeip
+// src/app/OperationalSessionSetup.cpp:477 at 043d5633), so every unreachable
+// one (loopback, link-local duplicates, tunnels) costs it a failed handshake.
+// Container bridges (docker0, hassio, br-<hex>, veth*, …) pass the flag checks
+// — they are UP and multicast-capable — but their addresses are unroutable from
+// LAN peers, so they are dropped by exclude — nil means
 // [DefaultInterfaceFilter], which holds the same policy the daemon's
 // client-discovery advertiser applies.
 //

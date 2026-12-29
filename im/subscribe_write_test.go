@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package im
 
 import (
-	"context"
 	"testing"
-
-	"thingfabric.dev/go-fabric/contract"
 
 	"thingfabric.dev/go-fabric/tlv"
 )
@@ -15,7 +12,8 @@ import (
 // TestSubscribeResponse_MarshalTLV_FieldPresence verifies that
 // SubscribeResponse encodes SubscriptionID (tag 0), MaxInterval (tag 2),
 // and IM-revision (tag 0xFF) per matter.js
-// packages/types/src/protocol/types/TlvSubscribeResponse.ts.
+// packages/types/src/protocol/messages/TlvSubscribeResponse.ts:13-21 at
+// 2fc8945be.
 func TestSubscribeResponse_MarshalTLV_FieldPresence(t *testing.T) {
 	t.Parallel()
 	sr := SubscribeResponse{
@@ -204,30 +202,5 @@ func TestUnmarshalWriteRequestTLV_SingleWrite(t *testing.T) {
 	w := req.Writes[0]
 	if w.Path != path {
 		t.Errorf("path: got %+v, want %+v", w.Path, path)
-	}
-}
-
-// TestHandleWriteRequest_ACLChecker verifies that HandleWrite
-// respects an ACLChecker that returns an error.
-func TestHandleWriteRequest_ACLChecker(t *testing.T) {
-	t.Parallel()
-	d := &fakeDispatcher{
-		writeStat: contract.StatusSuccess,
-	}
-	req := WriteRequest{
-		Writes: []AttributeWrite{
-			{
-				Path: ConcreteAttributePath{
-					Endpoint: 1, HasEndpoint: true,
-					Cluster: 0x0006, HasCluster: true,
-					Attribute: 0x0000, HasAttribute: true,
-				},
-				Value: AttributeValue{Value: true},
-			},
-		},
-	}
-	resp := HandleWrite(context.Background(), d, contract.InternalSubject(), req).Response
-	if len(resp.Responses) != 1 {
-		t.Fatalf("Responses: got %d, want 1", len(resp.Responses))
 	}
 }

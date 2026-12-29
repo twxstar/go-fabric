@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package spec_test
 
@@ -13,8 +13,9 @@ import (
 	"thingfabric.dev/go-fabric/tlv"
 )
 
-// TestTlvStringBoundsInBytesParityMatterJS ports the bound cases of
-// packages/types/test/tlv/TlvStringTest.ts at db91886c (#4995) over
+// TestTlvStringBoundsInBytesParityMatterJS ports the three cases of
+// packages/types/test/tlv/TlvStringTest.ts at 2fc8945be that count a bound
+// in UTF-8 bytes (matter.js #4995) over
 // [spec.DecodeStringIn], the decoder a generated "max N" field reads with:
 // a character string's minimum and maximum count UTF-8 bytes, also the
 // length a string cut at its IS1 arrived with.
@@ -30,7 +31,7 @@ func TestTlvStringBoundsInBytesParityMatterJS(t *testing.T) {
 		}
 		return wireNode(t, hex.EncodeToString(b))
 	}
-	// :98-102: "éé" then IS1 and "a" is six bytes before its IS1.
+	// TlvStringTest.ts:98-102: "éé" then IS1 and "a" is six bytes before its IS1.
 	t.Run("enforces maxLength in UTF-8 bytes on the string before Information Separator 1 truncation", func(t *testing.T) {
 		t.Parallel()
 		_, err := spec.DecodeStringIn(0, 4)(wireNode(t, "0c06c3a9c3a91f61"))
@@ -39,7 +40,7 @@ func TestTlvStringBoundsInBytesParityMatterJS(t *testing.T) {
 			t.Errorf("err %v does not name the 6 bytes", err)
 		}
 	})
-	// :132-137: 21 × "日" is 63 bytes, 22 × 66.
+	// TlvStringTest.ts:132-137: 21 × "日" is 63 bytes, 22 × 66.
 	t.Run("counts maxLength in UTF-8 bytes", func(t *testing.T) {
 		t.Parallel()
 		dec := spec.DecodeStringIn(0, 64)
@@ -49,7 +50,7 @@ func TestTlvStringBoundsInBytesParityMatterJS(t *testing.T) {
 		_, err := dec(str(t, strings.Repeat("日", 22)))
 		wantStatus(t, "66 bytes", err, contract.StatusConstraintError)
 	})
-	// :139-144: "éé" is four bytes, "éa" three.
+	// TlvStringTest.ts:139-144: "éé" is four bytes, "éa" three.
 	t.Run("counts minLength in UTF-8 bytes", func(t *testing.T) {
 		t.Parallel()
 		dec := spec.DecodeStringIn(4, 65_536)

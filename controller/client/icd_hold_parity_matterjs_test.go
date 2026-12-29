@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
-// Ports of matter.js at 862ad75f around the ICD client's hold and errors:
+// Ports of matter.js at 2fc8945be around the ICD client's hold and errors:
 // packages/node/test/behavior/system/icd/IcdMultiAdminErrorTest.ts,
 // IcdPeerAsleepErrorTest.ts, holdUntilIcdPeerAwakeTest.ts,
 // packages/node/test/node/client/ClientNodeInteractionIcdTest.ts and
@@ -219,8 +219,8 @@ func TestClientNodePhysicalPropertiesIcdParity(t *testing.T) {
 }
 
 // registeredLITPair is ClientNodeInteractionIcdTest.ts:51-71: a LIT-operating
-// DSLS device, re-registered under a subject the subscription does not
-// cover, the awake window of the registration lapsed.
+// DSLS device, registered anew for a subject without a subscription, the
+// awake window of the registration lapsed.
 func registeredLITPair(t *testing.T) *icdPair {
 	t.Helper()
 	p := litOperatingPair(t)
@@ -371,6 +371,8 @@ func TestClientNodeInteractionIcdParity(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+		// ClientNodeInteractionIcdTest.ts:292-328; the device's tracer counts
+		// the StayActiveRequests (CountingDslsIcdServer there).
 		t.Run("abandons a held command when its acting context aborts, so the device never receives it", func(t *testing.T) {
 			p := registeredLITPair(t)
 			p.silence(true)
@@ -390,6 +392,16 @@ func TestClientNodeInteractionIcdParity(t *testing.T) {
 			p.advance(t, time.Second)
 			if p.device().ICD().Active() != true {
 				t.Fatal("the device is not active after its wake")
+			}
+			if n := p.commands.stayActiveRequests(); n != 0 {
+				t.Fatalf("the device ran %d StayActiveRequests, want none", n)
+			}
+			// The count sees one that is not abandoned.
+			if err := p.do(t, func(ctx context.Context) error { _, err := p.icd().StayActive(ctx, time.Second); return err }); err != nil {
+				t.Fatal(err)
+			}
+			if n := p.commands.stayActiveRequests(); n != 1 {
+				t.Fatalf("the device ran %d StayActiveRequests, want the one sent", n)
 			}
 		})
 	})

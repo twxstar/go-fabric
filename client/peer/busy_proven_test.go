@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package peer
 
@@ -17,8 +17,7 @@ import (
 // answered from an address of the node's proven host that no session
 // came from — one more AAAA record of the host's name, which any host on
 // the link can announce — holds only the attempt that received it; only
-// the address a session proved holds the peer (review II,
-// R2-P3-ctl-lan-07).
+// the address a session proved holds the peer.
 func TestBusyAtAnotherAddressOfTheProvenHostHoldsOnlyItsAttempt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

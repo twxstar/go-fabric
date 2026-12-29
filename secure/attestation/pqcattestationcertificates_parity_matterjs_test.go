@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package attestation
 
 // A port of matter.js packages/protocol/test/certificate/PqcAttestationCertificatesTest.ts at
-// 862ad75f: the describe "device certification" — DeviceCertification's
+// 2fc8945be: the describe "device certification" — DeviceCertification's
 // servability check is LoadChainFiles here. The parsing cases are in
 // controller/attestation/pqcattestationcertificates_parity_matterjs_test.go.
 
@@ -26,10 +26,11 @@ import (
 	"time"
 )
 
-// pqcChain is buildChain({ paa: "ML-DSA-65", pai: "ML-DSA-44" })
-// (PqcAttestationCertificatesTest.ts:899-961): an ML-DSA-65 PAA, an
+// pqcChain follows buildChain({ paa: "ML-DSA-65", pai: "ML-DSA-44" })
+// (PqcAttestationCertificatesTest.ts:880-942): an ML-DSA-65 PAA, an
 // ML-DSA-44 PAI it signs and a P-256 DAC the PAI signs, valid from a year
-// before now for ten years.
+// before a fixed date to ten years after it. The subjects here carry the
+// common names only, not the source's vendor and product ids.
 func pqcChain(t *testing.T) (dac, pai []byte, dacKey *ecdsa.PrivateKey) {
 	t.Helper()
 	now := time.Date(2026, 10, 18, 0, 0, 0, 0, time.UTC)
@@ -80,7 +81,7 @@ func pqcChain(t *testing.T) (dac, pai []byte, dacKey *ecdsa.PrivateKey) {
 }
 
 // TestPqcAttestationCertificatesDeviceCertification is the describe "device
-// certification" (PqcAttestationCertificatesTest.ts:491). LoadChainFiles
+// certification" (PqcAttestationCertificatesTest.ts:490). LoadChainFiles
 // takes no product description, so it is the case without one.
 func TestPqcAttestationCertificatesDeviceCertification(t *testing.T) {
 	t.Run("refuses an unservable chain even without product information", func(t *testing.T) {
@@ -106,7 +107,7 @@ func TestPqcAttestationCertificatesDeviceCertification(t *testing.T) {
 			}
 		}
 		_, _, err = LoadChainFiles(files)
-		if !errors.Is(err, ErrCertificateTooLarge) || !regexp.MustCompile(`DAC of \d+ bytes exceeds the 600 bytes`).MatchString(err.Error()) {
+		if !errors.Is(err, ErrCertificateTooLarge) || !regexp.MustCompile(`DAC, \d+ bytes; a node can serve 600`).MatchString(err.Error()) {
 			t.Fatalf("LoadChainFiles = %v, want the DAC refused as unservable", err)
 		}
 	})
@@ -114,13 +115,14 @@ func TestPqcAttestationCertificatesDeviceCertification(t *testing.T) {
 
 // TestPqcAttestationCertificatesDeviceCertificationProduct ports "refuses
 // a chain it cannot serve without segmented responses"
-// (PqcAttestationCertificatesTest.ts:509-529 at effbe2151) with the product
+// (PqcAttestationCertificatesTest.ts:508-528 at 2fc8945be) with the product
 // description: matter.js's DeviceCertification checks the servable size
 // first (#assertServable, DeviceCertification.ts:75-78) and the product
 // after, so an oversized ML-DSA chain is refused for its size whatever
 // the product says — here LoadChainFiles, then [ValidateProduct]. The
-// second case is #validateCertification (:107-140) on a chain that fits:
-// a DAC whose product id is not the product's is refused.
+// second case is #validateCertification (DeviceCertification.ts:107-145)
+// on a chain that fits: a DAC whose product or vendor id is not the
+// product's is refused.
 func TestPqcAttestationCertificatesDeviceCertificationProduct(t *testing.T) {
 	t.Run("refuses a chain it cannot serve without segmented responses", func(t *testing.T) {
 		dac, pai, dacKey := pqcChain(t)
@@ -143,7 +145,7 @@ func TestPqcAttestationCertificatesDeviceCertificationProduct(t *testing.T) {
 			}
 		}
 		chain, _, err := LoadChainFiles(files)
-		if !errors.Is(err, ErrCertificateTooLarge) || !regexp.MustCompile(`DAC of \d+ bytes exceeds the 600 bytes`).MatchString(err.Error()) {
+		if !errors.Is(err, ErrCertificateTooLarge) || !regexp.MustCompile(`DAC, \d+ bytes; a node can serve 600`).MatchString(err.Error()) {
 			t.Fatalf("LoadChainFiles = %v, want the DAC refused as unservable before the product is judged", err)
 		}
 		if chain != nil {
@@ -158,10 +160,10 @@ func TestPqcAttestationCertificatesDeviceCertificationProduct(t *testing.T) {
 		if err := ValidateProduct(chain, 0xfff1, 0x8000); err != nil {
 			t.Fatalf("ValidateProduct(matching) = %v", err)
 		}
-		if err := ValidateProduct(chain, 0xfff1, 0x8001); !errors.Is(err, ErrProductMismatch) || !strings.Contains(err.Error(), "DAC ProductID") {
+		if err := ValidateProduct(chain, 0xfff1, 0x8001); !errors.Is(err, ErrProductMismatch) || !strings.Contains(err.Error(), "the DAC is for product") {
 			t.Fatalf("ValidateProduct(product id off) = %v, want the DAC product id refusal", err)
 		}
-		if err := ValidateProduct(chain, 0xfff2, 0x8000); !errors.Is(err, ErrProductMismatch) || !strings.Contains(err.Error(), "VendorID") {
+		if err := ValidateProduct(chain, 0xfff2, 0x8000); !errors.Is(err, ErrProductMismatch) || !strings.Contains(err.Error(), "is for vendor") {
 			t.Fatalf("ValidateProduct(vendor id off) = %v, want a vendor id refusal", err)
 		}
 	})

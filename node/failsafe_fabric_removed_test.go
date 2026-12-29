@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node_test
 
@@ -14,10 +14,10 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// TestFailSafeOfARemovedFabricEndsWithIt is R2-P3-admin-06: a fail-safe
-// armed by fabric A does not outlive fabric A — once A is removed, by
-// another fabric's administrator or by itself, the fail-safe has expired
-// and fabric B's administrator arms its own.
+// TestFailSafeOfARemovedFabricEndsWithIt: a fail-safe armed by fabric A
+// does not outlive fabric A — once A is removed, by another fabric's
+// administrator or by itself, the fail-safe has expired and fabric B's
+// administrator arms its own.
 func TestFailSafeOfARemovedFabricEndsWithIt(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

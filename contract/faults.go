@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package contract
 
@@ -25,7 +25,7 @@ type Faults struct {
 // GeneralDiagnosticsServer's registerHardwareFault / clearHardwareFault
 // and their radio and network siblings do
 // (packages/node/src/behaviors/general-diagnostics/GeneralDiagnosticsServer.ts:296-411
-// at effbe2151). A node without a FaultSource serves neither the lists nor
+// at 2fc8945be). A node without a FaultSource serves neither the lists nor
 // the events.
 //
 // MatterActiveFaults returns the faults detected now; the source fires

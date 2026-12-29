@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package lock_test
 
@@ -17,14 +17,14 @@ import (
 )
 
 // A local MatterInvoke passes no request gate; the server refuses a value
-// the enum does not define where it stores the record, at every store
-// site the parity port (DoorLockServerTest.ts:823-845) does not reach:
-// SetUser Add and Modify, and the credential's own type.
+// that is none of the enum's where it stores the record, at every store site
+// the parity port (DoorLockServerTest.ts:823-845) does not reach: SetUser Add
+// and Modify, and the credential's own type.
 
 // wantUndefinedEnum asserts err is the store's refusal of value for enum.
 func wantUndefinedEnum(t *testing.T, err error, value, enum string) {
 	t.Helper()
-	want := "Matter does not define the enum value " + value + " for " + enum
+	want := ": " + value + " is no value of " + enum
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("%v, want %q", err, want)
 	}
@@ -91,7 +91,7 @@ func TestLocalStoreRefusesUndefinedEnumValues(t *testing.T) {
 		t.Parallel()
 		// by_design BD-Matter-DoorLock-RefusedModifyKeepsExpiryTimer:
 		// matter.js stops the timer before it refuses
-		// (DoorLockServer.ts:312-326 at effbe2151); here the refused
+		// (DoorLockServer.ts:312-326 at 2fc8945be); here the refused
 		// command changes nothing, so the user is disabled at the deadline.
 		f := setUpScheduledLock(t, expiringUserTimeout(1), scheduledUser(lockdef.UserTypeExpiringUser, nil))
 		if err := f.unlockScheduled(); err != nil {
@@ -137,12 +137,13 @@ func TestLocalStoreRefusesUndefinedEnumValues(t *testing.T) {
 }
 
 // wantDisallowedEnum asserts err is the store's refusal of a defined
-// member whose conformance the lock's features do not meet: the message
-// of matter.js's EnumValueConformanceError (conformance-compiler.ts:734-746
-// at effbe2151), CONSTRAINT_ERROR wrapping ErrEnumValueConformance.
+// member whose conformance the lock's features do not meet:
+// CONSTRAINT_ERROR wrapping ErrEnumValueConformance, the counterpart of
+// matter.js's EnumValueConformanceError (disallowEnumValue,
+// conformance-compiler.ts:734-746 at 2fc8945be).
 func wantDisallowedEnum(t *testing.T, err error, member string) {
 	t.Helper()
-	want := "Matter does not allow enum value " + member + " here"
+	want := "rules out " + member + ":"
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("%v, want %q", err, want)
 	}
@@ -155,7 +156,7 @@ func wantDisallowedEnum(t *testing.T, err error, member string) {
 // A defined value whose member conformance the lock's features do not
 // meet is refused at the store as well, following matter.js's store
 // validation (addEnumMemberValidation, conformance-compiler.ts:762-862 at
-// db91886c; derived, not run); the request gate does the same for a peer.
+// 2fc8945be; derived, not run); the request gate does the same for a peer.
 func TestLocalStoreRefusesFeatureDisallowedEnumValues(t *testing.T) {
 	t.Parallel()
 	noCOTA := func(c *lock.Config) { c.Features &^= lockdef.FeatureCredentialOverTheAirAccess }

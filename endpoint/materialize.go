@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package endpoint
 
@@ -14,6 +14,7 @@ import (
 	groupsdef "thingfabric.dev/go-fabric/cluster/spec/groups"
 	scenesdef "thingfabric.dev/go-fabric/cluster/spec/scenesmanagement"
 
+	"thingfabric.dev/go-fabric/clock"
 	mattercore "thingfabric.dev/go-fabric/cluster/core"
 	"thingfabric.dev/go-fabric/cluster/measurement"
 	"thingfabric.dev/go-fabric/cluster/onoff"
@@ -25,11 +26,10 @@ import (
 )
 
 // matterDeviceTypeBridgedNode is the Matter Device Type ID for the
-// BridgedNode auxiliary type per Matter Application Cluster Spec §1.4.
-// Every bridged endpoint's DeviceTypeList must include this entry in
-// addition to the device's primary type so Apple Home / Google Home
-// recognise the endpoint as part of a Matter Bridge — without it,
-// Apple's iCloud-Heim sync rejects the topology after Subscribe.
+// BridgedNode auxiliary type per Matter Device Library §2.5.
+// Every bridged endpoint's DeviceTypeList must include this entry in addition
+// to the device's primary type: it marks the endpoint as a bridged node, for
+// every controller.
 const matterDeviceTypeBridgedNode datatype.DeviceTypeID = 0x0013
 
 // ClusterServers returns the dispatchable cluster servers for ep —
@@ -78,7 +78,7 @@ func ClusterServers(ep *Endpoint) []contract.ClusterServer {
 		// OTA provider), matter.js's plain Endpoint under its node, as
 		// matterjs-server composes them
 		// (packages/ws-controller/src/controller/ControllerNode.ts:140-147
-		// at 0bd06f2). It carries no bridged-device identity.
+		// at 9df552b). It carries no bridged-device identity.
 		return ep.AttachedClusterServers()
 	}
 	inner, ok := ep.innerClusterServers()
@@ -107,7 +107,7 @@ func (ep *Endpoint) innerClusterServers() ([]contract.ClusterServer, bool) {
 	if ep.Source != nil {
 		// Clipped, so the append below copies instead of writing into
 		// spare capacity the source keeps: the backing array is the
-		// host's, and dispatches run concurrently (R3-conc-3401).
+		// host's, and dispatches run concurrently.
 		inner = slices.Clip(ep.Source.MatterClusterServers())
 	}
 	// A measurement source's clusters follow the source's own: a sensor
@@ -116,18 +116,17 @@ func (ep *Endpoint) innerClusterServers() ([]contract.ClusterServer, bool) {
 	inner = append(inner, ep.materializedServers()...)
 	// Every server set the source and the materialisers hand over passes
 	// dropNilServers once, the battery's and a host-registered measurement
-	// kind's included (R2-C2-err-0450, the half of R2-P6-err-0403 its fix
-	// did not reach).
+	// kind's included.
 	inner = ep.dropNilServers(inner)
 
 	if len(inner) == 0 && ep.Source == nil {
 		// Defensive: a bridged endpoint with neither source nor
 		// measurement contributes no cluster surface. The assembler
-		// refuses such a spec (R2-C2-err-0453); an endpoint built by hand
-		// still must not panic mid-dispatch. A source that serves no
-		// cluster of its own is a composed device whose device type
-		// mandates none (an Oven: its cavity is a part) and still gets the
-		// bridged node's surface (bridgedClusterServers).
+		// refuses such a spec; an endpoint built by hand still must not panic
+		// mid-dispatch. A source that serves no cluster of its own is a
+		// composed device whose device type mandates none (an Oven: its cavity
+		// is a part) and still gets the bridged node's surface
+		// (bridgedClusterServers).
 		return nil, false
 	}
 	return inner, true
@@ -139,45 +138,39 @@ func (ep *Endpoint) innerClusterServers() ([]contract.ClusterServer, bool) {
 //
 //nolint:contextcheck // assembly-time: the availability probe is read and set with no request behind it
 func bridgedClusterServers(ep *Endpoint, inner []contract.ClusterServer) []contract.ClusterServer {
-	// Spec §9.5 + §9.13: every bridged endpoint MUST advertise both
+	// Spec §9.5 + §9.13: every bridged endpoint must advertise both
 	// the Descriptor cluster (DeviceTypeList containing BridgedNode +
 	// the primary type, plus a populated ServerList) and the
 	// BridgedDeviceBasicInformation cluster (NodeLabel + Reachable +
-	// UniqueID). Apple Home's HMMTRAccessoryServerBrowser builds its
-	// "topology dictionary" from these two clusters alone — without
-	// them Subscribe still works but Apple aborts pairing with
-	// HMMTRErrorDomain Code 9 ("no topology / no link layer") ~9 s
-	// after CommissioningComplete.
+	// UniqueID). Observed with Apple Home
+	// (docs/matter-ecosystem-observations.md): without one of the two,
+	// Subscribe still works but the pairing ends with HMMTRErrorDomain Code 9
+	// ("no topology / no link layer") ~9 s after CommissioningComplete.
 	//
 	// The cluster serves what the host stated of the device
 	// ([Endpoint.BridgedBasicInformation], the typed declaration's
 	// Initial; [Endpoint.VendorName]) and nothing the module derives:
 	// VendorName, VendorID, ProductName, ProductID, ProductLabel and
 	// SerialNumber are served only when the host stated them, so no host
-	// identifier reaches the wire (review E17, finding 128, W2-D5a; review
-	// II, R2-P5-apidev-02, decision 143). Mirrors matter.js, whose
-	// bridged server backfills uniqueId alone
-	// (BridgedDeviceBasicInformationServer.ts:39-45 at db91886c), ProductName
-	// and ProductLabel are optional ("O", bridged-device-basic-information.element.ts:28,
-	// :39), and validateBasicInfoAttributes sets nothing
-	// (basic-information-validators.ts:29-57).
-	// It reads nothing of the root's BasicInformation either: the one
-	// root access is the ConfigurationVersion bump
-	// (BridgedDeviceBasicInformationServer.ts:80-87). Which
-	// identifiers a bridged device states — VendorID, ProductID,
-	// ProductName, ProductLabel, SerialNumber — is therefore the host's
-	// decision, not a module default (issue 754, WB-754a). That Apple Home
-	// needs any of them to build a bridged accessory's services is not
-	// verified in this module: no Apple trace shows it. What
+	// identifier reaches the wire. Mirrors matter.js, whose bridged server backfills
+	// uniqueId alone (BridgedDeviceBasicInformationServer.ts:39-45 at 2fc8945be),
+	// ProductName and ProductLabel are optional ("O",
+	// bridged-device-basic-information.element.ts:28, :39), and
+	// validateBasicInfoAttributes sets nothing (basic-information-validators.ts:29-57).
+	// It reads nothing of the root's BasicInformation either: the one root access is the
+	// ConfigurationVersion bump (BridgedDeviceBasicInformationServer.ts:80-87). Which
+	// identifiers a bridged device states — VendorID, ProductID, ProductName,
+	// ProductLabel, SerialNumber — is therefore the host's decision, not a module default
+	// (issue 754). That Apple Home needs any of them to build a bridged accessory's
+	// services is not verified in this module: no Apple trace shows it. What
 	// matter.js-based bridges state is in
 	// docs/guides/embed-in-a-daemon.md §3.
 	//
 	// One server serves the device for as long as its key is part of the
 	// topology and holds its state: Reachable, the NodeLabel, the
-	// ConfigurationVersion (review E17, finding 133). Mirrors matter.js,
-	// where reachable is the bridged server's state, default true
-	// (BridgedDeviceBasicInformationServer.ts:129-132 at db91886c). Reachable follows the
-	// source's availability probe, read on every materialisation: a
+	// ConfigurationVersion. Mirrors matter.js, where reachable is the bridged server's
+	// state, default true (BridgedDeviceBasicInformationServer.ts:129-132 at 2fc8945be).
+	// Reachable follows the source's availability probe, read on every materialisation: a
 	// change is set on the server, which emits ReachableChanged itself
 	// (:37, :100-102), so a source that dies stops advertising
 	// Reachable=true.
@@ -195,44 +188,41 @@ func bridgedClusterServers(ep *Endpoint, inner []contract.ClusterServer) []contr
 	}
 
 	// Per-DeviceType revisions extracted from matter.js's
-	// `packages/model/src/standard/elements/*.element.ts`. Apple Home's
-	// HAP service mapper validates the revision against its internal
-	// schema-version table; a mismatched revision (we previously
-	// hard-coded 1 everywhere) makes Apple log "Attribute report
-	// <private> is not parsed into a known struct" + "No Endpoints In
-	// Use at endpoint 0" and abort with HAPErrorDomain Code=14.
+	// `packages/model/src/standard/elements/*.element.ts`. A mismatched
+	// revision (we previously hard-coded 1 everywhere) was observed to end
+	// Apple Home's pairing with HAPErrorDomain Code=14
+	// (docs/matter-ecosystem-observations.md; deviceTypeRevision).
 	// BridgedNode revision is sourced from the codegen'd schema table
 	// (matter.js HEAD `bridged-node.element.ts`, currently 3). Using the
 	// lookup keeps the revision in lock-step with the next
 	// schema regeneration; a hardcoded constant would
 	// silently drift when matter.js bumps. Mirrors matter.js's
 	// `BridgedNodeDt.revision` indirection via `@matter/model`.
-	// DeviceTypeList order: PRIMARY device type FIRST, BridgedNode
-	// SECONDARY. Apple Home's HAP-service mapper iterates the list and
-	// keys its HMService lookup on the *first* entry — BridgedNode (19)
-	// has no HAP-service mapping, so a list starting with BridgedNode
-	// makes Apple drop the endpoint into the fallback "Other" category
-	// and render the bridge as "not supported". matter.js's bridge
-	// sample (`examples/device-bridge-onoff/src/BridgedDevicesNode.ts`
-	// + decoder dump of a successful Apple pair) emits
-	// `DeviceTypeList=[{OnOffLight(0x0100) rev3}, {BridgedNode(19) rev3}]`
-	// — primary first, BridgedNode last. Mirror that order.
+	// DeviceTypeList order: PRIMARY device type FIRST, BridgedNode SECONDARY,
+	// as matter.js: its bridged server appends BridgedNode to the list the
+	// endpoint's own type is already in
+	// (packages/node/src/behaviors/bridged-device-basic-information/
+	// BridgedDeviceBasicInformationServer.ts:124,
+	// packages/node/src/behaviors/descriptor/DescriptorServer.ts:91-109 at
+	// 2fc8945be). Observed with Apple Home
+	// (docs/matter-ecosystem-observations.md): it looks its service up by the
+	// *first* entry, and a list starting with BridgedNode puts the endpoint
+	// into "Other" and the bridge shows as not supported.
 	deviceTypes := descriptorDeviceTypes(ep)
 
 	// Identify (0x0003) is mounted on every bridged endpoint that is no
-	// part, whatever its device type: Apple Home's HAP-service rebuild
-	// step uses the cluster's presence as a structural gate — without
-	// Identify in ServerList the pair fails with HAPErrorDomain Code=24
-	// ("Failed to rebuild HAP services") regardless of how complete the
-	// rest of the cluster surface is. This departs from the device types
-	// that do not mandate Identify — ElectricalSensor (0x0510),
-	// PowerSource (0x0011) — whose endpoint then serves a cluster the
-	// device type does not list; a part mounts it only where its device
-	// type mandates it (partClusterServers). The departure is deliberate
-	// and recorded in notes/parity/by_design.md (R2-C2-par-0454).
-	// Mounting Identify here, in front of the source / measurement
-	// clusters, keeps it discoverable at the lowest cluster ID and ensures
-	// the ServerList builder picks it up automatically.
+	// part, whatever its device type: without Identify in ServerList Apple
+	// Home's pairing was observed to fail with HAPErrorDomain Code=24 ("Failed
+	// to rebuild HAP services") (docs/matter-ecosystem-observations.md;
+	// notes/parity/by_design.md,
+	// BD-Matter-Bridge-IdentifyOnEveryBridgedEndpoint). This departs from the
+	// device types that do not mandate Identify — ElectricalSensor (0x0510),
+	// PowerSource (0x0011) — whose endpoint then serves a cluster the device
+	// type does not list; a part mounts it only where its device type mandates
+	// it (partClusterServers). The departure is deliberate and recorded in
+	// notes/parity/by_design.md. Mounting Identify here, in front of the source
+	// / measurement clusters, keeps it discoverable at the lowest cluster ID
+	// and ensures the ServerList builder picks it up automatically.
 	//
 	// The instance comes from the endpoint, not from this call: Identify
 	// is the one bridged cluster server that owns mutable state
@@ -277,12 +267,33 @@ func bridgedClusterServers(ep *Endpoint, inner []contract.ClusterServer) []contr
 // attachPowerSource picked it — follows them, so the primary function
 // stays first in the ServerList. Nil entries are left in; the caller drops
 // them. A [contract.ClusterDescription] among them is the instance the endpoint keeps
-// ([Endpoint.keepStateful], R2-C2-store-1453).
+// ([Endpoint.keepStateful]).
 func (ep *Endpoint) materializedServers() []contract.ClusterServer {
 	measured, battery := ep.materialize()
 	measured = ep.keepStateful(keptMeasurement, ep.Measurement, measured)
 	battery = ep.keepStateful(keptPowerSource, ep.PowerSource, battery)
-	return append(measured, battery...)
+	return ep.setClock(append(measured, battery...))
+}
+
+// clockSetter is a materialised server whose timers run on the node's
+// clock. [contract.MeasurementContext] cannot carry it: contract names no
+// package of this module but datatype.
+type clockSetter interface{ SetClock(c clock.Clock) }
+
+// setClock hands the node's clock ([Config].Clock) to the servers that take
+// one. matter.js's SwitchServer arms its timers, the debounceTimer among them
+// (packages/node/src/behaviors/switch/SwitchServer.ts:139 at 2fc8945be), with
+// Time.getTimer, which goes to the process-wide Time.default (getTimer,
+// packages/general/src/time/Time.ts:77-78 at 2fc8945be), replaced by a test for
+// the whole process; here the clock is the node's.
+func (ep *Endpoint) setClock(servers []contract.ClusterServer) []contract.ClusterServer {
+	clk := ep.endpointState().clock
+	for _, srv := range servers {
+		if s, ok := srv.(clockSetter); ok {
+			s.SetClock(clk)
+		}
+	}
+	return servers
 }
 
 // materialize runs the measurement's and the battery's materialisers and
@@ -302,8 +313,7 @@ func (ep *Endpoint) materialize() (measured, battery []contract.ClusterServer) {
 // materialise, without its nil entries and without touching the kept
 // servers: what an endpoint without a source serves before the stack's
 // clusters are added. The assembler asks it before the assembly is known to
-// succeed, so it must leave the endpoint's shared state alone
-// (R2-C2-fsm-0451).
+// succeed, so it must leave the endpoint's shared state alone.
 func (ep *Endpoint) measuredServers() []contract.ClusterServer {
 	measured, battery := ep.materialize()
 	return ep.dropNilServers(append(measured, battery...))
@@ -354,13 +364,22 @@ func installServerList(descriptor *mattercore.Descriptor, mounted []contract.Clu
 	})
 }
 
+// UniqueID is the UniqueID the bridged endpoint s describes serves on an
+// assembler with salt ([Config.UniqueIDSalt]): the one s states, salt or
+// not, else the hash of its StableKey.
+func (s *Spec) UniqueID(salt [16]byte) string {
+	if stated := s.BridgedBasicInformation.UniqueId; stated != nil {
+		return *stated
+	}
+	return uniqueIDSalted(salt, s.StableKey)
+}
+
 // uniqueIDSalted derives a stable 32-character hex string from the
 // endpoint's source key under salt: the first 16 bytes of SHA-256(salt ‖
-// "|" ‖ the key's rendering), hex-encoded. Matter §9.13.5.20 requires a
-// persistent, per-device identifier; Apple Home's HAP service mapper
-// additionally requires distinct UniqueID values across bridged endpoints —
-// duplicate fingerprints make the mapper collapse the topology into a
-// single HMAccessory entry and abort pair after Subscribe-Initial.
+// "|" ‖ the key's rendering), hex-encoded. Matter §9.13.5.3 requires a
+// persistent, per-device identifier, so the values are distinct across bridged
+// endpoints. That Apple Home merges endpoints with one UniqueID into one
+// accessory is assumed.
 //
 // salt is [Config.UniqueIDSalt], all zero unless the host turned the
 // development rotation on: a non-zero salt gives every endpoint another
@@ -369,8 +388,8 @@ func installServerList(descriptor *mattercore.Descriptor, mounted []contract.Clu
 // The input is the owner's rendering of the key ([renderSourceKey]),
 // used verbatim. A key that renders empty — nil, or a [SourceKey] whose
 // String is "" — has nothing to keep it apart from another; the
-// [Assembler] therefore refuses such a key (R2-C2-err-0452), and an
-// endpoint built by hand with one hashes the empty rendering.
+// [Assembler] therefore refuses such a key, and an endpoint built by
+// hand with one hashes the empty rendering.
 func uniqueIDSalted(salt [16]byte, key SourceKey) string {
 	s := renderSourceKey(key)
 	salted := append([]byte(nil), salt[:]...)
@@ -384,10 +403,10 @@ func uniqueIDSalted(salt [16]byte, key SourceKey) string {
 // owner's own String form, verbatim — the owner already rendered every
 // coordinate of the source into it, and re-deriving anything here would
 // change the fingerprint of an endpoint a controller has already cached.
-// A nil key renders as "", the empty identity (review E17 #49: the
-// Central()/Address() branch and the reflective fallback this had for
-// keys of any type are gone with the any parameter; a [SourceKey] always
-// took the String branch first, so no rendering changed).
+// A nil key renders as "", the empty identity (the Central()/Address()
+// branch and the reflective fallback this had for keys of any type are
+// gone with the any parameter; a [SourceKey] always took the String
+// branch first, so no rendering changed).
 func renderSourceKey(key SourceKey) string {
 	if key == nil {
 		return ""
@@ -489,7 +508,7 @@ func mountScenes(ep *Endpoint, inner []contract.ClusterServer) []contract.Cluste
 		},
 		// A store error while listing the fabrics is not a node without
 		// fabrics: ListFabrics hands it on, and FabricSceneInfo answers
-		// FAILURE (R2-C2-err-0455, decision 527).
+		// FAILURE.
 		ListFabrics: func(ctx context.Context) ([]datatype.FabricIndex, error) {
 			f, err := gm.StoredFabrics(ctx)
 			if err != nil {
@@ -508,7 +527,7 @@ func mountScenes(ep *Endpoint, inner []contract.ClusterServer) []contract.Cluste
 		case *mattercore.Groups:
 			c.SetScenes(state)
 		case onoff.ScenesSetter:
-			// The OnOff server's scene paths (OnOffServer.ts:97-122,
+			// The OnOff server's scene paths (OnOffServer.ts:98-123,
 			// :159-184) reach the endpoint's ScenesManagement, as
 			// matter.js's agent.maybeGet(ScenesManagementServer) does.
 			c.SetScenes(srv)
@@ -518,70 +537,20 @@ func mountScenes(ep *Endpoint, inner []contract.ClusterServer) []contract.Cluste
 }
 
 // bridgedDescription is the BridgedDeviceBasicInformation description of
-// an endpoint with key, the host's vendorName, what the host stated and its
-// friendlyName, its written labels stored through save: the attributes the
-// host stated and nothing the module derives, and the UniqueID of key
-// under salt.
+// an endpoint with key: what the host stated, with vendorName and
+// friendlyName where stated has no VendorName and NodeLabel of its own, its
+// written labels stored through save. Of the module's own it holds only the
+// UniqueID that is served where none is stated, the hash of key under salt.
 func bridgedDescription(salt [16]byte, key SourceKey, vendorName string, stated bdbidef.Patch, friendlyName string, save func(context.Context, string) error, logger *slog.Logger) mattercore.BridgedConfig {
-	cfg := mattercore.BridgedConfig{
-		Logger:          logger,
-		VendorName:      vendorName,
-		NodeLabel:       truncateLabel(friendlyName),
-		NodeLabelStated: stated.NodeLabel != nil,
-		SaveNodeLabel:   save,
-		UniqueID:        uniqueIDSalted(salt, key),
+	if stated.VendorName == nil && vendorName != "" {
+		stated.VendorName = &vendorName
 	}
-	applyStatedBridgedInfo(&cfg, stated)
-	return cfg
-}
-
-// applyStatedBridgedInfo copies the attributes the host stated onto cfg
-// (R2-P5-apidev-02, W2-D5a).
-func applyStatedBridgedInfo(cfg *mattercore.BridgedConfig, st bdbidef.Patch) {
-	if st.VendorName != nil {
-		// Served as stated, as every stated value is: device.New refuses
-		// one beyond the attribute's constraint rather than the assembler
-		// cutting it (R2-P6-wire-2502, decision 201).
-		cfg.VendorName = *st.VendorName
-	}
-	if st.VendorId != nil {
-		cfg.VendorID = *st.VendorId
-	}
-	if st.ProductName != nil {
-		cfg.ProductName = *st.ProductName
-	}
-	if st.ProductId != nil {
-		cfg.ProductID = *st.ProductId
-	}
-	if st.ProductLabel != nil {
-		cfg.ProductLabel = *st.ProductLabel
-	}
-	if st.SerialNumber != nil {
-		cfg.SerialNumber = *st.SerialNumber
-	}
-	if st.HardwareVersion != nil {
-		cfg.HardwareVersion = *st.HardwareVersion
-	}
-	if st.HardwareVersionString != nil {
-		cfg.HardwareVersionStr = *st.HardwareVersionString
-	}
-	if st.SoftwareVersion != nil {
-		cfg.SoftwareVersion = *st.SoftwareVersion
-	}
-	if st.SoftwareVersionString != nil {
-		cfg.SoftwareVersionStr = *st.SoftwareVersionString
-	}
-	if st.ManufacturingDate != nil {
-		cfg.ManufacturingDate = *st.ManufacturingDate
-	}
-	if st.PartNumber != nil {
-		cfg.PartNumber = *st.PartNumber
-	}
-	if st.ProductUrl != nil {
-		cfg.ProductURL = *st.ProductUrl
-	}
-	if st.ProductAppearance != nil {
-		cfg.ProductAppearance = st.ProductAppearance
+	return mattercore.BridgedConfig{
+		Stated:        stated,
+		UniqueID:      uniqueIDSalted(salt, key),
+		NodeLabel:     truncateLabel(friendlyName),
+		SaveNodeLabel: save,
+		Logger:        logger,
 	}
 }
 
@@ -591,10 +560,11 @@ const identifyClusterID datatype.ClusterID = 0x0003
 // enableTags opts the Descriptor into TagList with ep's [Endpoint.Tags]
 // — matter.js DescriptorServer.with("TagList") and its tagList state
 // (support/chip-testing/src/BridgeTestInstance.ts:310-317); without tags
-// TagList stays off (Descriptor.EnableTagList).
+// TagList stays off (Descriptor.EnableTagList), as it does for tags the
+// Descriptor refuses, which no assembled endpoint has ([checkTags]).
 func enableTags(descriptor *mattercore.Descriptor, ep *Endpoint) {
 	if len(ep.Tags) > 0 {
-		descriptor.EnableTagList(ep.Tags...)
+		_ = descriptor.EnableTagList(ep.Tags...)
 	}
 }
 

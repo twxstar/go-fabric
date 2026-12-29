@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package netinfra
 
@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// TestReplacedPassphraseIsZeroed (R2-P6-conc-1118 b): a passphrase that a
-// new one replaces is zeroed, as ClearNetworkCredentials zeroes it.
+// TestReplacedPassphraseIsZeroed: a passphrase that a new one replaces is
+// zeroed, as ClearNetworkCredentials zeroes it.
 func TestReplacedPassphraseIsZeroed(t *testing.T) {
 	s, err := NewWiFiManagement(WiFiManagementConfig{})
 	if err != nil {

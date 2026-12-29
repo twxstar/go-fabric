@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package client
 
@@ -16,16 +16,16 @@ import (
 
 // UnknownDeviceType is the device type of an endpoint whose Descriptor has
 // not named one — matter.js EndpointType.UNKNOWN_DEVICE_TYPE, DeviceTypeId(-1)
-// (node/src/endpoint/type/EndpointType.ts:43 at effbe2151).
+// (node/src/endpoint/type/EndpointType.ts:43 at 2fc8945be).
 const UnknownDeviceType datatype.DeviceTypeID = math.MaxUint32
 
 // rootNodeDeviceType is the RootNode device type the image's endpoint 0
-// starts with (ClientNode.ts:401-404 over Node.CommonRootEndpoint,
+// starts with (ClientNode.ts:447-450 over Node.CommonRootEndpoint,
 // packages/node/src/endpoints/root.ts:314-319).
 const rootNodeDeviceType datatype.DeviceTypeID = 0x0016
 
 // Endpoint is one endpoint of the image — an endpoint of a matter.js
-// ClientNode with its EndpointStructure (ClientStructure.ts:1607-1611). Its
+// ClientNode with its EndpointStructure (ClientStructure.ts:1897-1907). Its
 // methods are safe for concurrent use.
 type Endpoint struct {
 	// mu is the owning Node's lock (Node.mu), shared by the structure and
@@ -47,7 +47,7 @@ type Endpoint struct {
 	clusters            map[datatype.ClusterID]*Cluster
 }
 
-// newEndpoint is the endpoint #endpointFor creates (ClientStructure.ts:1020-1033):
+// newEndpoint is the endpoint #endpointFor creates (ClientStructure.ts:1122-1148):
 // "Unknown", of the unknown device type and revision, classified simple
 // (EndpointType.ts:31).
 func newEndpoint(mu *sync.RWMutex, number datatype.EndpointNumber) *Endpoint {
@@ -58,8 +58,8 @@ func newEndpoint(mu *sync.RWMutex, number datatype.EndpointNumber) *Endpoint {
 func (e *Endpoint) Number() datatype.EndpointNumber { return e.number }
 
 // DeviceType is the device type the Descriptor names — the first
-// application device type, else the last other one
-// (ClientStructure.ts:858-905); [UnknownDeviceType] while none is known.
+// application device type, else the first other one
+// (ClientStructure.ts:1022-1062); [UnknownDeviceType] while none is known.
 func (e *Endpoint) DeviceType() datatype.DeviceTypeID {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -75,7 +75,7 @@ func (e *Endpoint) DeviceType() datatype.DeviceTypeID {
 // JointFabricAdministrator, OtaProvider).
 //
 // matter.js gives a client endpoint its type from the model
-// (packages/node/src/node/client/ClientStructure.ts:871-897,
+// (packages/node/src/node/client/ClientStructure.ts:1023-1062,
 // this.#node.matter.deviceTypes(dt.deviceType)) and installs no generated
 // device type on it; the Go view answers the generated one beside it, so a
 // host reads the requirements the device layer mounts a server by. Its
@@ -137,8 +137,12 @@ func (e *Endpoint) Clusters() []*Cluster {
 	return out
 }
 
-// Cluster is the endpoint's cluster id, nil when it has none ready.
+// Cluster is the endpoint's cluster id, nil when it has none ready and for
+// a nil Endpoint — a [Node.Endpoint] the image does not hold.
 func (e *Endpoint) Cluster(id datatype.ClusterID) *Cluster {
+	if e == nil {
+		return nil
+	}
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	if c := e.clusters[id]; c != nil && c.injected != nil {

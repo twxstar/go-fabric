@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package jointfabric
 
@@ -12,10 +12,10 @@ import (
 	"thingfabric.dev/go-fabric/internal/specbase"
 )
 
-// TestAdministratorFabricIndexReadsAnyStoredForm (review L4): the
-// attribute is read as a fabric index whatever integer form it is stored
-// in, and null, an absent attribute or a number no fabric index holds is
-// the invalid index 0 — never a match for a fabric.
+// TestAdministratorFabricIndexReadsAnyStoredForm: the attribute is read
+// as a fabric index whatever integer form it is stored in, and null, an
+// absent attribute or a number no fabric index holds is the invalid
+// index 0 — never a match for a fabric.
 func TestAdministratorFabricIndexReadsAnyStoredForm(t *testing.T) {
 	t.Parallel()
 	fx := newAdminFixture(t, AdministratorConfig{})

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package reportchunk_test
 
@@ -255,10 +255,10 @@ func TestResolveInvoke(t *testing.T) {
 	}
 }
 
-// TestSplitFastPathEventThatCannotBeEncoded (#625, review L4): the ongoing
-// report path (Split, a report that fits whole) resolves its events too —
-// a payload that cannot be encoded answers EventStatusIB FAILURE, the
-// other event and the attribute are delivered, the hook hears of it once.
+// TestSplitFastPathEventThatCannotBeEncoded (#625): the ongoing report
+// path (Split, a report that fits whole) resolves its events too — a
+// payload that cannot be encoded answers EventStatusIB FAILURE, the other
+// event and the attribute are delivered, the hook hears of it once.
 func TestSplitFastPathEventThatCannotBeEncoded(t *testing.T) {
 	t.Parallel()
 	ev := func(id uint32, v any) im.EventReport {

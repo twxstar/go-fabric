@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package sigma
 
@@ -43,7 +43,7 @@ func (v nocSubjectVerifier) Verify(noc, icac []byte) (PeerIdentity, error) {
 // fabric-id check reads fabricID back from it, so a forged Sigma3 built
 // around it reaches the transcript signature check. Without the subject
 // the fabric-id check refuses the forgery first and a test that expects
-// the signature to reject it holds nothing (R2-P5-tmut-04).
+// the signature to reject it holds nothing.
 func newTestNOC(t *testing.T, nodeID datatype.NodeID, fabricID datatype.FabricID) []byte {
 	t.Helper()
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -91,7 +91,7 @@ func forgeSigma3(t *testing.T, r *Responder, ipk [16]byte, sigma1Bytes []byte, s
 // NOC subject before it authenticates lets one fabric member install
 // another member's CASE Authenticated Tags on the session — the ACL
 // gate then matches CAT-scoped ACEs the peer's own certificate never
-// granted (Matter §9.10.5.6). matter.js keeps the decoded subject in
+// granted (Matter §9.10.5.7). matter.js keeps the decoded subject in
 // locals until after verifyEcdsa
 // (packages/protocol/src/session/case/CaseServer.ts:302-327).
 func TestResponderSigma3SignatureFailureCommitsNoPeerIdentity(t *testing.T) {
@@ -110,7 +110,7 @@ func TestResponderSigma3SignatureFailureCommitsNoPeerIdentity(t *testing.T) {
 			string(victimNOC): {0xABCD0001},
 		},
 	}
-	responder := NewResponder(newTestIdentity(t, 0xBBBB, datatype.FabricID(fabricID), ipk), ver, 0x2001)
+	responder := NewResponder(ResponderConfig{Identity: newTestIdentity(t, 0xBBBB, datatype.FabricID(fabricID), ipk), Verifier: ver, SessionID: 0x2001})
 	initiator := newFixtureInitiator(t, attackerID, testVerifier{}, 0x1001)
 
 	sigma1Bytes, err := initiator.GenerateSigma1()
@@ -142,8 +142,8 @@ func TestResponderSigma3SignatureFailureCommitsNoPeerIdentity(t *testing.T) {
 // teardown half: a Sigma3 that does not authenticate ends the
 // handshake, so a second Sigma3 cannot be verified against the same
 // Sigma2. matter.js reads exactly one Sigma3 per exchange and lets the
-// first failure end it (CaseServer.ts:275-309); only a fresh Sigma1
-// restarts the responder.
+// first failure end it (readSigma3 to verifyEcdsa, CaseServer.ts:283-317);
+// only a fresh Sigma1 restarts the responder.
 func TestResponderSigma3FailureEndsHandshakeUntilNewSigma1(t *testing.T) {
 	t.Parallel()
 	ipk := fabricIPK()
@@ -160,7 +160,7 @@ func TestResponderSigma3FailureEndsHandshakeUntilNewSigma1(t *testing.T) {
 			string(victimNOC): {0xABCD0001},
 		},
 	}
-	responder := NewResponder(newTestIdentity(t, 0xBBBB, datatype.FabricID(fabricID), ipk), ver, 0x2001)
+	responder := NewResponder(ResponderConfig{Identity: newTestIdentity(t, 0xBBBB, datatype.FabricID(fabricID), ipk), Verifier: ver, SessionID: 0x2001})
 	initiator := newFixtureInitiator(t, attackerID, testVerifier{}, 0x1001)
 
 	sigma1Bytes, err := initiator.GenerateSigma1()

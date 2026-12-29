@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -23,16 +23,16 @@ import (
 // The terms-and-conditions acceptance of issue 449: the module's
 // controller as DUT commissions the reference daemon with --tc-required
 // (GeneralCommissioning's TermsAndConditions feature, version 1 with
-// acknowledgement bit 1 required, examples/reference-bridge/surface.go
+// acknowledgement bit 0 required, examples/reference-bridge/surface.go
 // termsAndConditions — the daemon of the CGENTC family). Without an
 // acknowledgement the commissioning ends right after the information step
 // with a *commissioner.TermsRequiredError of version 1, before
 // ArmFailSafe, so the same commissioning window still takes the second
 // commissioning, which acknowledges the terms and succeeds (register row
 // BD-Matter-Commissioner-TermsRequirementRead). Neither matter.js nor
-// connectedhomeip has a case for it: neither reads the requirement. The
-// family key CGENTC-GO names this module's own acceptance, no chip case
-// prefix.
+// connectedhomeip has a case for it: neither commissioner reads the
+// requirement. The family key CGENTC-GO names this module's own acceptance,
+// no chip case prefix.
 
 func init() { registerGoCert(caseTermsGo) }
 
@@ -48,9 +48,8 @@ type termsRun struct {
 func (r *termsRun) pair(th *goTH, tc *commissioner.TermsAndConditionsAcknowledgement) (*client.Node, error) {
 	ctx, cancel := context.WithTimeout(th.ctx, 2*time.Minute)
 	defer cancel()
-	off := false
-	return r.ctrl.Pair(ctx, th.dut.info.manualCode, gocontroller.PairOptions{
-		AutoSubscribe: &off, OnAttestationFailure: attestation.Accept(), TermsAndConditions: tc,
+	return r.ctrl.Pair(ctx, gocontroller.ByCode(th.dut.info.manualCode), gocontroller.PairOptions{
+		AutoSubscribe: client.AutoSubscribeOff, OnAttestationFailure: attestation.Policy{On: attestation.Accept}, TermsAndConditions: tc,
 	})
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package cli
 
@@ -15,9 +15,8 @@ import (
 	"thingfabric.dev/go-fabric/secure/setup"
 )
 
-// TestNodeListenFlagIsDeprecatedNotRemoved (review II, the class of
-// R2-P0-doc-C04; phase-0-fix-w4w5 "Noticed" 1):
-// --node-listen has had no effect since the second node was retired
+// TestNodeListenFlagIsDeprecatedNotRemoved (phase-0-fix-w4w5 "Noticed"
+// 1): --node-listen has had no effect since the second node was retired
 // (v0.18.0); until its removal it is still accepted, so a script that
 // passes it runs, and its help says what it is.
 func TestNodeListenFlagIsDeprecatedNotRemoved(t *testing.T) {
@@ -79,7 +78,7 @@ func TestArguments(t *testing.T) {
 		{[]string{"invoke", "1", "*/OnOff/On"}, "a command path is concrete"},
 		{[]string{"invoke", "1", "1/OnOff/Bogus"}, `has no command "Bogus"`},
 		{[]string{"invoke", "1", "1/0xFFF1FC00/Bogus"}, "no definition"},
-		{[]string{"invoke", "1", "1/LevelControl/MoveToLevel", "{}"}, "is required"},
+		{[]string{"invoke", "1", "1/LevelControl/MoveToLevel", "{}"}, "no Level"},
 		{[]string{"subscribe", "1"}, "usage: subscribe"},
 		{[]string{"subscribe", "1", "1/OnOff/Bogus"}, "has no attribute"},
 		{[]string{"group"}, "usage: group"},
@@ -88,6 +87,7 @@ func TestArguments(t *testing.T) {
 		{[]string{"group", "create", "0"}, "group id"},
 		{[]string{"group", "create", "1", "--keyset", "0"}, "--keyset"},
 		{[]string{"group", "create", "1", "--key", "abc"}, "--key"},
+		{[]string{"group", "create", "1", "--address", "x"}, "--address"},
 		{[]string{"group", "create", "1", "--nodes", "x"}, "list entry"},
 		{[]string{"group", "create", "1", "--endpoints", "70000"}, "list entry"},
 		{[]string{"group", "send", "1"}, "usage: group"},
@@ -95,6 +95,9 @@ func TestArguments(t *testing.T) {
 		{[]string{"group", "send", "1", "OnOff"}, "<Cluster>/<Command>"},
 		{[]string{"bind", "1", "1"}, "usage: bind"},
 		{[]string{"bind", "1", "x", "--group", "1"}, `endpoint "x"`},
+		{[]string{"unbind", "1", "1"}, "usage: unbind"},
+		{[]string{"unbind", "1", "x", "--to", "1/1"}, `endpoint "x"`},
+		{[]string{"links", "1"}, "usage: links"},
 		{[]string{"ota"}, "usage: ota"},
 		{[]string{"ota", "serve"}, "usage: ota"},
 		{[]string{"ota", "serve", "--image", db + ".missing"}, "no such file"},
@@ -106,8 +109,8 @@ func TestArguments(t *testing.T) {
 		}
 	}
 
-	// A refused --passcode is not echoed (review II, R2-P0-sec-E04): it is
-	// the passcode of the device being paired, and the text reaches a log.
+	// A refused --passcode is not echoed: it is the passcode of the device
+	// being paired, and the text reaches a log.
 	for _, passcode := range []string{"12345678", "87654321", "99999999"} {
 		err := run([]string{"--db", db, "pair", "--passcode", passcode, "--discriminator", "1"}, strings.NewReader(""), &bytes.Buffer{})
 		if err == nil || strings.Contains(err.Error(), passcode) {
@@ -125,6 +128,7 @@ func TestArguments(t *testing.T) {
 		{[]string{"unpair", "0x99"}, "unknown node"},
 		{[]string{"unpair", "peer9"}, "unknown node"},
 		{[]string{"bind", "1", "1", "--group", "5"}, "unknown node"},
+		{[]string{"unbind", "1", "1", "--to", "1/1"}, "unknown node"},
 	} {
 		err := run(append([]string{"--db", db, "--listen", "127.0.0.1:0"}, tc.args...), strings.NewReader(""), &bytes.Buffer{})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -165,15 +169,15 @@ func TestArguments(t *testing.T) {
 	}
 
 	e := &env{stdin: strings.NewReader("yes\n"), stdout: &bytes.Buffer{}, opts: defaultOptions()}
-	for mode, want := range map[string]bool{"accept": true, "reject": false} {
+	for mode, want := range map[string]attestation.OnFindings{"accept": attestation.Accept, "reject": attestation.Reject} {
 		e.opts.attestation = mode
 		p, err := attestationPolicy(e)
-		if err != nil || p.OnFailure == nil || *p.OnFailure != want {
+		if err != nil || p.Decide != nil || p.On != want {
 			t.Errorf("%s: %+v %v", mode, p, err)
 		}
 	}
 	e.opts.attestation = ""
-	if p, _ := attestationPolicy(e); p.OnFailure == nil || *p.OnFailure {
+	if p, _ := attestationPolicy(e); p.Decide != nil || p.On != attestation.Reject {
 		t.Error("a non-terminal stdin does not reject")
 	}
 	e.opts.attestation = "ask"

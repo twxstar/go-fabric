@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// Structure: parallel to packages/protocol/src/action/client/ReadScope.ts (matter.js) — pin lifts are followed function by function.
 
 package client
 
@@ -10,7 +12,7 @@ import (
 
 // scope tells whether an endpoint and cluster are in scope of a read —
 // matter.js ReadScope (packages/protocol/src/action/client/ReadScope.ts:13-52
-// at effbe2151).
+// at 2fc8945be).
 type scope struct {
 	// isRelevant: the read covers some of the cluster, so a version filter
 	// for it applies (ReadScope.ts:14-19, :40-43).
@@ -24,13 +26,12 @@ type scope struct {
 	// asks: a path of the request names the endpoint or the cluster (or
 	// both) and matches; the full wildcard names neither. The image keeps
 	// what the request asked for beside what the peer's structure names
-	// ([structure.admit]; review II, R2-P3-ctl-dev-02, owner decision
-	// 54). Module's own: matter.js's ReadScope has no such tester.
+	// ([structure.admit]). Module's own: matter.js's ReadScope has no such
+	// tester.
 	asks func(ep datatype.EndpointNumber, cluster datatype.ClusterID) bool
 	// asksAttribute: a path of the request names the attribute and neither
 	// an endpoint nor a cluster, so it asks for that attribute on every
-	// endpoint and cluster (review II, R2-P3-dr-ctl-04). Module's own, as
-	// asks.
+	// endpoint and cluster. Module's own, as asks.
 	asksAttribute func(attr datatype.AttributeID) bool
 }
 
@@ -91,28 +92,31 @@ func scopeTester(paths []im.ConcreteAttributePath, all bool) func(ep datatype.En
 	var specificEndpointClusters map[datatype.EndpointNumber]map[datatype.ClusterID]bool
 	wholeEndpoint := map[datatype.EndpointNumber]bool{}
 	for _, p := range paths {
-		// A path naming an attribute says nothing of "all" (:63-66).
+		// A path naming an attribute says nothing of "all"
+		// (ReadScope.ts:63-66).
 		if p.HasAttribute && all {
 			continue
 		}
 		if !p.HasEndpoint {
-			// The full wildcard short-circuits (:69-73).
+			// The full wildcard covers whatever is asked
+			// (ReadScope.ts:69-73).
 			if !p.HasCluster {
 				return isAlways
 			}
-			// A cluster across every endpoint (:76).
+			// A cluster across every endpoint (ReadScope.ts:75-77).
 			if wildcardEndpointClusters == nil {
 				wildcardEndpointClusters = map[datatype.ClusterID]bool{}
 			}
 			wildcardEndpointClusters[p.Cluster] = true
 			continue
 		}
-		// An endpoint with every cluster (:81-84).
+		// An endpoint with every cluster (ReadScope.ts:80-84).
 		if !p.HasCluster {
 			wholeEndpoint[p.Endpoint] = true
 			continue
 		}
-		// An endpoint and a cluster without an attribute (:86-96).
+		// An endpoint and a cluster without an attribute
+		// (ReadScope.ts:86-96).
 		if !p.HasAttribute {
 			if wholeEndpoint[p.Endpoint] {
 				continue

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package main
 
@@ -13,9 +13,9 @@ import (
 	"strings"
 )
 
-// identifierPackage is the package of the Matter identifier types (wave
-// v0.35.0, A1): a change that only replaces a plain integer by one of its
-// types of the same width is a typing, announced as a class.
+// identifierPackage is the package of the Matter identifier types: a
+// change that only replaces a plain integer by one of its types of the
+// same width is a typing, announced as a class.
 const identifierPackage = module + "/datatype"
 
 // identifierTypes reads, from the package source in dir, every defined

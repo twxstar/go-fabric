@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package device_test
 
@@ -42,7 +42,7 @@ func TestThermostatDeclaresSchedules(t *testing.T) {
 	}}
 	one, transitions := uint8(1), uint8(4)
 	port := &switchingPort{}
-	// MSCH needs no extension since matter.js released it (#5044).
+	// MSCH needs no extension: matter.js released it (matter.js #5044).
 	d, err := device.NewThermostat(context.Background(), device.Options{StableKey: device.StringKey("thermo-msch"), Name: "thermo"}, thermostatdef.Declare{
 		Features: thermostatdef.FeatureHeating | thermostatdef.FeatureMatterScheduleConfiguration,
 		Initial: thermostatdef.Patch{

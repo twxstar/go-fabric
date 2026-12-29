@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package node
 
@@ -165,7 +165,7 @@ type surfaceDrift struct {
 
 // announceSurface compares every endpoint of the bridge's topology with
 // the surface persisted for it and announces a change the way the
-// standard provides (ADR 0030 decision 6, concept v11 §C.9): in one
+// standard provides (ADR 0030 decision 6): in one
 // [bridge.Bridge.IncreaseNodeConfigurationVersionWith] change it raises
 // the BridgedDeviceBasicInformation ConfigurationVersion of every bridged
 // endpoint that changed — for a part, of the bridged endpoint it belongs
@@ -179,10 +179,9 @@ type surfaceDrift struct {
 // nothing.
 //
 // matter.js provides the raise and leaves the "when" to the application
-// (packages/node/src/behaviors/basic-information/BasicInformationServer.ts:35-37
-// at db91886c, "When the node's configuration changes in a way clients
-// should detect, bump it with increaseConfigurationVersion"; the method at
-// :132-138). Its only production caller at the pin is the bridged node's
+// (increaseConfigurationVersion,
+// packages/node/src/behaviors/basic-information/BasicInformationServer.ts:132-138
+// at 2fc8945be; its documentation :35-37). Its only production caller at the pin is the bridged node's
 // coupled raise
 // (packages/node/src/behaviors/bridged-device-basic-information/BridgedDeviceBasicInformationServer.ts:86);
 // raising it on a surface change is this module's own rule, ahead of
@@ -225,7 +224,7 @@ func (n *Node) announceSurface(ctx context.Context) {
 	}
 	// The device of each changed bridged endpoint is raised — every
 	// endpoint the host grouped under its DeviceKey, the endpoint alone
-	// without one (review E17, finding 60: one entry, addressed by the key).
+	// without one (one entry, addressed by the key).
 	var raise []endpoint.DeviceKey
 	for i := range drifts {
 		if id, ok := configurationVersionCarrier(topo, drifts[i].ep); ok {
@@ -295,8 +294,8 @@ func (n *Node) announceSurface(ctx context.Context) {
 	// an observer that reads Node.Surface sees the whole announcement.
 	// They run from deliverSurfaceChanges, which the caller runs once the
 	// reassembly's locks are released: an observer may call back into
-	// the Aggregator (review II, P10-conc-6505, decision 768). Queued
-	// under announceMu, so the queue keeps the announcement order.
+	// the Aggregator. Queued under announceMu, so the queue keeps the
+	// announcement order.
 	n.deliverMu.Lock()
 	n.deliverQ = append(n.deliverQ, announced...)
 	n.deliverMu.Unlock()
@@ -304,15 +303,14 @@ func (n *Node) announceSurface(ctx context.Context) {
 
 // deliverSurfaceChanges hands the queued surface changes to the
 // OnSurfaceChanged observers, one change at a time in announcement order,
-// with no node lock held. One goroutine delivers at a time: a caller that
-// finds a delivery running leaves its changes to it and returns, and the
-// running one takes them once the observer it is in returned — so a
+// with no node lock held. While one goroutine delivers, others only queue:
+// their changes are taken by it once the observer it is in returned — so a
 // change an observer causes is delivered after that observer, not inside
 // it. Called after announceSurface with announceMu and the Aggregator's
 // reassembleMu released.
 //
 // Mirrors matter.js packages/node/src/endpoint/properties/
-// EndpointLifecycle.ts:271-296 at db91886c: a change raised while one is
+// EndpointLifecycle.ts:272-296 at 2fc8945be: a change raised while one is
 // being emitted is enqueued (#queuedUpdates, "if we're currently
 // emitting, enqueue") and emitted by the running loop after the current
 // emit returns.
@@ -339,7 +337,7 @@ func (n *Node) deliverSurfaceChanges() {
 		n.deliverMu.Unlock()
 		// Delivered by whichever goroutine drains the queue, possibly
 		// not the one whose assembly made the change: the node's run
-		// values, not a caller's (concept v15 §D, lifecycle observer).
+		// values, not a caller's.
 		ctx := n.runValues()
 		for _, o := range n.observerList() {
 			if fn := o.OnSurfaceChanged; fn != nil {

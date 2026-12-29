@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package controller_test
 
@@ -51,13 +51,13 @@ func TestPairOverBLE(t *testing.T) {
 	p := dev.BLE()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if _, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{BLE: bletest.NewCentral(p)}); !errors.Is(err, controller.ErrConfiguration) {
+	if _, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{BLE: bletest.NewCentral(p)}); !errors.Is(err, controller.ErrConfiguration) {
 		t.Fatalf("BLE without a network: %v, want ErrConfiguration", err)
 	}
 	if err := site.Run(ctx, func(ctx context.Context) error {
-		_, err := c.Pair(ctx, manualCode(t, dev), controller.PairOptions{
+		_, err := c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.PairOptions{
 			BLE: bletest.NewCentral(p), WiFi: &commissioner.WiFiNetwork{SSID: "lab", Credentials: "secret12"},
-			OnAttestationFailure: attestation.Accept(),
+			OnAttestationFailure: attestation.Policy{On: attestation.Accept},
 		})
 		return err
 	}); err != nil {
@@ -87,9 +87,9 @@ func TestPairingReportOverBLE(t *testing.T) {
 	defer cancel()
 	var err error
 	_ = site.Run(ctx, func(ctx context.Context) error {
-		_, err = c.Pair(ctx, manualCode(t, dev), controller.WithoutIPSearch(controller.PairOptions{
+		_, err = c.Pair(ctx, controller.ByCode(manualCode(t, dev)), controller.WithoutIPSearch(controller.PairOptions{
 			BLE: bletest.NewCentral(dev.BLE()), WiFi: &commissioner.WiFiNetwork{SSID: "lab", Credentials: "secret12"},
-			OnAttestationFailure: attestation.Reject(),
+			OnAttestationFailure: attestation.Policy{On: attestation.Reject},
 		}))
 		return nil
 	})

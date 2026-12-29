@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package node
 
@@ -76,7 +76,7 @@ func commissionedKeeperNode(t *testing.T, adv Advertiser) (*Node, *clocktest.Fak
 // removal that waits (a fail-safe armed) when Stop begins, and whose wait
 // ends after the bridge stopped — between br.Stop, which stopped the
 // window's timer, and the end of the node's lifetime — opens no window and
-// leaves no timer armed on the stopped node's clock (ADR 0026 P5). That is
+// leaves no timer armed on the stopped node's clock (ADR 0026 principle 5). That is
 // FactoryReset's order: RemoveFabric starts the reopen, then the node
 // stops.
 func TestReopenPendingAtStopArmsNoWindow(t *testing.T) {
@@ -99,9 +99,7 @@ func TestReopenPendingAtStopArmsNoWindow(t *testing.T) {
 	adv.onLateClose = func() {
 		// The fail-safe ends and the reopen's next poll comes due while
 		// the node is between br.Stop and the end of its lifetime.
-		if err := gc.ArmFailSafeFor(ctx, 0, 0); err != nil {
-			t.Error(err)
-		}
+		gc.ExpireFailSafe(ctx)
 		fake.Advance(reopenPollInterval)
 		for n.reopenPending.Load() {
 			if ctx.Err() != nil {
@@ -168,22 +166,21 @@ type publishUntilDoneAdvertiser struct {
 	entered chan struct{}
 }
 
-func (a *publishUntilDoneAdvertiser) Publish(ctx context.Context, svc mdns.Service) error {
+func (a *publishUntilDoneAdvertiser) Publish(ctx context.Context, svc mdns.Service, event mdns.BroadcastEvent) error {
 	if a.armed.CompareAndSwap(true, false) {
 		close(a.entered)
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	return a.Noop.Publish(ctx, svc)
+	return a.Noop.Publish(ctx, svc, event)
 }
 
-// TestStopEndsAReopenWaitingOnTheLifetime (review II, R2-P1-dr-req-04): a
-// reopen after the last fabric's removal that waits inside the window's
-// transition on something only the node's lifetime ends — here the
-// announce's publish — does not hold Stop: Stop ends the reopen's wait
-// before it waits for the reopen, so it neither opens the window after the
-// bridge stopped nor blocks on the keeper lock until a lifetime only Stop
-// itself ends.
+// TestStopEndsAReopenWaitingOnTheLifetime: a reopen after the last
+// fabric's removal that waits inside the window's transition on something
+// only the node's lifetime ends — here the announce's publish — does not
+// hold Stop: Stop ends the reopen's wait before it waits for the reopen,
+// so it neither opens the window after the bridge stopped nor blocks on
+// the keeper lock until a lifetime only Stop itself ends.
 func TestStopEndsAReopenWaitingOnTheLifetime(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

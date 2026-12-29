@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// Structure: parallel to packages/protocol/src/certificate/NocsrValidator.ts (matter.js) — pin lifts are followed function by function.
 
 package attestation
 
@@ -18,11 +20,11 @@ import (
 )
 
 // NOCSRCheck names a check of [ValidateNOCSR] — matter.js NocsrCheck
-// (packages/protocol/src/certificate/NocsrValidator.ts:14-36 at effbe2151).
+// (packages/protocol/src/certificate/NocsrValidator.ts:14-36 at 2fc8945be).
 // The string values are matter.js's.
 type NOCSRCheck string
 
-// The checks, NocsrValidator.ts:14-36 at effbe2151.
+// The checks, NocsrValidator.ts:14-36 at 2fc8945be.
 const (
 	// NOCSRFieldMissing: NOCSRElements or AttestationSignature is missing.
 	NOCSRFieldMissing NOCSRCheck = "FieldMissing"
@@ -31,22 +33,21 @@ const (
 	// NOCSRElementsTooLong: NOCSRElements is longer than RESP_MAX (900
 	// bytes, Matter Core §11.18.4.1).
 	NOCSRElementsTooLong NOCSRCheck = "ElementsTooLong"
-	// NOCSRAttestationSignatureInvalid: the AttestationSignature is
-	// malformed or does not verify with the DAC public key.
+	// NOCSRAttestationSignatureInvalid: not signed by the DAC's key, or not in
+	// the form of a signature.
 	NOCSRAttestationSignatureInvalid NOCSRCheck = "AttestationSignatureInvalid"
-	// NOCSRElementsUnparseable: NOCSRElements is not a valid NOCSR
-	// Information structure.
+	// NOCSRElementsUnparseable: NOCSRElements does not decode.
 	NOCSRElementsUnparseable NOCSRCheck = "ElementsUnparseable"
-	// NOCSRCSRNonceMismatch: the CSRNonce in NOCSRElements is not the one
-	// sent in CSRRequest.
+	// NOCSRCSRNonceMismatch: the response is to another request, by its
+	// CSRNonce.
 	NOCSRCSRNonceMismatch NOCSRCheck = "CsrNonceMismatch"
-	// NOCSRCSRInvalid: the PKCS #10 CSR is malformed, uses another
-	// algorithm or key type, or its own signature does not verify.
+	// NOCSRCSRInvalid: not a PKCS #10 request, one of another algorithm or key
+	// type than a NOC has, or one its own key did not sign.
 	NOCSRCSRInvalid NOCSRCheck = "CsrInvalid"
 )
 
 // NOCSRError is a CSRResponse that failed one of the [NOCSRCheck]s —
-// matter.js NocsrError (NocsrValidator.ts:38-47 at effbe2151), a
+// matter.js NocsrError (NocsrValidator.ts:38-47 at 2fc8945be), a
 // CommissioningError there; the commissioner returns it as one.
 type NOCSRError struct {
 	Check   NOCSRCheck
@@ -61,21 +62,21 @@ func (e *NOCSRError) Error() string { return "attestation: " + string(e.Check) +
 func (e *NOCSRError) Unwrap() error { return e.Err }
 
 // NOCSRContext is what [ValidateNOCSR] works with — matter.js
-// NocsrValidator.Context (NocsrValidator.ts:50-61 at effbe2151).
+// NocsrValidator.Context (NocsrValidator.ts:50-61 at 2fc8945be).
 type NOCSRContext struct {
-	// Challenge is the attestation challenge of the secure session the
-	// CSRRequest was sent on.
+	// Challenge is the attestation challenge of the session CSRRequest went
+	// over.
 	Challenge []byte
 	// CSRNonce is the CSRNonce sent in CSRRequest.
 	CSRNonce []byte
-	// DACPublicKey is the public key of the DAC the device reported.
+	// DACPublicKey is the key of the device's DAC.
 	DACPublicKey *ecdsa.PublicKey
 }
 
-// NOCSRResponse is a CSRResponse as decoded, so a mandatory field the
-// device left out is marked absent — matter.js
-// Partial<OperationalCredentials.CsrResponse> (NocsrValidator.ts:63-64 at
-// db91886c).
+// NOCSRResponse is what the device answered to CSRRequest. The two flags stand
+// for a field that is missing, which is another failure than an empty one —
+// matter.js Partial<OperationalCredentials.CsrResponse>
+// (NocsrValidator.ts:63-64 at 2fc8945be).
 type NOCSRResponse struct {
 	// Elements and Signature are NOCSRElements and AttestationSignature.
 	Elements, Signature []byte
@@ -84,13 +85,13 @@ type NOCSRResponse struct {
 	ElementsAbsent, SignatureAbsent bool
 }
 
-// ValidateNOCSR validates a CSRResponse and returns the operational
-// public key of its CSR, as its 65-byte uncompressed point. Every check is
-// a hard failure, a [*NOCSRError]: unlike device attestation, no policy
-// can accept it. Mirrors matter.js
-// packages/protocol/src/certificate/NocsrValidator.ts:78-127 at effbe2151
-// (NocsrValidator.validate), check for check and in its order (Matter
-// Core §6.4.6.1.1, §11.18.4.1, §11.18.4.9).
+// ValidateNOCSR makes sure that the key a NOC is about to be issued for is the
+// attested device's, and returns it, as its 65-byte uncompressed point. There
+// is no policy to ask, as there is for the attestation: any [*NOCSRError] ends
+// the commissioning.
+// Mirrors matter.js packages/protocol/src/certificate/NocsrValidator.ts:78-127
+// at 2fc8945be (NocsrValidator.validate), check for check and in its order
+// (Matter Core §6.4.6.1, §11.18.4.1, §11.18.4.9).
 func ValidateNOCSR(ctx NOCSRContext, resp NOCSRResponse) ([]byte, error) {
 	// NocsrValidator.ts:82-84.
 	if resp.ElementsAbsent || resp.SignatureAbsent {
@@ -98,17 +99,17 @@ func ValidateNOCSR(ctx NOCSRContext, resp NOCSRResponse) ([]byte, error) {
 	}
 	// NocsrValidator.ts:86-91.
 	if len(resp.Elements) == 0 || len(resp.Signature) == 0 {
-		return nil, &NOCSRError{Check: NOCSRResponseEmpty, Message: "CSRResponse has empty NOCSRElements or AttestationSignature"}
+		return nil, &NOCSRError{Check: NOCSRResponseEmpty, Message: "CSRResponse without NOCSRElements or without a signature"}
 	}
 	// NocsrValidator.ts:93-98.
 	if len(resp.Elements) > respMax {
-		return nil, &NOCSRError{Check: NOCSRElementsTooLong, Message: fmt.Sprintf("CSRResponse NOCSRElements has %d bytes, more than RESP_MAX of %d", len(resp.Elements), respMax)}
+		return nil, &NOCSRError{Check: NOCSRElementsTooLong, Message: fmt.Sprintf("NOCSRElements is too long: %d bytes, RESP_MAX is %d", len(resp.Elements), respMax)}
 	}
 	// The signature over NOCSRElements ‖ challenge, raw r‖s, verifies with
 	// the DAC key; a signature that is not 64 bytes fails it as matter.js's
 	// EcdsaSignature does (NocsrValidator.ts:100-109).
 	if ctx.DACPublicKey == nil || !verifyRaw(ctx.DACPublicKey, slices.Concat(resp.Elements, ctx.Challenge), resp.Signature) {
-		return nil, &NOCSRError{Check: NOCSRAttestationSignatureInvalid, Message: "CSRResponse AttestationSignature does not verify with the DAC public key"}
+		return nil, &NOCSRError{Check: NOCSRAttestationSignatureInvalid, Message: "the DAC's key did not sign this CSRResponse"}
 	}
 	// NocsrValidator.ts:111-115.
 	csr, nonce, err := decodeCertSigningRequest(resp.Elements)
@@ -117,7 +118,7 @@ func ValidateNOCSR(ctx NOCSRContext, resp NOCSRResponse) ([]byte, error) {
 	}
 	// NocsrValidator.ts:117-122.
 	if !bytes.Equal(nonce, ctx.CSRNonce) {
-		return nil, &NOCSRError{Check: NOCSRCSRNonceMismatch, Message: "CSRNonce in the CSRResponse does not match the nonce sent to the device"}
+		return nil, &NOCSRError{Check: NOCSRCSRNonceMismatch, Message: "CSRResponse answers another CSRNonce than this one"}
 	}
 	// NocsrValidator.ts:124-126.
 	key, err := publicKeyFromCSR(csr)
@@ -129,7 +130,7 @@ func ValidateNOCSR(ctx NOCSRContext, resp NOCSRResponse) ([]byte, error) {
 
 // decodeCertSigningRequest is TlvCertSigningRequest
 // (packages/protocol/src/common/OperationalCredentialsTypes.ts:24-31 at
-// db91886c): [1] certSigningRequest, [2] csrNonce (32 bytes), [3]-[5]
+// 2fc8945be): [1] certSigningRequest, [2] csrNonce (32 bytes), [3]-[5]
 // vendor reserved. The nonce is returned for [ValidateNOCSR] to compare.
 func decodeCertSigningRequest(b []byte) (csr, nonce []byte, err error) {
 	n, err := spec.ReadElement(tlv.NewDecoder(b))
@@ -146,8 +147,8 @@ func decodeCertSigningRequest(b []byte) (csr, nonce []byte, err error) {
 }
 
 // publicKeyFromCSR is Certificate.getPublicKeyFromCsr
-// (packages/protocol/src/certificate/kinds/Certificate.ts:842-903 at
-// db91886c): version 0, an EC P-256 key, ecdsa-with-SHA256, the CSR's own
+// (packages/protocol/src/certificate/kinds/Certificate.ts:820-881 at
+// 2fc8945be): version 0, an EC P-256 key, ecdsa-with-SHA256, the CSR's own
 // signature verified; the key as its 65-byte uncompressed point.
 func publicKeyFromCSR(der []byte) ([]byte, error) {
 	req, err := x509.ParseCertificateRequest(der)

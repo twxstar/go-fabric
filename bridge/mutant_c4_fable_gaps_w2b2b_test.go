@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
-// Kill tests for five C4 survivors first registered as equivalents and
-// reclassed test gaps by the Fable read of w2-b2b (phase 8 wave 2b,
-// #602, decision 692): subscribe_dispatch.go :241 (the second && → ||),
-// :483, :683, :761 and ble.go:442.
+// Cases for guards of subscribe_dispatch.go and ble.go that the other tests
+// leave unchecked (#602).
 
 package bridge
 
@@ -30,6 +28,7 @@ import (
 	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/tlv"
 	"thingfabric.dev/go-fabric/transport/message"
+	"thingfabric.dev/go-fabric/transport/mrp"
 )
 
 // logBufferW2B2b is a log sink safe for the bridge's goroutines.
@@ -74,8 +73,7 @@ func loggedBridgeW2B2b(t *testing.T) (*Bridge, *logBufferW2B2b) {
 // TestRefusedSubscribeIsLoggedAtWarnW2B2b: a Subscribe the manager
 // refuses for another reason than the fabric quota is logged
 // matter.rx.im.subscribe.manager at WARN, the level the CHANGELOG
-// publishes for a refused request. Kills subscribe_dispatch.go:483
-// (&& → ||).
+// publishes for a refused request.
 func TestRefusedSubscribeIsLoggedAtWarnW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -99,7 +97,8 @@ func TestRefusedSubscribeIsLoggedAtWarnW2B2b(t *testing.T) {
 // TestStopBLEWithNothingToStopLogsNothingW2B2b: StopBLE on a bridge whose
 // radio never started does not log matter.ble.stopped — the line the
 // chip-tool BLE-Wi-Fi leg takes as proof the node left the radio
-// (internal/chiptool/blewifi_test.go). Kills ble.go:442 (guard off).
+// (internal/chiptool/blewifi_test.go). Without StopBLE's guard for a radio
+// with nothing to stop the line would appear.
 func TestStopBLEWithNothingToStopLogsNothingW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -124,9 +123,9 @@ func (versionedStatusDispatcherW2B2b) Read(_ context.Context, subject contract.S
 
 // TestPrimingReportsAStatusWhateverItsVersionW2B2b: a status result is
 // reported even when it carries the DataVersion its cluster's filter
-// names; only a value at the filter's version is left out. Kills
-// subscribe_dispatch.go:241 (the second && → ||). Defensive: the
-// TopologyDispatcher sets a version on success results only.
+// names; only a value at the filter's version is left out. The check of the
+// result's status is defensive: the TopologyDispatcher sets a version on
+// success results only.
 func TestPrimingReportsAStatusWhateverItsVersionW2B2b(t *testing.T) {
 	t.Parallel()
 	b := unstartedBridgeW2B2b(t)
@@ -187,7 +186,7 @@ func (*udpLikeConnW2B2b) Remote() net.Addr { return &net.UDPAddr{IP: net.IPv6loo
 
 func (c *udpLikeConnW2B2b) Send(msg []byte) error {
 	_ = c.fakeConn.Send(msg)
-	c.b.signalStatusResponseRX(paseTestSessionID, c.exchange, false, contract.StatusSuccess)
+	c.b.signalStatusResponseRX(mrp.ExchangeKey{SessionID: paseTestSessionID, ExchangeID: c.exchange}, contract.StatusSuccess)
 	return nil
 }
 
@@ -199,13 +198,10 @@ func (c *udpLikeConnW2B2b) sentCount() int {
 
 // TestPrimingReportWithAValueThatCannotBeEncodedEstablishesTheSubscriptionW2B2b: a priming
 // report one of whose values cannot be encoded — in the first chunk or in
-// a later one — failed the Subscribe before #625 (no subscription, no
-// SubscribeResponse; the test killed subscribe_dispatch.go:683 and :761,
-// guard off (err)). Since #625 the chunker encodes each value in
-// isolation and answers the failing one FAILURE for its path: the
-// priming goes out in full, the SubscribeResponse follows and the
-// subscription is established. A value can no longer make the chunker
-// fail, so the two guards are defensive.
+// a later one — does not fail the Subscribe: the chunker encodes each
+// value in isolation and answers the failing one FAILURE for its path
+// (#625), the priming goes out in full, the SubscribeResponse follows and
+// the subscription is established.
 func TestPrimingReportWithAValueThatCannotBeEncodedEstablishesTheSubscriptionW2B2b(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -231,14 +227,14 @@ func TestPrimingReportWithAValueThatCannotBeEncodedEstablishesTheSubscriptionW2B
 			paths  []im.ConcreteAttributePath
 			chunks int // priming chunks: the two large values fit no chunk together
 		}{
-			{[]im.ConcreteAttributePath{attr(2)}, 1},                   // the failing value in the first chunk (:683)
-			{[]im.ConcreteAttributePath{attr(0), attr(1), attr(2)}, 2}, // the failing value in a later one (:761)
+			{[]im.ConcreteAttributePath{attr(2)}, 1},                   // the failing value in the first chunk
+			{[]im.ConcreteAttributePath{attr(0), attr(1), attr(2)}, 2}, // the failing value in a later one
 		} {
 			exchange := uint16(0x5700 + i)
 			c := &udpLikeConnW2B2b{b: b, exchange: datatype.ExchangeID(exchange)}
 			hdr := &message.Header{SessionID: paseTestSessionID, MessageCounter: datatype.MessageCounter(300 + i)}
 			proto := message.ProtocolHeader{ProtocolID: im.InteractionModelProtocolID, Opcode: im.OpcodeSubscribeRequest, ExchangeID: datatype.ExchangeID(exchange), Initiator: true}
-			err := b.handleSubscribeRequest(context.Background(), &connRoute{conn: c}, hdr, proto, im.SubscribeRequest{AttributeRequests: tc.paths, MaxIntervalCeiling: 60})
+			err := b.handleSubscribeRequest(context.Background(), inbound{src: &connRoute{conn: c}, hdr: hdr, proto: proto}, im.SubscribeRequest{AttributeRequests: tc.paths, MaxIntervalCeiling: 60})
 			if err != nil {
 				t.Errorf("case %d: a priming report with a value that cannot be encoded failed: %v", i, err)
 			}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package diagreport
 
@@ -9,9 +9,9 @@ import "slices"
 // so a user interface translates by it. Codes are unique across kinds.
 type Code string
 
-// The pairing codes of the controller: concept v14 §D.2's controller
-// rows, and [CodeCancelled], [CodeInternal] and [CodeHostNoIPv6], which
-// every kind uses. The network codes serve the device side too.
+// The pairing codes of the controller, and [CodeCancelled],
+// [CodeInternal] and [CodeHostNoIPv6], which every kind uses. The
+// network codes serve the device side too.
 const (
 	CodeDeviceNotFound           Code = "device-not-found"
 	CodePASERefused              Code = "pase-refused"
@@ -44,9 +44,8 @@ const (
 )
 
 // The pairing codes of the device side (the commissionee): the matrix of
-// notes/reads/2026-12-14-fact-pairing-report-node.md §4. The network
-// codes, [CodeCancelled] and [CodeInternal] are shared with the
-// controller.
+// [classifyCommissionee]. The network codes, [CodeCancelled] and
+// [CodeInternal] are shared with the controller.
 const (
 	CodeControllerNeverConnected          Code = "controller-never-connected"
 	CodeBLETransportFailed                Code = "ble-transport-failed"
@@ -101,7 +100,7 @@ type StepHint struct {
 type Diagnosis struct {
 	Code Code `json:"code,omitempty"`
 	// Responsibility is who acts first; Shared, when set, who shares it
-	// (concept v14 §D.2 names two for several codes).
+	// (several codes name two).
 	Responsibility Responsibility `json:"responsibility,omitempty"`
 	Shared         Responsibility `json:"shared,omitempty"`
 	// Summary is the English default sentence of Code.
@@ -196,7 +195,7 @@ var catalogue = map[Code]entry{
 		[]StepHint{hintWindowOpen},
 	},
 	CodePasscodeMismatch: {
-		ResponsibilityUser, "", "The setup code does not match the device.",
+		ResponsibilityUser, "", "The device refused the setup code: it is another device's, or was mistyped.",
 		[]StepHint{hintRescanCode, hintRightDevice},
 	},
 	CodeDeviceBusy: {
@@ -309,7 +308,7 @@ var catalogue = map[Code]entry{
 		[]StepHint{hintControllerLog, hintRetryPairing},
 	},
 	CodeControllerStoppedAfterAttestation: {
-		ResponsibilityOpen, "", "The controller stopped after reading the device's attestation. A controller that does not accept a device's certificates stops here; chip's commissioner, when it has an attestation delegate, asks the user first (CHIPDeviceController.cpp:1569-1574, :1725-1745). The device cannot see the controller's reason.",
+		ResponsibilityOpen, "", "The controller stopped after reading the device's attestation. A controller that does not accept a device's certificates stops here; chip's commissioner, when it has an attestation delegate, asks the user first (CHIPDeviceController.cpp:1652-1657, :1814-1829). The device cannot see the controller's reason.",
 		[]StepHint{hintControllerLog},
 	},
 	CodeControllerStoppedBeforeNOC: {

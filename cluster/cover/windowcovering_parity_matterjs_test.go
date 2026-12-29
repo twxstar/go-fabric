@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package cover_test
 
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	wcdef "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
 	"thingfabric.dev/go-fabric/datatype"
@@ -38,7 +39,7 @@ func loadSchema(t *testing.T) *matterSchemaEnvelope {
 
 	var s matterSchemaEnvelope
 	if err := json.Unmarshal(matterparity.SchemaJSON(), &s); err != nil {
-		t.Fatalf("unmarshal matter-schema-snapshot.json: %v", err)
+		t.Fatalf("unmarshal parity/schema.json: %v", err)
 	}
 
 	return &s
@@ -98,7 +99,7 @@ func TestParityMatterJS_WindowCoveringAttrConstants(t *testing.T) {
 			t.Parallel()
 
 			if c.got != c.expected {
-				t.Errorf("wire.WindowCoveringAttr%s = 0x%04X, want 0x%04X", c.name, c.got, c.expected)
+				t.Errorf("wcdef.Attr%s = 0x%04X, want 0x%04X", c.name, c.got, c.expected)
 			}
 		})
 	}
@@ -125,7 +126,7 @@ func TestParityMatterJS_WindowCoveringCmdConstants(t *testing.T) {
 			t.Parallel()
 
 			if c.got != c.expected {
-				t.Errorf("wire.WindowCoveringCmd%s = 0x%02X, want 0x%02X", c.name, c.got, c.expected)
+				t.Errorf("wcdef.Cmd%s = 0x%02X, want 0x%02X", c.name, c.got, c.expected)
 			}
 		})
 	}
@@ -234,19 +235,28 @@ func TestWindowCoveringServer_DownOrClose(t *testing.T) {
 	}
 }
 
-// TestWindowCoveringServer_StopMotion verifies StopMotion clears the
-// operational status.
+// TestWindowCoveringServer_StopMotion verifies that StopMotion on a
+// travelling cover brings OperationalStatus back to 0.
 func TestWindowCoveringServer_StopMotion(t *testing.T) {
 	t.Parallel()
 
-	srv := mustServer(cover.New(cover.Config{}))
-	_, err := srv.MatterInvoke(contract.WithSubject(context.Background(), contract.InternalSubject()), wcdef.CmdStopMotion, nil)
-	if err != nil {
+	srv := mustServer(cover.New(cover.Config{MoveStep: time.Hour}))
+	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
+	status := func() uint8 {
+		v, _ := srv.MatterRead(ctx, wcdef.AttrOperationalStatus)
+		got, _ := v.(uint8)
+		return got
+	}
+	if _, err := srv.MatterInvoke(ctx, wcdef.CmdDownOrClose, nil); err != nil {
+		t.Fatalf("DownOrClose: %v", err)
+	}
+	if status() == 0 {
+		t.Fatal("OperationalStatus = 0 while the cover closes")
+	}
+	if _, err := srv.MatterInvoke(ctx, wcdef.CmdStopMotion, nil); err != nil {
 		t.Fatalf("StopMotion: %v", err)
 	}
-
-	v, _ := srv.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), wcdef.AttrOperationalStatus)
-	if got, _ := v.(uint8); got != 0 {
+	if got := status(); got != 0 {
 		t.Errorf("after StopMotion: OperationalStatus = %d, want 0", got)
 	}
 }
@@ -321,9 +331,9 @@ func TestWindowCoveringServer_WriteModeAccepted(t *testing.T) {
 
 // TestWindowCoveringServer_WriteModeConstraint verifies that Mode > 15
 // returns ConstraintError per matter.js window-covering-cluster.element.ts:79 —
-// the reserved-bit case of matter.js packages/node/test/node/
-// BitmapWriteValidationTest.ts ("rejects a reserved bit with ConstraintError":
-// 0x10, bit 4, is reserved).
+// the reserved-bit case of matter.js's BitmapWriteValidationTest.ts
+// ("rejects a reserved bit with ConstraintError": 0x10, bit 4, is
+// reserved).
 func TestWindowCoveringServer_WriteModeConstraint(t *testing.T) {
 	t.Parallel()
 
@@ -343,8 +353,9 @@ func TestWindowCoveringServer_WriteModeConstraint(t *testing.T) {
 }
 
 // TestWindowCoveringServer_GoToLiftPercent_ConstraintMax10000 verifies that
-// GoToLiftPercentage with pct > 10000 returns ConstraintError per
-// matter.js window-covering-cluster.element.ts:72 constraint "max 10000".
+// GoToLiftPercentage with pct > 10000 returns ConstraintError: matter.js's
+// field is a percent100ths (window-covering-cluster.element.ts:95), a type
+// whose constraint is "max 10000" (percent100ths.element.ts:12), at 2fc8945be.
 func TestWindowCoveringServer_GoToLiftPercent_ConstraintMax10000(t *testing.T) {
 	t.Parallel()
 
@@ -411,9 +422,10 @@ func TestWindowCoveringServer_MatterReportable(t *testing.T) {
 // server answers FeatureMap (0xFFFC) and ClusterRevision (0xFFFD) itself.
 // The dispatcher synthesises only the list-valued globals
 // (endpoint/dispatcher.go synthesizeGlobalRead), so a server that leaves
-// these two to it answers UnsupportedAttribute on every wildcard read —
-// the sibling reference servers (cluster/valve, cluster/modeselect) serve
-// both. The revision is the one pinned against matter.js HEAD by
+// these two to it answers UNSUPPORTED_ATTRIBUTE on a concrete read and
+// leaves them out of a wildcard read — the sibling reference servers
+// (cluster/valve, cluster/modeselect) serve both. The revision is the one
+// pinned against matter.js HEAD by
 // TestParityMatterJS_WindowCoveringClusterRevision.
 func TestParityMatterJS_WindowCoveringServesGlobalAttributes(t *testing.T) {
 	t.Parallel()
@@ -424,7 +436,7 @@ func TestParityMatterJS_WindowCoveringServesGlobalAttributes(t *testing.T) {
 		t.Fatalf("matter.js schema has no cluster 0x%04X (WindowCovering)", wcdef.ClusterID)
 	}
 
-	const featureMap = wcdef.FeatureLift | wcdef.FeaturePositionAwareLift // LF (bit 0) + PA_LF (bit 2), window-covering-cluster.element.ts:15,17
+	const featureMap = wcdef.FeatureLift | wcdef.FeaturePositionAwareLift // LF (bit 0) + PA_LF (bit 2), window-covering-cluster.element.ts:24,26
 	srv := mustServer(cover.New(cover.Config{Features: featureMap}))
 
 	v, ok := srv.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), spec.AttrFeatureMap)
@@ -500,9 +512,9 @@ func TestParityMatterJS_WindowCoveringGoToLiftPercentageAcceptsTheBridgeTagMap(t
 
 // TestParityMatterJS_WindowCoveringAcceptedCommands pins AcceptedCommandList
 // to the commands the server handles and matter.js mandates
-// (window-covering-cluster.element.ts): UpOrOpen, DownOrClose, StopMotion
-// always, GoToLiftPercentage with LF. Found empty by the chip-tool
-// data-model sweep — the server implemented no command lister.
+// for its features (window-covering-cluster.element.ts): UpOrOpen,
+// DownOrClose, StopMotion always, GoToLiftPercentage with LF & PA_LF, and
+// the optional GoToLiftPercentage with LF alone ("LF & PA_LF, [LF]").
 func TestParityMatterJS_WindowCoveringAcceptedCommands(t *testing.T) {
 	t.Parallel()
 	lift := mustServer(cover.New(cover.Config{Features: 1 | 1<<2}))
@@ -511,8 +523,8 @@ func TestParityMatterJS_WindowCoveringAcceptedCommands(t *testing.T) {
 	}
 	// Lift without position awareness accepts GoToLiftPercentage too: it is
 	// "LF & PA_LF, [LF]", optional there, and matter.js's server implements
-	// it for every axis (WindowCoveringServer.ts:576-596 at db91886c;
-	// W3-club1-04).
+	// it for every axis (goToLiftPercentage, WindowCoveringServer.ts:576-592
+	// at 2fc8945be).
 	plain := mustServer(cover.New(cover.Config{Features: 1}))
 	if got, want := plain.MatterDescribe().AcceptedCommands, []datatype.CommandID{0x00, 0x01, 0x02, 0x05}; !slices.Equal(got, want) {
 		t.Errorf("LF AcceptedCommandList = %v, want %v", got, want)
@@ -533,11 +545,12 @@ func TestParityMatterJS_WindowCoveringAcceptedCommands(t *testing.T) {
 }
 
 // TestWindowCoveringMaintenanceMode: MaintenanceMode clears ConfigStatus
-// Operational and answers every movement command BUSY until it is cleared;
+// Operational and answers DownOrClose and StopMotion BUSY until it is cleared;
 // MotorDirectionReversed on a lift sets LiftMovementReversed; each
 // ConfigStatus move is reported. Mirrors matter.js
 // packages/node/src/behaviors/window-covering/WindowCoveringServer.ts:162-200
-// and :289-292 (db91886c), the behaviour TC-WNCV-2.3 steps 1 and 3 check.
+// and :289-292 (2fc8945be), the behaviour connectedhomeip's TC-WNCV-2.3
+// steps 1 and 3 check.
 func TestWindowCoveringMaintenanceMode(t *testing.T) {
 	t.Parallel()
 	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package core
 
@@ -52,11 +52,11 @@ func (p *gkmWriteLockProbe) ReplaceGroupKeyMappings(ctx context.Context, fabric 
 	return p.Store.ReplaceGroupKeyMappings(ctx, fabric, m)
 }
 
-// TestGroupKeyMapEveryWriterHoldsWriteMu is the standing guard of
-// F-db021da0-42: every path that changes a fabric's GroupKeyMap — a
-// controller's write of the attribute and Groupcast's binding changes —
-// reaches the store with writeMu held, so the Groupcast binding's check
-// and store are one step against a concurrent write.
+// TestGroupKeyMapEveryWriterHoldsWriteMu is a standing guard: every
+// path that changes a fabric's GroupKeyMap — a controller's write of
+// the attribute and Groupcast's binding changes — reaches the store
+// with writeMu held, so the Groupcast binding's check and store are one
+// step against a concurrent write.
 func TestGroupKeyMapEveryWriterHoldsWriteMu(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

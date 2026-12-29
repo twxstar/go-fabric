@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0; from connectedhomeip, Copyright 2023 Project CHIP Authors, Apache-2.0.
 
 package core_test
 
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"thingfabric.dev/go-fabric/contract"
@@ -131,12 +132,9 @@ func TestDescriptor_ReadPartsList(t *testing.T) {
 
 // TestDescriptor_TagListReportedUnsupported asserts that TagList
 // (0x0004) is reported as unsupported when the TAGLIST feature bit
-// is not advertised. Apple Home's iOS Matter SDK does not yet ship
-// the `semtag` schema and rejects the whole Descriptor cluster when
-// TagList appears in a Subscribe-Initial — HAP rebuild then aborts
-// with HAPErrorDomain Code=14 ("No Endpoints In Use"). matter.js
-// `descriptor.element.ts` defines the attribute as conformance
-// "TAGLIST" so omitting it under FeatureMap=0 is spec-compliant.
+// is not advertised. matter.js `descriptor.element.ts` defines the
+// attribute as conformance "TAGLIST", so it is absent under
+// FeatureMap=0 (by_design L0-D04).
 func TestDescriptor_TagListReportedUnsupported(t *testing.T) {
 	t.Parallel()
 	d := defaultDescriptor(t)
@@ -256,10 +254,10 @@ func TestDescriptor_WriteErrorWrapsReadOnly(t *testing.T) {
 	_ = errors.Unwrap(err) // exercising wrapping chain; error existence already checked above.
 }
 
-// TestDescriptor_ServerListProvider_Overrides pins the Bug K fix:
+// TestDescriptor_ServerListProvider_Overrides:
 // SetServerListProvider replaces the static list and every MatterRead
 // reflects the provider's current return value. Mirrors matter.js
-// DescriptorServer.#serverList (DescriptorServer.ts:241-250) — the
+// DescriptorServer.#serverList (DescriptorServer.ts:275-284 at 2fc8945be) — the
 // advertised ServerList is always the set of mounted behaviors, never
 // a hardcoded list that can drift when a cluster is added without
 // updating the list.
@@ -294,13 +292,11 @@ func TestDescriptor_ServerListProvider_Overrides(t *testing.T) {
 			t.Errorf("ServerList[%d]=0x%04X, want 0x%04X", i, id, want[i])
 		}
 	}
-	// Bug-K guard: the static 0xDEAD entry MUST NOT leak through when
-	// a provider is set. Re-derivation per read is the matter.js
-	// contract — drift between mounted set and advertised list is
-	// rejected by Apple's HAP mapper as schematic inconsistency.
+	// Guard: the static 0xDEAD entry must not leak through when a provider
+	// is set: the list is derived from the mounted servers on every read.
 	for _, id := range got {
 		if id == 0xDEAD {
-			t.Error("static ServerList leaked through provider — Bug K regression")
+			t.Error("static ServerList leaked through provider")
 		}
 	}
 	if calls == 0 {
@@ -393,9 +389,8 @@ func TestDescriptorProviderInstallRacesRead(t *testing.T) {
 // TestDescriptor_ProviderReadDoesNotCopyStaticLists pins that a read
 // answered by a provider costs the same whether the static fallback list
 // is empty or large. Every assembled endpoint installs providers, so
-// materialising the static copy before the provider check allocated on
-// each of the reads Apple Home drives after CASE and then discarded the
-// result.
+// materialising the static copy before the provider check would allocate
+// on every read and discard the result.
 func TestDescriptor_ProviderReadDoesNotCopyStaticLists(t *testing.T) {
 	build := func(t *testing.T, staticLen int) *core.Descriptor {
 		t.Helper()
@@ -436,7 +431,8 @@ func TestDescriptor_ProviderReadDoesNotCopyStaticLists(t *testing.T) {
 
 // TestDescriptorDataVersionFollowsItsLists pins the content-derived
 // DataVersion: stable while ServerList and PartsList are unchanged (so a
-// controller's DataVersionFilter matches — TC-IDM-2.2 step 13), advancing
+// controller's DataVersionFilter matches — connectedhomeip's TC-IDM-2.2
+// step 13), advancing
 // when either changes, never the sentinel.
 func TestDescriptorDataVersionFollowsItsLists(t *testing.T) {
 	t.Parallel()
@@ -460,13 +456,57 @@ func TestDescriptorDataVersionFollowsItsLists(t *testing.T) {
 	}
 }
 
+// TestDescriptorDataVersionAdvancesOncePerChange has one call observe the
+// parts just before they change and a second one just after: the older
+// observation, finishing last, must not count as another change.
+func TestDescriptorDataVersionAdvancesOncePerChange(t *testing.T) {
+	t.Parallel()
+	d := defaultDescriptor(t)
+	var parts atomic.Pointer[[]datatype.EndpointNumber]
+	parts.Store(&[]datatype.EndpointNumber{1})
+	var hold atomic.Bool
+	observed, release := make(chan struct{}), make(chan struct{})
+	d.SetPartsListProvider(func() []datatype.EndpointNumber {
+		seen := *parts.Load()
+		if hold.Swap(false) {
+			close(observed)
+			<-release
+		}
+		return seen
+	})
+	before := d.MatterDataVersion()
+
+	hold.Store(true)
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		d.MatterDataVersion()
+	}()
+	<-observed
+	parts.Store(&[]datatype.EndpointNumber{1, 2})
+	header := make(chan string, 1)
+	second := make(chan struct{})
+	go func() {
+		defer close(second)
+		header <- goroutineHeaderA2()
+		d.MatterDataVersion()
+	}()
+	waitLockedOrDoneA2(t, <-header, "MatterDataVersion", second)
+	close(release)
+	<-first
+	<-second
+	if after := d.MatterDataVersion(); after-before != 1 {
+		t.Fatalf("one change of PartsList advanced the version by %d", after-before)
+	}
+}
+
 // TestDescriptorDataVersionFollowsTagList pins the TagList half of the
-// content-derived DataVersion (review II, W3-clucore-12): stable across
-// reads of an unchanged TagList, advancing when the feature is selected,
-// when a tag is added and when a listed tag's label is replaced — and not
-// when AddTags changes nothing. Every list the server serves is reportable;
-// TagList only with the feature, since an attribute the server does not
-// answer counts as changed on every notification.
+// content-derived DataVersion: stable across reads of an unchanged TagList,
+// advancing when the feature is selected, when a tag is added and when a
+// listed tag's label is replaced — and not when AddTags changes nothing.
+// Every list the server serves is reportable; TagList only with the
+// feature, since an attribute the server does not answer counts as changed
+// on every notification.
 func TestDescriptorDataVersionFollowsTagList(t *testing.T) {
 	t.Parallel()
 	d := defaultDescriptor(t)
@@ -476,7 +516,9 @@ func TestDescriptorDataVersionFollowsTagList(t *testing.T) {
 	v0 := d.MatterDataVersion()
 
 	label := func(s string) *spec.Nullable[string] { return &spec.Nullable[string]{Value: s} }
-	d.EnableTagList(descdef.Semtag{NamespaceId: 7, Tag: 1, Label: label("left")})
+	if err := d.EnableTagList(descdef.Semtag{MfgCode: spec.NullOf[datatype.VendorID](), NamespaceId: 7, Tag: 1, Label: label("left")}); err != nil {
+		t.Fatal(err)
+	}
 	v1 := d.MatterDataVersion()
 	if v1 == v0 {
 		t.Error("selecting the TagList feature kept the version")
@@ -488,7 +530,7 @@ func TestDescriptorDataVersionFollowsTagList(t *testing.T) {
 		t.Fatalf("an unchanged TagList moved the version %d → %d", v1, v)
 	}
 
-	if err := d.AddTags(descdef.Semtag{NamespaceId: 7, Tag: 2}); err != nil {
+	if err := d.AddTags(descdef.Semtag{MfgCode: spec.NullOf[datatype.VendorID](), NamespaceId: 7, Tag: 2}); err != nil {
 		t.Fatal(err)
 	}
 	v2 := d.MatterDataVersion()
@@ -496,7 +538,7 @@ func TestDescriptorDataVersionFollowsTagList(t *testing.T) {
 		t.Error("AddTags after the first read kept the version")
 	}
 
-	if err := d.AddTags(descdef.Semtag{NamespaceId: 7, Tag: 1, Label: label("right")}); err != nil {
+	if err := d.AddTags(descdef.Semtag{MfgCode: spec.NullOf[datatype.VendorID](), NamespaceId: 7, Tag: 1, Label: label("right")}); err != nil {
 		t.Fatal(err)
 	}
 	v3 := d.MatterDataVersion()
@@ -504,10 +546,52 @@ func TestDescriptorDataVersionFollowsTagList(t *testing.T) {
 		t.Error("a replaced label kept the version")
 	}
 
-	if err := d.AddTags(descdef.Semtag{NamespaceId: 7, Tag: 2}); err != nil {
+	if err := d.AddTags(descdef.Semtag{MfgCode: spec.NullOf[datatype.VendorID](), NamespaceId: 7, Tag: 2}); err != nil {
 		t.Fatal(err)
 	}
 	if v := d.MatterDataVersion(); v != v3 {
 		t.Errorf("AddTags that changed nothing moved the version %d → %d", v3, v)
+	}
+}
+
+// TestDescriptorRefusesAManufacturerTagWithoutLabel: a tag with a manufacturer
+// code and no label is refused and nothing of the call kept, where matter.js
+// lists it; a listed one may be given again without its label. A null label is a
+// label that is there: it is listed, as in matter.js. The absent label is what
+// TC-DESC-2.1 checks (src/python_testing/TC_DeviceBasicComposition.py:1303-1305
+// at 043d5633, fail_current_test).
+func TestDescriptorRefusesAManufacturerTagWithoutLabel(t *testing.T) {
+	t.Parallel()
+	standard := descdef.Semtag{MfgCode: spec.NullOf[datatype.VendorID](), NamespaceId: 7, Tag: 1}
+	mfg := func(label *spec.Nullable[string]) descdef.Semtag {
+		return descdef.Semtag{MfgCode: spec.Nullable[datatype.VendorID]{Value: 0xFFF1}, NamespaceId: 7, Tag: 2, Label: label}
+	}
+	tags := func(d *core.Descriptor) int {
+		v, ok := d.MatterRead(contract.WithSubject(context.Background(), contract.InternalSubject()), descdef.AttrTagList)
+		if !ok {
+			return -1
+		}
+		return len(v.([]descdef.Semtag))
+	}
+	unlabelled, null := mfg(nil), mfg(&spec.Nullable[string]{Null: true})
+	d := defaultDescriptor(t)
+	if err := d.EnableTagList(standard, unlabelled); !errors.Is(err, core.ErrTagWithoutLabel) || tags(d) != -1 {
+		t.Errorf("EnableTagList %v, %d tags; want ErrTagWithoutLabel and no TagList", err, tags(d))
+	}
+	if err := d.EnableTagList(); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AddTags(standard, unlabelled); !errors.Is(err, core.ErrTagWithoutLabel) || tags(d) != 0 {
+		t.Errorf("AddTags %v, %d tags; want ErrTagWithoutLabel and none", err, tags(d))
+	}
+	if err := d.AddTags(null, unlabelled); err != nil || tags(d) != 1 {
+		t.Errorf("AddTags with a null label, and again without one: %v, %d tags; want one", err, tags(d))
+	}
+	if err := d.AddTags(mfg(&spec.Nullable[string]{Value: "Porch"}), unlabelled); err != nil || tags(d) != 1 {
+		t.Errorf("the label, and the tag again without: %v, %d tags; want one", err, tags(d))
+	}
+	d = defaultDescriptor(t)
+	if err := d.EnableTagList(standard, null); err != nil || tags(d) != 2 {
+		t.Errorf("EnableTagList with a null label: %v, %d tags; want two", err, tags(d))
 	}
 }

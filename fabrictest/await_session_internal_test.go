@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric Authors.
 
 package fabrictest
 
@@ -9,14 +9,13 @@ import (
 	"time"
 )
 
-// TestAwaitDeviceSessionMatchesTheControllersFabric (review II,
-// R2-C2-test-2503): the wait Commission and CommissionNode end with
-// matches the device's CASE session on the controller's own fabric. Two
-// controllers with the same node id (the default) and one device
-// commissioned onto the first with an explicit NodeID: the second
-// controller's wait for that node id is not satisfied by the first
-// fabric's session, and is once the second controller commissioned the
-// device too.
+// TestAwaitDeviceSessionMatchesTheControllersFabric: the wait
+// Commission and CommissionNode end with matches the device's CASE
+// session on the controller's own fabric. Two controllers with the same
+// node id (the default) and one device commissioned onto the first with
+// an explicit NodeID: the second controller's wait for that node id is
+// not satisfied by the first fabric's session, and is once the second
+// controller commissioned the device too.
 func TestAwaitDeviceSessionMatchesTheControllersFabric(t *testing.T) {
 	t.Parallel()
 	site := NewSite(t, Options{})
